@@ -1294,7 +1294,7 @@ describe('DataTypes', () => {
           : // sqlite decided to have a weird format that is not ISO 8601 compliant
             dialectName === 'sqlite3'
             ? '2022-01-01 00:00:00.000 +00:00'
-            : dialectName === 'db2'
+            : dialectName === 'db2' || dialectName === 'ibmi'
               ? '2022-01-01 00:00:00.000000+00'
               : dialectName === 'oracle'
                 ? new Date('2022-01-01T00:00:00Z') // For oracle, DATE columns are fetched as js dates for raw sql.
