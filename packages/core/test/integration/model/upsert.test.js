@@ -586,6 +586,75 @@ describe('Model', () => {
         expect(user.city).to.equal('New City');
       });
 
+      it('only updates the row matching the unique key when no primary key is provided', async function () {
+        const User = this.sequelize.define('User', {
+          name: {
+            type: DataTypes.STRING,
+            unique: true,
+          },
+          city: DataTypes.STRING,
+        });
+        await User.sync({ force: true });
+
+        await User.upsert({ name: 'january', city: 'Amsterdam' });
+        await User.upsert({ name: 'july', city: 'Brussels' });
+        await User.upsert({ name: 'january', city: 'Copenhagen' });
+
+        const users = await User.findAll({ order: [['name', 'ASC']] });
+        expect(users.map(user => [user.name, user.city])).to.deep.equal([
+          ['january', 'Copenhagen'],
+          ['july', 'Brussels'],
+        ]);
+      });
+
+      it('matches rows by a unique key whose column name differs from its attribute name', async function () {
+        const Holiday = this.sequelize.define('Holiday', {
+          date: {
+            type: DataTypes.DATEONLY,
+            field: 'holiday_date',
+            unique: true,
+          },
+          title: DataTypes.STRING,
+        });
+        await Holiday.sync({ force: true });
+
+        await Holiday.upsert({ date: '2020-01-01', title: 'New Year' });
+        await Holiday.upsert({ date: '2020-12-25', title: 'Christmas' });
+        await Holiday.upsert({ date: '2020-01-01', title: "New Year's Day" });
+
+        const holidays = await Holiday.findAll({ order: [['date', 'ASC']] });
+        expect(holidays.map(holiday => [holiday.date, holiday.title])).to.deep.equal([
+          ['2020-01-01', "New Year's Day"],
+          ['2020-12-25', 'Christmas'],
+        ]);
+      });
+
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
+        it('supports BIGINT attributes', async function () {
+          const Counter = this.sequelize.define('Counter', {
+            name: {
+              type: DataTypes.STRING,
+              unique: true,
+            },
+            total: DataTypes.BIGINT,
+            previousTotal: { type: DataTypes.BIGINT, columnName: 'previous_total' },
+          });
+          await Counter.sync({ force: true });
+
+          await Counter.upsert({ name: 'visits', total: 5_000_000_000 });
+          await Counter.upsert({
+            name: 'visits',
+            total: 6_000_000_000,
+            previousTotal: 5_000_000_000,
+          });
+
+          const counters = await Counter.findAll();
+          expect(counters).to.have.length(1);
+          expect(String(counters[0].total)).to.equal('6000000000');
+          expect(String(counters[0].previousTotal)).to.equal('5000000000');
+        });
+      }
+
       it('works when indexes are created via indexes array', async function () {
         const User = this.sequelize.define(
           'User',

@@ -69,19 +69,16 @@ export class OracleQuery extends AbstractQuery {
    */
   _convertBindAttributes(bindingDictionary) {
     if (this.model && this.options[bindingDictionary]) {
-      // check against model if we have some BIGINT
-      const keys = Object.keys(this.model.tableAttributes);
-      for (const key of keys) {
-        const keyValue = this.model.tableAttributes[key];
-        if (keyValue.type.getDataTypeId() === 'BIGINT') {
-          const oldBinding = this.options[bindingDictionary][key];
-          if (oldBinding) {
-            this.options[bindingDictionary][key] = {
-              ...oldBinding,
-              type: oracledb.STRING,
-              maxSize: 10_000_000, // TOTALLY ARBITRARY Number to prevent query failure
-            };
-          }
+      const bindings = this.options[bindingDictionary];
+      for (const attribute of this.model.modelDefinition.physicalAttributes.values()) {
+        const binding = bindings[attribute.columnName];
+        if (binding && attribute.type.getDataTypeId() === 'BIGINT') {
+          bindings[attribute.columnName] = {
+            ...binding,
+            type: oracledb.STRING,
+            // PL/SQL can't assign a number to an out bind of more than 32,767 bytes, because that is a CLOB.
+            maxSize: bindingDictionary === 'outBindAttributes' ? 40 : 10_000_000,
+          };
         }
       }
     }
