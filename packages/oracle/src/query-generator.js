@@ -827,9 +827,17 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
 
         // Sanitizes the values given by the user and pushes it to the tuple list using inBindParam function and
         // also generates the inbind position for the sql string for example (:1, :2, :3.....) which is a by product of the push
-        return this.escape(fieldValueHash[key] ?? null, {
+        const value = fieldValueHash[key] ?? null;
+        const type = fieldMappedAttributes[key] ? fieldMappedAttributes[key].type : null;
+
+        // The SQL of the first row is used for all rows, so null needs the same SQL as other values
+        if (value === null && type?._wrapBindParam) {
+          return type._wrapBindParam(inbindParam(null));
+        }
+
+        return this.escape(value, {
           model: options.model,
-          type: fieldMappedAttributes[key] ? fieldMappedAttributes[key].type : null,
+          type,
           bindParam: inbindParam,
         });
       });
@@ -858,7 +866,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       // and return clause else we can skip it
       if (fieldMappedAttributes[key]) {
         // BindDef for the specific column
-        const bindDef = fieldMappedAttributes[key].type._getBindDef(ORACLEDB_CONSTANTS);
+        const { type } = fieldMappedAttributes[key];
+        const bindDef =
+          !allColumns[key] && type._getInBindDef
+            ? type._getInBindDef(ORACLEDB_CONSTANTS)
+            : type._getBindDef(ORACLEDB_CONSTANTS);
         if (allColumns[key]) {
           // Binddef for outbinds
           bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
