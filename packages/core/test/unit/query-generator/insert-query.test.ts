@@ -575,7 +575,10 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           oracle: {
-            sequelize_1: new Date('2011-03-27T10:01:55Z'),
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date('2011-03-27T10:01:55Z'),
+            },
           },
         },
       });
