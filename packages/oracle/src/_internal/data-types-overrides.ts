@@ -156,7 +156,7 @@ export class DATE extends BaseTypes.DATE {
    */
   getBindParamSql(value: AcceptedDate, options: BindParamOptions): string {
     return options.bindParam({
-      type: ORACLEDB_CONSTANTS.DB_TYPE_TIMESTAMP_LTZ,
+      ...this._getBindDef(ORACLEDB_CONSTANTS),
       val: this._sanitize(value),
     });
   }
