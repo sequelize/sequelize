@@ -17,6 +17,7 @@ import {
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
+import { hasForeignKeyReference } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
 import { ORACLEDB_CONSTANTS } from './_internal/bind-definition.js';
@@ -216,7 +217,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       if (dataType.includes('PRIMARY KEY')) {
         // Primary key
         primaryKeys.push(attr);
-        if (/\bREFERENCES\b/.test(dataType)) {
+        if (hasForeignKeyReference(dataType)) {
           const match = dataType.match(/^(.+) (REFERENCES.*)$/);
           attrStr.push(`${attr} ${match[1].replace(/PRIMARY KEY/, '')}`);
 
@@ -225,7 +226,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         } else {
           attrStr.push(`${attr} ${dataType.replace(/PRIMARY KEY/, '').trim()}`);
         }
-      } else if (/\bREFERENCES\b/.test(dataType)) {
+      } else if (hasForeignKeyReference(dataType)) {
         // Foreign key
         const match = dataType.match(/^(.+) (REFERENCES.*)$/);
         attrStr.push(`${attr} ${match[1]}`);
@@ -569,7 +570,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
 
       const definition = attributes[attributeName];
       const addUniqueKey = columns?.[attributeName]?.unique === true;
-      if (/\bREFERENCES\b/.test(definition)) {
+      if (hasForeignKeyReference(definition)) {
         sql.push(this._alterForeignKeyConstraint(definition, table, attributeName));
 
         if (addUniqueKey) {
