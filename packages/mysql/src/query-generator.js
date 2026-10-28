@@ -3,7 +3,10 @@ import { ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-semve
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import { hasForeignKeyReference } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
+import {
+  findForeignKeyReference,
+  hasForeignKeyReference,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { inspect, isPlainObject } from '@sequelize/utils';
 import { MySqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
@@ -128,8 +131,9 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
     for (const attributeName in attributes) {
       const attrName = this.quoteIdentifier(attributeName);
       let definition = attributes[attributeName];
-      if (hasForeignKeyReference(definition, { backslashEscapes: true })) {
-        definition = definition.replace(/.+?(?=REFERENCES)/, '');
+      const referencesIndex = findForeignKeyReference(definition, { backslashEscapes: true });
+      if (referencesIndex !== -1) {
+        definition = definition.slice(referencesIndex);
         constraintString.push(`FOREIGN KEY (${attrName}) ${definition}`);
       } else {
         attrString.push(`${attrName} ${attrName} ${definition}`);
