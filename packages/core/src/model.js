@@ -40,6 +40,7 @@ import * as DataTypes from './data-types';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Col } from './expression-builders/col.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
@@ -3188,6 +3189,29 @@ ${associationOwner._getAssociationDebugList()}`);
   static _injectScope(options) {
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
+
+    // When this model is itself included, the table of the scope owner is no longer named after the model.
+    // Point references to it, in the `on` of the scope's includes, to the alias it has in the query.
+    if (options.parent && options.as && scope.include) {
+      const aliasPath = [options.as];
+      for (let parent = options.parent; parent?.parent; parent = parent.parent) {
+        aliasPath.unshift(parent.as);
+      }
+
+      const ownerAlias = aliasPath.join('->');
+      if (ownerAlias !== this.name) {
+        const visit = include => {
+          if (include.on) {
+            include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+          }
+
+          include.include?.forEach(visit);
+        };
+
+        scope.include.forEach(visit);
+      }
+    }
+
     this._defaultsOptions(options, scope);
   }
 
@@ -4707,4 +4731,37 @@ function combineWheresWithAnd(whereA, whereB) {
   return {
     [Op.and]: [unpackedA, unpackedB].flat(),
   };
+}
+
+function remapOwnerColumns(value, modelName, ownerAlias) {
+  if (value instanceof Col) {
+    const isSingle = value.identifiers.length === 1;
+    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
+    if (first !== modelName || rest.length === 0) {
+      return value;
+    }
+
+    return isSingle ? new Col([ownerAlias, ...rest].join('.')) : new Col(ownerAlias, ...rest);
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
+  }
+
+  if (isPlainObject(value)) {
+    const out = {};
+    for (const key of Reflect.ownKeys(value)) {
+      const item = value[key];
+      if (key === Op.col && typeof item === 'string') {
+        const [first, ...rest] = item.split('.');
+        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
+      } else {
+        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
+      }
+    }
+
+    return out;
+  }
+
+  return value;
 }
