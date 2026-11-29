@@ -88,6 +88,36 @@ class FakePgClient extends EventEmitter {
 }
 
 describe('PostgresConnectionManager#initializeConnection', () => {
+  it('loads the OID catalog in array mode and registers its type parsers', async () => {
+    const sequelize = new Sequelize({
+      dialect: PostgresDialect,
+      pgModule: { Client: FakePgClient } as any,
+    });
+    const { connectionManager } = sequelize.dialect;
+    const connection = await connectionManager.connect({});
+    const queries: Array<string | { rowMode: string }> = [];
+
+    Object.assign(connection, {
+      async query(input: string | { rowMode: string }) {
+        queries.push(input);
+
+        return {
+          rows:
+            typeof input === 'string'
+              ? []
+              : [['hstore', 'b', HSTORE_OID, HSTORE_ARRAY_OID, null, null, null]],
+        };
+      },
+    });
+
+    await connectionManager.initializeConnection(connection);
+
+    expect(queries.at(-1)).to.have.property('rowMode', 'array');
+    expect(
+      connectionManager.getTypeParser(HSTORE_ARRAY_OID, 'text')('{"\\"a\\"=>\\"b\\""}'),
+    ).to.deep.equal([{ a: 'b' }]);
+  });
+
   it('only replaces the placeholder error listener', async () => {
     const sequelize = new Sequelize({
       dialect: PostgresDialect,
