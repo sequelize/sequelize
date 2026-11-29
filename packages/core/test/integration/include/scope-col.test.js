@@ -12,25 +12,25 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       const Foo = sequelize.define(
         'foo',
         {
-          name: { type: DataTypes.TEXT, primaryKey: true },
+          name: { type: DataTypes.STRING, primaryKey: true },
           name2: DataTypes.TEXT,
-          bazId: DataTypes.TEXT,
+          bazId: DataTypes.STRING,
         },
         { timestamps: false },
       );
       const Bar = sequelize.define(
         'bar',
-        { name: { type: DataTypes.TEXT, primaryKey: true }, name2: DataTypes.TEXT },
+        { name: { type: DataTypes.STRING, primaryKey: true }, name2: DataTypes.TEXT },
         { timestamps: false },
       );
       const Baz = sequelize.define(
         'baz',
-        { name: { type: DataTypes.TEXT, primaryKey: true }, quxId: DataTypes.TEXT },
+        { name: { type: DataTypes.STRING, primaryKey: true }, quxId: DataTypes.STRING },
         { timestamps: false },
       );
       const Qux = sequelize.define(
         'qux',
-        { name: { type: DataTypes.TEXT, primaryKey: true } },
+        { name: { type: DataTypes.STRING, primaryKey: true } },
         { timestamps: false },
       );
 
@@ -54,6 +54,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
     for (const [label, makeOn] of [
       ['Op.col', () => ({ name2: { [Op.col]: 'foo.name2' } })],
       ['col()', () => ({ name2: sql.col('foo.name2') })],
+      ['sql.where', () => sql.where(sql.col('foo.name2'), Op.eq, sql.attribute('name2'))],
     ]) {
       it(`resolves ${label} when the scope owner is the queried model`, async function () {
         const models = defineModels(this.sequelize, makeOn());
@@ -83,6 +84,28 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           include: [{ model: models.Baz, include: [{ model: models.Foo }] }],
         });
         expect(qux.bazs[0].foos[0].bar.toJSON()).to.eql({ name: '1', name2: '1' });
+      });
+
+      it(`resolves ${label} when the scope owner is included separately`, async function () {
+        const models = defineModels(this.sequelize, makeOn());
+        await seed(models, this.sequelize);
+
+        const baz = await models.Baz.findOne({
+          where: { name: '1' },
+          include: [{ model: models.Foo, separate: true }],
+        });
+        expect(baz.foos[0].bar.toJSON()).to.eql({ name: '1', name2: '1' });
+      });
+
+      it(`resolves ${label} when the scope owner is included with a limit`, async function () {
+        const models = defineModels(this.sequelize, makeOn());
+        await seed(models, this.sequelize);
+
+        const baz = await models.Baz.findOne({
+          where: { name: '1' },
+          include: [{ model: models.Foo, limit: 1 }],
+        });
+        expect(baz.foos[0].bar.toJSON()).to.eql({ name: '1', name2: '1' });
       });
     }
   });
