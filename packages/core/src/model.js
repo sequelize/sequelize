@@ -28,6 +28,7 @@ import without from 'lodash/without';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types';
+import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import {
   Association,
   BelongsToAssociation,
@@ -41,6 +42,7 @@ import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
+import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
@@ -3192,7 +3194,12 @@ ${associationOwner._getAssociationDebugList()}`);
 
     // When this model is itself included, the table of the scope owner is no longer named after the model.
     // Point references to it, in the `on` of the scope's includes, to the alias it has in the query.
-    if (options.parent && options.as && scope.include) {
+    // A separate fetch runs the scope in its own statement, where this model is the root
+    // and keeps its own name, so references to it must not be remapped. A `limit` on the
+    // include turns it into a separate fetch below.
+    const fetchedSeparately =
+      options.separate === true || (options.limit && options.separate === undefined);
+    if (options.parent && options.as && scope.include && !fetchedSeparately) {
       const aliasPath = [options.as];
       for (let parent = options.parent; parent?.parent; parent = parent.parent) {
         aliasPath.unshift(parent.as);
@@ -4742,6 +4749,18 @@ function remapOwnerColumns(value, modelName, ownerAlias) {
     }
 
     return isSingle ? new Col([ownerAlias, ...rest].join('.')) : new Col(ownerAlias, ...rest);
+  }
+
+  if (value instanceof Where) {
+    const condition = value.where;
+    if (condition instanceof PojoWhere) {
+      return new Where(
+        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
+        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
+      );
+    }
+
+    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
   }
 
   if (Array.isArray(value)) {
