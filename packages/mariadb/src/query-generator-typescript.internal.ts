@@ -225,6 +225,14 @@ export class MariaDbQueryGeneratorTypeScript extends AbstractQueryGenerator {
       )}`;
     }
 
+    if (
+      attribute.onUpdate &&
+      !attribute.references &&
+      /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(attribute.onUpdate)
+    ) {
+      template += ` ON UPDATE ${attribute.onUpdate}`;
+    }
+
     if (attribute.unique === true) {
       template += ' UNIQUE';
     }
