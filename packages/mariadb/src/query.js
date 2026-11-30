@@ -10,7 +10,7 @@ import {
   ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import { markGeneratedDefaultColumn } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
+import { markColumnWithOnUpdateClause } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { inspect } from '@sequelize/utils';
 import forOwn from 'lodash/forOwn';
 import zipObject from 'lodash/zipObject';
@@ -22,17 +22,6 @@ const ER_NO_REFERENCED_ROW = 1452;
 const ER_CANT_DROP_FIELD_OR_KEY = 1091;
 
 const debug = logger.debugContext('sql:mariadb');
-
-const MARIADB_NILADIC_DEFAULT_KEYWORDS = new Set([
-  'CURRENT_TIMESTAMP',
-  'CURRENT_DATE',
-  'CURRENT_TIME',
-  'LOCALTIME',
-  'LOCALTIMESTAMP',
-  'UTC_DATE',
-  'UTC_TIME',
-  'UTC_TIMESTAMP',
-]);
 
 export class MariaDbQuery extends AbstractQuery {
   constructor(connection, sequelize, options) {
@@ -178,18 +167,15 @@ export class MariaDbQuery extends AbstractQuery {
           defaultValue: _result.Default,
           primaryKey: _result.Key === 'PRI',
           autoIncrement:
-            Object.hasOwn(_result, 'Extra') && _result.Extra.toLowerCase() === 'auto_increment',
+            typeof _result.Extra === 'string' && /\bauto_increment\b/i.test(_result.Extra),
           comment: _result.Comment ? _result.Comment : null,
         };
 
-        if (
-          typeof _result.Default === 'string' &&
-          !_result.Default.startsWith("'") &&
-          _result.Default.toUpperCase() !== 'NULL' &&
-          (_result.Default.includes('(') ||
-            MARIADB_NILADIC_DEFAULT_KEYWORDS.has(_result.Default.toUpperCase()))
-        ) {
-          markGeneratedDefaultColumn(result[_result.Field]);
+        if (typeof _result.Extra === 'string') {
+          const onUpdateClause = _result.Extra.match(/\bon update\s+(.+)$/i)?.[1];
+          if (onUpdateClause) {
+            markColumnWithOnUpdateClause(result[_result.Field], onUpdateClause);
+          }
         }
       }
 
