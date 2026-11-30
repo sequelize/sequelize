@@ -8,6 +8,25 @@ const { getTestDialect, getTestDialectTeaser, sequelize } = require('../support'
 const dialect = getTestDialect();
 
 describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
+  if (dialect === 'mssql') {
+    it('updates existing column comments and adds missing ones on alter', async () => {
+      const Item = sequelize.define('Item', {
+        name: { type: DataTypes.STRING, comment: 'Original name' },
+        code: DataTypes.STRING,
+      });
+      await Item.sync();
+
+      Item.modelDefinition.rawAttributes.name.comment = 'Updated name';
+      Item.modelDefinition.rawAttributes.code.comment = 'Item code';
+      Item.modelDefinition.refreshAttributes();
+      await Item.sync({ alter: true });
+
+      const columns = await sequelize.queryInterface.describeTable(Item.table);
+      expect(columns.name.comment).to.equal('Updated name');
+      expect(columns.code.comment).to.equal('Item code');
+    });
+  }
+
   if (['mysql', 'mssql', 'db2', 'ibmi', 'oracle'].includes(dialect)) {
     it('throws a clear error for unique attributes whose type cannot be unique', async () => {
       const Item = sequelize.define(
