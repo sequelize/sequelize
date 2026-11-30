@@ -323,7 +323,9 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       !(
         typeof data.defaultValue === 'string' &&
         typeof data.type === 'string' &&
-        /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(data.defaultValue.trim()) &&
+        /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(
+          data.defaultValue.trim(),
+        ) &&
         /^(?:DATETIME|TIMESTAMP)/i.test(data.type)
       )
     ) {
