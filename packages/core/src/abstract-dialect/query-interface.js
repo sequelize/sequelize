@@ -10,7 +10,14 @@ import uniq from 'lodash/uniq';
 import * as DataTypes from '../data-types';
 import { QueryTypes } from '../enums';
 import { cloneDeep, getObjectFromMap } from '../utils/object';
-import { assertNoReservedBind, combineBinds, resolveDescribedDefaultValue } from '../utils/sql';
+import {
+  assertNoReservedBind,
+  combineBinds,
+  getColumnOnUpdateClause,
+  isGeneratedDefaultColumn,
+  markGeneratedDefaultColumn,
+  resolveDescribedDefaultValue,
+} from '../utils/sql';
 import { AbstractDataType } from './data-types';
 import { AbstractQueryInterfaceInternal } from './query-interface-internal.js';
 import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript';
@@ -309,6 +316,41 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       attrNameBefore
     ];
 
+    if (
+      this.sequelize.dialect.name === 'mariadb' &&
+      data.defaultValue != null &&
+      !isGeneratedDefaultColumn(data) &&
+      !(
+        typeof data.defaultValue === 'string' &&
+        typeof data.type === 'string' &&
+        /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(data.defaultValue.trim()) &&
+        /^(?:DATETIME|TIMESTAMP)/i.test(data.type)
+      )
+    ) {
+      const table = this.queryGenerator.extractTableDetails(tableName);
+      const defaultMetadataResult = await this.sequelize.queryRaw(
+        [
+          'SELECT COLUMN_DEFAULT AS defaultValue',
+          'FROM INFORMATION_SCHEMA.COLUMNS',
+          `WHERE TABLE_SCHEMA = ${this.queryGenerator.escape(table.schema)}`,
+          `AND TABLE_NAME = ${this.queryGenerator.escape(table.tableName)}`,
+          `AND COLUMN_NAME = ${this.queryGenerator.escape(attrNameBefore)}`,
+        ].join(' '),
+        { ...options, type: QueryTypes.SELECT },
+      );
+      const defaultMetadataRows = Array.isArray(defaultMetadataResult?.[0])
+        ? defaultMetadataResult[0]
+        : defaultMetadataResult ?? [];
+      const [defaultMetadata] = defaultMetadataRows;
+
+      if (
+        typeof defaultMetadata?.defaultValue === 'string' &&
+        !/^(['"]).*\1$/s.test(defaultMetadata.defaultValue)
+      ) {
+        markGeneratedDefaultColumn(data);
+      }
+    }
+
     const _options = {};
 
     _options[attrNameAfter] = {
@@ -317,6 +359,11 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       allowNull: data.allowNull,
       defaultValue: resolveDescribedDefaultValue(data),
     };
+
+    const onUpdateClause = getColumnOnUpdateClause(data);
+    if (onUpdateClause) {
+      _options[attrNameAfter].onUpdate = onUpdateClause;
+    }
 
     // fix: a not-null column cannot have null as default value
     if (data.defaultValue === null && !data.allowNull) {
