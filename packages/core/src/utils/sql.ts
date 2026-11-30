@@ -568,6 +568,7 @@ export function createBindParamGenerator(
 }
 
 const generatedDefaultColumns = new WeakSet<object>();
+const columnOnUpdateClauses = new WeakMap<object, string>();
 const MYSQL_MARIADB_TEMPORAL_COLUMN_RE = /^(?:DATETIME|TIMESTAMP)(?:\(\s*\d*\s*\))?$/i;
 const CURRENT_TIMESTAMP_DEFAULT_RE = /^CURRENT_TIMESTAMP(?:\(\s*(\d*)\s*\))?$/i;
 
@@ -589,6 +590,27 @@ export function markGeneratedDefaultColumn(column: object): void {
  */
 export function isGeneratedDefaultColumn(column: object): boolean {
   return generatedDefaultColumns.has(column);
+}
+
+/**
+ * Marks a described column with its automatic ON UPDATE clause.
+ *
+ * @param column The column description object produced while parsing a describe query.
+ * @param onUpdateClause The SQL expression following ON UPDATE.
+ */
+export function markColumnWithOnUpdateClause(column: object, onUpdateClause: string): void {
+  columnOnUpdateClauses.set(column, onUpdateClause);
+}
+
+/**
+ * Returns the automatic ON UPDATE clause from a described column.
+ *
+ * @param column The column description object produced while parsing a describe query.
+ *
+ * @returns The SQL expression following ON UPDATE, if present.
+ */
+export function getColumnOnUpdateClause(column: object): string | undefined {
+  return columnOnUpdateClauses.get(column);
 }
 
 function normalizeMySqlMariaDbCurrentTimestampDefault(
