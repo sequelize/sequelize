@@ -1378,7 +1378,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const modelDefinition = this.modelDefinition;
 
-    this._warnOnInvalidOptions(options, Object.keys(modelDefinition.attributes));
+    this._warnOnInvalidOptions(options, Array.from(modelDefinition.attributes.keys()));
 
     const tableNames = {};
 
