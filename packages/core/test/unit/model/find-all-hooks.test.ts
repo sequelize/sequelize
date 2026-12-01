@@ -68,6 +68,7 @@ describe('Model.findAll hooks', () => {
       User.hooks.addListener(hookName, modelListener);
       sequelize.hooks.addListener(hookName, instanceListener);
 
+      // @ts-expect-error -- findAll accepts `hooks: false` at runtime, FindOptions does not declare it
       await User.findAll({ hooks: false });
 
       expect(modelListener.called).to.equal(false);
@@ -130,6 +131,34 @@ describe('Model.findAll hooks', () => {
     await User.findAll({});
 
     expect(selectStub.firstCall.args[2].limit).to.equal(3);
+  });
+
+  it('does not dispatch the find hooks that have no listener', async () => {
+    const { User } = vars;
+    const modelRuns = sinon.spy(User.hooks, 'runAsync');
+    const instanceRuns = sinon.spy(sequelize.hooks, 'runAsync');
+
+    await User.findAll({ where: { name: 'a' }, include: [{ association: 'tasks' }] });
+
+    const dispatched = [...modelRuns.getCalls(), ...instanceRuns.getCalls()].map(
+      call => call.args[0],
+    );
+    for (const hookName of findHooks) {
+      expect(dispatched, hookName).not.to.include(hookName);
+    }
+  });
+
+  it('only dispatches the find hook that has a listener', async () => {
+    const { User } = vars;
+    User.hooks.addListener('beforeFind', () => {});
+    const modelRuns = sinon.spy(User.hooks, 'runAsync');
+
+    await User.findAll({ where: { name: 'a' } });
+
+    const dispatched = modelRuns.getCalls().map(call => call.args[0]);
+    expect(
+      dispatched.filter(name => (findHooks as readonly string[]).includes(name)),
+    ).to.deep.equal(['beforeFind']);
   });
 
   it('works without any listener', async () => {
