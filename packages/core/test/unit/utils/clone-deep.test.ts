@@ -3,6 +3,7 @@ import { cloneDeep } from '@sequelize/core/_non-semver-use-at-your-own-risk_/uti
 import { expect } from 'chai';
 import cloneDeepWith from 'lodash/cloneDeepWith';
 import isPlainObject from 'lodash/isPlainObject';
+import { runInNewContext } from 'node:vm';
 import { sequelize } from '../../support';
 
 // The implementation cloneDeep had before it stopped using lodash. The new one must give the same result.
@@ -100,6 +101,21 @@ function makeCases(): Record<string, unknown> {
   // eslint-disable-next-line no-sparse-arrays -- a hole must become undefined, like lodash
   const sparse = [1, , 3];
 
+  // plain for lodash, with options on its prototype: the prototype must be kept
+  const inherited = Object.create({ constructor: Object, where: { id: 1 } });
+  inherited.limit = 1;
+
+  // these inherit from Object.prototype but are not plain for lodash: kept by reference
+  const argumentsObject = (function getArguments(..._values: unknown[]) {
+    // eslint-disable-next-line prefer-rest-params -- an arguments object is what is tested
+    return arguments;
+  })(1, { a: 2 });
+  const tagged = { a: 1 };
+  Object.defineProperty(tagged, Symbol.toStringTag, { value: 'Opaque' });
+
+  // plain objects from another realm
+  const crossRealm = runInNewContext('({ where: { a: [1, { b: 2 }] } })');
+
   return {
     where: { where: { [Op.or]: [{ a: 1 }, { b: { [Op.gt]: date } }], [Op.and]: [] }, model: User },
     include: { include: [{ model: User, as: 'x', where: { [Op.not]: { z: null } }, include: [] }] },
@@ -124,6 +140,10 @@ function makeCases(): Record<string, unknown> {
     regexpResult: /(a)(b)?/.exec('xab'),
     nested: [[[{ deep: [[[1]]] }]]],
     primitives: [1, 'a', true, null, undefined, 10n, Symbol.for('s')],
+    inherited: { options: inherited },
+    argumentsObject: { args: argumentsObject },
+    tagged: { tagged },
+    crossRealm,
   };
 }
 
@@ -150,7 +170,7 @@ describe('cloneDeep', () => {
 
     clone.include[0].where.a = 2;
     clone.include[0].attributes.push('b');
-    clone[Op.or].push({ c: 1 });
+    clone[Op.or].push({ b: 2 });
 
     expect(source).to.deep.equal({
       include: [{ where: { a: 1 }, attributes: ['a'] }],
@@ -158,6 +178,30 @@ describe('cloneDeep', () => {
     });
     expect(clone.include).not.to.equal(source.include);
     expect(clone.include[0]).not.to.equal(source.include[0]);
+  });
+
+  it('keeps the prototype of a plain object, so inherited options stay visible', () => {
+    const options = Object.create({ constructor: Object, where: { id: 1 } });
+    options.limit = 1;
+    const clone = cloneDeep(options);
+
+    expect(clone).not.to.equal(options);
+    expect(Object.getPrototypeOf(clone)).to.equal(Object.getPrototypeOf(options));
+    expect(clone.where).to.deep.equal({ id: 1 });
+    expect(clone.limit).to.equal(1);
+  });
+
+  it('keeps arguments objects and objects with a Symbol.toStringTag by reference, like lodash', () => {
+    const args = (function getArguments(..._values: unknown[]) {
+      // eslint-disable-next-line prefer-rest-params -- an arguments object is what is tested
+      return arguments;
+    })(1);
+    const tagged = {};
+    Object.defineProperty(tagged, Symbol.toStringTag, { value: 'Opaque' });
+    const clone = cloneDeep({ args, tagged });
+
+    expect(clone.args).to.equal(args);
+    expect(clone.tagged).to.equal(tagged);
   });
 
   it('keeps operator symbols as keys', () => {

@@ -135,9 +135,16 @@ function cloneValue(
 function isPlainObjectFast(value: object): boolean {
   const proto = Object.getPrototypeOf(value);
 
-  // the common case, without lodash's constructor source comparison
-  if (proto === Object.prototype || proto === null) {
-    return typeof value === 'object';
+  // The common case, without lodash's tag lookup and constructor source comparison.
+  // `arguments` objects and objects with a Symbol.toStringTag can inherit from Object.prototype too,
+  // but lodash does not consider them plain, so they go through the full check.
+  if (
+    (proto === Object.prototype || proto === null) &&
+    typeof value === 'object' &&
+    !(Symbol.toStringTag in value) &&
+    !Object.hasOwn(value, 'callee')
+  ) {
+    return true;
   }
 
   return isPlainObject(value);
@@ -168,6 +175,27 @@ function cloneArray(value: unknown[], onlyPlain: boolean, state: CloneState): un
   return result;
 }
 
+// Same target as lodash (`initCloneObject`): a plain object for Object.prototype and null-prototype
+// objects, for functions, and for objects without a constructor or that are a prototype themselves;
+// otherwise an object with the same prototype, so inherited properties stay visible.
+function createCloneTarget(value: object): Record<PropertyKey, unknown> {
+  if (typeof value === 'function') {
+    return {};
+  }
+
+  const proto = Object.getPrototypeOf(value);
+  if (proto === Object.prototype || proto === null) {
+    return {};
+  }
+
+  const constructor = (value as { constructor?: unknown }).constructor;
+  if (typeof constructor !== 'function' || constructor.prototype === value) {
+    return {};
+  }
+
+  return Object.create(proto);
+}
+
 function cloneObjectProperties(value: object, onlyPlain: boolean, state: CloneState): object {
   state.seen ??= new Map();
   const existing = state.seen.get(value);
@@ -175,8 +203,7 @@ function cloneObjectProperties(value: object, onlyPlain: boolean, state: CloneSt
     return existing as object;
   }
 
-  // lodash also returns an object inheriting from Object.prototype for null-prototype objects
-  const result: Record<PropertyKey, unknown> = {};
+  const result = createCloneTarget(value);
   state.seen.set(value, result);
 
   for (const key of Object.keys(value)) {
