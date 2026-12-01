@@ -13,24 +13,21 @@ describe('Model.findAll with separate includes', () => {
     const Task = sequelize.define('Task', { title: DataTypes.STRING }, { timestamps: false });
     const Comment = sequelize.define('Comment', { body: DataTypes.STRING }, { timestamps: false });
 
-    User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
-    Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
+    const tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+    const comments = Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
 
-    return { User, Task, Comment };
+    return { User, Task, Comment, tasks, comments };
   });
 
   afterEach(() => {
     sinon.restore();
   });
 
-  function stubSelect(rows: object[], include: object[]) {
+  function stubSelect(rows: Array<Record<string, unknown>>, include: object[]) {
     const { User } = vars;
-    const built = User.bulkBuild(rows, {
-      isNewRecord: false,
-      raw: true,
-      model: User,
-      include,
-    });
+    // `model` is an internal option: the select query passes it when building its results
+    const buildOptions = { isNewRecord: false, raw: true, model: User, include };
+    const built = User.bulkBuild(rows, buildOptions);
 
     return sinon.stub(sequelize.queryInterface, 'select').resolves(built);
   }
@@ -45,8 +42,8 @@ describe('Model.findAll with separate includes', () => {
       ],
       [{ model: Task, as: 'tasks', include: [{ model: Comment, as: 'comments' }] }],
     );
-    const tasksGet = sinon.spy(User.associations.tasks, 'get');
-    const commentsGet = sinon.spy(Task.associations.comments, 'get');
+    const tasksGet = sinon.spy(vars.tasks, 'get');
+    const commentsGet = sinon.spy(vars.comments, 'get');
 
     const users = await User.findAll({ include });
 
@@ -66,7 +63,7 @@ describe('Model.findAll with separate includes', () => {
       [],
     );
     const tasksGet = sinon
-      .stub(User.associations.tasks, 'get')
+      .stub(vars.tasks, 'get')
       .resolves(new Map([[1, [Task.build({ id: 10, title: 't' }, { isNewRecord: false })]]]));
 
     const users = await User.findAll({ include: [{ association: 'tasks', separate: true }] });
@@ -95,7 +92,7 @@ describe('Model.findAll with separate includes', () => {
       include,
     );
     const commentsGet = sinon
-      .stub(Task.associations.comments, 'get')
+      .stub(vars.comments, 'get')
       .resolves(new Map([[11, [Comment.build({ id: 100, body: 'c' }, { isNewRecord: false })]]]));
 
     const users = await User.findAll({
@@ -119,7 +116,7 @@ describe('Model.findAll with separate includes', () => {
     const { User } = vars;
     const rows = [{ id: 1, name: 'a' }];
     sinon.stub(sequelize.queryInterface, 'select').resolves(rows);
-    const tasksGet = sinon.spy(User.associations.tasks, 'get');
+    const tasksGet = sinon.spy(vars.tasks, 'get');
 
     const result = await User.findAll({
       include: [{ association: 'tasks', separate: true }],
