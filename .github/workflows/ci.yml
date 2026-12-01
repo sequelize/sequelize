@@ -23,7 +23,10 @@ jobs:
       matrix:
         node-version: [22, 24, 26]
     name: Upload install and build artifact (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 until the IBM Db2 CLI driver used by ibm_db works on ubuntu-26.04: it needs libxml2.so.2,
+    # which ubuntu-26.04 replaced with libxml2.so.16 (https://github.com/ibmdb/node-ibm_db/issues/1083).
+    # The artifact is built here so that native modules also load on the 24.04 jobs below.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -74,7 +77,8 @@ jobs:
       matrix:
         node-version: [22, 24, 26]
     name: Unit test all dialects (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
+    # loads @sequelize/db2 (ibm_db), see install-and-build
+    runs-on: ubuntu-24.04
     needs: lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -276,7 +280,8 @@ jobs:
         database-version: [oldest, latest]
         dialect: [mysql, mariadb, db2, oracle]
     name: ${{ matrix.dialect }} ${{ matrix.database-version }} (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
+    # db2 loads ibm_db, see install-and-build
+    runs-on: ${{ matrix.dialect == 'db2' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     needs: [unit-test, test-typings]
     env:
       DIALECT: ${{ matrix.dialect }}
