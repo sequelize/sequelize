@@ -1,15 +1,30 @@
-import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  NonAttribute,
+} from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import { sequelize } from '../../support';
+
+// `attributes` is an internal build option (the select query passes it) and `_options` internal instance
+// state, so neither is part of the public types.
+function attributesOption(attributes: unknown[]): any {
+  return { attributes, raw: true, isNewRecord: false };
+}
+
+function storedAttributes(instance: Model): string[] {
+  return (instance as unknown as { _options: { attributes: string[] } })._options.attributes;
+}
 
 describe('Model.build own properties and attributes', () => {
   describe('class fields that shadow attributes', () => {
     class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Article>> {
       // A real class field (not `declare`) defines an own property that hides the attribute accessor.
-      title = 'class field default';
+      title: CreationOptional<string> = 'class field default';
       // A class field that is not an attribute must be kept.
-      notAnAttribute = 'kept';
+      notAnAttribute: NonAttribute<string> = 'kept';
       declare id: number;
     }
 
@@ -61,15 +76,12 @@ describe('Model.build own properties and attributes', () => {
         { timestamps: false },
       );
 
-      const user = User.build(
-        { name: 'Ada' },
-        { attributes: [['name', 'name'], 'id'] as any, raw: true, isNewRecord: false },
-      );
+      const user = User.build({ name: 'Ada' }, attributesOption([['name', 'name'], 'id']));
 
-      expect(user._options.attributes).to.deep.equal(['name', 'id']);
+      expect(storedAttributes(user)).to.deep.equal(['name', 'id']);
     });
 
-    it('keeps already normalized attributes as they are', () => {
+    it('keeps its own copy of the attributes array passed to build', () => {
       const User = sequelize.define(
         'BuildAttributesUser2',
         { name: DataTypes.STRING },
@@ -77,9 +89,11 @@ describe('Model.build own properties and attributes', () => {
       );
       const attributes = ['id', 'name'];
 
-      const user = User.build({ name: 'Ada' }, { attributes, raw: true, isNewRecord: false });
+      const user = User.build({ name: 'Ada' }, attributesOption(attributes));
+      attributes.length = 0;
 
-      expect(user._options.attributes).to.deep.equal(['id', 'name']);
+      expect(storedAttributes(user)).not.to.equal(attributes);
+      expect(storedAttributes(user)).to.deep.equal(['id', 'name']);
       expect(user.get('name')).to.equal('Ada');
     });
 
@@ -90,13 +104,12 @@ describe('Model.build own properties and attributes', () => {
         { timestamps: false },
       );
 
-      const users = User.bulkBuild([{ name: 'a' }, { name: 'b' }], {
-        attributes: [['name', 'name'], 'id'] as any,
-        raw: true,
-        isNewRecord: false,
-      });
+      const users = User.bulkBuild(
+        [{ name: 'a' }, { name: 'b' }],
+        attributesOption([['name', 'name'], 'id']),
+      );
 
-      expect(users.map(user => user._options.attributes)).to.deep.equal([
+      expect(users.map(user => storedAttributes(user))).to.deep.equal([
         ['name', 'id'],
         ['name', 'id'],
       ]);

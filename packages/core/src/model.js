@@ -179,9 +179,7 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    // bulkBuild already normalized the attributes of query results, so only map (one new array per instance)
-    // when there is something left to normalize.
-    if (options.attributes && options.attributes.some(attribute => Array.isArray(attribute))) {
+    if (options.attributes) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
