@@ -87,6 +87,13 @@ function makeCases(): Record<string, unknown> {
 
   withClone.clone = () => 'cloned';
 
+  // clone() without a result: lodash keeps a nested function by reference and copies the own
+  // enumerable properties of a root one
+  function cloneReturnsUndefined() {}
+
+  cloneReturnsUndefined.clone = () => undefined;
+  cloneReturnsUndefined.flag = { a: 1 };
+
   function withProps() {}
 
   withProps.nested = { a: 1 };
@@ -131,7 +138,8 @@ function makeCases(): Record<string, unknown> {
       set: new Set([1]),
       regexp: /x/,
     },
-    functions: { withClone, withProps, arrow: () => 1, model: User },
+    functions: { withClone, withProps, arrow: () => 1, model: User, cloneReturnsUndefined },
+    rootCloneReturnsUndefined: cloneReturnsUndefined,
     nullPrototype,
     nonEnumerable,
     cyclic,

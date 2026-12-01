@@ -120,8 +120,12 @@ function cloneValue(
   }
 
   // Preserve special data-types like `fn` across clones.
+  // When clone() returns undefined, lodash fell back to its default handling (below), so do the same.
   if (value && typeof (value as any).clone === 'function') {
-    return (value as any).clone();
+    const cloned = (value as any).clone();
+    if (cloned !== undefined) {
+      return cloned;
+    }
   }
 
   if (typeof value === 'function' && isRoot) {
