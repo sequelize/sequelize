@@ -3619,6 +3619,27 @@ Instead of specifying a Model, either:
         // If raw, .changed() shouldn't be true
         this._previousDataValues = { ...this.dataValues };
       } else {
+        // For a row that comes straight from the database (raw + comesFromDatabase), calling `set` per key
+        // would only end up assigning the value: custom setters, primary key and read-only checks,
+        // sanitizing and change tracking are all skipped for it. So assign directly, and only send
+        // includes through `_setInclude`, like `set` does. A model that overrides `set` keeps getting called.
+        const setOne =
+          options.raw && options.comesFromDatabase && this.set === Model.prototype.set
+            ? (k, v) => {
+                if (
+                  this._options &&
+                  this._options.include &&
+                  this._options.includeNames.includes(k)
+                ) {
+                  this._setInclude(k, v, options);
+                } else {
+                  this.dataValues[k] = v;
+                }
+              }
+            : (k, v) => {
+                this.set(k, v, options);
+              };
+
         // Loop and call set
         if (options.attributes) {
           const setKeys = data => {
@@ -3627,7 +3648,7 @@ Instead of specifying a Model, either:
                 continue;
               }
 
-              this.set(k, values[k], options);
+              setOne(k, values[k]);
             }
           };
 
@@ -3643,7 +3664,7 @@ Instead of specifying a Model, either:
           }
         } else {
           for (const key in values) {
-            this.set(key, values[key], options);
+            setOne(key, values[key]);
           }
         }
 
