@@ -2,7 +2,6 @@ import type { ReadonlyMapLike } from '@sequelize/utils';
 import { SetView, combinedIterator, map, pojo } from '@sequelize/utils';
 // @ts-expect-error -- lodash/_baseIsNative is not recognized as a separate module for @types/lodash
 import baseIsNative from 'lodash/_baseIsNative';
-import cloneDeepWith from 'lodash/cloneDeepWith';
 import forOwn from 'lodash/forOwn';
 import getValue from 'lodash/get';
 import isEqual from 'lodash/isEqual';
@@ -76,24 +75,136 @@ export function merge(...args: object[]): object {
   return result;
 }
 
+/**
+ * Deep-clones arrays and plain objects (string and enumerable symbol keys, such as operators).
+ * Anything else that is an object (model classes, instances, SQL expressions, dates…) is kept by reference.
+ * Functions with a `clone` method are cloned with it, unless `onlyPlain` is set.
+ *
+ * This gives the same result as `_.cloneDeepWith` with the customizer it used to pass, but without lodash's generic
+ * machinery (tag lookups, its Stack, assignValue). It runs on the options of every finder call, so it is on the hot path.
+ *
+ * @param obj
+ * @param onlyPlain
+ */
 export function cloneDeep<T>(obj: T, onlyPlain?: boolean): T {
-  return cloneDeepWith(obj, elem => {
-    // Do not try to customize cloning of arrays or POJOs
-    if (Array.isArray(elem) || isPlainObject(elem)) {
-      return;
-    }
+  return cloneValue(obj, onlyPlain === true, { seen: undefined }, true) as T;
+}
 
-    // If we specified to clone only plain objects & arrays, we ignore everything else
-    // In any case, don't clone stuff that's an object, but not a plain one - fx example sequelize models and instances
-    if (onlyPlain || typeof elem === 'object') {
-      return elem;
-    }
+interface CloneState {
+  // created lazily: most option objects have no shared or cyclic references
+  seen: Map<object, unknown> | undefined;
+}
 
-    // Preserve special data-types like `fn` across clones. _.get() is used for checking up the prototype chain
-    if (elem && typeof elem.clone === 'function') {
-      return elem.clone();
+function cloneValue(
+  value: unknown,
+  onlyPlain: boolean,
+  state: CloneState,
+  isRoot: boolean,
+): unknown {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return cloneArray(value, onlyPlain, state);
+  }
+
+  if (isPlainObjectFast(value)) {
+    return cloneObjectProperties(value, onlyPlain, state);
+  }
+
+  // If we specified to clone only plain objects & arrays, we ignore everything else
+  // In any case, don't clone stuff that's an object, but not a plain one - fx example sequelize models and instances
+  if (onlyPlain || typeof value === 'object') {
+    return value;
+  }
+
+  // Preserve special data-types like `fn` across clones.
+  if (value && typeof (value as any).clone === 'function') {
+    return (value as any).clone();
+  }
+
+  if (typeof value === 'function' && isRoot) {
+    // lodash turns a top-level function into a plain object holding its own enumerable properties
+    return cloneObjectProperties(value, onlyPlain, state);
+  }
+
+  return value;
+}
+
+function isPlainObjectFast(value: object): boolean {
+  const proto = Object.getPrototypeOf(value);
+
+  // the common case, without lodash's constructor source comparison
+  if (proto === Object.prototype || proto === null) {
+    return typeof value === 'object';
+  }
+
+  return isPlainObject(value);
+}
+
+function cloneArray(value: unknown[], onlyPlain: boolean, state: CloneState): unknown[] {
+  state.seen ??= new Map();
+  const existing = state.seen.get(value);
+  if (existing !== undefined) {
+    return existing as unknown[];
+  }
+
+  const length = value.length;
+  // keeps array subclasses, like lodash
+  const result: unknown[] = new (value.constructor as ArrayConstructor)(length);
+  state.seen.set(value, result);
+
+  // the result of RegExp#exec carries `index` and `input`, lodash copies them
+  if (length > 0 && typeof value[0] === 'string' && Object.hasOwn(value, 'index')) {
+    (result as any).index = (value as any).index;
+    (result as any).input = (value as any).input;
+  }
+
+  for (let i = 0; i < length; i++) {
+    result[i] = cloneValue(value[i], onlyPlain, state, false);
+  }
+
+  return result;
+}
+
+function cloneObjectProperties(value: object, onlyPlain: boolean, state: CloneState): object {
+  state.seen ??= new Map();
+  const existing = state.seen.get(value);
+  if (existing !== undefined) {
+    return existing as object;
+  }
+
+  // lodash also returns an object inheriting from Object.prototype for null-prototype objects
+  const result: Record<PropertyKey, unknown> = {};
+  state.seen.set(value, result);
+
+  for (const key of Object.keys(value)) {
+    assignProperty(result, key, cloneValue((value as any)[key], onlyPlain, state, false));
+  }
+
+  for (const symbol of Object.getOwnPropertySymbols(value)) {
+    if (Object.prototype.propertyIsEnumerable.call(value, symbol)) {
+      result[symbol] = cloneValue((value as any)[symbol], onlyPlain, state, false);
     }
-  });
+  }
+
+  return result;
+}
+
+function assignProperty(target: Record<PropertyKey, unknown>, key: string, value: unknown): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      configurable: true,
+      enumerable: true,
+      value,
+      writable: true,
+    });
+
+    return;
+  }
+
+  target[key] = value;
 }
 
 /**
