@@ -1,4 +1,9 @@
-import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import type {
+  BuildOptions,
+  InferAttributes,
+  InferCreationAttributes,
+  SetOptions,
+} from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -6,7 +11,18 @@ import { beforeAll2, sequelize } from '../../support';
 
 // Rows built from query results (raw + comesFromDatabase) have their values assigned directly instead of
 // going through `set(key, value)` once per attribute. These tests pin down that it behaves exactly like before.
-const fromDatabase = { raw: true, isNewRecord: false, comesFromDatabase: true } as const;
+// `comesFromDatabase` and `attributes` are internal build options: the select query passes them when it
+// builds its results, they are not part of BuildOptions.
+function fromDatabase(attributes?: string[]): BuildOptions {
+  const options = { raw: true, isNewRecord: false, comesFromDatabase: true };
+
+  return (attributes ? { ...options, attributes } : options) as BuildOptions;
+}
+
+// internal instance state read by these tests
+function previousDataValues(instance: Model): object {
+  return (instance as unknown as { _previousDataValues: object })._previousDataValues;
+}
 
 describe('Model.build from database rows', () => {
   const vars = beforeAll2(() => {
@@ -72,7 +88,7 @@ describe('Model.build from database rows', () => {
       createdAt,
     };
 
-    const user = User.build(row, { ...fromDatabase, attributes: Object.keys(row) });
+    const user = User.build(row, fromDatabase(Object.keys(row)));
 
     expect(user.dataValues).to.deep.equal(row);
     expect(user.get('createdAt')).to.equal(createdAt);
@@ -82,10 +98,7 @@ describe('Model.build from database rows', () => {
   it('does not call attribute setters (they already did not run for raw rows)', () => {
     const { User, setterSpy } = vars;
 
-    const user = User.build(
-      { id: 1, email: 'ADA@EXAMPLE.COM' },
-      { ...fromDatabase, attributes: ['id', 'email'] },
-    );
+    const user = User.build({ id: 1, email: 'ADA@EXAMPLE.COM' }, fromDatabase(['id', 'email']));
 
     expect(setterSpy.called).to.equal(false);
     expect(user.getDataValue('email')).to.equal('ADA@EXAMPLE.COM');
@@ -96,7 +109,7 @@ describe('Model.build from database rows', () => {
 
     const user = User.build(
       { id: 1, name: 'Ada', nickname: 'ada' },
-      { ...fromDatabase, attributes: ['id', 'name', 'nickname'] },
+      fromDatabase(['id', 'name', 'nickname']),
     );
 
     expect(user.get('nickname')).to.equal('@ada');
@@ -107,12 +120,12 @@ describe('Model.build from database rows', () => {
     const { User } = vars;
     const row = { id: 1, name: 'Ada', isActive: false };
 
-    const user = User.build(row, { ...fromDatabase, attributes: Object.keys(row) });
+    const user = User.build(row, fromDatabase(Object.keys(row)));
 
     expect(user.changed()).to.equal(false);
     expect(user.previous()).to.deep.equal({});
-    expect(user._previousDataValues).to.deep.equal(row);
-    expect(user._previousDataValues).not.to.equal(user.dataValues);
+    expect(previousDataValues(user)).to.deep.equal(row);
+    expect(previousDataValues(user)).not.to.equal(user.dataValues);
 
     user.set('name', 'Grace');
     expect(user.changed()).to.deep.equal(['name']);
@@ -122,10 +135,7 @@ describe('Model.build from database rows', () => {
   it('skips attributes whose value is undefined when attributes are listed', () => {
     const { User } = vars;
 
-    const user = User.build(
-      { id: 1, name: undefined },
-      { ...fromDatabase, attributes: ['id', 'name'] },
-    );
+    const user = User.build({ id: 1, name: undefined }, fromDatabase(['id', 'name']));
 
     expect(Object.hasOwn(user.dataValues, 'name')).to.equal(false);
   });
@@ -133,7 +143,7 @@ describe('Model.build from database rows', () => {
   it('assigns every key, undefined included, when no attributes are listed', () => {
     const { User } = vars;
 
-    const user = User.build({ id: 1, name: undefined, isActive: true }, fromDatabase);
+    const user = User.build({ id: 1, name: undefined, isActive: true }, fromDatabase());
 
     expect(Object.hasOwn(user.dataValues, 'name')).to.equal(true);
     expect(user.dataValues.isActive).to.equal(true);
@@ -144,7 +154,7 @@ describe('Model.build from database rows', () => {
 
     const user = User.build(
       { id: 1, name: 'Ada', unknown: 'x', fullName: 'kept' },
-      { ...fromDatabase, attributes: ['id', 'name'] },
+      fromDatabase(['id', 'name']),
     );
 
     expect(user.dataValues).to.deep.equal({ id: 1, name: 'Ada', fullName: 'kept' });
@@ -155,7 +165,7 @@ describe('Model.build from database rows', () => {
 
     const user = User.build(
       { id: 1, createdAt: '2026-01-01 00:00:00+00' },
-      { ...fromDatabase, attributes: ['id', 'createdAt'] },
+      fromDatabase(['id', 'createdAt']),
     );
 
     expect(user.getDataValue('createdAt')).to.equal('2026-01-01 00:00:00+00');
@@ -173,7 +183,7 @@ describe('Model.build from database rows', () => {
           { id: 11, title: 'b' },
         ],
       },
-      { ...fromDatabase, include: [{ association: 'tasks' }] },
+      { ...fromDatabase(), include: [{ association: 'tasks' }] },
     );
 
     const tasks = user.get('tasks') as Array<InstanceType<typeof Task>>;
@@ -195,12 +205,13 @@ describe('Model.build from database rows', () => {
       createdAt: new Date(5),
     };
 
-    const direct = User.build(row, { ...fromDatabase, attributes: Object.keys(row) });
+    const direct = User.build(row, fromDatabase(Object.keys(row)));
 
     // the old path: raw, not from the database, then mark it as persisted like the query would
     const perKey = User.build({}, { raw: true, isNewRecord: false });
     for (const [key, value] of Object.entries(row)) {
-      perKey.set(key, value, { raw: true, comesFromDatabase: true });
+      // `comesFromDatabase` is an internal set option
+      perKey.set(key, value, { raw: true, comesFromDatabase: true } as SetOptions);
     }
 
     expect(direct.dataValues).to.deep.equal(perKey.dataValues);
@@ -236,10 +247,7 @@ describe('Model.build from database rows', () => {
     it('keeps calling the overridden set for every attribute', () => {
       OverridingUser.calls = [];
 
-      const user = OverridingUser.build(
-        { id: 1, name: 'Ada' },
-        { ...fromDatabase, attributes: ['id', 'name'] },
-      );
+      const user = OverridingUser.build({ id: 1, name: 'Ada' }, fromDatabase(['id', 'name']));
 
       expect(OverridingUser.calls).to.deep.equal(['id', 'name']);
       expect(user.get('name')).to.equal('Ada');
