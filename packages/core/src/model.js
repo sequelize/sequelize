@@ -1424,16 +1424,16 @@ ${associationOwner._getAssociationDebugList()}`);
       _validateIncludedElements(options, tableNames);
 
       // If we're not raw, we have to make sure we include the primary key for de-duplication
-      // (read once: the getter copies the primary key set into a new array on every access)
-      const primaryKeyAttribute = this.primaryKeyAttribute;
-      if (
-        options.attributes &&
-        !options.raw &&
-        primaryKeyAttribute &&
-        !options.attributes.includes(primaryKeyAttribute) &&
-        (!options.group || !options.hasSingleAssociation || options.hasMultiAssociation)
-      ) {
-        options.attributes = [primaryKeyAttribute].concat(options.attributes);
+      if (options.attributes && !options.raw) {
+        // (read once: the getter copies the primary key set into a new array on every access)
+        const primaryKeyAttribute = this.primaryKeyAttribute;
+        if (
+          primaryKeyAttribute &&
+          !options.attributes.includes(primaryKeyAttribute) &&
+          (!options.group || !options.hasSingleAssociation || options.hasMultiAssociation)
+        ) {
+          options.attributes = [primaryKeyAttribute].concat(options.attributes);
+        }
       }
     }
 

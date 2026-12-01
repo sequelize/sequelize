@@ -3,6 +3,11 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { beforeAll2, sequelize } from '../../support';
 
+// _warnOnInvalidOptions is a private method that is not part of the typings
+type PrivateModelStatic = {
+  _warnOnInvalidOptions(options: unknown, validColumnNames?: string[]): void;
+};
+
 describe('Model.findAll option defaults and checks', () => {
   const vars = beforeAll2(() => {
     sequelize.removeAllModels();
@@ -44,7 +49,8 @@ describe('Model.findAll option defaults and checks', () => {
         const listener = sinon.spy();
         User.hooks.addListener('beforeFindAfterOptions', listener);
 
-        await User.findAll({ hooks: hooks as any });
+        // `hooks` is accepted at runtime but not declared in FindOptions
+        await User.findAll({ hooks } as any);
 
         expect(listener.called).to.equal(false);
         const select = sequelize.queryInterface.select as sinon.SinonStub;
@@ -92,7 +98,9 @@ describe('Model.findAll option defaults and checks', () => {
       const { User } = vars;
       const warn = sinon.stub(console, 'warn');
 
-      User._warnOnInvalidOptions({ nickname: 'a' } as any, ['nickname']);
+      (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ nickname: 'a' }, [
+        'nickname',
+      ]);
 
       expect(warn.calledOnce).to.equal(true);
       expect(String(warn.firstCall.args[0])).to.include('Model attributes (nickname)');
@@ -102,7 +110,10 @@ describe('Model.findAll option defaults and checks', () => {
       const { User } = vars;
       const warn = sinon.stub(console, 'warn');
 
-      User._warnOnInvalidOptions({ nickname: 'a', where: { name: 'b' } } as any, ['nickname']);
+      (User as unknown as PrivateModelStatic)._warnOnInvalidOptions(
+        { nickname: 'a', where: { name: 'b' } },
+        ['nickname'],
+      );
 
       expect(warn.called).to.equal(false);
     });
@@ -111,8 +122,8 @@ describe('Model.findAll option defaults and checks', () => {
       const { User } = vars;
       const warn = sinon.stub(console, 'warn');
 
-      User._warnOnInvalidOptions(undefined as any, ['name']);
-      User._warnOnInvalidOptions(new Map() as any, ['name']);
+      (User as unknown as PrivateModelStatic)._warnOnInvalidOptions(undefined, ['name']);
+      (User as unknown as PrivateModelStatic)._warnOnInvalidOptions(new Map(), ['name']);
 
       expect(warn.called).to.equal(false);
     });
