@@ -179,7 +179,9 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    if (options.attributes) {
+    // bulkBuild already normalized the attributes of query results, so only map (one new array per instance)
+    // when there is something left to normalize.
+    if (options.attributes && options.attributes.some(attribute => Array.isArray(attribute))) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
@@ -1858,8 +1860,13 @@ ${associationOwner._getAssociationDebugList()}`);
     // Our Model class adds getters and setters for attributes on the prototype,
     // so they can be shadowed by native class properties that are defined on the class that extends Model (See #14300).
     // This deletes the instance properties, to un-shadow the getters and setters.
-    for (const attributeName of this.modelDefinition.attributes.keys()) {
-      delete instance[attributeName];
+    // Only own properties can shadow them, and an instance has a handful of those while a model can have
+    // many attributes, so this walks the own properties instead of every attribute (same deletions).
+    const attributes = this.modelDefinition.attributes;
+    for (const propertyName of Object.getOwnPropertyNames(instance)) {
+      if (attributes.has(propertyName)) {
+        delete instance[propertyName];
+      }
     }
 
     // If there are associations in the instance, we assign them as properties on the instance
