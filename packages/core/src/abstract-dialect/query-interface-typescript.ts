@@ -467,6 +467,13 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * - FOREIGN KEY
    * - PRIMARY KEY
    *
+   * If `name` is omitted, Sequelize generates a name from the table name and
+   * the underscore-joined fields: `<table>_<fields>_ck` for CHECK,
+   * `<table>_<fields>_uk` for UNIQUE, `<table>_<fields>_df` for DEFAULT, and
+   * `<table>_<fields>_pk` for PRIMARY KEY. Foreign keys also include the
+   * referenced table: `<table>_<fields>_<referencedTable>_fk`.
+   * Provide `name` explicitly when any field is a SQL expression.
+   *
    * @example UNIQUE
    * ```ts
    * queryInterface.addConstraint('Users', {
