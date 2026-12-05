@@ -1587,7 +1587,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
 
     // article.hasLabels returns false for db2 despite article has label
-    // Problably due to binary id. Hence, disabling it for db2 dialect
+    // Probably due to binary id. Hence, disabling it for db2 dialect
     if (dialect !== 'db2') {
       it('answers true for labels that have been assigned', async function () {
         const [article, label] = await Promise.all([
@@ -2117,8 +2117,8 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         ]);
 
         await task.addUser(user, { through: { status: 'pending' } }); // Create without transaction, so the old value is
-        // accesible from outside the transaction
-        await task.addUser(user, { transaction: t, through: { status: 'completed' } }); // Add an already exisiting user in
+        // accessible from outside the transaction
+        await task.addUser(user, { transaction: t, through: { status: 'completed' } }); // Add an already existing user in
         // a transaction, updating a value
         // in the join table
 

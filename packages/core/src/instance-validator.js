@@ -334,7 +334,7 @@ export class InstanceValidator {
   }
 
   /**
-   * Prepare and invoke a build-in validator.
+   * Prepare and invoke a built-in validator.
    *
    * @private
    *

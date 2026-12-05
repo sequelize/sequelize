@@ -4137,7 +4137,7 @@ Caused by: "undefined" cannot be escaped`),
 
         testSql(
           // Note: using `col()`, the following is not treated as a json.path.
-          //   (yes, it's inconsistant with regular attribute notation. attr could be a good replacement)
+          //   (yes, it's inconsistent with regular attribute notation. attr could be a good replacement)
           where(col('attribute.path'), 10),
           {
             default: '[attribute].[path] = 10',
@@ -4146,7 +4146,7 @@ Caused by: "undefined" cannot be escaped`),
 
         testSql(
           // Note: using `col()`, the following is not treated as a nested.attribute.path.
-          //   (yes, it's inconsistant with regular attribute notation. attr could be a good replacement)
+          //   (yes, it's inconsistent with regular attribute notation. attr could be a good replacement)
           where(col('$attribute.path$'), 10),
           {
             default: '[$attribute].[path$] = 10',
