@@ -18,7 +18,7 @@ export class MsSqlQueryInterface extends MsSqlQueryInterfaceTypescript {
   async removeColumn(tableName, columnName, options) {
     const allConstraints = await this.showConstraints(tableName, { ...options, columnName });
     const constraints = allConstraints.filter(constraint =>
-      ['DEFAULT', 'FOREIGN KEY', 'PRIMARY KEY'].includes(constraint.constraintType),
+      ['CHECK', 'DEFAULT', 'FOREIGN KEY', 'PRIMARY KEY'].includes(constraint.constraintType),
     );
     await Promise.all(
       constraints.map(constraint =>

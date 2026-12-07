@@ -97,6 +97,23 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
       expect(table).to.not.have.property('id');
     });
 
+    it('should be able to remove an ENUM column', async () => {
+      await queryInterface.createTable('tasks', {
+        id: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+          autoIncrement: true,
+        },
+        status: {
+          type: DataTypes.ENUM('open', 'closed'),
+        },
+      });
+
+      await queryInterface.removeColumn('tasks', 'status');
+      const table = await queryInterface.describeTable('tasks');
+      expect(table).to.not.have.property('status');
+    });
+
     // From MSSQL documentation on ALTER COLUMN:
     //    The modified column cannot be any one of the following:
     //      - Used in a CHECK or UNIQUE constraint.
