@@ -1,11 +1,11 @@
 'use strict';
 
 import { BaseError, Op, QueryTypes } from '@sequelize/core';
+import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import clone from 'lodash/clone';
 import intersection from 'lodash/intersection';
-import isPlainObject from 'lodash/isPlainObject';
 import { Db2QueryInterfaceTypeScript } from './query-interface-typescript.internal';
 
 /**
@@ -35,15 +35,11 @@ export class Db2QueryInterface extends Db2QueryInterfaceTypeScript {
 
     for (const value of model.getIndexes()) {
       if (value.unique) {
-        // fields in the index may both the strings or objects with an attribute property - lets sanitize that
-        indexFields = value.fields.map(field => {
-          if (isPlainObject(field)) {
-            return field.attribute;
-          }
-
-          return field;
-        });
-        indexes.push(indexFields);
+        // fields in the index may be column names or objects with a name property - lets sanitize that
+        indexFields = getIndexColumnNames(value);
+        if (indexFields != null) {
+          indexes.push(indexFields);
+        }
       }
     }
 

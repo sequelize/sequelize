@@ -88,6 +88,82 @@ describe('QueryInterface#upsert', () => {
     }
   });
 
+  // https://github.com/sequelize/sequelize/issues/13545
+  it('uses a unique index whose fields are objects as the conflict target', async () => {
+    const Page = sequelize.define(
+      'Page',
+      {
+        connId: DataTypes.STRING,
+        pageId: DataTypes.STRING,
+        name: DataTypes.STRING,
+      },
+      {
+        timestamps: false,
+        indexes: [
+          {
+            unique: true,
+            fields: [{ name: 'connId' }, { name: 'pageId', order: 'DESC' }],
+          },
+          {
+            name: 'pages_lower_name',
+            unique: true,
+            fields: [sequelize.fn('lower', sequelize.col('name'))],
+          },
+        ],
+      },
+    );
+
+    const stub = sinon.stub(sequelize, 'queryRaw');
+    const values = { connId: 'a', pageId: 'p', name: 'x' };
+
+    await sequelize.queryInterface.upsert(
+      Page.tableName,
+      values,
+      values,
+      // Model.upsert passes the primary key, which is null when the user did not provide it
+      { id: null },
+      { model: Page },
+    );
+
+    expect(stub.callCount).to.eq(1);
+    expectsql(stub.getCall(0).args[0], {
+      default:
+        'INSERT INTO [Pages] ([connId],[pageId],[name]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3) ON CONFLICT ([connId],[pageId]) DO UPDATE SET [connId]=EXCLUDED.[connId],[pageId]=EXCLUDED.[pageId],[name]=EXCLUDED.[name];',
+      'mariadb mysql':
+        'INSERT INTO `Pages` (`connId`,`pageId`,`name`) VALUES ($sequelize_1,$sequelize_2,$sequelize_3) ON DUPLICATE KEY UPDATE `connId`=$sequelize_1,`pageId`=$sequelize_2,`name`=$sequelize_3;',
+      mssql: `
+      MERGE INTO [Pages] WITH(HOLDLOCK) AS [Pages_target]
+      USING (VALUES(N'a', N'p', N'x')) AS [Pages_source]([connId], [pageId], [name])
+      ON [Pages_target].[connId] = [Pages_source].[connId] AND [Pages_target].[pageId] = [Pages_source].[pageId]
+      WHEN MATCHED THEN
+        UPDATE SET [Pages_target].[connId] = N'a', [Pages_target].[pageId] = N'p', [Pages_target].[name] = N'x'
+      WHEN NOT MATCHED THEN
+        INSERT ([connId], [pageId], [name]) VALUES(N'a', N'p', N'x') OUTPUT $action, INSERTED.*;
+    `,
+      db2: `
+      MERGE INTO "Pages" AS "Pages_target"
+      USING (VALUES('a', 'p', 'x')) AS "Pages_source"("connId", "pageId", "name")
+      ON "Pages_target"."connId" = "Pages_source"."connId" AND "Pages_target"."pageId" = "Pages_source"."pageId"
+      WHEN MATCHED THEN
+        UPDATE SET "Pages_target"."connId" = 'a', "Pages_target"."pageId" = 'p', "Pages_target"."name" = 'x'
+      WHEN NOT MATCHED THEN
+        INSERT ("connId", "pageId", "name") VALUES('a', 'p', 'x');
+    `,
+      oracle: `
+      DECLARE BEGIN
+        UPDATE "Pages" SET "connId"=$sequelize_1,"pageId"=$sequelize_2,"name"=$sequelize_3
+        WHERE "connId" = $sequelize_4 AND "pageId" = $sequelize_5;
+        IF ( SQL%ROWCOUNT = 0 ) THEN
+          INSERT INTO "Pages" ("connId","pageId","name") VALUES ($sequelize_6,$sequelize_7,$sequelize_8);
+          :isUpdate := 0;
+        ELSE
+          :isUpdate := 1;
+        END IF;
+      END;
+    `,
+    });
+  });
+
   it('throws if a bind parameter name starts with the reserved "sequelize_" prefix', async () => {
     const { User } = vars;
     sinon.stub(sequelize, 'queryRaw');
