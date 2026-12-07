@@ -47,7 +47,7 @@ if (dialect.startsWith('postgres')) {
         );
       });
 
-      it('does not wrap a sql body in BEGIN ... END', function () {
+      it('does not wrap a sql body in BEGIN ... END and emits the language in lowercase', function () {
         const queryGenerator = new QueryGenerator(this.sequelize.dialect);
 
         expect(
@@ -59,7 +59,7 @@ if (dialect.startsWith('postgres')) {
             'select x;',
           ),
         ).to.equal(
-          `CREATE FUNCTION my_func(x integer) RETURNS integer AS $func$  select x; $func$ language 'SQL';`,
+          `CREATE FUNCTION my_func(x integer) RETURNS integer AS $func$  select x; $func$ language 'sql';`,
         );
       });
     });
