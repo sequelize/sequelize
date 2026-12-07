@@ -707,12 +707,38 @@ Add your own primary key to the through model, on different attributes than the 
   ): Promise<boolean> {
     const targets = this.toInstanceOrPkArray(targetInstancesOrPks);
 
+    // Keys shared between source and target (e.g. a tenant id) must have the same value on both sides,
+    // so a target instance with a different value cannot be associated with the source.
+    if (this._sharedKeys && this._sharedKeys.length > 0) {
+      const sharedKeys = this._sharedKeys;
+      const isInOtherScope = targets.some(
+        target =>
+          target instanceof this.target &&
+          sharedKeys.some(
+            key =>
+              (target as any).get(key.sourceKey) !== (sourceInstance as any).get(key.targetKey),
+          ),
+      );
+
+      if (isInOtherScope) {
+        return false;
+      }
+    }
+
+    // For composite keys, the shared keys are enforced by the through filter in `get`,
+    // so only the remaining key identifies a target.
+    const targetKey = (
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey
+    ) as TargetKey;
+
     const targetPrimaryKeys: Array<TargetModel[TargetKey]> = targets.map(instance => {
       if (instance instanceof this.target) {
         // TODO: remove eslint-disable once we drop support for < 5.2
         // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- TS 5.2 works, but < 5.2 does not
         // @ts-ignore
-        return instance.get(this.targetKey);
+        return instance.get(targetKey);
       }
 
       return instance as TargetModel[TargetKey];
@@ -722,11 +748,11 @@ Add your own primary key to the through model, on different attributes than the 
       ...options,
       raw: true,
       scope: false,
-      attributes: [this.targetKey],
+      attributes: [targetKey],
       joinTableAttributes: [],
       // @ts-expect-error -- TODO: current WhereOptions typings do not allow having 'WhereOptions' inside another 'WhereOptions'
       where: {
-        [Op.and]: [{ [this.targetKey]: { [Op.in]: targetPrimaryKeys } }, options?.where],
+        [Op.and]: [{ [targetKey]: { [Op.in]: targetPrimaryKeys } }, options?.where],
       },
     });
 
@@ -734,7 +760,7 @@ Add your own primary key to the through model, on different attributes than the 
       return associatedObjects.some(instance => {
         // instance[x] instead of instance.get() because the query output is 'raw'
         // isEqual is used here because the PK can be a non-primitive value, such as a Buffer
-        return isEqual(instance[this.targetKey], pk);
+        return isEqual(instance[targetKey], pk);
       });
     });
   }
@@ -776,6 +802,12 @@ Add your own primary key to the through model, on different attributes than the 
       ...this.through.scope,
     };
 
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        where[key.sourceKey] = sourceInstance.get(key.targetKey);
+      }
+    }
+
     // @ts-expect-error -- the findAll call is raw, no model here
     const currentThroughRows: ThroughModel[] = await this.through.model.findAll({
       ...options,
@@ -805,7 +837,7 @@ Add your own primary key to the through model, on different attributes than the 
 
       if (!newTarget) {
         // @ts-expect-error -- the findAll call is raw, no model here
-        obsoleteTargets.push(currentRow[this.otherKey]);
+        obsoleteTargets.push(currentRow[otherKey]);
       }
     }
 
@@ -863,6 +895,12 @@ Add your own primary key to the through model, on different attributes than the 
       [otherKey]: newInstances.map(newInstance => newInstance.get(targetKey)),
       ...this.through.scope,
     };
+
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        where[key.sourceKey] = sourceInstance.get(key.targetKey);
+      }
+    }
 
     let currentRows: readonly any[] = EMPTY_ARRAY;
     if (this.through?.unique ?? true) {
