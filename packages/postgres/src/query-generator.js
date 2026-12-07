@@ -263,7 +263,12 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
 
     const statement = options && options.force ? 'CREATE OR REPLACE FUNCTION' : 'CREATE FUNCTION';
 
-    return `${statement} ${functionName}(${paramList}) RETURNS ${returnType} AS $func$ ${variableList} BEGIN ${body} END; $func$ language '${language}'${expandedOptionsArray};`;
+    // a sql function body is a list of statements: it has no BEGIN ... END block, unlike plpgsql
+    const isSql = language.toLowerCase() === 'sql';
+    const block = isSql ? body : `BEGIN ${body} END;`;
+    const languageName = isSql ? 'sql' : language;
+
+    return `${statement} ${functionName}(${paramList}) RETURNS ${returnType} AS $func$ ${variableList} ${block} $func$ language '${languageName}'${expandedOptionsArray};`;
   }
 
   dropFunction(functionName, params) {

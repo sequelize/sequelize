@@ -109,6 +109,23 @@ if (dialect.startsWith('postgres')) {
         expect(res[0].create_job).to.be.eql('test');
       });
 
+      it('creates a function written in the sql language', async function () {
+        // sql functions have no BEGIN ... END block, unlike plpgsql functions
+        await this.queryInterface.createFunction(
+          'create_job',
+          [{ type: 'varchar', name: 'test' }],
+          'varchar',
+          'sql',
+          'select upper(test);',
+          [],
+        );
+
+        const res = await this.sequelize.query("select create_job('abc');", {
+          type: this.sequelize.QueryTypes.SELECT,
+        });
+        expect(res[0].create_job).to.equal('ABC');
+      });
+
       it('produces an error when missing expected parameters', async function () {
         const body = 'return 1;';
         const options = {};
