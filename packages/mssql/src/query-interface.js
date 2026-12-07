@@ -11,7 +11,9 @@ import { MsSqlQueryInterfaceTypescript } from './query-interface-typescript.inte
  */
 export class MsSqlQueryInterface extends MsSqlQueryInterfaceTypescript {
   /**
-   * A wrapper that fixes MSSQL's inability to cleanly remove columns from existing tables if they have a default constraint.
+   * A wrapper that fixes MSSQL's inability to remove columns from existing tables while a constraint depends on them.
+   * It drops the CHECK (which includes the one generated for ENUM columns), DEFAULT, FOREIGN KEY and PRIMARY KEY constraints
+   * that are tied to the column before dropping the column itself.
    *
    * @override
    */
