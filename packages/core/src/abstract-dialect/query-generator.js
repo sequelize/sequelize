@@ -2238,22 +2238,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       : this.#internals.quoteTableAlias(asLeft, topLevelInfo.options);
     const minifiedAsRight = this.#internals.getMinifiedTableAlias(asRight, topLevelInfo.options);
     const quotedAsRight = this.quoteIdentifier(minifiedAsRight, minifiedAsRight.startsWith('%'));
-    console.error('DEBUG generateJoin', {
-      parentIsTop,
-      asLeft,
-      quotedAsLeft,
-      namesQuotedAs: topLevelInfo.names?.quotedAs,
-    });
 
     // TODO: use whereItemsQuery to generate the entire "ON" condition.
-    let joinOn = '';
+    const joinConditions = [];
     const subqueryAttributes = [];
     for (const condition of conditions) {
-      if (joinOn?.length > 0) {
-        joinOn += ' AND ';
-      }
-
-      joinOn += `${quotedAsLeft}.${this.quoteIdentifier(condition.columnNameLeft)}`;
+      let joinLeft = `${quotedAsLeft}.${this.quoteIdentifier(condition.columnNameLeft)}`;
 
       if (
         (topLevelInfo.options.groupedLimit && parentIsTop) ||
@@ -2265,14 +2255,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
 
           // Check for potential aliased JOIN condition
-          joinOn =
+          joinLeft =
             this._getAliasForField(tableName, condition.attrNameLeft, topLevelInfo.options) ||
             `${quotedTableName}.${this.quoteIdentifier(condition.attrNameLeft)}`;
 
           if (topLevelInfo.subQuery) {
             const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(condition.columnNameLeft)}`;
             subqueryAttributes.push(
-              dbIdentifier !== joinOn
+              dbIdentifier !== joinLeft
                 ? `${dbIdentifier} AS ${this.quoteIdentifier(condition.attrNameLeft)}`
                 : dbIdentifier,
             );
@@ -2281,14 +2271,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           const joinSource = `${asLeft.replaceAll('->', '.')}.${condition.attrNameLeft}`;
 
           // Check for potential aliased JOIN condition
-          joinOn =
+          joinLeft =
             this._getAliasForField(asLeft, joinSource, topLevelInfo.options) ||
             this.quoteIdentifier(joinSource);
         }
       }
 
-      joinOn += ` = ${quotedAsRight}.${this.quoteIdentifier(condition.fieldRight)}`;
+      joinConditions.push(
+        `${joinLeft} = ${quotedAsRight}.${this.quoteIdentifier(condition.fieldRight)}`,
+      );
     }
+
+    let joinOn = joinConditions.join(' AND ');
 
     if (include.on) {
       joinOn = this.whereItemsQuery(include.on, {
@@ -2479,8 +2473,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       main: [],
       subQuery: [],
     };
-    let sourceJoinOn;
-    let targetJoinOn;
     let throughWhere;
     let targetWhere;
 
@@ -2508,7 +2500,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Build source side of the JOIN predicate for the through association.
     // This condition is reused by the actual JOIN and any subquery WHERE filters.
+    const sourceConditions = [];
     each(attrSources, (attrSource, i) => {
+      let sourceLeft;
+
       if (topLevelInfo.subQuery && !include.subQuery && include.parent.subQuery && isMinified) {
         // When the parent include is also part of a subquery (especially with minified aliases),
         // the source key may only be available under a projected alias. Thus, we resolve
@@ -2550,7 +2545,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           const joinColumn = sourceKeyField || attrSource || identSources[i];
 
           if (isRootParent) {
-            sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} = `;
+            sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)}`;
           } else {
             const aliasBase = `${dottedTableSource}.${joinColumn}`;
 
@@ -2564,8 +2559,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           }
         }
 
-        if (!sourceJoinOn) {
-          sourceJoinOn = `${this.quoteIdentifier(aliasedSource)} = `;
+        if (!sourceLeft) {
+          sourceLeft = this.quoteIdentifier(aliasedSource);
         }
       } else if (
         topLevelInfo.subQuery &&
@@ -2585,33 +2580,34 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         );
 
         if (aliasedSource) {
-          sourceJoinOn = `${this.quoteIdentifier(aliasedSource)} = `;
+          sourceLeft = this.quoteIdentifier(aliasedSource);
         } else {
           const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
 
           if (mainAlias) {
-            sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)} = `;
+            sourceLeft = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)}`;
           } else {
-            sourceJoinOn = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)} = `;
+            sourceLeft = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)}`;
           }
         }
       } else {
-        sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)} = `;
+        sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)}`;
       }
 
-      sourceJoinOn += `${quotedThroughAs}.${this.quoteIdentifier(identSources[i])}`;
+      sourceConditions.push(
+        `${sourceLeft} = ${quotedThroughAs}.${this.quoteIdentifier(identSources[i])}`,
+      );
     });
+    const sourceJoinOn = sourceConditions.join(' AND ');
 
     // Filter statement for right side of through
     // Used by both join and subquery where
-    each(attrTargets, (attrTarget, i) => {
-      if (targetJoinOn?.length > 0) {
-        targetJoinOn += ' AND ';
-      }
-
-      targetJoinOn = `${quotedIncludeAs}.${this.quoteIdentifier(attrTarget)} = `;
-      targetJoinOn += `${quotedThroughAs}.${this.quoteIdentifier(identTargets[i])}`;
-    });
+    const targetJoinOn = attrTargets
+      .map(
+        (attrTarget, i) =>
+          `${quotedIncludeAs}.${this.quoteIdentifier(attrTarget)} = ${quotedThroughAs}.${this.quoteIdentifier(identTargets[i])}`,
+      )
+      .join(' AND ');
 
     if (through.where) {
       throughWhere = this.whereItemsQuery(through.where, {

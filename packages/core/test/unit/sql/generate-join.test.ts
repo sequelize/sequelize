@@ -195,6 +195,25 @@ describe('QueryGenerator#generateJoin', () => {
     );
   });
 
+  it('Generates a join on every column of a composite foreign key when using groupedLimit', () => {
+    const { User } = vars;
+
+    expectJoin(
+      'include[0]',
+      {
+        model: User,
+        groupedLimit: {},
+        include: [vars.userCompanyCar],
+      },
+      {
+        default:
+          'LEFT OUTER JOIN [companyCar] AS [CompanyCar] ON [User].[carId] = [CompanyCar].[carId] AND [User].[externalId] = [CompanyCar].[externalId]',
+        oracle:
+          'LEFT OUTER JOIN "companyCar" "CompanyCar" ON "User"."carId" = "CompanyCar"."carId" AND "User"."externalId" = "CompanyCar"."externalId"',
+      },
+    );
+  });
+
   it('Generates a belongsTo join query with an extra OR "on" condition', () => {
     const { User } = vars;
 
