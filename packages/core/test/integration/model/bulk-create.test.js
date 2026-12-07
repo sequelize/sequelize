@@ -792,6 +792,53 @@ describe('Model', () => {
             expect(people[1].system).to.equal('system2');
             expect(people[1].name).to.equal('Bob');
           });
+
+          it('[#13545] when the composite unique index lists its fields as objects', async function () {
+            const Person = this.customSequelize.define(
+              'Person',
+              {
+                systemId: {
+                  type: DataTypes.INTEGER,
+                  allowNull: false,
+                  field: 'system_id',
+                },
+                system: {
+                  type: DataTypes.STRING,
+                  allowNull: false,
+                },
+                name: {
+                  type: DataTypes.STRING,
+                  allowNull: false,
+                },
+              },
+              {
+                indexes: [
+                  {
+                    unique: true,
+                    fields: [{ name: 'system_id' }, { name: 'system', order: 'DESC' }],
+                  },
+                ],
+              },
+            );
+
+            await Person.sync({ force: true });
+            await Person.bulkCreate([{ systemId: 1, system: 'system1', name: 'Alice' }]);
+
+            await Person.bulkCreate(
+              [
+                { systemId: 1, system: 'system1', name: 'CHANGED NAME' },
+                { systemId: 1, system: 'system2', name: 'Bob' },
+              ],
+              { updateOnDuplicate: ['name'] },
+            );
+
+            const people = await Person.findAll({ order: [['system', 'ASC']] });
+            expect(people.length).to.equal(2);
+            expect(people[0].system).to.equal('system1');
+            expect(people[0].name).to.equal('CHANGED NAME');
+            expect(people[1].system).to.equal('system2');
+            expect(people[1].name).to.equal('Bob');
+          });
         });
 
         it('should reject for non array updateOnDuplicate option', async function () {

@@ -44,6 +44,7 @@ import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
   combineIncludes,
+  getIndexColumnNames,
   getModelPkWhere,
   setTransactionFromCls,
   throwInvalidInclude,
@@ -2497,8 +2498,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
             for (const i of model.getIndexes()) {
               if (i.unique && !i.where) {
-                // Don't infer partial indexes
-                upsertKeys.push(...i.fields);
+                // Don't infer partial indexes, nor indexes on expressions
+                upsertKeys.push(...(getIndexColumnNames(i) ?? []));
               }
             }
 
