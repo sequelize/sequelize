@@ -109,6 +109,38 @@ describe(getTestDialectTeaser('belongsTo'), () => {
     expect(Task.getAttributes().userId.onDelete).to.eq('CASCADE');
   });
 
+  it('accepts an undefined or null foreignKey option', () => {
+    const Task = sequelize.define('Task', { title: DataTypes.STRING });
+    const User = sequelize.define('User', { username: DataTypes.STRING });
+
+    expect(() => Task.belongsTo(User, { foreignKey: undefined })).not.to.throw();
+    // @ts-expect-error -- null is not allowed by the typings, but it should not crash
+    expect(() => User.hasMany(Task, { as: 'tasks', foreignKey: null })).not.to.throw();
+  });
+
+  it('does not make a composite foreign key a sort dependency if its constraint is disabled', () => {
+    const keyAttributes = {
+      firstId: { type: DataTypes.INTEGER, primaryKey: true },
+      secondId: { type: DataTypes.INTEGER, primaryKey: true },
+    };
+    const First = sequelize.define('First', keyAttributes);
+    const Second = sequelize.define('Second', keyAttributes);
+
+    // the two models reference each other, which is only possible without the constraints
+    First.belongsTo(Second, {
+      as: 'second',
+      foreignKey: { keys: [{ sourceKey: 'secondFirstId', targetKey: 'firstId' }] },
+      foreignKeyConstraints: false,
+    });
+    Second.belongsTo(First, {
+      as: 'first',
+      foreignKey: { keys: [{ sourceKey: 'firstFirstId', targetKey: 'firstId' }] },
+      foreignKeyConstraints: false,
+    });
+
+    expect(sequelize.models.getModelsTopoSortedByForeignKey()).not.to.equal(null);
+  });
+
   it(`does not overwrite the 'deferrable' option set in Model.init`, () => {
     const A = sequelize.define('A', {
       bId: {
@@ -206,6 +238,7 @@ describe(getTestDialectTeaser('belongsTo'), () => {
         expect(firstArg.type.name).to.equal('BelongsTo');
         expect(firstArg.sequelize.constructor.name).to.equal('Sequelize');
       });
+
       it('should not trigger association hooks', () => {
         const beforeAssociate = sinon.spy();
         Projects.beforeAssociate(beforeAssociate);
@@ -243,6 +276,77 @@ describe(getTestDialectTeaser('belongsTo'), () => {
         Projects.belongsTo(Tasks, { hooks: false });
         expect(afterAssociate).to.not.have.been.called;
       });
+    });
+  });
+
+  describe('composite foreign pk', () => {
+    let Tenants: ModelStatic<any>;
+    let Projects: ModelStatic<any>;
+    let Tasks: ModelStatic<any>;
+
+    beforeEach(() => {
+      Tenants = sequelize.define('tenant', {
+        tenantId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+        },
+      });
+
+      Projects = sequelize.define('project', {
+        projectId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+        },
+        tenantId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+        },
+        name: DataTypes.STRING,
+      });
+      Projects.belongsTo(Tenants, { foreignKey: 'tenantId' });
+
+      Tasks = sequelize.define('task', {
+        taskId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+        },
+        name: DataTypes.STRING,
+      });
+    });
+
+    it('should add attributes to columns', () => {
+      Tasks.belongsTo(Projects, { foreignKey: { keys: ['projectId', 'tenantId'] }, hooks: false });
+      expect(Tasks.getAttributes().projectId).to.not.be.undefined;
+      expect(Tasks.getAttributes().tenantId).to.not.be.undefined;
+    });
+
+    it('should add not null constraint to columns', () => {
+      Tasks.belongsTo(Projects, {
+        foreignKey: { keys: ['projectId', 'tenantId'], allowNull: false },
+        hooks: false,
+      });
+      expect(Tasks.getAttributes().projectId.allowNull).to.be.false;
+      expect(Tasks.getAttributes().tenantId.allowNull).to.be.false;
+    });
+
+    it('should add attributes to columns when they are not named the same', () => {
+      Tasks.belongsTo(Projects, {
+        foreignKey: {
+          keys: [
+            {
+              sourceKey: 'projectIdentifier',
+              targetKey: 'projectId',
+            },
+            {
+              sourceKey: 'tenantIdentifier',
+              targetKey: 'tenantId',
+            },
+          ],
+        },
+        hooks: false,
+      });
+      expect(Tasks.getAttributes().projectIdentifier).to.not.be.undefined;
+      expect(Tasks.getAttributes().tenantIdentifier).to.not.be.undefined;
     });
   });
 });

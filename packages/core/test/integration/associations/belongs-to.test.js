@@ -1005,4 +1005,134 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
       expect(individual.personwearinghat.name).to.equal('Baz');
     });
   });
+
+  describe('composite keys', () => {
+    describe('get', () => {
+      describe('getAssociation', () => {
+        if (current.dialect.supports.transactions) {
+          it('brings back associated element', async function () {
+            const User = this.sequelize.define('User', {
+              userId: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+              },
+              tenantId: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+              },
+              username: DataTypes.STRING,
+            });
+            const Address = this.sequelize.define(
+              'Address',
+              {
+                addressId: {
+                  type: DataTypes.INTEGER,
+                  primaryKey: true,
+                  autoIncrement: true,
+                },
+                zipCode: DataTypes.STRING,
+              },
+              {
+                indexes: [{ fields: ['userId', 'tenantId'], unique: true }],
+              },
+            );
+            Address.belongsTo(User, { foreignKey: { keys: ['userId', 'tenantId'] } });
+
+            await this.sequelize.sync({ force: true });
+            const user = await User.create({ username: 'foo', tenantId: 1, userId: 1 });
+            await Address.create({
+              zipCode: '31217',
+              userId: user.userId,
+              tenantId: user.tenantId,
+            });
+
+            const addresses = await Address.findAll();
+            const associatedUser = await addresses[0].getUser();
+            expect(associatedUser).not.to.be.null;
+            expect(associatedUser.userId).to.equal(user.userId);
+            expect(associatedUser.tenantId).to.equal(user.tenantId);
+            expect(associatedUser.username).to.equal('foo');
+          });
+        }
+      });
+    });
+
+    describe('with keys that overlap on one column', () => {
+      // The users share a userId or a tenantId with each other, so a query that only
+      // matched some of the key columns would return the wrong user.
+      beforeEach(async function () {
+        this.User = this.sequelize.define('User', {
+          userId: { type: DataTypes.INTEGER, primaryKey: true },
+          tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+          username: DataTypes.STRING,
+        });
+        this.Address = this.sequelize.define('Address', {
+          addressId: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        });
+        this.Address.belongsTo(this.User, { foreignKey: { keys: ['userId', 'tenantId'] } });
+
+        await this.sequelize.sync({ force: true });
+
+        await this.User.bulkCreate([
+          { userId: 1, tenantId: 1, username: 'a' },
+          { userId: 1, tenantId: 2, username: 'b' },
+          { userId: 2, tenantId: 1, username: 'c' },
+        ]);
+        this.address1 = await this.Address.create({ userId: 1, tenantId: 1 });
+        this.address2 = await this.Address.create({ userId: 1, tenantId: 2 });
+        this.addressWithoutUser = await this.Address.create({});
+      });
+
+      it('gets the user of each address', async function () {
+        expect((await this.address1.getUser()).username).to.equal('a');
+        expect((await this.address2.getUser()).username).to.equal('b');
+        expect(await this.addressWithoutUser.getUser()).to.equal(null);
+      });
+
+      it('gets the users of several addresses, keyed by the composite key', async function () {
+        const users = await this.Address.associations.user.get([
+          this.address1,
+          this.address2,
+          this.addressWithoutUser,
+        ]);
+
+        expect(users.size).to.equal(2);
+        expect(users.get('1&1').username).to.equal('a');
+        expect(users.get('1&2').username).to.equal('b');
+      });
+
+      it('gets no users for several addresses that have none', async function () {
+        const users = await this.Address.associations.user.get([
+          this.addressWithoutUser,
+          this.addressWithoutUser,
+        ]);
+
+        expect(users.size).to.equal(0);
+      });
+
+      it('sets, clears and creates the associated user using every key column', async function () {
+        const userC = await this.User.findOne({ where: { username: 'c' } });
+
+        await this.address1.setUser(userC);
+        await this.address1.reload();
+        expect([this.address1.userId, this.address1.tenantId]).to.deep.equal([2, 1]);
+
+        await this.address1.setUser(null);
+        await this.address1.reload();
+        expect([this.address1.userId, this.address1.tenantId]).to.deep.equal([null, null]);
+
+        const created = await this.address1.createUser({ userId: 3, tenantId: 1, username: 'd' });
+        await this.address1.reload();
+        expect(created.username).to.equal('d');
+        expect([this.address1.userId, this.address1.tenantId]).to.deep.equal([3, 1]);
+      });
+
+      it('cannot set the associated user using a single value', async function () {
+        await expect(this.address1.setUser(1)).to.be.rejectedWith(
+          Sequelize.AssociationError,
+          'composite foreign key',
+        );
+      });
+    });
+  });
 });

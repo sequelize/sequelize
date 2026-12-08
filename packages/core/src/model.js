@@ -707,20 +707,23 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
-      }
+      // The key columns are needed to attach the separately loaded rows to their parents
+      for (const { sourceKey, targetKey } of association.foreignKeys) {
+        if (
+          options.attributes &&
+          options.attributes.length > 0 &&
+          !flattenDepth(options.attributes, 2).includes(sourceKey)
+        ) {
+          options.attributes.push(sourceKey);
+        }
 
-      if (
-        include.attributes &&
-        include.attributes.length > 0 &&
-        !flattenDepth(include.attributes, 2).includes(association.foreignKey)
-      ) {
-        include.attributes.push(association.foreignKey);
+        if (
+          include.attributes &&
+          include.attributes.length > 0 &&
+          !flattenDepth(include.attributes, 2).includes(targetKey)
+        ) {
+          include.attributes.push(targetKey);
+        }
       }
     }
 
@@ -925,6 +928,16 @@ ${associationOwner._getAssociationDebugList()}`);
 
           const currentAttribute = columnDefs[columnName];
           if (!currentAttribute) {
+            const foreignKeyConstraints = foreignKeyReferences.filter(fk =>
+              fk.columnNames.includes(columnName),
+            );
+            for (const fk of foreignKeyConstraints) {
+              if (!removedConstraints[fk.constraintName]) {
+                await this.queryInterface.removeConstraint(tableName, fk.constraintName, options);
+                removedConstraints[fk.constraintName] = true;
+              }
+            }
+
             await this.queryInterface.removeColumn(tableName, columnName, options);
             continue;
           }
@@ -968,6 +981,21 @@ ${associationOwner._getAssociationDebugList()}`);
           await this.queryInterface.changeColumn(tableName, columnName, currentAttribute, options);
         }
       }
+
+      for (const columnName in physicalAttributes) {
+        if (Object.hasOwn(physicalAttributes, columnName)) {
+          continue;
+        }
+
+        if (!columns[columnName] && !columns[physicalAttributes[columnName].field]) {
+          await this.queryInterface.addColumn(
+            tableName,
+            physicalAttributes[columnName].field || columnName,
+            physicalAttributes[columnName],
+            options,
+          );
+        }
+      }
     }
 
     const existingIndexes = await this.queryInterface.showIndex(tableName, options);
@@ -1007,6 +1035,64 @@ ${associationOwner._getAssociationDebugList()}`);
     for (const index of missingIndexes) {
       // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
       await this.queryInterface.addIndex(tableName, index, options);
+    }
+
+    const existingConstraints = await this.queryInterface.showConstraints(tableName, {
+      ...options,
+      constraintType: 'FOREIGN KEY',
+    });
+
+    const associations = Object.values(this.modelDefinition.associations)
+      .filter(association => {
+        return association.options?.foreignKey?.keys?.length > 0;
+      })
+      .filter(association => {
+        return association.options?.foreignKeyConstraints !== false;
+      })
+      .filter(association => {
+        return association.associationType === 'BelongsTo';
+      });
+
+    const createdForeignKeysFromAssociations = new Set();
+    for (const association of associations) {
+      const foreignKey = association.options.foreignKey;
+      const sourceKeyFields = foreignKey.keys.map(k => k.sourceKey);
+      const targetKeyFields = foreignKey.keys.map(k => k.targetKey);
+      const modelKeysMatch = isEqual(sourceKeyFields, targetKeyFields);
+      const onDelete = foreignKey.onDelete || (foreignKey.allowNull ? 'SET NULL' : 'CASCADE');
+      const onUpdate =
+        this.sequelize.dialect.supports.constraints.onUpdate === false
+          ? undefined
+          : foreignKey.onUpdate || (foreignKey.allowNull ? 'SET NULL' : 'CASCADE');
+
+      const constraintName =
+        foreignKey.constraintName ||
+        (modelKeysMatch
+          ? `${tableName.tableName}_${sourceKeyFields.join('_')}_fkey`
+          : `${tableName.tableName}_${sourceKeyFields.join('_')}_${association.target.modelDefinition.table.tableName}_${targetKeyFields.join('_')}_fkey`);
+
+      if (
+        !existingConstraints.some(constraint => constraint.constraintName === constraintName) &&
+        !createdForeignKeysFromAssociations.has(constraintName)
+      ) {
+        await this.queryInterface.addConstraint(tableName, {
+          ...options,
+          fields: sourceKeyFields.map(attribute =>
+            this.modelDefinition.getColumnNameLoose(attribute),
+          ),
+          type: 'FOREIGN KEY',
+          name: constraintName,
+          references: {
+            table: association.target.modelDefinition.table,
+            fields: targetKeyFields.map(attribute =>
+              association.target.modelDefinition.getColumnNameLoose(attribute),
+            ),
+          },
+          onDelete,
+          onUpdate,
+        });
+        createdForeignKeysFromAssociations.add(constraintName);
+      }
     }
 
     if (options.hooks) {
@@ -1056,7 +1142,7 @@ ${associationOwner._getAssociationDebugList()}`);
   static withSchema(schema) {
     if (arguments.length > 1) {
       throw new TypeError(
-        'Unlike Model.schema, Model.withSchema only accepts 1 argument which may be either a string or an option bag.',
+        'Unlike Model.schema, Model.withSchema  accepts 1 argument which may be either a string or an option bag.',
       );
     }
 
@@ -1563,10 +1649,16 @@ ${associationOwner._getAssociationDebugList()}`);
           ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
         });
 
+        // HasMany#get keys the map by the raw key value, or by the joined values of a composite key
+        const fKeys = include.association.foreignKeys;
+        const isComposite = fKeys.length > 1;
+
         for (const result of results) {
-          result.set(include.association.as, map.get(result.get(include.association.sourceKey)), {
-            raw: true,
-          });
+          const mapKey = isComposite
+            ? fKeys.map(fKey => result.get(fKey.sourceKey, { raw: true })).join('&')
+            : result.get(include.association.sourceKey);
+
+          result.set(include.association.as, map.get(mapKey), { raw: true });
         }
       }),
     );

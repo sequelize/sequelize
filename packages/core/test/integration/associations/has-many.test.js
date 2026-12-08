@@ -1655,4 +1655,116 @@ describe('HasMany', () => {
       expect(individual.personwearinghats[0].name).to.equal('Baz');
     });
   });
+
+  describe('composite foreign keys', () => {
+    // The users overlap on one component of their composite keys, so a query that only
+    // matched some of the key columns would mix up their tasks.
+    beforeEach(async function () {
+      this.User = this.sequelize.define('User', {
+        userId: { type: DataTypes.INTEGER, primaryKey: true },
+        tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+      });
+      this.Task = this.sequelize.define('Task', { title: DataTypes.STRING });
+      this.User.hasMany(this.Task, {
+        as: 'tasks',
+        foreignKey: { keys: ['userId', 'tenantId'] },
+      });
+
+      await this.sequelize.sync({ force: true });
+
+      [this.user11, this.user12] = await this.User.bulkCreate([
+        { userId: 1, tenantId: 1 },
+        { userId: 1, tenantId: 2 },
+      ]);
+    });
+
+    const titles = tasks => tasks.map(task => task.title).sort();
+
+    it('creates tasks linked through every key column', async function () {
+      const task11 = await this.user11.createTask({ title: 'a' });
+      const task12 = await this.user12.createTask({ title: 'b' }, { fields: ['title'] });
+
+      expect([task11.userId, task11.tenantId]).to.deep.equal([1, 1]);
+      expect([task12.userId, task12.tenantId]).to.deep.equal([1, 2]);
+
+      expect(titles(await this.user11.getTasks())).to.deep.equal(['a']);
+      expect(titles(await this.user12.getTasks())).to.deep.equal(['b']);
+    });
+
+    it('adds, sets and removes tasks using every key column', async function () {
+      const task11 = await this.user11.createTask({ title: 'a' });
+      const task12 = await this.user12.createTask({ title: 'b' });
+
+      // add moves the task to the other user, which changes both key columns
+      await this.user11.addTask(task12);
+      await task12.reload();
+      expect([task12.userId, task12.tenantId]).to.deep.equal([1, 1]);
+      expect(titles(await this.user11.getTasks())).to.deep.equal(['a', 'b']);
+      expect(await this.user12.getTasks()).to.have.lengthOf(0);
+
+      await this.user12.setTasks([task12]);
+      expect(titles(await this.user11.getTasks())).to.deep.equal(['a']);
+      expect(titles(await this.user12.getTasks())).to.deep.equal(['b']);
+
+      // A task that belongs to another user is not affected
+      await this.user12.removeTask(task11);
+      expect(titles(await this.user11.getTasks())).to.deep.equal(['a']);
+
+      await this.user11.removeTask(task11);
+      await task11.reload();
+      expect([task11.userId, task11.tenantId]).to.deep.equal([null, null]);
+      expect(titles(await this.user12.getTasks())).to.deep.equal(['b']);
+    });
+
+    it('keys the result of fetching several sources by the composite key', async function () {
+      await this.user11.createTask({ title: 'a' });
+      await this.user12.createTask({ title: 'b' });
+
+      const result = await this.User.associations.tasks.get([this.user11, this.user12]);
+
+      expect(titles(result.get('1&1'))).to.deep.equal(['a']);
+      expect(titles(result.get('1&2'))).to.deep.equal(['b']);
+    });
+
+    it('filters the sources by a required include using the column names of the keys', async function () {
+      const User = this.sequelize.define('MappedUser', {
+        userId: { type: DataTypes.INTEGER, primaryKey: true, field: 'user_id' },
+        tenantId: { type: DataTypes.INTEGER, primaryKey: true, field: 'tenant_id' },
+      });
+      const Task = this.sequelize.define('MappedTask', {
+        title: DataTypes.STRING,
+        userId: { type: DataTypes.INTEGER, field: 'task_user_id' },
+        tenantId: { type: DataTypes.INTEGER, field: 'task_tenant_id' },
+      });
+      User.hasMany(Task, { as: 'tasks', foreignKey: { keys: ['userId', 'tenantId'] } });
+
+      await this.sequelize.sync({ force: true });
+
+      await User.bulkCreate([
+        { userId: 1, tenantId: 1 },
+        { userId: 1, tenantId: 2 },
+        { userId: 2, tenantId: 1 },
+      ]);
+      await Task.bulkCreate([
+        { title: 'a', userId: 1, tenantId: 1 },
+        { title: 'b', userId: 1, tenantId: 2 },
+        { title: 'a', userId: 2, tenantId: 1 },
+      ]);
+
+      // The limit makes the required include a filter on a subquery
+      const users = await User.findAll({
+        include: [{ association: 'tasks', required: true, where: { title: 'a' } }],
+        order: [
+          ['userId', 'ASC'],
+          ['tenantId', 'ASC'],
+        ],
+        limit: 10,
+      });
+
+      expect(users.map(user => [user.userId, user.tenantId])).to.deep.equal([
+        [1, 1],
+        [2, 1],
+      ]);
+    });
+  });
 });

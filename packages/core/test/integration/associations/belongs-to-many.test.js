@@ -2714,6 +2714,162 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
   });
 
+  describe('composite foreign keys with fields specified', () => {
+    // SQLite3 does not support composite primary keys if one of the column is auto-incremented
+    // you only get autoincrement behavior when only one integer column is the primary key.
+    if (dialect !== 'sqlite3') {
+      beforeEach(function () {
+        this.User = this.sequelize.define('User', {
+          userId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+          tenantId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+          name: DataTypes.STRING,
+        });
+        this.Project = this.sequelize.define('Project', {
+          projectId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+          tenantId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+          name: DataTypes.STRING,
+        });
+
+        this.User.belongsToMany(this.Project, {
+          through: 'user_projects',
+          as: 'Projects',
+          inverse: {
+            as: 'Users',
+          },
+          foreignKey: {
+            keys: ['userId', 'tenantId'],
+          },
+          otherKey: {
+            keys: ['projectId', 'tenantId'],
+          },
+        });
+      });
+
+      it('should correctly get associations even after a child instance is deleted', async function () {
+        const spy = sinon.spy();
+
+        await this.sequelize.sync({ force: true });
+
+        const [user3, project1, project2] = await Promise.all([
+          this.User.create({ userId: 1, tenantId: 1, name: 'Matt' }),
+          this.Project.create({ projectId: 1, tenantId: 1, name: 'Good Will Hunting' }),
+          this.Project.create({ projectId: 2, tenantId: 1, name: 'The Departed' }),
+        ]);
+
+        await user3.addProjects([project1, project2], {
+          logging: spy,
+        });
+
+        const user2 = user3;
+        expect(spy).to.have.been.calledTwice;
+        spy.resetHistory();
+
+        const [user1, projects0] = await Promise.all([
+          user2,
+          user2.getProjects({
+            logging: spy,
+          }),
+        ]);
+
+        expect(spy.calledOnce).to.be.ok;
+        const project0 = projects0[0];
+        expect(project0).to.be.ok;
+        await project0.destroy();
+        const user0 = user1;
+
+        const user = await this.User.findOne({
+          where: { userId: user0.userId, tenantId: user0.tenantId },
+          include: [{ model: this.Project, as: 'Projects' }],
+        });
+
+        const projects = user.Projects;
+        const project = projects[0];
+
+        expect(project).to.be.ok;
+      });
+
+      it('only matches rows whose full composite key matches', async function () {
+        await this.sequelize.sync({ force: true });
+
+        // These rows overlap on one component of the composite keys (userId/projectId or tenantId),
+        // so a join on only some of the key columns would return the wrong rows.
+        const [userT1, userT2, userOther] = await this.User.bulkCreate(
+          [
+            { userId: 1, tenantId: 1, name: 'Tenant 1' },
+            { userId: 1, tenantId: 2, name: 'Tenant 2' },
+            { userId: 2, tenantId: 1, name: 'No projects' },
+          ],
+          { returning: true },
+        );
+        const [projectT1, projectT2] = await this.Project.bulkCreate(
+          [
+            { projectId: 1, tenantId: 1, name: 'Project in tenant 1' },
+            { projectId: 1, tenantId: 2, name: 'Project in tenant 2' },
+            { projectId: 2, tenantId: 1, name: 'Unrelated project' },
+          ],
+          { returning: true },
+        );
+
+        await userT1.addProject(projectT1);
+        await userT2.addProject(projectT2);
+
+        const projectsOfT1 = await userT1.getProjects();
+        expect(projectsOfT1.map(project => project.name)).to.deep.equal(['Project in tenant 1']);
+
+        const projectsOfT2 = await userT2.getProjects();
+        expect(projectsOfT2.map(project => project.name)).to.deep.equal(['Project in tenant 2']);
+
+        expect(await userOther.getProjects()).to.have.lengthOf(0);
+
+        expect(await userT1.hasProject(projectT1)).to.equal(true);
+        expect(await userT1.hasProject(projectT2)).to.equal(false);
+        expect(await userT2.hasProject(projectT2)).to.equal(true);
+
+        const users = await this.User.findAll({
+          include: [{ model: this.Project, as: 'Projects' }],
+          order: [
+            ['tenantId', 'ASC'],
+            ['userId', 'ASC'],
+          ],
+        });
+
+        expect(
+          users.map(user => [user.name, user.Projects.map(project => project.name)]),
+        ).to.deep.equal([
+          ['Tenant 1', ['Project in tenant 1']],
+          ['No projects', []],
+          ['Tenant 2', ['Project in tenant 2']],
+        ]);
+
+        // Changing one tenant's associations must not affect the other tenant's
+        await userT2.setProjects([]);
+        expect(await userT2.getProjects()).to.have.lengthOf(0);
+        expect((await userT1.getProjects()).map(project => project.name)).to.deep.equal([
+          'Project in tenant 1',
+        ]);
+
+        await userT2.addProject(projectT2);
+        await userT1.removeProject(projectT1);
+        expect(await userT1.getProjects()).to.have.lengthOf(0);
+        expect((await userT2.getProjects()).map(project => project.name)).to.deep.equal([
+          'Project in tenant 2',
+        ]);
+      });
+    }
+  });
+
   describe('primary key handling for join table', () => {
     beforeEach(function () {
       this.User = this.sequelize.define(
