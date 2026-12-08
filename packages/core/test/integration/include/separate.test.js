@@ -5,7 +5,7 @@ const chai = require('chai');
 const expect = chai.expect;
 const sinon = require('sinon');
 const Support = require('../support');
-const { DataTypes, sql } = require('@sequelize/core');
+const { DataTypes, Op, sql } = require('@sequelize/core');
 
 const current = Support.sequelize;
 
@@ -100,7 +100,6 @@ if (current.dialect.supports.groupedLimit) {
             unique: true,
           },
         });
-
         const Task = this.sequelize.define('Task', {
           title: DataTypes.STRING,
         });
@@ -160,38 +159,24 @@ if (current.dialect.supports.groupedLimit) {
       });
 
       it('should run a hasMany association with limit in a separate query', async function () {
-        const User = this.sequelize.define('User', {
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {
           userId: {
             type: DataTypes.INTEGER,
-            primaryKey: true,
-          },
-          companyId: {
-            type: DataTypes.INTEGER,
-            primaryKey: true,
+            field: 'user_id',
           },
         });
-
-        const Task = this.sequelize.define('Task', {});
-
         const sqlSpy = sinon.spy();
 
-        User.Tasks = User.hasMany(Task, {
-          as: 'tasks',
-          foreignKey: { keys: ['userId', 'companyId'] },
-        });
+        User.Tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
 
         await this.sequelize.sync({ force: true });
 
         await Promise.all([
           User.create(
             {
-              userId: 1,
-              companyId: 1,
-              tasks: [
-                { userId: 1, companyId: 1 },
-                { userId: 1, companyId: 1 },
-                { userId: 1, companyId: 1 },
-              ],
+              id: 1,
+              tasks: [{}, {}, {}],
             },
             {
               include: [User.Tasks],
@@ -199,14 +184,8 @@ if (current.dialect.supports.groupedLimit) {
           ),
           User.create(
             {
-              userId: 2,
-              companyId: 2,
-              tasks: [
-                { userId: 2, companyId: 2 },
-                { userId: 2, companyId: 2 },
-                { userId: 2, companyId: 2 },
-                { userId: 2, companyId: 2 },
-              ],
+              id: 2,
+              tasks: [{}, {}, {}, {}],
             },
             {
               include: [User.Tasks],
@@ -216,7 +195,7 @@ if (current.dialect.supports.groupedLimit) {
 
         const users = await User.findAll({
           include: [{ association: User.Tasks, limit: 2 }],
-          order: [['userId', 'ASC']],
+          order: [['id', 'ASC']],
           logging: sqlSpy,
         });
 
@@ -225,6 +204,82 @@ if (current.dialect.supports.groupedLimit) {
         expect(users[1].get('tasks')).to.be.ok;
         expect(users[1].get('tasks').length).to.equal(2);
         expect(sqlSpy).to.have.been.calledTwice;
+      });
+
+      describe('with a composite foreign key', () => {
+        // The users overlap on one component of their composite keys, so a query that only
+        // matched some of the key columns would attach the wrong tasks.
+        const titles = tasks => tasks.map(task => task.title).sort();
+
+        beforeEach(async function () {
+          this.User = this.sequelize.define('User', {
+            userId: { type: DataTypes.INTEGER, primaryKey: true },
+            tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+          });
+          this.Task = this.sequelize.define('Task', { title: DataTypes.STRING });
+          this.User.Tasks = this.User.hasMany(this.Task, {
+            as: 'tasks',
+            foreignKey: { keys: ['userId', 'tenantId'] },
+          });
+
+          await this.sequelize.sync({ force: true });
+
+          await this.User.bulkCreate([
+            { userId: 1, tenantId: 1 },
+            { userId: 1, tenantId: 2 },
+            { userId: 2, tenantId: 1 },
+            { userId: 2, tenantId: 2 },
+          ]);
+          await this.Task.bulkCreate([
+            { title: 'a', userId: 1, tenantId: 1 },
+            { title: 'b', userId: 1, tenantId: 1 },
+            { title: 'c', userId: 1, tenantId: 1 },
+            { title: 'd', userId: 1, tenantId: 2 },
+            { title: 'e', userId: 2, tenantId: 1 },
+            { title: 'f', userId: 2, tenantId: 1 },
+            { title: 'g', userId: 2, tenantId: 2 },
+          ]);
+        });
+
+        it('attaches the tasks that match the whole key', async function () {
+          const users = await this.User.findAll({
+            // (1, 2) and (2, 1) are left out, but (1, 1) and (2, 2) share key components with them
+            where: {
+              [Op.or]: [
+                { userId: 1, tenantId: 1 },
+                { userId: 2, tenantId: 2 },
+              ],
+            },
+            include: [{ association: this.User.Tasks }],
+            order: [['userId', 'ASC']],
+          });
+
+          expect(users.map(user => titles(user.tasks))).to.deep.equal([['a', 'b', 'c'], ['g']]);
+        });
+
+        it('applies the limit to each key separately, using one query branch per key', async function () {
+          const sqlSpy = sinon.spy();
+
+          const users = await this.User.findAll({
+            include: [{ association: this.User.Tasks, limit: 2, order: [['title', 'ASC']] }],
+            order: [
+              ['userId', 'ASC'],
+              ['tenantId', 'ASC'],
+            ],
+            logging: sqlSpy,
+          });
+
+          expect(users.map(user => titles(user.tasks))).to.deep.equal([
+            ['a', 'b'],
+            ['d'],
+            ['e', 'f'],
+            ['g'],
+          ]);
+
+          // Every key gets exactly one branch that matches all of its columns
+          const tasksQuery = sqlSpy.args.map(([sql]) => sql).find(sql => sql.includes('"Task"'));
+          expect(tasksQuery.match(/\bUNION\b/g)).to.have.lengthOf(3);
+        });
       });
 
       it('should run a nested (from a non-separate include) hasMany association in a separate query', async function () {

@@ -1643,36 +1643,16 @@ ${associationOwner._getAssociationDebugList()}`);
           ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
         });
 
-        const mapKeys = map.keys();
-
-        // TODO: maybe use some other approach to add composite-keys to the map and check
-        let isComposite = false;
-        for (const key of mapKeys) {
-          if (key.includes('&')) {
-            isComposite = true;
-            break;
-          }
-        }
+        // HasMany#get keys the map by the raw key value, or by the joined values of a composite key
+        const fKeys = include.association.foreignKeys;
+        const isComposite = fKeys.length > 1;
 
         for (const result of results) {
-          if (isComposite) {
-            const mapKeyValues = [];
-            const fKeys = include.association.foreignKeys;
-            for (const fKey of fKeys) {
-              mapKeyValues.push(result[fKey.sourceKey]);
-            }
+          const mapKey = isComposite
+            ? fKeys.map(fKey => result.get(fKey.sourceKey, { raw: true })).join('&')
+            : result.get(include.association.sourceKey);
 
-            const mapKey = mapKeyValues.join('&');
-            result.set(include.association.as, map.get(mapKey), { raw: true });
-          } else {
-            result.set(
-              include.association.as,
-              map.get(`${result.get(include.association.sourceKey)}`),
-              {
-                raw: true,
-              },
-            );
-          }
+          result.set(include.association.as, map.get(mapKey), { raw: true });
         }
       }),
     );

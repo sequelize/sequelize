@@ -1394,24 +1394,25 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             const groupWhere = {};
             for (const key of valueKeys) {
               groupWhere[key] = options.groupedLimit[key][i];
-
-              whereSplices.push(
-                spliceStr(
-                  baseQuery,
-                  splicePos,
-                  placeholder.length,
-                  this.whereItemsQuery(
-                    { [Op.and]: groupWhere },
-                    { ...options, mainAlias: groupedTableName },
-                  ),
-                ),
-              );
             }
 
-            tablesStr = `(${whereSplices.join(
-              this.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ',
-            )})`;
+            // One branch per group, matching all the key columns of the group together
+            whereSplices.push(
+              spliceStr(
+                baseQuery,
+                splicePos,
+                placeholder.length,
+                this.whereItemsQuery(
+                  { [Op.and]: groupWhere },
+                  { ...options, mainAlias: groupedTableName },
+                ),
+              ),
+            );
           }
+
+          tablesStr = `(${whereSplices.join(
+            this.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ',
+          )})`;
         }
 
         mainQueryItems.push(
