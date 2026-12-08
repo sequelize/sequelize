@@ -69,6 +69,7 @@ export class ModelSetView<Dialect extends AbstractDialect> extends SetView<Model
         a => a.associationType === 'BelongsTo',
       )) {
         if (
+          association.options.foreignKeyConstraints !== false &&
           !isEmpty(association.options.foreignKey) &&
           Array.isArray(association.options.foreignKey.keys)
         ) {

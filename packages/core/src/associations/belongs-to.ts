@@ -445,13 +445,27 @@ export class BelongsToAssociation<
     const where = Object.create(null);
 
     if (instances.length > 1) {
-      // TODO: fix for composite keys
-      where[this.targetKey] = {
-        [Op.in]: instances
-          .map(instance => instance.get(this.foreignKey))
-          // only fetch entities that actually have a foreign key set
-          .filter(foreignKey => foreignKey != null),
-      };
+      if (this.isCompositeKey) {
+        // match the key tuple of each instance, and only fetch entities that actually have all of the foreign keys set
+        where[Op.or] = instances
+          .filter(instance => this.foreignKeys.every(key => instance.get(key.sourceKey) != null))
+          .map(instance =>
+            Object.fromEntries(
+              this.foreignKeys.map(key => [key.targetKey, instance.get(key.sourceKey)]),
+            ),
+          );
+
+        if (where[Op.or].length === 0) {
+          return new Map<any, T | null>();
+        }
+      } else {
+        where[this.targetKey] = {
+          [Op.in]: instances
+            .map(instance => instance.get(this.foreignKey))
+            // only fetch entities that actually have a foreign key set
+            .filter(foreignKey => foreignKey != null),
+        };
+      }
     } else if (this.targetKeyIsPrimary(this.targetKey) && !options.where) {
       const foreignKeyValue = instances[0].get(this.foreignKey);
 
@@ -459,7 +473,7 @@ export class BelongsToAssociation<
         return null;
       }
 
-      return Target.findByPk(foreignKeyValue as any, options);
+      return Target.findByPk(foreignKeyValue, options);
     } else {
       // TODO: combine once we can just have the foreignKey in the foreignKeys array all the time
       if (this.isCompositeKey) {
@@ -480,7 +494,12 @@ export class BelongsToAssociation<
       const result = new Map<any, T | null>();
 
       for (const instance of results) {
-        result.set(instance.get(this.targetKey, { raw: true }), instance);
+        // A composite key is represented by its values joined into a string
+        const resultKey = this.isCompositeKey
+          ? this.foreignKeys.map(key => instance.get(key.targetKey, { raw: true })).join('&')
+          : instance.get(this.targetKey, { raw: true });
+
+        result.set(resultKey, instance);
       }
 
       return result;
@@ -501,21 +520,40 @@ export class BelongsToAssociation<
     associatedInstance: T | T[TargetKey] | null,
     options: BelongsToSetAssociationMixinOptions<T> = {},
   ): Promise<void> {
-    let value = associatedInstance;
+    let foreignKeys: string[];
 
-    if (associatedInstance != null && associatedInstance instanceof this.target) {
-      value = associatedInstance[this.targetKey];
+    if (this.isCompositeKey) {
+      if (associatedInstance != null && !(associatedInstance instanceof this.target)) {
+        throw new AssociationError(
+          `Cannot set a belongsTo association with a composite foreign key from ${this.source.name} to ${this.target.name} using a single value. Pass an instance or null instead.`,
+        );
+      }
+
+      foreignKeys = this.foreignKeys.map(key => key.sourceKey);
+      for (const key of this.foreignKeys) {
+        sourceInstance.set(
+          key.sourceKey,
+          associatedInstance == null ? null : (associatedInstance as T).get(key.targetKey),
+        );
+      }
+    } else {
+      let value = associatedInstance;
+
+      if (associatedInstance != null && associatedInstance instanceof this.target) {
+        value = associatedInstance[this.targetKey];
+      }
+
+      foreignKeys = [this.foreignKey];
+      sourceInstance.set(this.foreignKey, value);
     }
-
-    sourceInstance.set(this.foreignKey, value);
 
     if (options.save === false) {
       return;
     }
 
-    // passes the changed field to save, so only that field get updated.
+    // passes the changed fields to save, so only those fields get updated.
     await sourceInstance.save({
-      fields: [this.foreignKey],
+      fields: foreignKeys,
       association: true,
       ...options,
     });

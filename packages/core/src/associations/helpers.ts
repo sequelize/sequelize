@@ -293,7 +293,8 @@ export function normalizeBaseAssociationOptions<T extends AssociationOptions<any
 
   if (
     'foreignKey' in options &&
-    typeof options.foreignKey !== 'string' &&
+    typeof options.foreignKey === 'object' &&
+    options.foreignKey !== null &&
     'name' in options.foreignKey &&
     options.foreignKey.name !== undefined &&
     'keys' in options.foreignKey

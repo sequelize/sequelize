@@ -444,23 +444,13 @@ describe(getTestDialectTeaser('hasMany'), () => {
       ]);
 
       expect(findAll).to.have.been.calledOnce;
-      expect(findAll.firstCall.args[0]?.where).to.have.property('userId');
-      expect(findAll.firstCall.args[0]?.where).to.have.property('tenantId');
+      // Each instance is matched by its own key tuple. Separate IN lists per column would also
+      // match combinations of key values that belong to none of the instances.
       // @ts-expect-error -- not worth typing for this test
-      expect(findAll.firstCall.args[0]?.where.userId).to.have.property(Op.in);
-      // @ts-expect-error -- not worth typing for this test
-      expect(findAll.firstCall.args[0]?.where.tenantId).to.have.property(Op.in);
-      // @ts-expect-error -- not worth typing for this test
-      expect(findAll.firstCall.args[0]?.where.userId[Op.in]).to.deep.equal([
-        userIdA,
-        userIdB,
-        userIdC,
-      ]);
-      // @ts-expect-error -- not worth typing for this test
-      expect(findAll.firstCall.args[0]?.where.tenantId[Op.in]).to.deep.equal([
-        userTenantIdA,
-        userTenantIdA,
-        userTenantIdA,
+      expect(findAll.firstCall.args[0]?.where[Op.or]).to.deep.equal([
+        { userId: userIdA, tenantId: userTenantIdA },
+        { userId: userIdB, tenantId: userTenantIdA },
+        { userId: userIdC, tenantId: userTenantIdA },
       ]);
 
       try {

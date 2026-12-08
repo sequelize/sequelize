@@ -109,6 +109,38 @@ describe(getTestDialectTeaser('belongsTo'), () => {
     expect(Task.getAttributes().userId.onDelete).to.eq('CASCADE');
   });
 
+  it('accepts an undefined or null foreignKey option', () => {
+    const Task = sequelize.define('Task', { title: DataTypes.STRING });
+    const User = sequelize.define('User', { username: DataTypes.STRING });
+
+    expect(() => Task.belongsTo(User, { foreignKey: undefined })).not.to.throw();
+    // @ts-expect-error -- null is not allowed by the typings, but it should not crash
+    expect(() => User.hasMany(Task, { as: 'tasks', foreignKey: null })).not.to.throw();
+  });
+
+  it('does not make a composite foreign key a sort dependency if its constraint is disabled', () => {
+    const keyAttributes = {
+      firstId: { type: DataTypes.INTEGER, primaryKey: true },
+      secondId: { type: DataTypes.INTEGER, primaryKey: true },
+    };
+    const First = sequelize.define('First', keyAttributes);
+    const Second = sequelize.define('Second', keyAttributes);
+
+    // the two models reference each other, which is only possible without the constraints
+    First.belongsTo(Second, {
+      as: 'second',
+      foreignKey: { keys: [{ sourceKey: 'secondFirstId', targetKey: 'firstId' }] },
+      foreignKeyConstraints: false,
+    });
+    Second.belongsTo(First, {
+      as: 'first',
+      foreignKey: { keys: [{ sourceKey: 'firstFirstId', targetKey: 'firstId' }] },
+      foreignKeyConstraints: false,
+    });
+
+    expect(sequelize.models.getModelsTopoSortedByForeignKey()).not.to.equal(null);
+  });
+
   it(`does not overwrite the 'deferrable' option set in Model.init`, () => {
     const A = sequelize.define('A', {
       bId: {
