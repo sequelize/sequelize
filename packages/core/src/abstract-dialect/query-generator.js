@@ -2731,13 +2731,17 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const sourceFields = isBelongsTo
         ? [topAssociation.identifierField]
         : hasCompositeReference
-          ? topAssociation.foreignKeys.map(fk => fk.sourceKey)
+          ? topAssociation.foreignKeys.map(fk =>
+              topParent.model.modelDefinition.getColumnNameLoose(fk.sourceKey),
+            )
           : [topAssociation.sourceKeyField || topParent.model.primaryKeyField];
 
       const targetFields = isBelongsTo
         ? [topAssociation.sourceKeyField || topInclude.model.primaryKeyField]
         : hasCompositeReference
-          ? topAssociation.foreignKeys.map(fk => fk.targetKey)
+          ? topAssociation.foreignKeys.map(fk =>
+              topInclude.model.modelDefinition.getColumnNameLoose(fk.targetKey),
+            )
           : [topAssociation.identifierField];
 
       const minifiedTopIncludeAs = this.#internals.getMinifiedTableAlias(
@@ -2753,9 +2757,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const join = hasCompositeReference
         ? topAssociation.foreignKeys
             .map(fk => {
+              // the keys are attribute names, but the query needs the column names
+              const targetColumn = topInclude.model.modelDefinition.getColumnNameLoose(
+                fk.targetKey,
+              );
+              const sourceColumn = topParent.model.modelDefinition.getColumnNameLoose(fk.sourceKey);
+
               return [
-                `${quotedTopIncludeAs}.${this.quoteIdentifier(fk.targetKey)}`,
-                `${quotedTopParentAs}.${this.quoteIdentifier(fk.sourceKey)}`,
+                `${quotedTopIncludeAs}.${this.quoteIdentifier(targetColumn)}`,
+                `${quotedTopParentAs}.${this.quoteIdentifier(sourceColumn)}`,
               ].join(' = ');
             })
             .join(' AND ')

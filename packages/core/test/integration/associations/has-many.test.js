@@ -1725,5 +1725,46 @@ describe('HasMany', () => {
       expect(titles(result.get('1&1'))).to.deep.equal(['a']);
       expect(titles(result.get('1&2'))).to.deep.equal(['b']);
     });
+
+    it('filters the sources by a required include using the column names of the keys', async function () {
+      const User = this.sequelize.define('MappedUser', {
+        userId: { type: DataTypes.INTEGER, primaryKey: true, field: 'user_id' },
+        tenantId: { type: DataTypes.INTEGER, primaryKey: true, field: 'tenant_id' },
+      });
+      const Task = this.sequelize.define('MappedTask', {
+        title: DataTypes.STRING,
+        userId: { type: DataTypes.INTEGER, field: 'task_user_id' },
+        tenantId: { type: DataTypes.INTEGER, field: 'task_tenant_id' },
+      });
+      User.hasMany(Task, { as: 'tasks', foreignKey: { keys: ['userId', 'tenantId'] } });
+
+      await this.sequelize.sync({ force: true });
+
+      await User.bulkCreate([
+        { userId: 1, tenantId: 1 },
+        { userId: 1, tenantId: 2 },
+        { userId: 2, tenantId: 1 },
+      ]);
+      await Task.bulkCreate([
+        { title: 'a', userId: 1, tenantId: 1 },
+        { title: 'b', userId: 1, tenantId: 2 },
+        { title: 'a', userId: 2, tenantId: 1 },
+      ]);
+
+      // The limit makes the required include a filter on a subquery
+      const users = await User.findAll({
+        include: [{ association: 'tasks', required: true, where: { title: 'a' } }],
+        order: [
+          ['userId', 'ASC'],
+          ['tenantId', 'ASC'],
+        ],
+        limit: 10,
+      });
+
+      expect(users.map(user => [user.userId, user.tenantId])).to.deep.equal([
+        [1, 1],
+        [2, 1],
+      ]);
+    });
   });
 });

@@ -454,6 +454,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
         },
       },
       {
+        noPrimaryKey: true,
         indexes: [
           {
             unique: true,
@@ -953,6 +954,38 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
       await Model1.create({ id: 1 });
       await Model2.create({ id: 2 });
+    });
+
+    it('creates composite foreign key constraints on the table in the schema of the model', async () => {
+      await sequelize.createSchema(SCHEMA_ONE);
+
+      const User = sequelize.define(
+        'FkUser',
+        {
+          userId: { type: DataTypes.INTEGER, primaryKey: true, field: 'user_id' },
+          tenantId: { type: DataTypes.INTEGER, primaryKey: true, field: 'tenant_id' },
+        },
+        { schema: SCHEMA_ONE },
+      );
+      const Address = sequelize.define(
+        'FkAddress',
+        {
+          addressId: { type: DataTypes.INTEGER, primaryKey: true },
+        },
+        { schema: SCHEMA_ONE },
+      );
+      Address.belongsTo(User, { foreignKey: { keys: ['userId', 'tenantId'] } });
+
+      await sequelize.sync({ force: true });
+
+      const constraints = await sequelize.queryInterface.showConstraints(Address.getTableName(), {
+        constraintType: 'FOREIGN KEY',
+      });
+      const constraint = constraints.find(c => c.constraintName.endsWith('_userId_tenantId_fkey'));
+
+      expect(constraint).to.exist;
+      expect(constraint.columnNames).to.have.members(['userId', 'tenantId']);
+      expect(constraint.referencedColumnNames).to.have.members(['user_id', 'tenant_id']);
     });
   }
 

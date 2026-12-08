@@ -161,18 +161,23 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       });
 
       const user0 = await User.create({ tenantId: 1 });
+      // shares the tenantId with user0, so a join on only some of the key columns would mix them up
+      const otherUser = await User.create({ tenantId: 1 });
 
       await Task.bulkCreate([
         { userId: user0.userId, searchString: 'one', tenantId: user0.tenantId },
         { userId: user0.userId, searchString: 'two', tenantId: user0.tenantId },
+        { userId: otherUser.userId, searchString: 'one', tenantId: otherUser.tenantId },
       ]);
 
       const user = await User.findOne({
+        where: { userId: user0.userId, tenantId: user0.tenantId },
         include: [{ model: Task, where: { searchString: 'one' } }],
       });
 
       expect(user).to.be.ok;
       expect(user.tasks.length).to.equal(1);
+      expect(user.tasks[0].userId).to.equal(user0.userId);
     });
 
     it('should include a model with a through.where and required true clause when the PK field name and attribute name are different', async function () {
