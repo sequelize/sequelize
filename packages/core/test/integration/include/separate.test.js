@@ -277,7 +277,7 @@ if (current.dialect.supports.groupedLimit) {
           ]);
 
           // Every key gets exactly one branch that matches all of its columns
-          const tasksQuery = sqlSpy.args.map(([sql]) => sql).find(sql => sql.includes('"Task"'));
+          const tasksQuery = sqlSpy.args.map(([sql]) => sql).find(sql => /\bUNION\b/.test(sql));
           expect(tasksQuery.match(/\bUNION\b/g)).to.have.lengthOf(3);
         });
       });

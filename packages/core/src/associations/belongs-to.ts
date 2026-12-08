@@ -477,6 +477,11 @@ export class BelongsToAssociation<
     } else {
       // TODO: combine once we can just have the foreignKey in the foreignKeys array all the time
       if (this.isCompositeKey) {
+        // Without all of the foreign keys there is nothing to fetch, like with a single foreign key
+        if (this.foreignKeys.some(key => instances[0].get(key.sourceKey) == null)) {
+          return isManyMode ? new Map<any, T | null>() : null;
+        }
+
         for (const key of this.foreignKeys) {
           where[key.targetKey] = instances[0].get(key.sourceKey);
         }
