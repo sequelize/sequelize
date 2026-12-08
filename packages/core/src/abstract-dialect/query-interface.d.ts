@@ -92,13 +92,7 @@ export interface IndexField {
   /**
    * The direction the column should be sorted in
    */
-  order?:
-    | 'ASC'
-    | 'DESC'
-    | 'ASC NULLS FIRST'
-    | 'ASC NULLS LAST'
-    | 'DESC NULLS FIRST'
-    | 'DESC NULLS LAST';
+  order?: 'ASC' | 'DESC';
 
   /**
    * The collation (sort order) for the column
