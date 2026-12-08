@@ -148,7 +148,9 @@ class Query extends AbstractQuery {
 
     if (this.isShowIndexesQuery()) {
       for (const row of rows) {
-        const attributes = /ON .*? (?:USING .*?\s)?\(([^]*)\)/gi.exec(row.definition)[1].split(',');
+        // the INCLUDE columns (PostgreSQL 11+) come last in indkey and are not part of the index key
+        const definition = row.definition.replace(/\) INCLUDE \([^]*$/, ')');
+        const attributes = /ON .*? (?:USING .*?\s)?\(([^]*)\)/gi.exec(definition)[1].split(',');
 
         // Map column index in table to column name
         const columns = _.zipObject(
@@ -162,7 +164,7 @@ class Query extends AbstractQuery {
         let attribute;
 
         // Indkey is the order of attributes in the index, specified by a string of attribute indexes
-        row.fields = row.indkey.split(' ').map((indKey, index) => {
+        row.fields = row.indkey.split(' ').slice(0, attributes.length).map((indKey, index) => {
           field = columns[indKey];
           // for functional indices indKey = 0
           if (!field) {
