@@ -51,6 +51,22 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
             transaction,
           });
 
+          // addIndex cannot recreate the WHERE clause of a partial index, so we keep its SQL
+          const partialIndexSql = new Map<string, string>(
+            await Promise.all(
+              indexes
+                .filter(index => 'partial' in index && index.partial)
+                .map(async (index): Promise<[string, string]> => {
+                  const [{ sql }] = await this.#sequelize.queryRaw<{ sql: string }>(
+                    `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ${this.#queryGenerator.escape(index.name)}`,
+                    { ...options, transaction, type: QueryTypes.SELECT },
+                  );
+
+                  return [index.name, sql];
+                }),
+            ),
+          );
+
           for (const index of indexes) {
             // This index is reserved by SQLite, we can't add it through addIndex and must use "UNIQUE" on the column definition instead.
             if (!index.name.startsWith('sqlite_autoindex_')) {
@@ -94,6 +110,11 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
               // This index is reserved by SQLite, we can't add it through addIndex and must use "UNIQUE" on the column definition instead.
               if (index.name.startsWith('sqlite_autoindex_')) {
                 return;
+              }
+
+              const indexSql = partialIndexSql.get(index.name);
+              if (indexSql) {
+                return this.#sequelize.queryRaw(indexSql, { ...options, transaction, raw: true });
               }
 
               return this.#sequelize.queryInterface.addIndex(tableName, {

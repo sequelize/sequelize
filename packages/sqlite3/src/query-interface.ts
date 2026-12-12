@@ -103,6 +103,11 @@ export class SqliteQueryInterface<
 
       const indexes = await this.showIndex(tableName, options);
       for (const index of indexes) {
+        // A partial unique index only applies to the rows matching its WHERE clause
+        if ('partial' in index && index.partial) {
+          continue;
+        }
+
         for (const field of index.fields) {
           if (index.unique !== undefined) {
             data[field.attribute].unique = index.unique;
