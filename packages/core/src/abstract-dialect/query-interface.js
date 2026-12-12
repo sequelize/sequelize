@@ -323,9 +323,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       !(
         typeof data.defaultValue === 'string' &&
         typeof data.type === 'string' &&
-        /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(
-          data.defaultValue.trim(),
-        ) &&
+        /^CURRENT_TIMESTAMP(?:\(\s*\d*\s*\))?$/i.test(data.defaultValue.trim()) &&
         /^(?:DATETIME|TIMESTAMP)/i.test(data.type)
       )
     ) {
@@ -338,11 +336,11 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
           `AND TABLE_NAME = ${this.queryGenerator.escape(table.tableName)}`,
           `AND COLUMN_NAME = ${this.queryGenerator.escape(attrNameBefore)}`,
         ].join(' '),
-        { ...options, type: QueryTypes.SELECT },
+        { ...options, type: QueryTypes.SELECT, plain: false },
       );
       const defaultMetadataRows = Array.isArray(defaultMetadataResult?.[0])
         ? defaultMetadataResult[0]
-        : defaultMetadataResult ?? [];
+        : (defaultMetadataResult ?? []);
       const [defaultMetadata] = defaultMetadataRows;
 
       if (
