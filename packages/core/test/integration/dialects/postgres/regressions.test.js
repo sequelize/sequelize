@@ -48,6 +48,34 @@ if (dialect.startsWith('postgres')) {
       expect(user.active).to.be.true;
     });
 
+    it('does not overlap enum lookups on a transaction connection', async () => {
+      const sequelize = Support.createSingleTestSequelizeInstance();
+      let activeQueries = 0;
+      let maxActiveQueries = 0;
+
+      sequelize.hooks.addListener('beforeQuery', () => {
+        activeQueries++;
+        maxActiveQueries = Math.max(maxActiveQueries, activeQueries);
+      });
+      sequelize.hooks.addListener('afterQuery', () => {
+        activeQueries--;
+      });
+
+      await sequelize.transaction(async transaction => {
+        await sequelize.queryInterface.createTable(
+          'enum_lookups',
+          {
+            status: DataTypes.ENUM('draft', 'published'),
+            visibility: DataTypes.ENUM('public', 'private'),
+            format: DataTypes.ENUM('audio', 'video'),
+          },
+          { transaction },
+        );
+      });
+
+      expect(maxActiveQueries).to.equal(1);
+    });
+
     it('backfills an enum type that already exists but has no values yet', async function () {
       const Media = this.sequelize.define(
         'Media',
