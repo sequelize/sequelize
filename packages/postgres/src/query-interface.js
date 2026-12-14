@@ -21,7 +21,7 @@ export class PostgresQueryInterface extends PostgresQueryInterfaceTypescript {
     const keys = Object.keys(attributes);
     const keyLen = keys.length;
 
-    let sql = '';
+    const { connection, transaction = this.sequelize.getCurrentClsTransaction() } = options ?? {};
     let promises = [];
     let i = 0;
 
@@ -33,15 +33,19 @@ export class PostgresQueryInterface extends PostgresQueryInterfaceTypescript {
         type instanceof DataTypes.ENUM ||
         (type instanceof DataTypes.ARRAY && type.options.type instanceof DataTypes.ENUM) // ARRAY sub type is ENUM
       ) {
-        sql = this.queryGenerator.pgListEnums(tableName, attribute.field || keys[i], options);
-        promises.push(
-          this.sequelize.queryRaw(sql, {
-            ...options,
-            plain: true,
-            raw: true,
-            type: QueryTypes.SELECT,
-          }),
-        );
+        const sql = this.queryGenerator.pgListEnums(tableName, attribute.field || keys[i], options);
+        const lookup = this.sequelize.queryRaw(sql, {
+          ...options,
+          plain: true,
+          raw: true,
+          type: QueryTypes.SELECT,
+        });
+        promises.push(lookup);
+
+        // Only pooled lookups can use separate pg clients.
+        if (connection || transaction) {
+          await lookup;
+        }
       }
     }
 
