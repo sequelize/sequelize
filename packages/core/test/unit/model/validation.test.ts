@@ -260,6 +260,25 @@ describe('InstanceValidator', () => {
             validateWith(validator, { args: { host_whitelist: ['abc.com'] } }, 'http://abc.com'),
           ).to.be.fulfilled;
         });
+
+        it('uses the options passed through args alongside a custom message', async () => {
+          const error = await expect(
+            validateWith(
+              validator,
+              { msg: 'Invalid URL', args: { require_protocol: true } },
+              'abc.com',
+            ),
+          ).to.be.rejectedWith(ValidationError);
+          expect(error.get('name')[0].message).to.equal('Invalid URL');
+
+          await expect(
+            validateWith(
+              validator,
+              { msg: 'Invalid URL', args: { require_protocol: true } },
+              'http://abc.com',
+            ),
+          ).to.be.fulfilled;
+        });
       });
     }
   });
