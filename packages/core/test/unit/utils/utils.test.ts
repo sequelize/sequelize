@@ -96,6 +96,33 @@ describe('Utils', () => {
         cloneDeep(arr);
       }).to.not.throw();
     });
+
+    it('should return functions by reference', () => {
+      function fn() {}
+
+      expect(cloneDeep(fn)).to.equal(fn);
+      expect(cloneDeep({ fn }).fn).to.equal(fn);
+    });
+
+    it('should return functions by reference if their clone method returns undefined', () => {
+      function fn() {}
+
+      fn.clone = function clone() {};
+
+      expect(cloneDeep(fn)).to.equal(fn);
+    });
+
+    it('should use the clone method of functions', () => {
+      function fn() {}
+
+      function clonedFn() {}
+
+      fn.clone = function clone() {
+        return clonedFn;
+      };
+
+      expect(cloneDeep(fn)).to.equal(clonedFn);
+    });
   });
 
   describe('inflection', () => {
