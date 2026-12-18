@@ -68,6 +68,11 @@ function escape(val, timeZone, dialect, format) {
   }
 
   if (['postgres', 'sqlite', 'mssql', 'snowflake', 'db2'].includes(dialect)) {
+    if (dialect === 'snowflake') {
+      // Snowflake treats the backslash as an escape character in single-quoted string constants, so it needs to be escaped
+      val = val.replace(/\\/g, '\\\\');
+    }
+
     // http://www.postgresql.org/docs/8.2/static/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS
     // http://stackoverflow.com/q/603572/130598
     val = val.replace(/'/g, "''");

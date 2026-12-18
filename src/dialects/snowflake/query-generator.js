@@ -585,8 +585,8 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
     return Utils.joinSQLFragments([
       'SELECT',
       FOREIGN_KEY_FIELDS,
-      `FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE where TABLE_NAME = '${tableName}'`,
-      `AND CONSTRAINT_NAME!='PRIMARY' AND CONSTRAINT_SCHEMA='${schemaName}'`,
+      `FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE where TABLE_NAME = ${this.escape(tableName)}`,
+      `AND CONSTRAINT_NAME!='PRIMARY' AND CONSTRAINT_SCHEMA=${this.escape(schemaName)}`,
       'AND REFERENCED_TABLE_NAME IS NOT NULL',
       ';'
     ]);
@@ -601,9 +601,9 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
    * @private
    */
   getForeignKeyQuery(table, columnName) {
-    const quotedSchemaName = table.schema ? wrapSingleQuote(table.schema) : '';
-    const quotedTableName = wrapSingleQuote(table.tableName || table);
-    const quotedColumnName = wrapSingleQuote(columnName);
+    const quotedSchemaName = table.schema ? this.escape(table.schema) : '';
+    const quotedTableName = this.escape(table.tableName || table);
+    const quotedColumnName = this.escape(columnName);
 
     return Utils.joinSQLFragments([
       'SELECT',
@@ -683,11 +683,6 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
     }
     return rawIdentifier;
   }
-}
-
-// private methods
-function wrapSingleQuote(identifier) {
-  return Utils.addTicks(identifier, '\'');
 }
 
 module.exports = SnowflakeQueryGenerator;
