@@ -20,4 +20,20 @@ describe('MariaDbDialect#parseConnectionUrl', () => {
       charset: 'utf8mb4',
     });
   });
+
+  it('does not accept options that change the format of results', () => {
+    const resultFormatOptions = [
+      'bitOneIsBoolean',
+      'fullResult',
+      'jsonStrings',
+      'setAsString',
+      'utcDates',
+    ];
+
+    expect(
+      MariaDbDialect.getSupportedConnectionOptions().filter(option =>
+        resultFormatOptions.includes(option),
+      ),
+    ).to.deep.eq([]);
+  });
 });
