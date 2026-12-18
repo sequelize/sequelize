@@ -21,12 +21,40 @@ function parseBigIntInternal(value: string | number): bigint | null {
     return null;
   }
 
-  if (!BASE10_INTEGER_REGEX.test(value)) {
+  const match = BASE10_INTEGER_REGEX.exec(value);
+  if (!match) {
+    return null;
+  }
+
+  const { integerStr, decimalStr = '', exponentStr = '0' } = match.groups!;
+  let digits = integerStr.replace('-', '') + decimalStr;
+  if (digits.length === 0) {
+    return null;
+  }
+
+  digits = digits.replace(/^0+/, '');
+  if (digits.length === 0) {
+    return 0n;
+  }
+
+  const scale = Number(exponentStr) - decimalStr.length;
+  if (!Number.isSafeInteger(scale)) {
     return null;
   }
 
   try {
-    return BigInt(value);
+    if (scale < 0) {
+      // Shifting left must only discard zeros to preserve the exact integer value.
+      if (-scale >= digits.length || !/^0+$/.test(digits.slice(scale))) {
+        return null;
+      }
+
+      digits = digits.slice(0, scale);
+    } else {
+      digits += '0'.repeat(scale);
+    }
+
+    return BigInt((integerStr.startsWith('-') ? '-' : '') + digits);
   } catch {
     return null;
   }
