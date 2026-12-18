@@ -670,11 +670,15 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       return;
     }
 
-    async function setup() {
+    async function defineUser() {
       const transactionSequelize = await createSingleTransactionalTestSequelizeInstance(sequelize);
       const User = transactionSequelize.define('User', { name: DataTypes.STRING });
       await User.sync({ force: true });
 
+      return { transactionSequelize, User };
+    }
+
+    function countRunningQueries() {
       const { Query } = sequelize.dialect;
       const run = Query.prototype.run;
       const queries = { running: 0, maxRunning: 0 };
@@ -694,11 +698,12 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
         }),
       );
 
-      return { transactionSequelize, User, queries };
+      return queries;
     }
 
     it('runs parallel queries on one transaction one at a time', async () => {
-      const { transactionSequelize, User, queries } = await setup();
+      const { transactionSequelize, User } = await defineUser();
+      const queries = countRunningQueries();
 
       await transactionSequelize.transaction(async transaction => {
         await Promise.all([
@@ -712,7 +717,8 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
     });
 
     it('runs findAndCountAll on one transaction one query at a time', async () => {
-      const { transactionSequelize, User, queries } = await setup();
+      const { transactionSequelize, User } = await defineUser();
+      const queries = countRunningQueries();
 
       await transactionSequelize.transaction(async transaction => {
         await User.findAndCountAll({ transaction });
@@ -722,7 +728,7 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
     });
 
     it('keeps running queries on a connection after one fails', async () => {
-      const { transactionSequelize, User } = await setup();
+      const { transactionSequelize, User } = await defineUser();
 
       const [failed, counted] = await transactionSequelize.withConnection(async connection => {
         return Promise.allSettled([
@@ -733,6 +739,32 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
 
       expect(failed.status).to.equal('rejected');
       expect(counted.status).to.equal('fulfilled');
+    });
+
+    it('lets a query send another query on its own connection while it runs', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      const { Query } = sequelize.dialect;
+      const run = Query.prototype.run;
+
+      await transactionSequelize.transaction(async transaction => {
+        let sentNestedQuery = false;
+        stubs.push(
+          sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(
+            this: InstanceType<typeof Query>,
+            ...args
+          ) {
+            // like the ROLLBACK the mysql Query#run sends on a deadlock
+            if (!sentNestedQuery) {
+              sentNestedQuery = true;
+              await User.count({ transaction });
+            }
+
+            return run.apply(this, args);
+          }),
+        );
+
+        await User.findAll({ transaction });
+      });
     });
   });
 });

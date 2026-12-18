@@ -4,6 +4,7 @@ import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults';
 import isPlainObject from 'lodash/isPlainObject';
 import map from 'lodash/map';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import retry from 'retry-as-promised';
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
@@ -71,7 +72,16 @@ const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
  */
 const connectionQueues = new WeakMap();
 
+/** The connection whose queued query is running in the current async context. */
+const runningOnConnection = new AsyncLocalStorage();
+
 function enqueueOnConnection(connection, run) {
+  // A query sent while another query on the same connection runs is part of it and cannot wait for it,
+  // e.g. the ROLLBACK the mysql Query#run sends on a deadlock.
+  if (runningOnConnection.getStore() === connection) {
+    return run();
+  }
+
   const previous = connectionQueues.get(connection);
   let done;
   connectionQueues.set(
@@ -81,7 +91,7 @@ function enqueueOnConnection(connection, run) {
     }),
   );
 
-  return runAfter(previous, run, done);
+  return runAfter(previous, () => runningOnConnection.run(connection, run), done);
 }
 
 // The caller must be the only one awaiting this promise, and it must use await rather than .then(),
