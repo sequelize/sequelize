@@ -87,15 +87,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # The Db2 CLI driver bundled with ibm_db links against libxml2.so.2, which Ubuntu 26.04 replaced with libxml2.so.16.
-      # Workaround recommended in https://github.com/ibmdb/node-ibm_db/issues/1083
+      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
       - name: Provide libxml2.so.2 for the Db2 driver
-        run: |
-          libdir=/usr/lib/x86_64-linux-gnu
-          if [ ! -e "$libdir/libxml2.so.2" ]; then
-            [ -e "$libdir/libxml2.so.16" ] || sudo apt-get install --yes libxml2-16
-            sudo ln -s "$libdir/libxml2.so.16" "$libdir/libxml2.so.2"
-          fi
+        run: ./dev/db2/provide-libxml2.sh
       - name: ESM / CJS export equivalence
         run: yarn test-unit-esm
       - name: Unit tests (validator.js)
@@ -233,6 +227,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
+      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
+      - name: Provide libxml2.so.2 for the Db2 driver
+        run: ./dev/db2/provide-libxml2.sh
       - name: Integration Tests
         run: yarn lerna run test-integration --scope=@sequelize/core
       - name: Smoke Tests
@@ -269,6 +266,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
+      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
+      - name: Provide libxml2.so.2 for the Db2 driver
+        run: ./dev/db2/provide-libxml2.sh
       - name: Install pg-native
         run: yarn workspace @sequelize/core add pg-native
         if: matrix.native
@@ -300,16 +300,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # The Db2 CLI driver bundled with ibm_db links against libxml2.so.2, which Ubuntu 26.04 replaced with libxml2.so.16.
-      # Workaround recommended in https://github.com/ibmdb/node-ibm_db/issues/1083
+      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
       - name: Provide libxml2.so.2 for the Db2 driver
-        if: matrix.dialect == 'db2'
-        run: |
-          libdir=/usr/lib/x86_64-linux-gnu
-          if [ ! -e "$libdir/libxml2.so.2" ]; then
-            [ -e "$libdir/libxml2.so.16" ] || sudo apt-get install --yes libxml2-16
-            sudo ln -s "$libdir/libxml2.so.16" "$libdir/libxml2.so.2"
-          fi
+        run: ./dev/db2/provide-libxml2.sh
       - run: yarn start-${{ matrix.dialect }}-${{ matrix.database-version }}
       - name: Integration Tests
         run: yarn lerna run test-integration --scope=@sequelize/core
@@ -336,6 +329,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
+      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
+      - name: Provide libxml2.so.2 for the Db2 driver
+        run: ./dev/db2/provide-libxml2.sh
       - run: yarn start-mssql-latest
       - name: Integration Tests
         run: yarn lerna run test-integration --scope=@sequelize/core
