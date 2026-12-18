@@ -25,6 +25,10 @@ jobs:
           GH_REPO: '${{ github.repository }}'
   autoupdate:
     if: github.event_name != 'schedule'
+    # every run goes through all open PRs, so two runs at once could try to update the same PR
+    concurrency:
+      group: auto-update-prs
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       # This step is used by the fork update feature, which uses git instead of the API
