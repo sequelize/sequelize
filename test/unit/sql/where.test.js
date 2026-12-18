@@ -109,6 +109,16 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
       oracle: 'WHERE "name" = \'here is a null char: \0\'',
       sqlite: "WHERE `name` = 'here is a null char: \0'"
     });
+
+    // a backslash must not be able to escape the closing quote of the string
+    testsql({
+      name: "\\' OR 1=1 --"
+    }, {
+      default: "WHERE [name] = '\\'' OR 1=1 --'",
+      'mysql mariadb': "WHERE `name` = '\\\\\\' OR 1=1 --'",
+      snowflake: "WHERE \"name\" = '\\\\'' OR 1=1 --'",
+      mssql: "WHERE [name] = N'\\'' OR 1=1 --'"
+    });
   });
 
   describe('whereItemQuery', () => {
