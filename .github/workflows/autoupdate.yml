@@ -3,21 +3,28 @@ on:
   push:
     branches:
       - main
-  # can also be used with the pull_request event
-  pull_request_target:
-    types:
-      - synchronize
-      # allow the workflow to correct any label incorrectly added or removed by a user.
-      - labeled
-      - unlabeled
-      # update the PR as soon as the auto-merge is enabled.
-      - auto_merge_enabled
-      # process the PR once they appear in the search filters
-      - ready_for_review
-      - opened
-      - reopened
+  # GitHub blocks the pull_request_target event in public repositories by default,
+  # so changes made on the PR side (new commits, labels, auto-merge being enabled) are picked up on a schedule instead.
+  schedule:
+    - cron: '7,37 * * * *'
+  # lets maintainers process all PRs right away, for instance after enabling auto-merge
+  workflow_dispatch:
 jobs:
+  # The auto-update action rejects the schedule event (it only accepts push, workflow_dispatch and pull_request events),
+  # so scheduled runs re-trigger this workflow as a workflow_dispatch.
+  # This job can be removed once the action accepts the schedule event.
+  redispatch:
+    if: github.event_name == 'schedule' && github.repository == 'sequelize/sequelize'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to trigger the workflow_dispatch event
+    steps:
+      - run: gh workflow run autoupdate.yml
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          GH_REPO: '${{ github.repository }}'
   autoupdate:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       # This step is used by the fork update feature, which uses git instead of the API
