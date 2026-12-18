@@ -664,4 +664,75 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       ]);
     });
   });
+
+  describe('queries that share a connection', () => {
+    if (sequelize.dialect.supports.concurrentQueriesPerConnection) {
+      return;
+    }
+
+    async function setup() {
+      const transactionSequelize = await createSingleTransactionalTestSequelizeInstance(sequelize);
+      const User = transactionSequelize.define('User', { name: DataTypes.STRING });
+      await User.sync({ force: true });
+
+      const { Query } = sequelize.dialect;
+      const run = Query.prototype.run;
+      const queries = { running: 0, maxRunning: 0 };
+
+      stubs.push(
+        sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(
+          this: InstanceType<typeof Query>,
+          ...args
+        ) {
+          queries.running++;
+          queries.maxRunning = Math.max(queries.maxRunning, queries.running);
+          try {
+            return await run.apply(this, args);
+          } finally {
+            queries.running--;
+          }
+        }),
+      );
+
+      return { transactionSequelize, User, queries };
+    }
+
+    it('runs parallel queries on one transaction one at a time', async () => {
+      const { transactionSequelize, User, queries } = await setup();
+
+      await transactionSequelize.transaction(async transaction => {
+        await Promise.all([
+          User.findAll({ transaction }),
+          User.count({ transaction }),
+          User.findOne({ transaction }),
+        ]);
+      });
+
+      expect(queries.maxRunning).to.equal(1);
+    });
+
+    it('runs findAndCountAll on one transaction one query at a time', async () => {
+      const { transactionSequelize, User, queries } = await setup();
+
+      await transactionSequelize.transaction(async transaction => {
+        await User.findAndCountAll({ transaction });
+      });
+
+      expect(queries.maxRunning).to.equal(1);
+    });
+
+    it('keeps running queries on a connection after one fails', async () => {
+      const { transactionSequelize, User } = await setup();
+
+      const [failed, counted] = await transactionSequelize.withConnection(async connection => {
+        return Promise.allSettled([
+          transactionSequelize.query('SELECT * FROM not_a_table', { connection }),
+          User.count({ connection }),
+        ]);
+      });
+
+      expect(failed.status).to.equal('rejected');
+      expect(counted.status).to.equal('fulfilled');
+    });
+  });
 });

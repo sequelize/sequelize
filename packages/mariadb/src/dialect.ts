@@ -53,6 +53,8 @@ export class MariaDbDialect extends AbstractDialect<
   MariaDbConnectionOptions
 > {
   static supports = AbstractDialect.extendSupport({
+    // the mariadb driver pipelines queries sent on the same connection
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 256,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,

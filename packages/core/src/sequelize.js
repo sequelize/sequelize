@@ -66,6 +66,37 @@ import { Validator } from './utils/validator-extras';
 const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
 
 /**
+ * The last query queued on each connection, for dialects that cannot run several queries on one connection at once.
+ * These promises only ever resolve, so one failed query does not block the ones behind it.
+ */
+const connectionQueues = new WeakMap();
+
+function enqueueOnConnection(connection, run) {
+  const previous = connectionQueues.get(connection);
+  let done;
+  connectionQueues.set(
+    connection,
+    new Promise(resolve => {
+      done = resolve;
+    }),
+  );
+
+  return runAfter(previous, run, done);
+}
+
+// The caller must be the only one awaiting this promise, and it must use await rather than .then(),
+// or errors lose the caller's async stack trace.
+async function runAfter(previous, run, done) {
+  try {
+    await previous;
+
+    return await run();
+  } finally {
+    done();
+  }
+}
+
+/**
  * This is the main class, the entry point to sequelize.
  */
 export class Sequelize extends SequelizeTypeScript {
@@ -389,7 +420,12 @@ Use Sequelize#query if you wish to use replacements.`);
         await this.hooks.runAsync('beforeQuery', options, query);
         checkTransaction();
 
-        return await query.run(sql, bindParameters);
+        // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
+        const run = () => query.run(sql, bindParameters);
+
+        return await (this.dialect.supports.concurrentQueriesPerConnection
+          ? run()
+          : enqueueOnConnection(connection, run));
       } finally {
         await this.hooks.runAsync('afterQuery', options, query);
         if (!options.transaction && !options.connection) {

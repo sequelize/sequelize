@@ -1,6 +1,7 @@
 'use strict';
 
 const chai = require('chai');
+const sinon = require('sinon');
 
 const expect = chai.expect;
 const Support = require('../../support');
@@ -50,30 +51,39 @@ if (dialect.startsWith('postgres')) {
 
     it('does not overlap enum lookups on a transaction connection', async () => {
       const sequelize = Support.createSingleTestSequelizeInstance();
-      let activeQueries = 0;
-      let maxActiveQueries = 0;
+      const { Query } = sequelize.dialect;
+      let running = 0;
+      let maxRunning = 0;
 
-      sequelize.hooks.addListener('beforeQuery', () => {
-        activeQueries++;
-        maxActiveQueries = Math.max(maxActiveQueries, activeQueries);
-      });
-      sequelize.hooks.addListener('afterQuery', () => {
-        activeQueries--;
-      });
-
-      await sequelize.transaction(async transaction => {
-        await sequelize.queryInterface.createTable(
-          'enum_lookups',
-          {
-            status: DataTypes.ENUM('draft', 'published'),
-            visibility: DataTypes.ENUM('public', 'private'),
-            format: DataTypes.ENUM('audio', 'video'),
-          },
-          { transaction },
-        );
+      // pg deprecates, and pg@9 removes, sending a query to a client that is still running one
+      const run = Query.prototype.run;
+      const stub = sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(...args) {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        try {
+          return await run.apply(this, args);
+        } finally {
+          running--;
+        }
       });
 
-      expect(maxActiveQueries).to.equal(1);
+      try {
+        await sequelize.transaction(async transaction => {
+          await sequelize.queryInterface.createTable(
+            'enum_lookups',
+            {
+              status: DataTypes.ENUM('draft', 'published'),
+              visibility: DataTypes.ENUM('public', 'private'),
+              format: DataTypes.ENUM('audio', 'video'),
+            },
+            { transaction },
+          );
+        });
+      } finally {
+        stub.restore();
+      }
+
+      expect(maxRunning).to.equal(1);
     });
 
     it('backfills an enum type that already exists but has no values yet', async function () {
