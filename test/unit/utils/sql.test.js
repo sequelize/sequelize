@@ -161,7 +161,7 @@ describe('injectReplacements (named replacements)', () => {
         default:
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
-        'mysql mariadb': toMatchSql(
+        'mysql mariadb snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = '\\' $id' OR id = $id"
         )
       }
@@ -181,7 +181,7 @@ SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
 
-        'mysql mariadb postgres': toMatchSql(
+        'mysql mariadb postgres snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = '\\' $id' OR id = $id"
         )
       }
@@ -200,7 +200,7 @@ SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
         default:
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' $id' OR id = $id`),
-        'mysql mariadb postgres': toMatchSql(
+        'mysql mariadb postgres snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = E'\\' $id' OR id = $id"
         )
       }
@@ -220,7 +220,7 @@ SELECT * FROM users WHERE id = E'\\' $id' OR id = $id`),
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = e'\\' $id' OR id = $id`),
 
-        'mysql mariadb postgres': toMatchSql(
+        'mysql mariadb postgres snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = e'\\' $id' OR id = $id"
         )
       }
@@ -250,7 +250,7 @@ SELECT * FROM users WHERE id = e'\\' $id' OR id = $id`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
 
-      'mysql mariadb': "SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1"
+      'mysql mariadb snowflake': "SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1"
     });
   });
 
@@ -416,7 +416,7 @@ describe('injectReplacements (positional replacements)', () => {
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
 
-      'mysql mariadb': toMatchSql(
+      'mysql mariadb snowflake': toMatchSql(
         "SELECT * FROM users WHERE id = '\\' :id' OR id = 1"
       )
     });
@@ -435,7 +435,7 @@ SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
 
-      'mysql mariadb postgres': toMatchSql(
+      'mysql mariadb postgres snowflake': toMatchSql(
         "SELECT * FROM users WHERE id = '\\' :id' OR id = 1"
       )
     });
@@ -454,7 +454,7 @@ SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' :id' OR id = :id`),
 
-        'mysql mariadb postgres': toMatchSql(
+        'mysql mariadb postgres snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = E'\\' :id' OR id = 1"
         )
       }
@@ -482,7 +482,7 @@ SELECT * FROM users WHERE id = E'\\' :id' OR id = :id`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
 
-      'mysql mariadb': "SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1"
+      'mysql mariadb snowflake': "SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1"
     });
   });
 
@@ -585,7 +585,7 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
 
-      'mysql mariadb': toMatchSql(
+      'mysql mariadb snowflake': toMatchSql(
         "SELECT * FROM users WHERE id = '\\' ?' OR id = 1"
       )
     });
@@ -604,7 +604,7 @@ SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
 
-      'mysql mariadb postgres': toMatchSql(
+      'mysql mariadb postgres snowflake': toMatchSql(
         "SELECT * FROM users WHERE id = '\\' ?' OR id = 1"
       )
     });
@@ -623,7 +623,7 @@ SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
           new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' ?' OR id = ?`),
 
-        'mysql mariadb postgres': toMatchSql(
+        'mysql mariadb postgres snowflake': toMatchSql(
           "SELECT * FROM users WHERE id = E'\\' ?' OR id = 1"
         )
       }
@@ -643,7 +643,7 @@ SELECT * FROM users WHERE id = E'\\' ?' OR id = ?`),
         new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
 
-      'mysql mariadb': "SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = 1"
+      'mysql mariadb snowflake': "SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = 1"
     });
   });
 });

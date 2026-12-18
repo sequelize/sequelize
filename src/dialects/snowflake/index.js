@@ -19,6 +19,10 @@ class SnowflakeDialect extends AbstractDialect {
     });
     this.queryInterface = new SnowflakeQueryInterface(sequelize, this.queryGenerator);
   }
+
+  canBackslashEscape() {
+    return true;
+  }
 }
 
 SnowflakeDialect.prototype.supports = _.merge(_.cloneDeep(AbstractDialect.prototype.supports), {
