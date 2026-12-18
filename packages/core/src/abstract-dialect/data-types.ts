@@ -2516,7 +2516,9 @@ export class ARRAY<T extends AbstractDataType<any>> extends AbstractDataType<
 
   attachUsageContext(usageContext: DataTypeUseContext): this {
     if (!isString(this.options.type)) {
-      this.options.type.attachUsageContext(usageContext);
+      // The element type can be shared with the ARRAY this one was built from (see "clone" and "toDialectDataType"),
+      // so we attach a copy of it instead of attaching it in place.
+      this.options.type = this.options.type.withUsageContext(usageContext);
     }
 
     return super.attachUsageContext(usageContext);
