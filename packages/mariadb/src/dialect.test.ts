@@ -36,4 +36,16 @@ describe('MariaDbDialect#parseConnectionUrl', () => {
       ),
     ).to.deep.eq([]);
   });
+
+  it('still accepts the deprecated logPackets option', () => {
+    const options: MariaDbConnectionOptions = dialect.parseConnectionUrl(
+      'mariadb://localhost/dbname?logPackets=true',
+    );
+
+    expect(options).to.deep.eq({
+      host: 'localhost',
+      database: 'dbname',
+      logPackets: true,
+    });
+  });
 });

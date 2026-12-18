@@ -60,7 +60,12 @@ export interface MariaDbConnectionOptions extends Omit<
   | 'checkNumberRange'
   // unsafe compatibility option
   | 'permitSetMultiParamEntries'
-> {}
+> {
+  /**
+   * @deprecated This option has no effect. The mariadb connector does not use it.
+   */
+  logPackets?: boolean;
+}
 
 /**
  * MariaDB Connection Manager

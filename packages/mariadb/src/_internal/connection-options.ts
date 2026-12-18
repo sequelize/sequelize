@@ -35,6 +35,7 @@ const BOOLEAN_CONNECTION_OPTION_MAP = {
   multipleStatements: undefined,
   ssl: undefined,
   compress: undefined,
+  logPackets: undefined,
   forceVersionCheck: undefined,
   foundRows: undefined,
   allowPublicKeyRetrieval: undefined,
