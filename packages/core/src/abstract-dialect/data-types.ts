@@ -334,14 +334,17 @@ export abstract class AbstractDataType<
   clone(): this {
     // there is a convention that all DataTypes must accept a single "options" parameter as one of their signatures, but it's impossible to enforce in typing
     // @ts-expect-error -- see ^
-    const clone = this._construct(this.options);
-    clone.#dialect = this.#dialect;
-
-    return clone;
+    return this._construct(this.options);
   }
 
   withUsageContext(usageContext: DataTypeUseContext): this {
-    return this.clone().attachUsageContext(usageContext);
+    const out = this.clone().attachUsageContext(usageContext);
+
+    if (this.#dialect) {
+      out.#dialect = this.#dialect;
+    }
+
+    return out;
   }
 
   /**
@@ -2509,18 +2512,6 @@ export class ARRAY<T extends AbstractDataType<any>> extends AbstractDataType<
     }
 
     return replacement;
-  }
-
-  clone(): this {
-    const clone = super.clone();
-
-    // The subtype instance must not be shared with the DataType this was cloned from,
-    // as #attachUsageContext mutates it directly (instead of replacing it with a copy).
-    if (!isString(clone.options.type)) {
-      clone.options.type = clone.options.type.clone();
-    }
-
-    return clone;
   }
 
   attachUsageContext(usageContext: DataTypeUseContext): this {
