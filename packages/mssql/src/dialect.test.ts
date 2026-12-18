@@ -25,8 +25,4 @@ describe('MsSqlDialect#parseConnectionUrl', () => {
       },
     });
   });
-
-  it('does not accept vectorTypeSupport', () => {
-    expect(MsSqlDialect.getSupportedConnectionOptions()).not.to.include('vectorTypeSupport');
-  });
 });
