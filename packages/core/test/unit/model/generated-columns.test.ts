@@ -77,13 +77,13 @@ describe('Model generated attributes', () => {
 
     try {
       const item = await Plain.create({ id: 1, price: 1 });
-      item.price = 2;
+      item.set('price', 2);
       await item.save();
 
       expect(insert.callCount).to.equal(1);
       expect(insert.firstCall.args[3]).to.have.property('returning', true);
       expect(update.callCount).to.equal(1);
-      expect(update.firstCall.args[4].returning).to.be.undefined;
+      expect(update.firstCall.args[4]?.returning).to.be.undefined;
       expect(queryRaw.callCount).to.equal(0);
     } finally {
       insert.restore();
