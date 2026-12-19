@@ -282,6 +282,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const valueKeys = options.updateOnDuplicate.map(
           attr => `${this.quoteIdentifier(attr)}=${values[attr]}`,
         );
+
+        if (this.dialect.supports.inserts.requiresLastInsertIdOnDuplicate && options.instance) {
+          const key = options.upsertKeys?.find(attr => modelAttributeMap[attr]?.autoIncrement);
+          if (key && !options.updateOnDuplicate.includes(key)) {
+            const column = this.quoteIdentifier(key);
+            valueKeys.push(`${column}=LAST_INSERT_ID(${column})`);
+          }
+        }
+
         // the rough equivalent to ON CONFLICT DO NOTHING in mysql, etc is ON DUPLICATE KEY UPDATE id = id
         // So, if no update values were provided, fall back to the identifier columns provided in the upsertKeys array.
         // This will be the primary key in most cases, but it could be some other constraint.

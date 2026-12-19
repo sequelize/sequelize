@@ -119,6 +119,8 @@ export type DialectSupports = {
       | string /* dialect specific words for INSERT IGNORE or DO NOTHING */;
     /** whether dialect supports ON DUPLICATE KEY UPDATE */
     updateOnDuplicate: boolean | string;
+    /** Whether an unchanged duplicate needs LAST_INSERT_ID to return its generated key. */
+    requiresLastInsertIdOnDuplicate: boolean;
     /** dialect specific words for ON CONFLICT DO NOTHING */
     onConflictDoNothing: string;
     /** whether dialect supports ON CONFLICT WHERE */
@@ -378,6 +380,7 @@ export abstract class AbstractDialect<
     inserts: {
       ignoreDuplicates: '',
       updateOnDuplicate: false,
+      requiresLastInsertIdOnDuplicate: false,
       onConflictDoNothing: '',
       onConflictWhere: false,
       conflictFields: false,
