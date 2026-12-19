@@ -151,6 +151,28 @@ describe('DataTypes.DATE', () => {
         });
       });
 
+      it('uses the offset of the "timezone" option whatever the time zone of the process is', () => {
+        const offsetType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+05:30' }).dialect,
+        );
+
+        // restored by assignment: on Windows, deleting TZ does not reset the time zone of the process
+        const processTimeZone =
+          process.env.TZ ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        // daylight saving time starts in this time zone half an hour after the date below
+        process.env.TZ = 'America/New_York';
+
+        try {
+          expectPerDialect(() => offsetType.toBindableValue(new Date('2022-03-13T06:30:00.000Z')), {
+            default: '2022-03-13 12:00:00.000 +05:30',
+            'mariadb mysql': '2022-03-13 12:00:00',
+            snowflake: '2022-03-13 12:00:00.000',
+          });
+        } finally {
+          process.env.TZ = processTimeZone;
+        }
+      });
+
       it('uses the offset that the time zone of the "timezone" option has on that date', () => {
         const namedType = DataTypes.DATE().toDialectDataType(
           createSequelizeInstance({ timezone: 'America/New_York' }).dialect,

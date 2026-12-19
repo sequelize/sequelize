@@ -1519,7 +1519,13 @@ export class DATE extends AbstractDataType<AcceptedDate> {
         return dayjs(date).tz(timezone);
       }
 
-      return dayjs(date).utcOffset(timezone);
+      // dayjs(date).utcOffset(timezone) converts through the time zone of the process,
+      // and is off by the daylight saving shift close to a change of that time zone.
+      // This shifts the date in UTC instead, then sets the offset without converting again.
+      // Only format the result: its toDate() is not the input date unless the process runs in UTC.
+      const offset = dayjs(date).utcOffset(timezone).utcOffset();
+
+      return dayjs(date).utc().add(offset, 'minute').utcOffset(offset, true);
     }
 
     return dayjs(date);
