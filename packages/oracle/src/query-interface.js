@@ -1,6 +1,7 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
 import { AbstractQueryInterface, QueryTypes } from '@sequelize/core';
+import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import intersection from 'lodash/intersection.js';
 import uniq from 'lodash/uniq.js';
@@ -25,7 +26,8 @@ export class OracleQueryInterface extends AbstractQueryInterface {
       .map(c => c.fields);
     const indexKeys = Object.values(model.getIndexes())
       .filter(c => c.unique && c.fields.length > 0)
-      .map(c => c.fields);
+      .map(c => getIndexColumnNames(c))
+      .filter(columnNames => columnNames != null);
 
     options.type = QueryTypes.UPSERT;
     options.updateOnDuplicate = Object.keys(updateValues);
