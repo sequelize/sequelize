@@ -1,6 +1,6 @@
 import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
-import { expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectPerDialect, expectsql, sequelize } from '../../support';
 import { testDataTypeSql } from './_utils';
 
 const dialect = sequelize.dialect;
@@ -121,6 +121,74 @@ describe('DataTypes.DATE', () => {
       it('stringifies numeric Infinity/-Infinity', () => {
         expect(type.toBindableValue(Number.POSITIVE_INFINITY)).to.equal('infinity');
         expect(type.toBindableValue(Number.NEGATIVE_INFINITY)).to.equal('-infinity');
+      });
+    }
+
+    it('formats a date that precedes the unix epoch', () => {
+      expectPerDialect(() => type.toBindableValue(new Date('1969-07-20T20:17:40.123Z')), {
+        default: '1969-07-20 20:17:40.123 +00:00',
+        'mariadb mysql': '1969-07-20 20:17:40',
+        'db2 ibmi snowflake': '1969-07-20 20:17:40.123',
+      });
+    });
+
+    if (dialect.supports.globalTimeZoneConfig) {
+      it('uses the offset of the "timezone" option', () => {
+        const offsetType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+05:30' }).dialect,
+        );
+
+        expectPerDialect(() => offsetType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 17:43:14.123 +05:30',
+          'mariadb mysql': '2022-01-01 17:43:14',
+          snowflake: '2022-01-01 17:43:14.123',
+        });
+
+        expectPerDialect(() => offsetType.toBindableValue(new Date('1969-07-20T20:17:40.123Z')), {
+          default: '1969-07-21 01:47:40.123 +05:30',
+          'mariadb mysql': '1969-07-21 01:47:40',
+          snowflake: '1969-07-21 01:47:40.123',
+        });
+      });
+
+      it('uses the offset of the "timezone" option whatever the time zone of the process is', () => {
+        const offsetType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+05:30' }).dialect,
+        );
+
+        // restored by assignment: on Windows, deleting TZ does not reset the time zone of the process
+        const processTimeZone =
+          process.env.TZ ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        // daylight saving time starts in this time zone half an hour after the date below
+        process.env.TZ = 'America/New_York';
+
+        try {
+          expectPerDialect(() => offsetType.toBindableValue(new Date('2022-03-13T06:30:00.000Z')), {
+            default: '2022-03-13 12:00:00.000 +05:30',
+            'mariadb mysql': '2022-03-13 12:00:00',
+            snowflake: '2022-03-13 12:00:00.000',
+          });
+        } finally {
+          process.env.TZ = processTimeZone;
+        }
+      });
+
+      it('uses the offset that the time zone of the "timezone" option has on that date', () => {
+        const namedType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: 'America/New_York' }).dialect,
+        );
+
+        expectPerDialect(() => namedType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 07:13:14.123 -05:00',
+          'mariadb mysql': '2022-01-01 07:13:14',
+          snowflake: '2022-01-01 07:13:14.123',
+        });
+
+        expectPerDialect(() => namedType.toBindableValue(new Date('2022-07-01T12:13:14.123Z')), {
+          default: '2022-07-01 08:13:14.123 -04:00',
+          'mariadb mysql': '2022-07-01 08:13:14',
+          snowflake: '2022-07-01 08:13:14.123',
+        });
       });
     }
   });

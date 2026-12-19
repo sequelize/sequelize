@@ -1334,6 +1334,12 @@ describe('DataTypes', () => {
         new Date('2022-01-01T12:13:14.123Z'),
       );
     });
+
+    it('accepts dates that precede the unix epoch', async () => {
+      const date = new Date('1969-07-20T20:17:40.123Z');
+
+      await testSimpleInOut(vars.User, 'dateMaxPrecisionAttr', date, date);
+    });
   });
 
   describe('DATEONLY', () => {

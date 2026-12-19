@@ -15,6 +15,12 @@ export function timeZoneToOffsetString(timeZone: string) {
   throw new Error(`Invalid time zone: ${timeZone}`);
 }
 
+/**
+ * Returns whether the string is the name of a time zone, such as 'America/New_York'.
+ * UTC offsets, such as '+05:00', are not: the callers of this function handle them separately.
+ *
+ * @param tz
+ */
 export function isValidTimeZone(tz: string) {
   if (history.has(tz)) {
     return history.get(tz);
@@ -22,9 +28,10 @@ export function isValidTimeZone(tz: string) {
 
   let status: boolean;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    const { timeZone } = new Intl.DateTimeFormat(undefined, { timeZone: tz }).resolvedOptions();
 
-    status = true;
+    // Since Node 22, Intl accepts UTC offsets as time zones, and resolves them to '+HH:MM' or '-HH:MM'.
+    status = !/^[+-]/.test(timeZone);
   } catch {
     status = false;
   }

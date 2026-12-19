@@ -29,6 +29,15 @@ describe('[POSTGRES] Sequelize', () => {
     await checkTimezoneParsing(defaultSequelize.options as NormalizedOptions<PostgresDialect>);
   });
 
+  it('should set the time zone of the session to the offset of the timezone option', async () => {
+    const sequelize = createSingleTestSequelizeInstance<PostgresDialect>({ timezone: '+05:00' });
+    const result = await sequelize.query<{ local: string }>(
+      `SELECT TIMESTAMPTZ '2024-01-15 12:00:00+00'::text AS "local"`,
+      { type: QueryTypes.SELECT },
+    );
+    expect(result[0].local).to.equal('2024-01-15 17:00:00+05');
+  });
+
   it('should set client_min_messages to warning by default', async () => {
     const result = await defaultSequelize.query<{ client_min_messages: string }>(
       'SHOW client_min_messages',
