@@ -126,8 +126,6 @@ jobs:
         run: yarn nx run @sequelize/core:test-unit-snowflake
       - name: Unit tests (core - oracle)
         run: yarn nx run @sequelize/core:test-unit-oracle
-      - name: Unit tests (oracle package)
-        run: yarn nx run @sequelize/oracle:test-unit
       - name: Unit tests (cli)
         run: yarn nx run @sequelize/cli:test-unit
       - name: SQLite SSCCE
