@@ -1,26 +1,23 @@
 import { execFileSync } from 'node:child_process';
-import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({
-  options: {
-    dryRun: { type: 'string' },
-    'dry-run': { type: 'string' },
-    tag: { type: 'string' },
-  },
-  strict: false,
+const argv = process.argv.slice(2);
+
+const dryRun = argv.some(arg => {
+  const [name, value] = arg.split('=', 2);
+
+  return (name === '--dryRun' || name === '--dry-run') && value !== 'false';
 });
 
-const dryRun = [values.dryRun, values['dry-run']].some(
-  value => value === true || value === 'true' || value === '',
-);
+const tagIndex = argv.findIndex(arg => arg === '--tag' || arg.startsWith('--tag='));
+const tag =
+  tagIndex === -1
+    ? undefined
+    : argv[tagIndex] === '--tag'
+      ? argv[tagIndex + 1]
+      : argv[tagIndex].slice('--tag='.length);
 
 const args = dryRun
   ? ['pack', '--dry-run']
-  : [
-      'npm',
-      'publish',
-      '--tolerate-republish',
-      ...(typeof values.tag === 'string' ? ['--tag', values.tag] : []),
-    ];
+  : ['npm', 'publish', '--tolerate-republish', ...(tag ? ['--tag', tag] : [])];
 
 execFileSync('yarn', args, { stdio: 'inherit' });
