@@ -51,3 +51,23 @@ UserWithUUID.init(
   },
   { sequelize },
 );
+
+class UserWithUrl extends Model {}
+
+UserWithUrl.init(
+  {
+    website: {
+      type: DataTypes.STRING,
+      validate: {
+        isUrl: { require_protocol: true, host_whitelist: ['example.com'] },
+      },
+    },
+    homepage: {
+      type: DataTypes.STRING,
+      validate: {
+        isUrl: { msg: 'Must be a valid URL', args: { require_tld: false } },
+      },
+    },
+  },
+  { sequelize },
+);
