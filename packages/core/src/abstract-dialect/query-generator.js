@@ -283,9 +283,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           attr => `${this.quoteIdentifier(attr)}=${values[attr]}`,
         );
 
-        if (this.dialect.supports.inserts.requiresLastInsertIdOnDuplicate && options.instance) {
-          const key = options.upsertKeys?.find(attr => modelAttributeMap[attr]?.autoIncrement);
-          if (key && !options.updateOnDuplicate.includes(key)) {
+        if (
+          this.dialect.supports.inserts.requiresLastInsertIdOnDuplicate &&
+          options.instance &&
+          options.upsertKeys?.length === 1
+        ) {
+          const [key] = options.upsertKeys;
+          if (modelAttributeMap[key]?.autoIncrement && !options.updateOnDuplicate.includes(key)) {
             const column = this.quoteIdentifier(key);
             valueKeys.push(`${column}=LAST_INSERT_ID(${column})`);
           }

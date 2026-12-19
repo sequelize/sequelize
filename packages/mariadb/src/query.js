@@ -101,20 +101,11 @@ export class MariaDbQuery extends AbstractQuery {
         result &&
         insertId &&
         insertId !== '0' &&
-        definition?.primaryKeysAttributeNames.has(key) &&
+        definition?.primaryKeysAttributeNames.size === 1 &&
+        definition.primaryKeysAttributeNames.has(key) &&
         String(result.getDataValue(key)) !== String(insertId)
       ) {
         result.set(key, insertId, { raw: true });
-
-        // With foundRows, an unchanged duplicate and an insert both report one affected row.
-        for (const attribute of definition.primaryKeysAttributeNames) {
-          if (
-            attribute !== key &&
-            !this.options.updateOnDuplicate.includes(definition.getColumnName(attribute))
-          ) {
-            result.set(attribute, null, { raw: true });
-          }
-        }
       }
 
       return [result, data.affectedRows === 1];

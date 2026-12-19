@@ -106,40 +106,29 @@ describe('Model', () => {
           expect(duplicate.userId).to.equal(user.userId);
         });
 
-        for (const foundRows of [false, true]) {
-          it(`does not combine a generated key with an unverified key component (foundRows: ${foundRows})`, async () => {
-            const db = createSingleTestSequelizeInstance({ foundRows });
-            const Item = db.define('Item', {
-              id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-              tenantId: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'tenant_id' },
-              name: { type: DataTypes.STRING, unique: true },
-              value: DataTypes.INTEGER,
-            });
-
-            await Item.sync({ force: true });
-            const [inserted] = await Item.upsert({ tenantId: 1, name: 'first', value: 1 });
-            expect(inserted.id).to.be.greaterThan(0);
-            expect(inserted.tenantId).to.equal(1);
-
-            await Item.create({ id: inserted.id, tenantId: 2, name: 'second' });
-            for (const value of [1, 2]) {
-              const [matched] = await Item.upsert(
-                { tenantId: 2, name: 'first', value },
-                { fields: ['value'] },
-              );
-
-              expect(matched.id).to.equal(inserted.id);
-              await expect(matched.destroy()).to.be.rejectedWith(
-                'missing the value of its primary key "tenantId"',
-              );
-            }
-
-            expect(await Item.count()).to.equal(2);
-            const [updated] = await Item.upsert({ tenantId: 3, name: 'first' });
-            expect(updated.id).to.equal(inserted.id);
-            expect(updated.tenantId).to.equal(3);
+        it('does not populate part of a composite primary key from the insert ID', async function () {
+          const Item = this.sequelize.define('Item', {
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+            name: { type: DataTypes.STRING, unique: true },
           });
-        }
+
+          await Item.sync({ force: true });
+          const options = { fields: ['name'] };
+          const [inserted] = await Item.upsert({ tenantId: 1, name: 'first' }, options);
+          expect(inserted.tenantId).to.equal(1);
+          expect(inserted.id).to.be.null;
+
+          const first = await Item.findOne({ where: { name: 'first' } });
+          await Item.create({ id: first.id, tenantId: 2, name: 'second' });
+          const [matched] = await Item.upsert({ tenantId: 2, name: 'first' }, options);
+
+          expect(matched.id).to.be.null;
+          await expect(matched.destroy()).to.be.rejectedWith(
+            'missing the value of its primary key "id"',
+          );
+          expect(await Item.count()).to.equal(2);
+        });
 
         it('preserves a non-primary auto-increment value on an unchanged duplicate', async function () {
           const Item = this.sequelize.define('Item', {
