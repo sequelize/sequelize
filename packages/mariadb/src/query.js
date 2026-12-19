@@ -95,9 +95,11 @@ export class MariaDbQuery extends AbstractQuery {
 
     if (this.isUpsertQuery()) {
       const definition = this.model?.modelDefinition;
+      const insertId = data[this.getInsertIdField()];
       if (
-        data[this.getInsertIdField()] &&
-        definition?.primaryKeysAttributeNames.has(definition.autoIncrementAttributeName)
+        insertId &&
+        definition?.primaryKeysAttributeNames.has(definition.autoIncrementAttributeName) &&
+        String(result?.getDataValue(definition.autoIncrementAttributeName)) !== String(insertId)
       ) {
         this.handleInsertQuery(data);
       }

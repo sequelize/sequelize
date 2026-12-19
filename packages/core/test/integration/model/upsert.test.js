@@ -130,8 +130,10 @@ describe('Model', () => {
           await Item.sync({ force: true });
           await Item.create({ id: 42 });
           const [duplicate] = await Item.upsert({ id: 42 });
+          const [excluded] = await Item.upsert({ id: 42 }, { fields: [] });
 
           expect(duplicate.id).to.equal(42);
+          expect(excluded.id).to.equal(42);
         });
 
         it('preserves an explicit primary key on changed and unchanged duplicates', async function () {
