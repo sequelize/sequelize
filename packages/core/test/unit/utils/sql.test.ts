@@ -775,6 +775,53 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   });
 
+  it('does not consider the token to be a replacement if it is in a "//" comment, in dialects that support them', () => {
+    const sql = injectReplacements(
+      `
+      SELECT * FROM users // WHERE id = :id
+      WHERE id = :id
+    `,
+      dialect,
+      { id: 1 },
+    );
+
+    expectsql(sql, {
+      default: `
+        SELECT * FROM users // WHERE id = 1
+        WHERE id = 1
+      `,
+      snowflake: `
+        SELECT * FROM users // WHERE id = :id
+        WHERE id = 1
+      `,
+    });
+  });
+
+  it('does not consider a string delimiter to start a string if it is in a "//" comment, in dialects that support them', () => {
+    const test = () => injectReplacements(`SELECT 1 // it's\n, :id`, dialect, { id: 1 });
+
+    expectPerDialect(test, {
+      // "//" does not start a comment in these dialects, so the quote starts a string
+      default: new Error(`The following SQL query includes an unterminated string literal:
+SELECT 1 // it's
+, :id`),
+
+      snowflake: toMatchSql(`SELECT 1 // it's\n, 1`),
+    });
+  });
+
+  it('does not consider the "//" of an unquoted URL to start a comment', () => {
+    const sql = injectReplacements(
+      `PUT file:///tmp/data//users.csv @stage PARALLEL = :parallel`,
+      dialect,
+      { parallel: 4 },
+    );
+
+    expectsql(sql, {
+      default: `PUT file:///tmp/data//users.csv @stage PARALLEL = 4`,
+    });
+  });
+
   it('does not interpret ::x as a replacement, as it is a cast', () => {
     expect(injectReplacements(`('foo')::string`, dialect, [0])).to.equal(`('foo')::string`);
   });

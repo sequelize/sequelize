@@ -142,6 +142,7 @@ export class SnowflakeDialect extends AbstractDialect<
       COLLATE_BINARY: true,
     },
     REGEXP: true,
+    doubleSlashComments: true,
     globalTimeZoneConfig: true,
     dropTable: {
       cascade: true,
