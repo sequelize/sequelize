@@ -9,7 +9,7 @@ const { values } = parseArgs({
   strict: false,
 });
 
-const dryRun = values.dryRun === 'true' || values.dryRun === '';
+const dryRun = values.dryRun === true || values.dryRun === 'true' || values.dryRun === '';
 
 const args = dryRun
   ? ['pack', '--dry-run']

@@ -401,6 +401,7 @@ jobs:
           git config --global user.email "bot@sequelize.org"
       - run: yarn publish-all
         env:
+          YARN_NPM_REGISTRY_SERVER: 'https://registry.npmjs.org'
           YARN_NPM_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
           GITHUB_TOKEN: '${{ steps.generate-token.outputs.token }}'
           GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
