@@ -374,6 +374,12 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
 
     const generated = this.getGeneratedColumn(attribute);
     if (generated) {
+      if (attribute.primaryKey && !generated.stored) {
+        throw new Error(
+          'The mssql dialect does not support virtual generated primary keys, SQL Server requires a computed primary key to be persisted.',
+        );
+      }
+
       // computed columns cannot declare a type, so the expression is cast to the attribute's type
       template = `AS CAST(${generated.expression} AS ${sqlType})`;
 

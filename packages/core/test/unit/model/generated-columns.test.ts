@@ -61,6 +61,37 @@ describe('Model generated attributes', () => {
     expect(item.doublePrice).to.equal(2);
   });
 
+  it('writes models without generated attributes as before: one query, same returning option', async () => {
+    const Plain = sequelize.define(
+      'Plain',
+      { id: { type: DataTypes.INTEGER, primaryKey: true }, price: DataTypes.INTEGER },
+      { timestamps: false },
+    );
+    const insert = sinon
+      .stub(sequelize.queryInterface, 'insert')
+      .callsFake(async instance => [instance, 1] as any);
+    const update = sinon
+      .stub(sequelize.queryInterface, 'update')
+      .callsFake(async instance => [instance, 1] as any);
+    const queryRaw = sinon.stub(sequelize, 'queryRaw').rejects(new Error('unexpected query'));
+
+    try {
+      const item = await Plain.create({ id: 1, price: 1 });
+      item.price = 2;
+      await item.save();
+
+      expect(insert.callCount).to.equal(1);
+      expect(insert.firstCall.args[3]).to.have.property('returning', true);
+      expect(update.callCount).to.equal(1);
+      expect(update.firstCall.args[4].returning).to.be.undefined;
+      expect(queryRaw.callCount).to.equal(0);
+    } finally {
+      insert.restore();
+      update.restore();
+      queryRaw.restore();
+    }
+  });
+
   it('does not validate generated attributes, the database computes them', async () => {
     // doublePrice is NOT NULL, but no value is provided
     await vars.LineItem.build({ price: 1 }).validate();
