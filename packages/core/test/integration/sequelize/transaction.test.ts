@@ -12,6 +12,7 @@ import {
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { assert, expect } from 'chai';
 import delay from 'delay';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import {
@@ -662,6 +663,202 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
           return t1.commit();
         }),
       ]);
+    });
+  });
+
+  describe('queries that share a connection', () => {
+    if (sequelize.dialect.supports.concurrentQueriesPerConnection) {
+      return;
+    }
+
+    async function defineUser() {
+      const transactionSequelize = await createSingleTransactionalTestSequelizeInstance(sequelize);
+      const User = transactionSequelize.define('User', { name: DataTypes.STRING });
+      await User.sync({ force: true });
+
+      return { transactionSequelize, User };
+    }
+
+    // `during` runs inside each query, before it reaches the driver.
+    function countRunningQueries(
+      during?: (sql: string, query: InstanceType<typeof sequelize.dialect.Query>) => unknown,
+    ) {
+      const { Query } = sequelize.dialect;
+      const run = Query.prototype.run;
+      const queries = { running: 0, maxRunning: 0 };
+
+      stubs.push(
+        sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(
+          this: InstanceType<typeof Query>,
+          ...args
+        ) {
+          queries.running++;
+          queries.maxRunning = Math.max(queries.maxRunning, queries.running);
+          try {
+            await during?.(args[0], this);
+
+            return await run.apply(this, args);
+          } finally {
+            queries.running--;
+          }
+        }),
+      );
+
+      return queries;
+    }
+
+    it('runs parallel queries on one transaction one at a time', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      const queries = countRunningQueries();
+
+      await transactionSequelize.transaction(async transaction => {
+        await Promise.all([
+          User.findAll({ transaction }),
+          User.count({ transaction }),
+          User.findOne({ transaction }),
+        ]);
+      });
+
+      expect(queries.maxRunning).to.equal(1);
+    });
+
+    it('runs findAndCountAll on one transaction one query at a time', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      const queries = countRunningQueries();
+
+      await transactionSequelize.transaction(async transaction => {
+        await User.findAndCountAll({ transaction });
+      });
+
+      expect(queries.maxRunning).to.equal(1);
+    });
+
+    it('keeps running queries on a connection after one fails', async () => {
+      const { transactionSequelize, User } = await defineUser();
+
+      const [failed, counted] = await transactionSequelize.withConnection(async connection => {
+        return Promise.allSettled([
+          transactionSequelize.query('SELECT * FROM not_a_table', { connection }),
+          User.count({ connection }),
+        ]);
+      });
+
+      expect(failed.status).to.equal('rejected');
+      expect(counted.status).to.equal('fulfilled');
+    });
+
+    // Runs findAll and then count on `transaction`. findAll rolls `rolledBack` back from inside its run, like the
+    // mysql Query#run on a deadlock, while count waits behind it. count must be rejected without reaching the driver.
+    async function rollBackFromARunningQuery(
+      User: Awaited<ReturnType<typeof defineUser>>['User'],
+      transaction: Transaction,
+      rolledBack: Transaction,
+    ) {
+      const deadlock = new Error('deadlock');
+      let runs = 0;
+      let firstStarted!: () => void;
+      let releaseFirst!: () => void;
+      const started = new Promise<void>(resolve => {
+        firstStarted = resolve;
+      });
+      const released = new Promise<void>(resolve => {
+        releaseFirst = resolve;
+      });
+
+      countRunningQueries(async (sql, query) => {
+        if (query.options.transaction !== transaction || !sql.includes('Users')) {
+          return;
+        }
+
+        runs++;
+        if (runs === 1) {
+          firstStarted();
+          await released;
+          await rolledBack.rollback();
+          throw deadlock;
+        }
+      });
+
+      const finding = User.findAll({ transaction });
+      await started;
+      const counting = User.count({ transaction });
+      // count does no I/O before it joins the queue, so by the next macrotask it waits behind findAll
+      await delay(10);
+      releaseFirst();
+
+      const [found, counted] = await Promise.allSettled([finding, counting]);
+
+      assert(found.status === 'rejected' && counted.status === 'rejected');
+      expect(found.reason).to.equal(deadlock);
+      expect(counted.reason.message).to.contain('ended (rollback) while this query waited');
+      expect(runs).to.equal(1);
+    }
+
+    it('lets a running query roll back its transaction, and does not run the queries waiting behind it', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const connection = transaction.getConnection();
+      let hookQueried = false;
+
+      // a hook that queries the connection while that ROLLBACK runs must not wait behind the query that sent it
+      transactionSequelize.hooks.addListener('beforeQuery', async () => {
+        if (transaction.finished === 'rollback' && !hookQueried) {
+          hookQueried = true;
+          await User.count({ connection, transaction: null });
+        }
+      });
+
+      await rollBackFromARunningQuery(User, transaction, transaction);
+
+      expect(hookQueried).to.equal(true);
+    });
+
+    it('does not run a query waiting on a savepoint that a running query rolled back', async () => {
+      if (!sequelize.dialect.supports.savepoints) {
+        return;
+      }
+
+      const { transactionSequelize, User } = await defineUser();
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const savepoint = await transactionSequelize.startUnmanagedTransaction({ transaction });
+
+      await rollBackFromARunningQuery(User, savepoint, savepoint);
+
+      // the transaction around the savepoint keeps working
+      expect(await User.count({ transaction })).to.equal(0);
+      await transaction.rollback();
+    });
+
+    it('queues a COMMIT sent from the async context of a query that has finished', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      let inFinishedQuery: (<R>(fn: () => R) => R) | undefined;
+      let countStarted!: () => void;
+      let releaseCount!: () => void;
+      const started = new Promise<void>(resolve => {
+        countStarted = resolve;
+      });
+      const released = new Promise<void>(resolve => {
+        releaseCount = resolve;
+      });
+
+      const queries = countRunningQueries(async sql => {
+        // the first query is the one that starts the transaction
+        inFinishedQuery ??= AsyncLocalStorage.snapshot();
+        if (sql.includes('SELECT')) {
+          countStarted();
+          await released;
+        }
+      });
+
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const counting = User.count({ transaction });
+      await started;
+      // e.g. deferred work a finished query left behind
+      const committing = inFinishedQuery!(async () => transaction.commit());
+      releaseCount();
+      await Promise.all([counting, committing]);
+
+      expect(queries.maxRunning).to.equal(1);
     });
   });
 });

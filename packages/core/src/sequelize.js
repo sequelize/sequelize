@@ -4,6 +4,7 @@ import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults';
 import isPlainObject from 'lodash/isPlainObject';
 import map from 'lodash/map';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import retry from 'retry-as-promised';
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
@@ -42,6 +43,7 @@ import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
 import {
   COMPLETES_TRANSACTION,
+  hasTransactionEnded,
   IsolationLevel,
   Lock,
   Transaction,
@@ -64,6 +66,50 @@ import { useInflection } from './utils/string';
 import { Validator } from './utils/validator-extras';
 
 const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
+
+/**
+ * The last query queued on each connection, for dialects that cannot run several queries on one connection at once.
+ * These promises only ever resolve, so one failed query does not block the ones behind it.
+ */
+const connectionQueues = new WeakMap();
+
+/** The queue slot whose query is running in the current async context. */
+const runningSlot = new AsyncLocalStorage();
+
+function enqueueOnConnection(connection, run) {
+  // A query sent on the connection from inside the query running on it cannot wait for that query, which may be
+  // waiting for it: the mysql Query#run awaits a ROLLBACK on a deadlock, and that ROLLBACK's hooks may query too.
+  // Sequelize cannot tell whether the running query awaits it, so it runs right away, as it did before the queue.
+  const slot = runningSlot.getStore();
+  if (slot?.running && slot.connection === connection) {
+    return run();
+  }
+
+  const previous = connectionQueues.get(connection);
+  let done;
+  connectionQueues.set(
+    connection,
+    new Promise(resolve => {
+      done = resolve;
+    }),
+  );
+
+  return runAfter(previous, { connection, running: true }, run, done);
+}
+
+// The caller must be the only one awaiting this promise, and it must use await rather than .then(),
+// or errors lose the caller's async stack trace.
+async function runAfter(previous, slot, run, done) {
+  try {
+    await previous;
+
+    return await runningSlot.run(slot, run);
+  } finally {
+    // Work the query left behind keeps this slot in its async context, so it must stop matching here.
+    slot.running = false;
+    done();
+  }
+}
 
 /**
  * This is the main class, the entry point to sequelize.
@@ -389,7 +435,24 @@ Use Sequelize#query if you wish to use replacements.`);
         await this.hooks.runAsync('beforeQuery', options, query);
         checkTransaction();
 
-        return await query.run(sql, bindParameters);
+        // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
+        const run = () => {
+          // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
+          // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
+          if (options.transaction && hasTransactionEnded(options.transaction)) {
+            const error = new Error(
+              `Transaction ${options.transaction.id} ended (${options.transaction.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+            );
+            error.sql = sql;
+            throw error;
+          }
+
+          return query.run(sql, bindParameters);
+        };
+
+        return await (this.dialect.supports.concurrentQueriesPerConnection
+          ? run()
+          : enqueueOnConnection(connection, run));
       } finally {
         await this.hooks.runAsync('afterQuery', options, query);
         if (!options.transaction && !options.connection) {
