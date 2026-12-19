@@ -12,6 +12,7 @@ import {
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { assert, expect } from 'chai';
 import delay from 'delay';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import {
@@ -678,7 +679,8 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       return { transactionSequelize, User };
     }
 
-    function countRunningQueries() {
+    // `during` runs inside each query, before it reaches the driver.
+    function countRunningQueries(during?: (sql: string) => unknown) {
       const { Query } = sequelize.dialect;
       const run = Query.prototype.run;
       const queries = { running: 0, maxRunning: 0 };
@@ -691,6 +693,8 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
           queries.running++;
           queries.maxRunning = Math.max(queries.maxRunning, queries.running);
           try {
+            await during?.(args[0]);
+
             return await run.apply(this, args);
           } finally {
             queries.running--;
@@ -741,30 +745,99 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       expect(counted.status).to.equal('fulfilled');
     });
 
-    it('lets a query send another query on its own connection while it runs', async () => {
+    it('lets a running query roll back its transaction, and does not run the queries waiting behind it', async () => {
       const { transactionSequelize, User } = await defineUser();
-      const { Query } = sequelize.dialect;
-      const run = Query.prototype.run;
-
-      await transactionSequelize.transaction(async transaction => {
-        let sentNestedQuery = false;
-        stubs.push(
-          sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(
-            this: InstanceType<typeof Query>,
-            ...args
-          ) {
-            // like the ROLLBACK the mysql Query#run sends on a deadlock
-            if (!sentNestedQuery) {
-              sentNestedQuery = true;
-              await User.count({ transaction });
-            }
-
-            return run.apply(this, args);
-          }),
-        );
-
-        await User.findAll({ transaction });
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const deadlock = new Error('deadlock');
+      let selects = 0;
+      let firstStarted!: () => void;
+      let releaseFirst!: () => void;
+      const started = new Promise<void>(resolve => {
+        firstStarted = resolve;
       });
+      const released = new Promise<void>(resolve => {
+        releaseFirst = resolve;
+      });
+
+      countRunningQueries(async sql => {
+        if (!sql.includes('SELECT')) {
+          return;
+        }
+
+        selects++;
+        if (selects === 1) {
+          firstStarted();
+          await released;
+          // like the mysql Query#run, which rolls the transaction back on a deadlock before it throws
+          await transaction.rollback();
+          throw deadlock;
+        }
+      });
+
+      const finding = User.findAll({ transaction });
+      await started;
+      const counting = User.count({ transaction });
+      // count does no I/O before it joins the queue, so by the next macrotask it waits behind findAll
+      await delay(10);
+      releaseFirst();
+
+      const [found, counted] = await Promise.allSettled([finding, counting]);
+
+      assert(found.status === 'rejected' && counted.status === 'rejected');
+      expect(found.reason).to.equal(deadlock);
+      expect(counted.reason.message).to.contain('ended (rollback) while this query waited');
+      expect(selects).to.equal(1);
+    });
+
+    it('queues a query that a running query sends on its own connection without awaiting it', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      let nested: Promise<number> | undefined;
+
+      const queries = countRunningQueries(sql => {
+        // like a logging callback that queries on the same transaction
+        if (!nested && sql.includes('SELECT')) {
+          nested = User.count({ transaction });
+        }
+      });
+
+      await User.findAll({ transaction });
+      await nested;
+      await transaction.commit();
+
+      expect(queries.maxRunning).to.equal(1);
+    });
+
+    it('queues a COMMIT sent from the async context of a query that has finished', async () => {
+      const { transactionSequelize, User } = await defineUser();
+      let inFinishedQuery: (<R>(fn: () => R) => R) | undefined;
+      let countStarted!: () => void;
+      let releaseCount!: () => void;
+      const started = new Promise<void>(resolve => {
+        countStarted = resolve;
+      });
+      const released = new Promise<void>(resolve => {
+        releaseCount = resolve;
+      });
+
+      const queries = countRunningQueries(async sql => {
+        // the first query is the one that starts the transaction
+        inFinishedQuery ??= AsyncLocalStorage.snapshot();
+        if (sql.includes('SELECT')) {
+          countStarted();
+          await released;
+        }
+      });
+
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const counting = User.count({ transaction });
+      await started;
+      // e.g. deferred work a finished query left behind
+      const committing = inFinishedQuery!(async () => transaction.commit());
+      releaseCount();
+      await Promise.all([counting, committing]);
+
+      expect(queries.maxRunning).to.equal(1);
     });
   });
 });

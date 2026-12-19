@@ -234,7 +234,11 @@ export type DialectSupports = {
   indexHints: boolean;
   tableHints: boolean;
   searchPath: boolean;
-  /** Whether the driver accepts several queries on one connection at once. If false, Sequelize runs them one at a time. */
+  /**
+   * Whether Sequelize may send several queries on one connection at once.
+   * True when the driver accepts that, or when the dialect orders the queries on a connection itself.
+   * If false, Sequelize runs them one at a time.
+   */
   concurrentQueriesPerConnection: boolean;
   /**
    * This dialect supports E-prefixed strings, e.g. "E'foo'", which

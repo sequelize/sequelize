@@ -37,6 +37,8 @@ const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<IBMiConnectionOptions>({
 
 export class IBMiDialect extends AbstractDialect<IbmiDialectOptions, IBMiConnectionOptions> {
   static readonly supports = AbstractDialect.extendSupport({
+    // commits and rolls back through odbc, outside queryRaw, so the core queue would reorder queries around COMMIT
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 128,
     'VALUES ()': true,
     'ON DUPLICATE KEY': false,

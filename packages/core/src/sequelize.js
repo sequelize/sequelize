@@ -72,13 +72,14 @@ const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
  */
 const connectionQueues = new WeakMap();
 
-/** The connection whose queued query is running in the current async context. */
-const runningOnConnection = new AsyncLocalStorage();
+/** The queue slot whose query is running in the current async context. */
+const runningSlot = new AsyncLocalStorage();
 
-function enqueueOnConnection(connection, run) {
-  // A query sent while another query on the same connection runs is part of it and cannot wait for it,
-  // e.g. the ROLLBACK the mysql Query#run sends on a deadlock.
-  if (runningOnConnection.getStore() === connection) {
+function enqueueOnConnection(connection, run, completesTransaction) {
+  // The COMMIT or ROLLBACK a running query sends on its own connection cannot wait for that query,
+  // e.g. the ROLLBACK the mysql Query#run awaits on a deadlock. Every other query waits its turn.
+  const slot = runningSlot.getStore();
+  if (completesTransaction && slot?.running && slot.connection === connection) {
     return run();
   }
 
@@ -91,19 +92,31 @@ function enqueueOnConnection(connection, run) {
     }),
   );
 
-  return runAfter(previous, () => runningOnConnection.run(connection, run), done);
+  return runAfter(previous, { connection, running: true }, run, done);
 }
 
 // The caller must be the only one awaiting this promise, and it must use await rather than .then(),
 // or errors lose the caller's async stack trace.
-async function runAfter(previous, run, done) {
+async function runAfter(previous, slot, run, done) {
   try {
     await previous;
 
-    return await run();
+    return await runningSlot.run(slot, run);
   } finally {
+    // Work the query left behind keeps this slot in its async context, so it must stop matching here.
+    slot.running = false;
     done();
   }
+}
+
+// Whether the connection still belongs to the transaction, which hands it back to the pool when it ends.
+function transactionOwnsConnection(transaction, connection) {
+  let root = transaction;
+  while (root.parent) {
+    root = root.parent;
+  }
+
+  return root.getConnectionIfExists() === connection;
 }
 
 /**
@@ -431,11 +444,23 @@ Use Sequelize#query if you wish to use replacements.`);
         checkTransaction();
 
         // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
-        const run = () => query.run(sql, bindParameters);
+        const run = () => {
+          // The transaction can end while this query waits, e.g. when mysql rolls it back on a deadlock.
+          // Its connection may then be back in the pool, in use by someone else.
+          if (options.transaction && !transactionOwnsConnection(options.transaction, connection)) {
+            const error = new Error(
+              `Transaction ${options.transaction.id} ended (${options.transaction.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+            );
+            error.sql = sql;
+            throw error;
+          }
+
+          return query.run(sql, bindParameters);
+        };
 
         return await (this.dialect.supports.concurrentQueriesPerConnection
           ? run()
-          : enqueueOnConnection(connection, run));
+          : enqueueOnConnection(connection, run, options[COMPLETES_TRANSACTION]));
       } finally {
         await this.hooks.runAsync('afterQuery', options, query);
         if (!options.transaction && !options.connection) {
