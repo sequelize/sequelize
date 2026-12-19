@@ -3,12 +3,14 @@ import { execFileSync } from 'node:child_process';
 const argv = process.argv.slice(2);
 
 const dryRun = argv.some(arg => {
-  const [name, value] = arg.split('=', 2);
+  const separator = arg.indexOf('=');
+  const name = separator === -1 ? arg : arg.slice(0, separator);
+  const value = separator === -1 ? undefined : arg.slice(separator + 1);
 
   return (name === '--dryRun' || name === '--dry-run') && value !== 'false';
 });
 
-const tagIndex = argv.findIndex(arg => arg === '--tag' || arg.startsWith('--tag='));
+const tagIndex = argv.findLastIndex(arg => arg === '--tag' || arg.startsWith('--tag='));
 const tag =
   tagIndex === -1
     ? undefined
