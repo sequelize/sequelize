@@ -3948,7 +3948,7 @@ Instead of specifying a Model, either:
       } else if (hasGeneratedAttributes && returnValues) {
         // the database recomputes generated attributes on every write. Only those are returned,
         // so unsaved changes and attributes the instance was loaded without are left alone.
-        // ponytail: mssql tables with triggers return every column, because the table that captures
+        // mssql tables with triggers return every column, because the table that captures
         // the output needs their types, which a list of names does not carry.
         options.returning = this.constructor.options.hasTrigger
           ? true
