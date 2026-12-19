@@ -24,9 +24,44 @@
       "cache": true,
       "dependsOn": ["build"],
       "inputs": ["default", "^prod"]
+    },
+    "nx-release-publish": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node ../../dev/release-publish.mjs",
+        "cwd": "{projectRoot}"
+      }
     }
   },
   "workspaceLayout": {
     "libsDir": "packages"
+  },
+  "pluginsConfig": {
+    "@nx/js": {
+      "analyzeSourceFiles": false
+    }
+  },
+  "release": {
+    "projects": ["packages/*"],
+    "projectsRelationship": "fixed",
+    "releaseTag": {
+      "pattern": "v{version}"
+    },
+    "version": {
+      "conventionalCommits": true
+    },
+    "changelog": {
+      "workspaceChangelog": {
+        "createRelease": "github",
+        "file": false,
+        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs"
+      },
+      "projectChangelogs": {
+        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs"
+      }
+    },
+    "git": {
+      "commitMessage": "v{version}"
+    }
   }
 }
