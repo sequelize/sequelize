@@ -1509,6 +1509,12 @@ ${associationOwner._getAssociationDebugList()}`);
       return results;
     }
 
+    // This runs after every find with includes. Unless an include somewhere in the tree is `separate`,
+    // there is nothing to load, so skip collecting the nested results and copying the options per level.
+    if (!hasSeparateInclude(options.include)) {
+      return results;
+    }
+
     const original = results;
     if (options.plain) {
       results = [results];
@@ -4655,6 +4661,23 @@ Instead of specifying a Model, either:
   static belongsTo(target, options) {
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
+}
+
+/**
+ * Whether an include, or one of its nested includes, is loaded separately.
+ *
+ * @param {Array<object>} includes conformed include options
+ * @returns {boolean}
+ * @private
+ */
+function hasSeparateInclude(includes) {
+  for (const include of includes) {
+    if (include.separate || (include.include && hasSeparateInclude(include.include))) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
