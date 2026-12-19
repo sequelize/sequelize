@@ -646,6 +646,37 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         expect(table.name.unique).to.equal(true, '(2) name column should remain unique');
       });
 
+      it('should keep partial unique indexes partial when changing or removing other columns', async function () {
+        await this.queryInterface.createTable('items', {
+          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+          code: { type: DataTypes.STRING, allowNull: false },
+          active: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+          price: { type: DataTypes.INTEGER },
+        });
+        await this.queryInterface.addIndex('items', ['code'], {
+          unique: true,
+          where: { active: 1 },
+        });
+
+        await this.queryInterface.changeColumn('items', 'price', {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          defaultValue: 10,
+        });
+        await this.queryInterface.removeColumn('items', 'price');
+
+        const table = await this.queryInterface.describeTable('items');
+        expect(table.code.unique).to.equal(false);
+        await this.queryInterface.bulkInsert('items', [
+          { code: 'a', active: 0 },
+          { code: 'a', active: 0 },
+          { code: 'a', active: 1 },
+        ]);
+        await expect(
+          this.queryInterface.bulkInsert('items', [{ code: 'a', active: 1 }]),
+        ).to.be.rejectedWith(UniqueConstraintError);
+      });
+
       it('should add unique constraints to 2 columns and keep allowNull', async function () {
         await this.queryInterface.createTable(
           {
