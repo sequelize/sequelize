@@ -680,7 +680,9 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
     }
 
     // `during` runs inside each query, before it reaches the driver.
-    function countRunningQueries(during?: (sql: string) => unknown) {
+    function countRunningQueries(
+      during?: (sql: string, query: InstanceType<typeof sequelize.dialect.Query>) => unknown,
+    ) {
       const { Query } = sequelize.dialect;
       const run = Query.prototype.run;
       const queries = { running: 0, maxRunning: 0 };
@@ -693,7 +695,7 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
           queries.running++;
           queries.maxRunning = Math.max(queries.maxRunning, queries.running);
           try {
-            await during?.(args[0]);
+            await during?.(args[0], this);
 
             return await run.apply(this, args);
           } finally {
@@ -745,11 +747,15 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       expect(counted.status).to.equal('fulfilled');
     });
 
-    it('lets a running query roll back its transaction, and does not run the queries waiting behind it', async () => {
-      const { transactionSequelize, User } = await defineUser();
-      const transaction = await transactionSequelize.startUnmanagedTransaction();
+    // Runs findAll and then count on `transaction`. findAll rolls `rolledBack` back from inside its run, like the
+    // mysql Query#run on a deadlock, while count waits behind it. count must be rejected without reaching the driver.
+    async function rollBackFromARunningQuery(
+      User: Awaited<ReturnType<typeof defineUser>>['User'],
+      transaction: Transaction,
+      rolledBack: Transaction,
+    ) {
       const deadlock = new Error('deadlock');
-      let selects = 0;
+      let runs = 0;
       let firstStarted!: () => void;
       let releaseFirst!: () => void;
       const started = new Promise<void>(resolve => {
@@ -759,17 +765,16 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
         releaseFirst = resolve;
       });
 
-      countRunningQueries(async sql => {
-        if (!sql.includes('SELECT')) {
+      countRunningQueries(async (sql, query) => {
+        if (query.options.transaction !== transaction || !sql.includes('Users')) {
           return;
         }
 
-        selects++;
-        if (selects === 1) {
+        runs++;
+        if (runs === 1) {
           firstStarted();
           await released;
-          // like the mysql Query#run, which rolls the transaction back on a deadlock before it throws
-          await transaction.rollback();
+          await rolledBack.rollback();
           throw deadlock;
         }
       });
@@ -786,26 +791,42 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       assert(found.status === 'rejected' && counted.status === 'rejected');
       expect(found.reason).to.equal(deadlock);
       expect(counted.reason.message).to.contain('ended (rollback) while this query waited');
-      expect(selects).to.equal(1);
-    });
+      expect(runs).to.equal(1);
+    }
 
-    it('queues a query that a running query sends on its own connection without awaiting it', async () => {
+    it('lets a running query roll back its transaction, and does not run the queries waiting behind it', async () => {
       const { transactionSequelize, User } = await defineUser();
       const transaction = await transactionSequelize.startUnmanagedTransaction();
-      let nested: Promise<number> | undefined;
+      const connection = transaction.getConnection();
+      let hookQueried = false;
 
-      const queries = countRunningQueries(sql => {
-        // like a logging callback that queries on the same transaction
-        if (!nested && sql.includes('SELECT')) {
-          nested = User.count({ transaction });
+      // a hook that queries the connection while that ROLLBACK runs must not wait behind the query that sent it
+      transactionSequelize.hooks.addListener('beforeQuery', async () => {
+        if (transaction.finished === 'rollback' && !hookQueried) {
+          hookQueried = true;
+          await User.count({ connection, transaction: null });
         }
       });
 
-      await User.findAll({ transaction });
-      await nested;
-      await transaction.commit();
+      await rollBackFromARunningQuery(User, transaction, transaction);
 
-      expect(queries.maxRunning).to.equal(1);
+      expect(hookQueried).to.equal(true);
+    });
+
+    it('does not run a query waiting on a savepoint that a running query rolled back', async () => {
+      if (!sequelize.dialect.supports.savepoints) {
+        return;
+      }
+
+      const { transactionSequelize, User } = await defineUser();
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const savepoint = await transactionSequelize.startUnmanagedTransaction({ transaction });
+
+      await rollBackFromARunningQuery(User, savepoint, savepoint);
+
+      // the transaction around the savepoint keeps working
+      expect(await User.count({ transaction })).to.equal(0);
+      await transaction.rollback();
     });
 
     it('queues a COMMIT sent from the async context of a query that has finished', async () => {

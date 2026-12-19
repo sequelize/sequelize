@@ -43,6 +43,7 @@ import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
 import {
   COMPLETES_TRANSACTION,
+  hasTransactionEnded,
   IsolationLevel,
   Lock,
   Transaction,
@@ -75,11 +76,12 @@ const connectionQueues = new WeakMap();
 /** The queue slot whose query is running in the current async context. */
 const runningSlot = new AsyncLocalStorage();
 
-function enqueueOnConnection(connection, run, completesTransaction) {
-  // The COMMIT or ROLLBACK a running query sends on its own connection cannot wait for that query,
-  // e.g. the ROLLBACK the mysql Query#run awaits on a deadlock. Every other query waits its turn.
+function enqueueOnConnection(connection, run) {
+  // A query sent on the connection from inside the query running on it cannot wait for that query, which may be
+  // waiting for it: the mysql Query#run awaits a ROLLBACK on a deadlock, and that ROLLBACK's hooks may query too.
+  // Sequelize cannot tell whether the running query awaits it, so it runs right away, as it did before the queue.
   const slot = runningSlot.getStore();
-  if (completesTransaction && slot?.running && slot.connection === connection) {
+  if (slot?.running && slot.connection === connection) {
     return run();
   }
 
@@ -107,16 +109,6 @@ async function runAfter(previous, slot, run, done) {
     slot.running = false;
     done();
   }
-}
-
-// Whether the connection still belongs to the transaction, which hands it back to the pool when it ends.
-function transactionOwnsConnection(transaction, connection) {
-  let root = transaction;
-  while (root.parent) {
-    root = root.parent;
-  }
-
-  return root.getConnectionIfExists() === connection;
 }
 
 /**
@@ -445,9 +437,9 @@ Use Sequelize#query if you wish to use replacements.`);
 
         // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
         const run = () => {
-          // The transaction can end while this query waits, e.g. when mysql rolls it back on a deadlock.
-          // Its connection may then be back in the pool, in use by someone else.
-          if (options.transaction && !transactionOwnsConnection(options.transaction, connection)) {
+          // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
+          // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
+          if (options.transaction && hasTransactionEnded(options.transaction)) {
             const error = new Error(
               `Transaction ${options.transaction.id} ended (${options.transaction.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
             );
@@ -460,7 +452,7 @@ Use Sequelize#query if you wish to use replacements.`);
 
         return await (this.dialect.supports.concurrentQueriesPerConnection
           ? run()
-          : enqueueOnConnection(connection, run, options[COMPLETES_TRANSACTION]));
+          : enqueueOnConnection(connection, run));
       } finally {
         await this.hooks.runAsync('afterQuery', options, query);
         if (!options.transaction && !options.connection) {
