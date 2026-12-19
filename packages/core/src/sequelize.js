@@ -36,7 +36,7 @@ import { Value } from './expression-builders/value';
 import { Where, where } from './expression-builders/where.js';
 import { importModels } from './import-models.js';
 import { Model } from './model';
-import { setTransactionFromCls } from './model-internals.js';
+import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
 import { ManualOnDelete } from './model-repository.types.js';
 import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
@@ -587,15 +587,22 @@ Use Sequelize#query if you wish to use replacements.`);
     }
 
     // has cyclic dependency: we first remove each foreign key, then delete each model.
+    // The foreign key lookup must target the same schema as the drop itself (#18423).
     for (const model of this.models) {
-      const foreignKeys = await this.queryInterface.showConstraints(model, {
+      const tableName = getTableNameWithSyncSchema(model, options);
+
+      const foreignKeys = await this.queryInterface.showConstraints(tableName, {
         ...options,
         constraintType: 'FOREIGN KEY',
       });
 
       await Promise.all(
         foreignKeys.map(foreignKey => {
-          return this.queryInterface.removeConstraint(model, foreignKey.constraintName, options);
+          return this.queryInterface.removeConstraint(
+            tableName,
+            foreignKey.constraintName,
+            options,
+          );
         }),
       );
     }
