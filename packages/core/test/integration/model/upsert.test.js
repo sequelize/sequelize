@@ -1,7 +1,12 @@
 'use strict';
 
 const { expect } = require('chai');
-const { beforeEach2, sequelize, useFakeTimers } = require('../support');
+const {
+  beforeEach2,
+  createSingleTestSequelizeInstance,
+  sequelize,
+  useFakeTimers,
+} = require('../support');
 const { DataTypes, Sequelize, sql } = require('@sequelize/core');
 
 const dialectName = sequelize.dialect.name;
@@ -115,19 +120,44 @@ describe('Model', () => {
           expect(duplicate.sequence).to.equal(42);
         });
 
-        it('preserves an explicit primary key with a custom setter on an unchanged duplicate', async function () {
+        it('preserves an explicit key when the driver returns a string zero insert ID', async () => {
+          const db = createSingleTestSequelizeInstance();
+          db.hooks.addListener('beforeConnect', config => {
+            config.supportBigNumbers = true;
+            config.bigNumberStrings = true;
+          });
+
+          const Item = db.define('Item', {}, { timestamps: false });
+          await Item.sync({ force: true });
+          await Item.create({ id: 42 });
+          const [duplicate] = await Item.upsert({ id: 42 });
+
+          expect(duplicate.id).to.equal(42);
+        });
+
+        it('returns generated and explicit primary keys with a custom setter', async function () {
+          const assignments = [];
           const Item = this.sequelize.define('Item', {
             id: {
               type: DataTypes.INTEGER,
               primaryKey: true,
               autoIncrement: true,
               set(value) {
+                assignments.push(value);
                 this.setDataValue('id', value);
               },
             },
+            name: { type: DataTypes.STRING, unique: true },
           });
 
           await Item.sync({ force: true });
+          const [inserted] = await Item.upsert({ name: 'first' });
+          const [matched] = await Item.upsert({ name: 'first' });
+
+          expect(assignments).to.be.empty;
+          expect(inserted.id).to.be.greaterThan(0);
+          expect(matched.id).to.equal(inserted.id);
+
           await Item.create({ id: 42 });
           const [duplicate] = await Item.upsert({ id: 42 });
           const [excluded] = await Item.upsert({ id: 42 }, { fields: [] });
