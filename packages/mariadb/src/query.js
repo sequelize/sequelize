@@ -94,6 +94,8 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
+      this.handleInsertQuery(data);
+
       return [result, data.affectedRows === 1];
     }
 

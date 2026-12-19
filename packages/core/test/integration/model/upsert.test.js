@@ -82,6 +82,38 @@ describe('Model', () => {
         expect(user.updatedAt).to.be.afterTime(user.createdAt);
       });
 
+      if (dialectName === 'mariadb') {
+        it('returns the auto-increment primary key on insert and duplicate key update', async function () {
+          const values = { foo: 'baz', bar: 19 };
+          const [inserted] = await this.User.upsert(values);
+          const [unchanged] = await this.User.upsert(values);
+          const [updated] = await this.User.upsert({ ...values, username: 'doe' });
+
+          expect(inserted.id).to.be.greaterThan(0);
+          expect(unchanged.id).to.equal(inserted.id);
+          expect(updated.id).to.equal(inserted.id);
+        });
+
+        it('returns the mapped auto-increment key on an unchanged duplicate', async function () {
+          const user = await this.ModelWithFieldPK.create({ foo: 'first' });
+          const [duplicate] = await this.ModelWithFieldPK.upsert({ foo: 'first' });
+
+          expect(duplicate.userId).to.equal(user.userId);
+        });
+
+        it('preserves an explicit primary key on changed and unchanged duplicates', async function () {
+          await this.User.create({ id: 42, username: 'john' });
+          const values = { id: 42, username: 'doe' };
+          const [updated] = await this.User.upsert(values);
+          const [unchanged] = await this.User.upsert(values);
+          const [excluded] = await this.User.upsert(values, { fields: ['username'] });
+
+          expect(updated.id).to.equal(42);
+          expect(unchanged.id).to.equal(42);
+          expect(excluded.id).to.equal(42);
+        });
+      }
+
       it('works with upsert on a composite key', async function () {
         const [, created0] = await this.User.upsert({ foo: 'baz', bar: 19, username: 'john' });
         if (['db2', 'sqlite3', 'postgres'].includes(dialectName)) {
