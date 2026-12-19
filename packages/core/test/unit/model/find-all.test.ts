@@ -89,6 +89,13 @@ describe('Model.findAll', () => {
       expect(_warnOnInvalidOptionsStub.calledOnce).to.equal(true);
     });
 
+    it('passes the model attribute names to _warnOnInvalidOptions', async () => {
+      const { MyModel } = vars;
+
+      await MyModel.findAll();
+      expect(_warnOnInvalidOptionsStub.getCall(0).args[1]).to.deep.equal(['id', 'name']);
+    });
+
     it('Throws an error when the attributes option is formatted incorrectly', async () => {
       const { MyModel } = vars;
 
