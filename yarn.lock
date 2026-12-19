@@ -2904,7 +2904,7 @@ __metadata:
     "@types/chai": "npm:5.2.3"
     "@types/lodash": "npm:4.17.27"
     "@types/mocha": "npm:10.0.10"
-    "@types/node": "npm:24.19.2"
+    "@types/node": "npm:24.19.5"
     chai: "npm:6.3.0"
     concurrently: "npm:10.0.6"
     cross-env: "npm:10.1.0"
@@ -3609,12 +3609,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:24.19.2":
-  version: 24.19.2
-  resolution: "@types/node@npm:24.19.2"
+"@types/node@npm:24.19.5":
+  version: 24.19.5
+  resolution: "@types/node@npm:24.19.5"
   dependencies:
     undici-types: "npm:>=7.24.0 <7.24.7"
-  checksum: 10c0/b51a7f8854007ad579dffdd0633d8addbfeb2c97cceb380f2eba0ed163638ec52e17565385a6cc04d54ac4ff99c70c64aee68a4ca45b6128c035e828794e29c5
+  checksum: 10c0/3f58465bcb7d413f0d1677a1d32b42a786e4649d02f0aeea185ba99b7cdfa881c1f491121ed05c57df1372249a26428a55d0f647fe60d6faacb394b659ce969a
   languageName: node
   linkType: hard
 
