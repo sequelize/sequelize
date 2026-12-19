@@ -256,6 +256,24 @@ if (dialect.match(/^postgres/)) {
         expect(indexColumns).to.include('group_username_case');
       });
 
+      it('reads an index with INCLUDE columns', async function() {
+        const version = await this.queryInterface.databaseVersion();
+        if (parseInt(version, 10) < 11) {
+          // INCLUDE was added in PostgreSQL 11
+          return this.skip();
+        }
+
+        await this.sequelize.query('CREATE INDEX group_username_include ON "Group" ("username" DESC, "from") INCLUDE ("isAdmin")');
+
+        const indexes = await this.queryInterface.showIndex('Group');
+        const index = indexes.find(i => i.name === 'group_username_include');
+
+        expect(index.fields).to.deep.equal([
+          { attribute: 'username', collate: undefined, order: 'DESC', length: undefined },
+          { attribute: 'from', collate: undefined, order: undefined, length: undefined }
+        ]);
+      });
+
       it('adds, reads and removes a named functional index to the table', async function() {
         await this.queryInterface.addIndex('Group', [this.sequelize.fn('lower', this.sequelize.col('username'))], {
           name: 'group_username_lower'
