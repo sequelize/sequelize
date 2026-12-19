@@ -708,7 +708,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
           const t2Jan = await User.findByPk(id, { transaction: t2 });
 
           // Then, we want to see that an attempt to update that row from T2 will be queued until T1 commits.
-          // However, before commiting T1 we will also perform an update via T1 on the same rows.
+          // However, before committing T1 we will also perform an update via T1 on the same rows.
           // This should cause T2 to notice that it can't function anymore, so it detects a deadlock and automatically rolls itself back (and throws an error).
           // Meanwhile, T1 should still be ok.
           const executionOrder = [];
@@ -761,7 +761,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
           expect(t1AttemptData.isFulfilled).to.eq(
             true,
-            'T1 is not fullfilled, but should have been',
+            'T1 is not fulfilled, but should have been',
           );
           expect(t2AttemptData.isRejected).to.eq(true, 'T2 is not rejected, but should have been');
           expect(t2AttemptData.reason.message).to.include(
