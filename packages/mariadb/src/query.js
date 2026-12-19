@@ -10,6 +10,7 @@ import {
   ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
+import { markColumnWithOnUpdateClause } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { inspect } from '@sequelize/utils';
 import forOwn from 'lodash/forOwn';
 import zipObject from 'lodash/zipObject';
@@ -166,9 +167,16 @@ export class MariaDbQuery extends AbstractQuery {
           defaultValue: _result.Default,
           primaryKey: _result.Key === 'PRI',
           autoIncrement:
-            Object.hasOwn(_result, 'Extra') && _result.Extra.toLowerCase() === 'auto_increment',
+            typeof _result.Extra === 'string' && /\bauto_increment\b/i.test(_result.Extra),
           comment: _result.Comment ? _result.Comment : null,
         };
+
+        if (typeof _result.Extra === 'string') {
+          const onUpdateClause = _result.Extra.match(/\bon update\s+(.+)$/i)?.[1];
+          if (onUpdateClause) {
+            markColumnWithOnUpdateClause(result[_result.Field], onUpdateClause);
+          }
+        }
       }
 
       return result;
