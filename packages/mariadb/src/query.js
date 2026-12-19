@@ -94,7 +94,10 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
-      this.handleInsertQuery(data);
+      const definition = this.model?.modelDefinition;
+      if (definition?.primaryKeysAttributeNames.has(definition.autoIncrementAttributeName)) {
+        this.handleInsertQuery(data);
+      }
 
       return [result, data.affectedRows === 1];
     }

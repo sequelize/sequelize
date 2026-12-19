@@ -101,6 +101,20 @@ describe('Model', () => {
           expect(duplicate.userId).to.equal(user.userId);
         });
 
+        it('preserves a non-primary auto-increment value on an unchanged duplicate', async function () {
+          const Item = this.sequelize.define('Item', {
+            name: { type: DataTypes.STRING, primaryKey: true },
+            sequence: { type: DataTypes.INTEGER, autoIncrement: true, unique: true },
+          });
+
+          await Item.sync({ force: true });
+          const values = { name: 'first', sequence: 42 };
+          await Item.create(values);
+          const [duplicate] = await Item.upsert(values);
+
+          expect(duplicate.sequence).to.equal(42);
+        });
+
         it('preserves an explicit primary key on changed and unchanged duplicates', async function () {
           await this.User.create({ id: 42, username: 'john' });
           const values = { id: 42, username: 'doe' };
