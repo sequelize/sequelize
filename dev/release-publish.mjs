@@ -10,8 +10,9 @@ const { values } = parseArgs({
   strict: false,
 });
 
-const dryRunValue = values.dryRun ?? values['dry-run'];
-const dryRun = dryRunValue === true || dryRunValue === 'true' || dryRunValue === '';
+const dryRun = [values.dryRun, values['dry-run']].some(
+  value => value === true || value === 'true' || value === '',
+);
 
 const args = dryRun
   ? ['pack', '--dry-run']
