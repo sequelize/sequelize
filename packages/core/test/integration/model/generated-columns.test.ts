@@ -310,6 +310,20 @@ async function syncLineItem({
           { 'a, b': 'a', 'x)': 1, 'as (': 'x), AS (a1', 'e""': 6, renamed: null },
         ]);
       });
+
+      it('refuses to add a stored generated column that already exists', async () => {
+        await sequelize.queryRaw(`UPDATE "tricky" SET "plain" = 'kept'`);
+
+        await expect(
+          sequelize.queryInterface.addColumn('tricky', 'plain', {
+            type: DataTypes.TEXT,
+            generatedAs: sql`'computed'`,
+          }),
+        ).to.be.rejectedWith('Cannot add column "plain" to table `tricky`, it already exists.');
+
+        const [rows] = await sequelize.queryRaw(`SELECT "plain" FROM "tricky"`);
+        expect(rows).to.deep.equal([{ plain: 'kept' }]);
+      });
     });
   }
 });

@@ -491,6 +491,13 @@ export class SqliteQueryInterface<
     // SQLite cannot add a stored generated column to a table, so the table is rebuilt with it
     if (generatedAs != null && (generatedAs as GeneratedColumnOptions).stored !== false) {
       const columns = await this.describeTable(table, options);
+      // the rebuild would replace the existing column and lose its values, where ALTER TABLE ... ADD fails
+      if (Object.hasOwn(columns, key)) {
+        throw new Error(
+          `Cannot add column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)}, it already exists.`,
+        );
+      }
+
       for (const existingColumn of Object.values(columns)) {
         // unique columns keep their index, which alterTableInternal copies over
         delete existingColumn.unique;
