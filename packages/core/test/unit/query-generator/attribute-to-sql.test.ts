@@ -1041,6 +1041,34 @@ describe('QueryGenerator#attributeToSql', () => {
     );
 
     testSql(
+      {
+        type: 'INTEGER',
+        primaryKey: true,
+        generatedAs: { expression: literal('a + b'), stored: false },
+      },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        mssql: new Error(
+          'The mssql dialect does not support virtual generated primary keys, SQL Server requires a computed primary key to be persisted.',
+        ),
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        db2: new Error('The db2 dialect does not support virtual generated columns.'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', primaryKey: true, generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED PRIMARY KEY',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED PRIMARY KEY',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b) NOT NULL PRIMARY KEY',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
       // @ts-expect-error -- plain strings are rejected, they would be escaped as a string value
       { type: 'INTEGER', generatedAs: 'a + b' },
       {
