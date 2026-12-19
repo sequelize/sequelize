@@ -5,7 +5,7 @@ import type {
   InferCreationAttributes,
   ModelStatic,
 } from '@sequelize/core';
-import { DataTypes, Model, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
+import { DataTypes, Model, Op, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
 import DayjsTimezone from 'dayjs/plugin/timezone';
@@ -2042,6 +2042,67 @@ describe('DataTypes', () => {
           booleanArray: 1,
         }),
       ).to.be.rejected;
+    });
+
+    // Regression test for https://github.com/sequelize/sequelize/issues/15860
+    it('serialize/deserializes arrays through the scope and schema variants of a model', async () => {
+      const Article = sequelize.define(
+        'Article',
+        {
+          tags: DataTypes.ARRAY(DataTypes.STRING(20)),
+          enumArray: DataTypes.ARRAY(DataTypes.ENUM(Object.values(TestEnum))),
+          arrayOfArrayOfIntegers: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.INTEGER)),
+        },
+        {
+          scopes: {
+            tagged: { where: { tags: { [Op.contains]: ['a,b'] } } },
+          },
+        },
+      );
+
+      await sequelize.createSchema('archive');
+      const ArchivedArticle = Article.withSchema('archive');
+
+      await Article.sync({ force: true });
+      await ArchivedArticle.sync({ force: true });
+
+      const values = {
+        tags: ['a,b', 'c'],
+        enumArray: [TestEnum.A, TestEnum['D,E']],
+        arrayOfArrayOfIntegers: [
+          [1, 2],
+          [3, 4],
+        ],
+      };
+
+      for (const model of [
+        Article,
+        Article.withoutScope(),
+        Article.withScope('tagged'),
+        ArchivedArticle,
+        ArchivedArticle.withScope('tagged'),
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        const createdArticle = await model.create(values);
+        const id = createdArticle.get('id');
+
+        // eslint-disable-next-line no-await-in-loop
+        const article = await model.findOne({
+          rejectOnEmpty: true,
+          where: { id, enumArray: { [Op.contains]: [TestEnum['D,E']] } },
+        });
+        expect(article.get()).to.deep.include(values);
+
+        // eslint-disable-next-line no-await-in-loop
+        await model.update({ enumArray: [TestEnum.B] }, { where: { id } });
+        // eslint-disable-next-line no-await-in-loop
+        await article.reload();
+        expect(article.get('enumArray')).to.deep.eq([TestEnum.B]);
+      }
+
+      // the variants of a schema share its table, and the two schemas do not share anything
+      expect(await Article.count()).to.eq(3);
+      expect(await ArchivedArticle.count()).to.eq(2);
     });
   });
 
