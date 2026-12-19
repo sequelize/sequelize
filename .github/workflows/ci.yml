@@ -399,10 +399,13 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "bot@sequelize.org"
+      - name: Set npm auth token
+        run: yarn config set --home 'npmRegistries["//registry.npmjs.org"].npmAuthToken' "${NPM_TOKEN}"
+        env:
+          NPM_TOKEN: '${{ secrets.NPM_TOKEN }}'
       - run: yarn publish-all
         env:
           YARN_NPM_REGISTRY_SERVER: 'https://registry.npmjs.org'
-          YARN_NPM_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
           GITHUB_TOKEN: '${{ steps.generate-token.outputs.token }}'
           GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
       - id: sequelize

@@ -4,12 +4,14 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     dryRun: { type: 'string' },
+    'dry-run': { type: 'string' },
     tag: { type: 'string' },
   },
   strict: false,
 });
 
-const dryRun = values.dryRun === true || values.dryRun === 'true' || values.dryRun === '';
+const dryRunValue = values.dryRun ?? values['dry-run'];
+const dryRun = dryRunValue === true || dryRunValue === 'true' || dryRunValue === '';
 
 const args = dryRun
   ? ['pack', '--dry-run']
