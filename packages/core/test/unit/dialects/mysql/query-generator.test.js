@@ -158,7 +158,7 @@ if (dialect === 'mysql') {
         },
       ],
 
-renameColumnQuery: [
+      renameColumnQuery: [
         {
           // RENAME COLUMN preserves the full column definition (e.g.
           // GENERATED ALWAYS AS, AUTO_INCREMENT) instead of redefining the
