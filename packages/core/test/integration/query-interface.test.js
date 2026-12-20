@@ -6,7 +6,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes } = require('@sequelize/core');
+const { DataTypes, QueryTypes } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -280,6 +280,43 @@ describe('QueryInterface', () => {
           this.queryInterface.renameColumn('_Users', 'email', 'pseudo'),
         ).to.be.rejectedWith("Table _Users doesn't have the column email");
       });
+
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
+        it('preserves generated columns when renaming them', async function () {
+          await this.sequelize.queryRaw(
+            'CREATE TABLE `generated_users` (' +
+              '`first_name` VARCHAR(255), ' +
+              '`last_name` VARCHAR(255), ' +
+              "`full_name` VARCHAR(511) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED, " +
+              '`initials` VARCHAR(2) GENERATED ALWAYS AS (CONCAT(LEFT(`first_name`, 1), LEFT(`last_name`, 1))) VIRTUAL' +
+              ')',
+          );
+
+          try {
+            await this.queryInterface.renameColumn('generated_users', 'full_name', 'display_name');
+            await this.queryInterface.renameColumn('generated_users', 'initials', 'monogram');
+
+            const columns = await this.sequelize.queryRaw(
+              'SELECT COLUMN_NAME AS columnName, EXTRA AS extra, ' +
+                'GENERATION_EXPRESSION AS generationExpression ' +
+                'FROM INFORMATION_SCHEMA.COLUMNS ' +
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'generated_users' " +
+                "AND COLUMN_NAME IN ('display_name', 'monogram') " +
+                'ORDER BY COLUMN_NAME',
+              { type: QueryTypes.SELECT },
+            );
+
+            expect(columns).to.have.lengthOf(2);
+            const [displayName, monogram] = columns;
+            expect(displayName.extra).to.include('STORED GENERATED');
+            expect(displayName.generationExpression).to.not.be.empty;
+            expect(monogram.extra).to.include('VIRTUAL GENERATED');
+            expect(monogram.generationExpression).to.not.be.empty;
+          } finally {
+            await this.queryInterface.dropTable('generated_users');
+          }
+        });
+      }
     });
   }
 
