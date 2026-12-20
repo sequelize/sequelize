@@ -158,6 +158,17 @@ if (dialect === 'mysql') {
         },
       ],
 
+renameColumnQuery: [
+        {
+          // RENAME COLUMN preserves the full column definition (e.g.
+          // GENERATED ALWAYS AS, AUTO_INCREMENT) instead of redefining the
+          // column from the partial definition renameColumn builds.
+          arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
+          expectation: 'ALTER TABLE `myTable` RENAME COLUMN `full_name` TO `display_name`;',
+          context: MySqlQueryGenerator,
+        },
+      ],
+
       insertQuery: [
         {
           arguments: ['myTable', { name: 'foo' }],
