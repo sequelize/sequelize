@@ -45,6 +45,7 @@ const BOOLEAN_CONNECTION_OPTION_MAP = {
   networkCompression: undefined,
   sslAllowWeakDNMatch: undefined,
   sslServerDNMatch: undefined,
+  useEzTLS: undefined,
   useSNI: undefined,
 } as const satisfies Record<keyof BooleanConnectionOptions, undefined>;
 
@@ -79,6 +80,10 @@ export const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<OracleConnectionO
   appContext: undefined,
   accessToken: undefined,
   accessTokenConfig: undefined,
+  endUserSecParams: undefined,
   shardingKey: undefined,
   superShardingKey: undefined,
+  tokenAuthConfigAzure: undefined,
+  tokenAuthConfigOci: undefined,
+  txnPriority: undefined,
 });
