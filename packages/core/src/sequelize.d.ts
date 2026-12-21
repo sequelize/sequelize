@@ -56,6 +56,9 @@ export interface SyncOptions extends Logging, Hookable {
   /**
    * If alter is true, each DAO will do ALTER TABLE ... CHANGE ...
    * Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   *
+   * Tables that already exist are not altered without this option. Recovering from a sync that failed halfway
+   * (e.g. the table was created but its indexes were not) therefore requires this option, or a migration.
    */
   alter?: boolean | SyncAlterOptions;
 
