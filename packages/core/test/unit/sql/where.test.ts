@@ -413,6 +413,19 @@ Caused by: "undefined" cannot be escaped`),
         },
       );
 
+      // a backslash must not be able to escape the closing quote of the string
+      testSql(
+        {
+          stringAttr: `\\' OR 1=1 --`,
+        },
+        {
+          default: `[stringAttr] = '\\'' OR 1=1 --'`,
+          'mysql mariadb': `\`stringAttr\` = '\\\\\\' OR 1=1 --'`,
+          snowflake: `"stringAttr" = '\\\\'' OR 1=1 --'`,
+          mssql: `[stringAttr] = N'\\'' OR 1=1 --'`,
+        },
+      );
+
       testSql(
         {
           stringAttr: 'here is a null char: \0',
