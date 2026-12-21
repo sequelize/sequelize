@@ -110,18 +110,21 @@ function cloneValue(value: unknown, onlyPlain: boolean, seen: Map<object, unknow
   }
 
   if (Array.isArray(value)) {
+    const length = value.length;
     const result: unknown[] = [];
     seen.set(value, result);
-    // (a hole in a sparse array becomes undefined)
-    for (const item of value) {
-      result.push(cloneValue(item, onlyPlain, seen));
+    // By index, not with the iterator: an overridden Symbol.iterator must not drop elements (where conditions)
+    // from the copy. A hole in a sparse array becomes undefined.
+    for (let i = 0; i < length; i++) {
+      result.push(cloneValue(value[i], onlyPlain, seen));
     }
 
     return result;
   }
 
+  // Plain objects: no prototype, or an Object.prototype, also from another realm (vm), whose own prototype is null
   const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) {
+  if (proto !== null && Object.getPrototypeOf(proto) !== null) {
     return value;
   }
 

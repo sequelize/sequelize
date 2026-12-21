@@ -1,6 +1,7 @@
 import { DataTypes, Op, sql } from '@sequelize/core';
 import { cloneDeep } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { expect } from 'chai';
+import { runInNewContext } from 'node:vm';
 import { beforeAll2, sequelize } from '../../support';
 
 describe('cloneDeep', () => {
@@ -70,6 +71,35 @@ describe('cloneDeep', () => {
 
       expect(clone).to.deep.equal([1, undefined, 3]);
       expect(Object.hasOwn(clone, 1)).to.equal(true);
+    });
+
+    it('copies every element of an array whose iterator was overridden', () => {
+      const original = [{ id: 1 }, { name: 'a' }];
+      Object.defineProperty(original, Symbol.iterator, {
+        value: function* onlyFirst() {
+          yield original[0];
+        },
+      });
+
+      const clone = cloneDeep({ where: original });
+
+      expect(clone.where).to.deep.equal([{ id: 1 }, { name: 'a' }]);
+      expect(clone.where[1]).not.to.equal(original[1]);
+    });
+
+    it('clones a plain object from another realm', () => {
+      const original = runInNewContext('({ where: { name: "a" }, order: [["id", "ASC"]] })');
+
+      const clone = cloneDeep(original);
+
+      expect(clone).not.to.equal(original);
+      expect(clone.where).not.to.equal(original.where);
+      expect(clone.order).not.to.equal(original.order);
+      expect(JSON.stringify(clone)).to.equal(JSON.stringify(original));
+
+      // findAll writes into its copy, the caller's object stays as it was
+      clone.transaction = 'set by findAll';
+      expect(original.transaction).to.equal(undefined);
     });
 
     it('copies the enumerable symbol keys, such as operators', () => {
