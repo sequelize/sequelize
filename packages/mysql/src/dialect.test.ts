@@ -20,4 +20,17 @@ describe('MariaDbDialect#parseConnectionUrl', () => {
       charset: 'utf8mb4',
     });
   });
+
+  it('parses pipelining as a boolean search parameter', () => {
+    const options: MySqlConnectionOptions = dialect.parseConnectionUrl(
+      'mysql://localhost/dbname?pipelining=true&maxAllowedPacket=1024',
+    );
+
+    expect(options).to.deep.eq({
+      host: 'localhost',
+      database: 'dbname',
+      pipelining: true,
+      maxAllowedPacket: 1024,
+    });
+  });
 });
