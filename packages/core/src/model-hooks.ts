@@ -173,7 +173,7 @@ export const validModelHooks: Array<keyof ModelHooks> = [
 
 export const staticModelHooks = new HookHandlerBuilder<ModelHooks>(
   validModelHooks,
-  async (eventTarget, isAsync, hookName: keyof ModelHooks, args) => {
+  (eventTarget, isAsync, hookName: keyof ModelHooks, args): AsyncHookReturn => {
     // This forwards hooks run on Models to the Sequelize instance's hooks.
     const model = eventTarget as ModelStatic;
 
@@ -181,10 +181,17 @@ export const staticModelHooks = new HookHandlerBuilder<ModelHooks>(
       throw new Error('Model must be initialized before running hooks on it.');
     }
 
-    if (isAsync) {
-      await model.sequelize.hooks.runAsync(hookName, ...args);
-    } else {
-      model.sequelize.hooks.runSync(hookName, ...args);
+    // Most hooks have no listener on the Sequelize instance. Returning nothing then lets
+    // HookHandler#runAsync skip awaiting the forward, instead of creating promises for nothing.
+    const instanceHooks = model.sequelize.hooks;
+    if (!instanceHooks.hasListeners(hookName)) {
+      return;
     }
+
+    if (isAsync) {
+      return instanceHooks.runAsync(hookName, ...args);
+    }
+
+    instanceHooks.runSync(hookName, ...args);
   },
 );

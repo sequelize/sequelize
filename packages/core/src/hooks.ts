@@ -128,7 +128,11 @@ export class HookHandler<HookConfig extends {}> {
     }
 
     if (this.#onRunHook) {
-      await this.#onRunHook(this.#eventTarget, true, hookName, args);
+      // only await the forward when it returned something (a forward with nothing to run returns undefined)
+      const out = this.#onRunHook(this.#eventTarget, true, hookName, args);
+      if (out) {
+        await out;
+      }
     }
   }
 

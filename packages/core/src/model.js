@@ -1397,9 +1397,7 @@ ${associationOwner._getAssociationDebugList()}`);
     this._conformIncludes(options, this);
     this._injectScope(options);
 
-    // Running a hook nobody listens to still costs a few awaited calls (the model's hooks, then the
-    // Sequelize instance's), on every find. So each hook is only run when it has a listener.
-    if (options.hooks && hasHookListeners(this, 'beforeFind')) {
+    if (options.hooks) {
       await this.hooks.runAsync('beforeFind', options);
       this._conformIncludes(options, this);
     }
@@ -1407,7 +1405,7 @@ ${associationOwner._getAssociationDebugList()}`);
     this._expandAttributes(options);
     this._expandIncludeAll(options, options.model);
 
-    if (options.hooks && hasHookListeners(this, 'beforeFindAfterExpandIncludeAll')) {
+    if (options.hooks) {
       await this.hooks.runAsync('beforeFindAfterExpandIncludeAll', options);
     }
 
@@ -1439,13 +1437,13 @@ ${associationOwner._getAssociationDebugList()}`);
 
     options = this._paranoidClause(this, options);
 
-    if (options.hooks && hasHookListeners(this, 'beforeFindAfterOptions')) {
+    if (options.hooks) {
       await this.hooks.runAsync('beforeFindAfterOptions', options);
     }
 
     const selectOptions = { ...options, tableNames: Object.keys(tableNames) };
     const results = await this.queryInterface.select(this, this.table, selectOptions);
-    if (options.hooks && hasHookListeners(this, 'afterFind')) {
+    if (options.hooks) {
       await this.hooks.runAsync('afterFind', results, options);
     }
 
@@ -4657,19 +4655,6 @@ Instead of specifying a Model, either:
   static belongsTo(target, options) {
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
-}
-
-/**
- * Whether running a model hook would call anything: a listener on the model, or on its Sequelize instance
- * (model hooks are forwarded to the instance's hooks).
- *
- * @param {ModelStatic} model
- * @param {string} hookName
- * @returns {boolean}
- * @private
- */
-function hasHookListeners(model, hookName) {
-  return model.hooks.hasListeners(hookName) || model.sequelize.hooks.hasListeners(hookName);
 }
 
 /**
