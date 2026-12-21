@@ -105,6 +105,14 @@ const validQueryKeywords = new Set([
   'hooks',
   'force',
   'name',
+  'useMaster',
+  'skipLocked',
+  'minifyAliases',
+  'subQuery',
+  'tableHints',
+  'indexHints',
+  'groupedLimit',
+  'maxExecutionTimeHintMs',
 ]);
 
 // List of attributes that should not be implicitly passed into subqueries/includes.

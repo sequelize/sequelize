@@ -37,6 +37,12 @@ describe('Model._warnOnInvalidOptions', () => {
     expect(loggerSpy.called).to.equal(false);
   });
 
+  it('Does not warn the user if they use a model attribute without a where clause that shares its name with the useMaster option', () => {
+    const User = sequelize.define('User', { useMaster: 'boolean' });
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ useMaster: true });
+    expect(loggerSpy.called).to.equal(false);
+  });
+
   it('Does not warn the user if they use valid query options', () => {
     const User = sequelize.define('User', { order: 'string' });
     (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
