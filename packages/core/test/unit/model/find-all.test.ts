@@ -7,7 +7,7 @@ import { beforeAll2, sequelize } from '../../support';
 
 // _warnOnInvalidOptions is a private method that is not part of the typings
 interface PrivateModelStatic {
-  _warnOnInvalidOptions(options: object, validColumnNames?: string[]): void;
+  _warnOnInvalidOptions(options: object): void;
 }
 
 describe('Model._warnOnInvalidOptions', () => {
@@ -22,9 +22,10 @@ describe('Model._warnOnInvalidOptions', () => {
 
   it('Warns the user if they use a model attribute without a where clause', () => {
     const User = sequelize.define('User', { firstName: 'string' });
-    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ firstName: 12, order: [] }, [
-      'firstName',
-    ]);
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
+      firstName: 12,
+      order: [],
+    });
     const expectedError =
       'Model attributes (firstName) passed into finder method options of model User, but the options.where object is empty. Did you forget to use options.where?';
     expect(loggerSpy.calledWith(expectedError)).to.equal(true);
@@ -32,7 +33,7 @@ describe('Model._warnOnInvalidOptions', () => {
 
   it('Does not warn the user if they use a model attribute without a where clause that shares its name with a query option', () => {
     const User = sequelize.define('User', { order: 'string' });
-    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ order: [] }, ['order']);
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ order: [] });
     expect(loggerSpy.called).to.equal(false);
   });
 
@@ -43,6 +44,20 @@ describe('Model._warnOnInvalidOptions', () => {
       order: [],
     });
     expect(loggerSpy.called).to.equal(false);
+  });
+
+  it('Warns the user when findAll receives a model attribute without a where clause', async () => {
+    const User = sequelize.define('User', { firstName: 'string' });
+    const selectStub = sinon.stub(sequelize.queryInterface, 'select').resolves([]);
+    try {
+      await User.findAll({ firstName: 12 } as any);
+    } finally {
+      selectStub.restore();
+    }
+
+    const expectedError =
+      'Model attributes (firstName) passed into finder method options of model User, but the options.where object is empty. Did you forget to use options.where?';
+    expect(loggerSpy.calledWith(expectedError)).to.equal(true);
   });
 });
 
@@ -87,13 +102,6 @@ describe('Model.findAll', () => {
 
       await MyModel.findAll();
       expect(_warnOnInvalidOptionsStub.calledOnce).to.equal(true);
-    });
-
-    it('passes the model attribute names to _warnOnInvalidOptions', async () => {
-      const { MyModel } = vars;
-
-      await MyModel.findAll();
-      expect(_warnOnInvalidOptionsStub.getCall(0).args[1]).to.deep.equal(['id', 'name']);
     });
 
     it('Throws an error when the attributes option is formatted incorrectly', async () => {
