@@ -122,9 +122,7 @@ function cloneValue(value: unknown, onlyPlain: boolean, seen: Map<object, unknow
     return result;
   }
 
-  // Plain objects: no prototype, or an Object.prototype, also from another realm (vm), whose own prototype is null
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== null && Object.getPrototypeOf(proto) !== null) {
+  if (!isPlainObjectPrototype(Object.getPrototypeOf(value))) {
     return value;
   }
 
@@ -152,6 +150,32 @@ function cloneValue(value: unknown, onlyPlain: boolean, seen: Map<object, unknow
   }
 
   return result;
+}
+
+const objectConstructorSource = Function.prototype.toString.call(Object);
+
+/**
+ * Whether an object with this prototype is a plain object: no prototype, or an Object.prototype,
+ * this realm's or another realm's (vm). A class whose prototype chain ends right away (`extends null`) is not plain.
+ *
+ * @param proto
+ */
+function isPlainObjectPrototype(proto: object | null): boolean {
+  if (proto === null || proto === Object.prototype) {
+    return true;
+  }
+
+  if (Object.getPrototypeOf(proto) !== null) {
+    return false;
+  }
+
+  // another realm's Object.prototype: its constructor is that realm's native Object function
+  const constructor: unknown = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+
+  return (
+    typeof constructor === 'function' &&
+    Function.prototype.toString.call(constructor) === objectConstructorSource
+  );
 }
 
 /**

@@ -250,6 +250,24 @@ describe('cloneDeep', () => {
           x = 1;
         })(),
       'an object whose prototype is a plain object': () => Object.create({ inherited: 1 }),
+      'an object whose prototype has no prototype': () =>
+        Object.create(Object.assign(Object.create(null), { inherited: 1 })),
+      'an instance of a class that extends null': () => {
+        class NullRooted extends (null as any) {
+          toJSON() {
+            return { id: 1 };
+          }
+        }
+
+        // a class that extends null cannot call super(), its instances are created from its prototype
+        return Object.create(NullRooted.prototype);
+      },
+      'an object whose prototype has a fake Object constructor': () => {
+        const proto = Object.create(null);
+        proto.constructor = function Object() {};
+
+        return Object.create(proto);
+      },
     };
 
     for (const [name, create] of Object.entries(cases)) {
