@@ -4671,13 +4671,9 @@ Instead of specifying a Model, either:
  * @private
  */
 function hasSeparateInclude(includes) {
-  for (const include of includes) {
-    if (include.separate || (include.include && hasSeparateInclude(include.include))) {
-      return true;
-    }
-  }
-
-  return false;
+  return includes.some(
+    include => include.separate || (include.include && hasSeparateInclude(include.include)),
+  );
 }
 
 /**

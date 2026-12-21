@@ -1,4 +1,4 @@
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { beforeAll2, sequelize } from '../../support';
@@ -7,11 +7,21 @@ import { beforeAll2, sequelize } from '../../support';
 // separate it returns early; these tests pin down that both paths still behave the same.
 describe('Model.findAll with separate includes', () => {
   const vars = beforeAll2(() => {
-    sequelize.removeAllModels();
-
-    const User = sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
-    const Task = sequelize.define('Task', { title: DataTypes.STRING }, { timestamps: false });
-    const Comment = sequelize.define('Comment', { body: DataTypes.STRING }, { timestamps: false });
+    const User = sequelize.define(
+      'FindSeparateUser',
+      { name: DataTypes.STRING },
+      { timestamps: false },
+    );
+    const Task = sequelize.define(
+      'FindSeparateTask',
+      { title: DataTypes.STRING },
+      { timestamps: false },
+    );
+    const Comment = sequelize.define(
+      'FindSeparateComment',
+      { body: DataTypes.STRING },
+      { timestamps: false },
+    );
 
     const tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
     const comments = Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
@@ -51,6 +61,26 @@ describe('Model.findAll with separate includes', () => {
     expect(tasksGet.called).to.equal(false);
     expect(commentsGet.called).to.equal(false);
     expect((users[0].get('tasks') as any[])[0].get('comments')).to.have.length(1);
+  });
+
+  it('does not walk down the include tree when no include is separate', async () => {
+    const { User, Task, Comment } = vars;
+    stubSelect(
+      [{ id: 1, name: 'a', tasks: [{ id: 10, title: 't', comments: [{ id: 100, body: 'c' }] }] }],
+      [{ model: Task, as: 'tasks', include: [{ model: Comment, as: 'comments' }] }],
+    );
+    // `_findSeparate` is internal
+    const findSeparate = sinon.spy(
+      Model as unknown as { _findSeparate(): unknown },
+      '_findSeparate',
+    );
+
+    await User.findAll({
+      include: [{ association: 'tasks', include: [{ association: 'comments' }] }],
+    });
+
+    // without the early return it is called again for the tasks, then for their comments
+    expect(findSeparate.callCount).to.equal(1);
   });
 
   it('loads a top-level separate include', async () => {
