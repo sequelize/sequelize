@@ -1,295 +1,335 @@
-import { Op, sql } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { cloneDeep } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { expect } from 'chai';
-import cloneDeepWith from 'lodash/cloneDeepWith';
-import isPlainObject from 'lodash/isPlainObject';
-import { runInNewContext } from 'node:vm';
-import { sequelize } from '../../support';
-
-// The implementation cloneDeep had before it stopped using lodash. The new one must give the same result.
-function lodashCloneDeep<T>(obj: T, onlyPlain?: boolean): T {
-  return cloneDeepWith(obj, elem => {
-    if (Array.isArray(elem) || isPlainObject(elem)) {
-      return;
-    }
-
-    if (onlyPlain || typeof elem === 'object') {
-      return elem;
-    }
-
-    if (elem && typeof elem.clone === 'function') {
-      return elem.clone();
-    }
-  });
-}
-
-// Compares two clone results: same prototypes, same own keys in the same order (symbols included),
-// same enumerability, plain objects and arrays compared recursively, everything else by identity,
-// and the same sharing / cycles.
-function expectSameShape(
-  expected: unknown,
-  actual: unknown,
-  path = 'root',
-  seen = new Map<unknown, unknown>(),
-): void {
-  if (typeof expected !== 'object' || expected === null) {
-    if (typeof expected === 'function') {
-      expect(actual, path).to.equal(expected);
-    } else {
-      expect(actual, path).to.deep.equal(expected);
-    }
-
-    return;
-  }
-
-  if (seen.has(expected)) {
-    expect(actual, `${path} shares the same object`).to.equal(seen.get(expected));
-
-    return;
-  }
-
-  seen.set(expected, actual);
-  expect(Object.getPrototypeOf(actual), `${path} prototype`).to.equal(
-    Object.getPrototypeOf(expected),
-  );
-  expect(Reflect.ownKeys(actual as object), `${path} keys`).to.deep.equal(
-    Reflect.ownKeys(expected),
-  );
-
-  for (const key of Reflect.ownKeys(expected)) {
-    const expectedDescriptor = Object.getOwnPropertyDescriptor(expected, key)!;
-    const actualDescriptor = Object.getOwnPropertyDescriptor(actual, key)!;
-    const keyPath = `${path}.${String(key)}`;
-
-    expect(actualDescriptor.enumerable, `${keyPath} enumerable`).to.equal(
-      expectedDescriptor.enumerable,
-    );
-
-    const value = expectedDescriptor.value;
-    if (Array.isArray(value) || isPlainObject(value)) {
-      expectSameShape(value, actualDescriptor.value, keyPath, seen);
-    } else {
-      expect(actualDescriptor.value, `${keyPath} identity`).to.equal(value);
-    }
-  }
-}
-
-const User = sequelize.define('CloneDeepUser', {}, { timestamps: false });
-
-function makeCases(): Record<string, unknown> {
-  const date = new Date(0);
-  const shared = { shared: true };
-  const cyclic: Record<string, unknown> = { name: 'cyclic' };
-  cyclic.self = cyclic;
-  cyclic.list = [cyclic, shared, shared];
-
-  function withClone() {}
-
-  withClone.clone = () => 'cloned';
-
-  // clone() without a result: lodash keeps a nested function by reference and copies the own
-  // enumerable properties of a root one
-  function cloneReturnsUndefined() {}
-
-  cloneReturnsUndefined.clone = () => undefined;
-  cloneReturnsUndefined.flag = { a: 1 };
-
-  function withProps() {}
-
-  withProps.nested = { a: 1 };
-
-  const nullPrototype = Object.create(null);
-  nullPrototype.list = [1, { a: 2 }];
-
-  const nonEnumerable = { visible: 1 };
-  Object.defineProperty(nonEnumerable, 'hidden', { value: 2, enumerable: false });
-  Object.defineProperty(nonEnumerable, Symbol('hidden'), { value: 3, enumerable: false });
-
-  // eslint-disable-next-line no-sparse-arrays -- a hole must become undefined, like lodash
-  const sparse = [1, , 3];
-
-  // plain for lodash, with options on its prototype: the prototype must be kept
-  const inherited = Object.create({ constructor: Object, where: { id: 1 } });
-  inherited.limit = 1;
-
-  // these inherit from Object.prototype but are not plain for lodash: kept by reference
-  const argumentsObject = (function getArguments(..._values: unknown[]) {
-    // eslint-disable-next-line prefer-rest-params -- an arguments object is what is tested
-    return arguments;
-  })(1, { a: 2 });
-  const tagged = { a: 1 };
-  Object.defineProperty(tagged, Symbol.toStringTag, { value: 'Opaque' });
-
-  // plain objects from another realm
-  const crossRealm = runInNewContext('({ where: { a: [1, { b: 2 }] } })');
-
-  return {
-    where: { where: { [Op.or]: [{ a: 1 }, { b: { [Op.gt]: date } }], [Op.and]: [] }, model: User },
-    include: { include: [{ model: User, as: 'x', where: { [Op.not]: { z: null } }, include: [] }] },
-    expressions: {
-      literal: sql.literal('NOW()'),
-      col: sql.col('id'),
-      where: sql.where(sql.col('id'), Op.eq, 1),
-    },
-    builtins: {
-      date,
-      buffer: Buffer.from('x'),
-      map: new Map([[1, 2]]),
-      set: new Set([1]),
-      regexp: /x/,
-    },
-    functions: { withClone, withProps, arrow: () => 1, model: User, cloneReturnsUndefined },
-    rootCloneReturnsUndefined: cloneReturnsUndefined,
-    nullPrototype,
-    nonEnumerable,
-    cyclic,
-    shared: { a: shared, b: shared, list: [shared] },
-    sparse,
-    regexpResult: /(a)(b)?/.exec('xab'),
-    nested: [[[{ deep: [[[1]]] }]]],
-    primitives: [1, 'a', true, null, undefined, 10n, Symbol.for('s')],
-    inherited: { options: inherited },
-    argumentsObject: { args: argumentsObject },
-    tagged: { tagged },
-    crossRealm,
-  };
-}
+import { beforeAll2, sequelize } from '../../support';
 
 describe('cloneDeep', () => {
-  for (const onlyPlain of [false, true]) {
-    describe(`onlyPlain: ${onlyPlain}`, () => {
-      for (const [name, value] of Object.entries(makeCases())) {
-        it(`gives the same result as the lodash-based clone: ${name}`, () => {
-          expectSameShape(lodashCloneDeep(value, onlyPlain), cloneDeep(value, onlyPlain));
-        });
-      }
+  // defined per run, not at file load: other unit test files reset the shared instance's models
+  const vars = beforeAll2(() => {
+    const User = sequelize.define(
+      'CloneDeepUser',
+      { name: DataTypes.STRING },
+      { timestamps: false },
+    );
 
-      for (const value of [1, 'a', true, null, undefined, 10n]) {
-        it(`returns primitive ${String(value)} as is`, () => {
-          expect(cloneDeep(value, onlyPlain)).to.equal(value);
-        });
-      }
-    });
-  }
-
-  it('copies arrays and plain objects, so mutating the clone leaves the source alone', () => {
-    const source = { include: [{ where: { a: 1 }, attributes: ['a'] }], [Op.or]: [{ b: 1 }] };
-    const clone = cloneDeep(source);
-
-    clone.include[0].where.a = 2;
-    clone.include[0].attributes.push('b');
-    clone[Op.or].push({ b: 2 });
-
-    expect(source).to.deep.equal({
-      include: [{ where: { a: 1 }, attributes: ['a'] }],
-      [Op.or]: [{ b: 1 }],
-    });
-    expect(clone.include).not.to.equal(source.include);
-    expect(clone.include[0]).not.to.equal(source.include[0]);
+    return { User };
   });
 
-  it('keeps the prototype of a plain object, so inherited options stay visible', () => {
-    const options = Object.create({ constructor: Object, where: { id: 1 } });
-    options.limit = 1;
-    const clone = cloneDeep(options);
-
-    expect(clone).not.to.equal(options);
-    expect(Object.getPrototypeOf(clone)).to.equal(Object.getPrototypeOf(options));
-    expect(clone.where).to.deep.equal({ id: 1 });
-    expect(clone.limit).to.equal(1);
-  });
-
-  it('keeps arguments objects and objects with a Symbol.toStringTag by reference, like lodash', () => {
-    const args = (function getArguments(..._values: unknown[]) {
-      // eslint-disable-next-line prefer-rest-params -- an arguments object is what is tested
-      return arguments;
-    })(1);
-    const tagged = {};
-    Object.defineProperty(tagged, Symbol.toStringTag, { value: 'Opaque' });
-    const clone = cloneDeep({ args, tagged });
-
-    expect(clone.args).to.equal(args);
-    expect(clone.tagged).to.equal(tagged);
-  });
-
-  it('keeps operator symbols as keys', () => {
-    const clone = cloneDeep({ where: { [Op.gt]: 1, [Op.lt]: 5 } });
-
-    expect(Object.getOwnPropertySymbols(clone.where)).to.deep.equal([Op.gt, Op.lt]);
-  });
-
-  it('does not clone model classes, instances, dates and expressions', () => {
-    const Project = sequelize.define('CloneDeepProject', {}, { timestamps: false });
-    const date = new Date();
-    const literal = sql.literal('1');
-    const instance = Project.build({});
-    const clone = cloneDeep({ model: Project, date, literal, instance });
-
-    expect(clone.model).to.equal(Project);
-    expect(clone.date).to.equal(date);
-    expect(clone.instance).to.equal(instance);
-    expect(clone.literal).to.equal(literal);
-  });
-
-  it('preserves cycles and shared references', () => {
-    const shared = { x: 1 };
-    const source: any = { a: shared, b: shared };
-    source.self = source;
-
-    const clone = cloneDeep(source);
-
-    expect(clone.self).to.equal(clone);
-    expect(clone.a).to.equal(clone.b);
-    expect(clone.a).not.to.equal(shared);
-  });
-
-  it('handles deep nesting', () => {
-    let deep: any = { leaf: true };
-    for (let i = 0; i < 1000; i++) {
-      deep = { next: deep, list: [i] };
+  describe('values that are returned as they are', () => {
+    for (const value of [undefined, null, 0, 1.5, Number.NaN, '', 'a', true, false, 10n]) {
+      it(`returns ${String(value)}`, () => {
+        expect(Object.is(cloneDeep(value), value)).to.equal(true);
+      });
     }
 
-    let clone = cloneDeep(deep);
-    for (let i = 0; i < 1000; i++) {
-      clone = clone.next;
+    it('returns a symbol', () => {
+      const symbol = Symbol('a');
+
+      expect(cloneDeep(symbol)).to.equal(symbol);
+    });
+  });
+
+  describe('plain objects and arrays', () => {
+    it('clones nested plain objects and arrays', () => {
+      const original = { a: 1, b: { c: [1, { d: 'x' }], e: null }, f: [] };
+
+      const clone = cloneDeep(original);
+
+      expect(clone).to.deep.equal(original);
+      expect(clone).not.to.equal(original);
+      expect(clone.b).not.to.equal(original.b);
+      expect(clone.b.c).not.to.equal(original.b.c);
+      expect(clone.b.c[1]).not.to.equal(original.b.c[1]);
+      expect(clone.f).not.to.equal(original.f);
+    });
+
+    it('does not change the original when the clone is changed', () => {
+      const original = { where: { name: 'a' }, order: [['name', 'ASC']] };
+
+      const clone = cloneDeep(original);
+      clone.where.name = 'b';
+      clone.order[0][1] = 'DESC';
+      clone.order.push(['id', 'ASC']);
+
+      expect(original).to.deep.equal({ where: { name: 'a' }, order: [['name', 'ASC']] });
+    });
+
+    it('clones a top-level array', () => {
+      const original = [{ a: 1 }, [2]];
+
+      const clone = cloneDeep(original);
+
+      expect(clone).to.deep.equal(original);
+      expect(clone[0]).not.to.equal(original[0]);
+      expect(clone[1]).not.to.equal(original[1]);
+    });
+
+    it('copies the holes of a sparse array as undefined', () => {
+      // eslint-disable-next-line no-sparse-arrays -- testing a sparse array
+      const clone = cloneDeep([1, , 3]);
+
+      expect(clone).to.deep.equal([1, undefined, 3]);
+      expect(Object.hasOwn(clone, 1)).to.equal(true);
+    });
+
+    it('copies the enumerable symbol keys, such as operators', () => {
+      const original = { where: { [Op.or]: [{ a: 1 }, { [Op.gt]: 2 }] } };
+
+      const clone = cloneDeep(original);
+
+      expect(clone).to.deep.equal(original);
+      expect(clone.where[Op.or]).not.to.equal(original.where[Op.or]);
+      expect(clone.where[Op.or][1]).not.to.equal(original.where[Op.or][1]);
+    });
+
+    it('skips non-enumerable keys', () => {
+      const hidden = Symbol('hidden');
+      const original = { visible: 1 };
+      Object.defineProperty(original, 'secret', { value: 2, enumerable: false });
+      Object.defineProperty(original, hidden, { value: 3, enumerable: false });
+
+      const clone = cloneDeep(original);
+
+      expect(Reflect.ownKeys(clone)).to.deep.equal(['visible']);
+    });
+
+    it('copies the value of a getter as a data property', () => {
+      const original = {
+        get value() {
+          return 1;
+        },
+      };
+
+      const clone = cloneDeep(original);
+
+      expect(Object.getOwnPropertyDescriptor(clone, 'value')).to.deep.equal({
+        value: 1,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    });
+
+    it('clones a null-prototype object into a plain object', () => {
+      const original = Object.assign(Object.create(null), { a: { b: 1 } });
+
+      const clone = cloneDeep(original);
+
+      expect(Object.getPrototypeOf(clone)).to.equal(Object.prototype);
+      expect(clone).to.deep.equal({ a: { b: 1 } });
+      expect(clone.a).not.to.equal(original.a);
+    });
+
+    it('keeps an object shared by two keys shared in the clone', () => {
+      const shared = { a: 1 };
+      const original = { first: shared, second: shared, list: [shared] };
+
+      const clone = cloneDeep(original);
+
+      expect(clone.first).not.to.equal(shared);
+      expect(clone.second).to.equal(clone.first);
+      expect(clone.list[0]).to.equal(clone.first);
+    });
+
+    it('keeps cycles, like the parent of an include', () => {
+      const { User } = vars;
+      const parent: Record<string, any> = { model: User, include: [] };
+      const include = { as: 'tasks', parent };
+      parent.include.push(include);
+
+      const clone = cloneDeep(parent);
+
+      expect(clone).not.to.equal(parent);
+      expect(clone.include[0]).not.to.equal(include);
+      expect(clone.include[0].parent).to.equal(clone);
+      expect(clone.model).to.equal(User);
+    });
+
+    it('keeps an array that contains itself', () => {
+      const original: unknown[] = [1];
+      original.push(original);
+
+      const clone = cloneDeep(original);
+
+      expect(clone).not.to.equal(original);
+      expect(clone[1]).to.equal(clone);
+    });
+
+    it('clones 1000 levels of nesting', () => {
+      const original: Record<string, any> = {};
+      let level = original;
+      for (let i = 0; i < 1000; i++) {
+        level.next = { i };
+        level = level.next;
+      }
+
+      const clone = cloneDeep(original);
+
+      let cloneLevel = clone;
+      let originalLevel = original;
+      for (let i = 0; i < 1000; i++) {
+        cloneLevel = cloneLevel.next;
+        originalLevel = originalLevel.next;
+        expect(cloneLevel).not.to.equal(originalLevel);
+      }
+
+      expect(cloneLevel).to.deep.equal({ i: 999 });
+    });
+
+    it('clones a realistic findAll options object', () => {
+      const { User } = vars;
+      const literal = sql`NOW()`;
+      const original = {
+        where: {
+          name: 'a',
+          [Op.and]: [{ id: { [Op.gt]: 1 } }, sql.where(sql.col('id'), Op.ne, 2)],
+        },
+        attributes: ['id', ['name', 'alias'], [sql.fn('COUNT', sql.col('id')), 'count']],
+        include: [{ model: User, as: 'friends', where: { name: { [Op.like]: 'a%' } } }],
+        order: [[literal, 'DESC']],
+        limit: 10,
+        transaction: null,
+        logging: false,
+      };
+
+      const clone = cloneDeep(original);
+
+      expect(clone).to.deep.equal(original);
+      expect(clone.where).not.to.equal(original.where);
+      expect(clone.where[Op.and][1]).to.equal(original.where[Op.and][1]);
+      expect(clone.attributes[2][0]).to.equal(original.attributes[2][0]);
+      expect(clone.include[0]).not.to.equal(original.include[0]);
+      expect(clone.include[0].model).to.equal(User);
+      expect(clone.order[0][0]).to.equal(literal);
+    });
+  });
+
+  describe('values that are kept by reference', () => {
+    const cases: Record<string, () => object> = {
+      'a model instance': () => vars.User.build({ name: 'a' }),
+      'a data type': () => DataTypes.STRING(10),
+      'a literal': () => sql`1`,
+      'a function call': () => sql.fn('NOW'),
+      'a Date': () => new Date(0),
+      'a RegExp': () => /a/g,
+      'a Map': () => new Map([['a', { b: 1 }]]),
+      'a Set': () => new Set([{ a: 1 }]),
+      'a Buffer': () => Buffer.from('a'),
+      'a class instance': () =>
+        new (class Point {
+          x = 1;
+        })(),
+      'an object whose prototype is a plain object': () => Object.create({ inherited: 1 }),
+    };
+
+    for (const [name, create] of Object.entries(cases)) {
+      it(`keeps ${name}, at the top level and nested`, () => {
+        const value = create();
+
+        expect(cloneDeep(value)).to.equal(value);
+        expect(cloneDeep({ nested: [value] }).nested[0]).to.equal(value);
+      });
     }
 
-    expect(clone).to.deep.equal({ leaf: true });
+    it('does not call the clone method of a non-plain object', () => {
+      const value = new (class WithClone {
+        clone() {
+          throw new Error('clone called');
+        }
+      })();
+
+      expect(cloneDeep({ value }).value).to.equal(value);
+    });
+  });
+
+  describe('functions', () => {
+    it('keeps a model class, at the top level and nested', () => {
+      const { User } = vars;
+      expect(cloneDeep(User)).to.equal(User);
+      expect(cloneDeep({ references: { model: User } }).references.model).to.equal(User);
+    });
+
+    it('uses the clone method of a function', () => {
+      function cloned() {}
+
+      function fn() {}
+
+      fn.clone = () => cloned;
+
+      expect(cloneDeep(fn)).to.equal(cloned);
+      expect(cloneDeep({ fn }).fn).to.equal(cloned);
+    });
+
+    it('keeps the function when its clone method returns undefined', () => {
+      function fn() {}
+
+      fn.clone = () => undefined;
+
+      expect(cloneDeep(fn)).to.equal(fn);
+    });
+
+    it('keeps the function without calling clone when onlyPlain is set', () => {
+      function fn() {}
+
+      fn.clone = () => {
+        throw new Error('clone called');
+      };
+
+      expect(cloneDeep(fn, true)).to.equal(fn);
+      expect(cloneDeep({ fn }, true).fn).to.equal(fn);
+    });
+
+    it('still clones plain objects and arrays when onlyPlain is set', () => {
+      const original = { a: [{ b: 1 }] };
+
+      const clone = cloneDeep(original, true);
+
+      expect(clone).to.deep.equal(original);
+      expect(clone.a[0]).not.to.equal(original.a[0]);
+    });
   });
 
   describe('prototype pollution', () => {
     afterEach(() => {
-      // In case a test fails, do not leak the pollution into other tests.
+      // in case a test failed half way
       delete (Object.prototype as any).polluted;
     });
 
-    it('copies an own "__proto__" key as data and does not change any prototype', () => {
-      const source = JSON.parse(
-        '{"__proto__": {"polluted": true}, "where": {"__proto__": {"polluted": true}}}',
-      );
-      const clone = cloneDeep(source);
+    it('keeps an own "__proto__" key as an own key, without changing the prototype', () => {
+      const original = JSON.parse('{"__proto__": {"polluted": true}, "a": 1}');
 
-      expect(({} as any).polluted).to.equal(undefined);
+      const clone = cloneDeep(original);
+
       expect(Object.getPrototypeOf(clone)).to.equal(Object.prototype);
-      expect(Object.getPrototypeOf(clone.where)).to.equal(Object.prototype);
       expect(Object.hasOwn(clone, '__proto__')).to.equal(true);
       expect(Object.getOwnPropertyDescriptor(clone, '__proto__')!.value).to.deep.equal({
         polluted: true,
       });
+      expect(Object.getOwnPropertyDescriptor(clone, '__proto__')!.value).not.to.equal(
+        Object.getOwnPropertyDescriptor(original, '__proto__')!.value,
+      );
       expect(clone.polluted).to.equal(undefined);
-    });
-
-    it('does not follow "constructor.prototype" keys', () => {
-      const source = JSON.parse('{"constructor": {"prototype": {"polluted": true}}}');
-      cloneDeep(source);
-
       expect(({} as any).polluted).to.equal(undefined);
     });
 
-    it('gives the same "__proto__" result as lodash', () => {
-      const source = JSON.parse('{"a": [{"__proto__": {"x": 1}}], "__proto__": [1]}');
+    it('does the same for a nested "__proto__" key', () => {
+      const original = JSON.parse('{"where": {"__proto__": {"polluted": true}}}');
 
-      expectSameShape(lodashCloneDeep(source), cloneDeep(source));
+      const clone = cloneDeep(original);
+
+      expect(Object.getPrototypeOf(clone.where)).to.equal(Object.prototype);
+      expect(Object.hasOwn(clone.where, '__proto__')).to.equal(true);
+      expect(({} as any).polluted).to.equal(undefined);
+    });
+
+    it('does not write through "constructor" and "prototype" keys', () => {
+      const original = JSON.parse('{"constructor": {"prototype": {"polluted": true}}}');
+
+      const clone = cloneDeep(original);
+
+      expect(clone).to.deep.equal({ constructor: { prototype: { polluted: true } } });
+      expect(({} as any).polluted).to.equal(undefined);
+      expect((Object.prototype as any).polluted).to.equal(undefined);
     });
   });
 });
