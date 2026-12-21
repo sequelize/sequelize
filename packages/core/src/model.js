@@ -3624,7 +3624,7 @@ Instead of specifying a Model, either:
         // sanitizing and change tracking are all skipped for it. So assign directly, and only send
         // includes through `_setInclude`, like `set` does. A model that overrides `set` keeps getting called.
         const setOne =
-          options.raw && options.comesFromDatabase && this.set === Model.prototype.set
+          options.raw && options.comesFromDatabase && this.set === originalSet
             ? (k, v) => {
                 if (
                   this._options &&
@@ -4677,6 +4677,10 @@ Instead of specifying a Model, either:
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
 }
+
+// Captured once: if something replaces Model.prototype.set later (a plugin, an APM shim, a spy),
+// rows built from the database keep going through the replacement instead of being assigned directly.
+const originalSet = Model.prototype.set;
 
 /**
  * Unpacks an object that only contains a single Op.and key to the value of Op.and

@@ -26,8 +26,6 @@ function previousDataValues(instance: Model): object {
 
 describe('Model.build from database rows', () => {
   const vars = beforeAll2(() => {
-    sequelize.removeAllModels();
-
     const setterSpy = sinon.spy();
 
     const User = sequelize.define(
@@ -195,7 +193,7 @@ describe('Model.build from database rows', () => {
   });
 
   it('builds the same instance as calling set per attribute', () => {
-    const { User } = vars;
+    const { User, Task } = vars;
     const row = {
       id: 7,
       name: 'Ada',
@@ -203,19 +201,60 @@ describe('Model.build from database rows', () => {
       nickname: 'n',
       isActive: null,
       createdAt: new Date(5),
+      tasks: [
+        { id: 10, title: 'a' },
+        { id: 11, title: 'b' },
+      ],
     };
+    const include = [{ association: 'tasks' }];
 
-    const direct = User.build(row, fromDatabase(Object.keys(row)));
+    const direct = User.build(row, { ...fromDatabase(Object.keys(row)), include });
 
     // the old path: raw, not from the database, then mark it as persisted like the query would
-    const perKey = User.build({}, { raw: true, isNewRecord: false });
+    const perKey = User.build({}, { raw: true, isNewRecord: false, include });
     for (const [key, value] of Object.entries(row)) {
       // `comesFromDatabase` is an internal set option
       perKey.set(key, value, { raw: true, comesFromDatabase: true } as SetOptions);
     }
 
-    expect(direct.dataValues).to.deep.equal(perKey.dataValues);
+    const { tasks: directTasks, ...directValues } = direct.dataValues;
+    const { tasks: perKeyTasks, ...perKeyValues } = perKey.dataValues;
+    expect(directValues).to.deep.equal(perKeyValues);
     expect(direct.changed()).to.equal(false);
+
+    // the include key goes through _setInclude on both paths
+    expect(directTasks).to.have.length(2);
+    expect(perKeyTasks).to.have.length(2);
+    for (const [index, task] of (directTasks as Array<InstanceType<typeof Task>>).entries()) {
+      const perKeyTask = (perKeyTasks as Array<InstanceType<typeof Task>>)[index];
+      expect(task).to.be.instanceOf(Task);
+      expect(perKeyTask).to.be.instanceOf(Task);
+      expect(task.dataValues).to.deep.equal(perKeyTask.dataValues);
+      expect(task.isNewRecord).to.equal(perKeyTask.isNewRecord);
+    }
+  });
+
+  it('keeps calling Model.prototype.set when it is replaced after the class is defined', () => {
+    const { User } = vars;
+    const originalSet = Model.prototype.set;
+    const keys: string[] = [];
+    const replacement = function replacementSet(this: Model, key: any, value?: any, options?: any) {
+      if (typeof key === 'string') {
+        keys.push(key);
+      }
+
+      return Reflect.apply(originalSet, this, [key, value, options]);
+    };
+
+    Model.prototype.set = replacement as typeof originalSet;
+    try {
+      const user = User.build({ id: 1, name: 'Ada' }, fromDatabase(['id', 'name']));
+
+      expect(keys).to.deep.equal(['id', 'name']);
+      expect(user.get('name')).to.equal('Ada');
+    } finally {
+      Model.prototype.set = originalSet;
+    }
   });
 
   describe('models that override set', () => {
