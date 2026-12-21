@@ -86,7 +86,9 @@ describe('[MSSQL Specific] Async Queue', () => {
       sequelize.transaction(async transaction => {
         const connection = transaction.getConnection() as MsSqlConnection;
         const wrappedExecSql = connection.execSql;
-        connection.execSql = async function execSql(...args) {
+        connection.execSql = async function execSql(
+          ...args: Parameters<MsSqlConnection['execSql']>
+        ) {
           await sequelize.dialect.connectionManager.disconnect(connection);
 
           return wrappedExecSql.call(this, ...args);
