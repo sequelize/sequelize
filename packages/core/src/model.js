@@ -106,6 +106,8 @@ const validQueryKeywords = new Set([
   'force',
   'name',
   'useMaster',
+  'model',
+  'connection',
   'skipLocked',
   'minifyAliases',
   'subQuery',
