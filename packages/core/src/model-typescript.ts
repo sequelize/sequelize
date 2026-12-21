@@ -107,7 +107,7 @@ export class ModelTypeScript {
    * @deprecated This property doesn't work for composed primary keys. Use {@link primaryKeyAttributes} instead.
    */
   static get primaryKeyAttribute(): string | null {
-    return this.primaryKeyAttributes[0] ?? null;
+    return this.modelDefinition.primaryKeysAttributeNames.firstValue() ?? null;
   }
 
   /**

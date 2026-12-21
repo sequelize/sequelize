@@ -1387,14 +1387,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
     setTransactionFromCls(options, this.sequelize);
 
-    // same as lodash `defaults(options, { hooks: true, model: this })`, without its generic key walk
-    if (options.hooks === undefined) {
-      options.hooks = true;
-    }
-
-    if (options.model === undefined) {
-      options.model = this;
-    }
+    defaultsLodash(options, { hooks: true, model: this });
 
     // set rejectOnEmpty option, defaults to model options
     options.rejectOnEmpty = Object.hasOwn(options, 'rejectOnEmpty')
@@ -1424,16 +1417,14 @@ ${associationOwner._getAssociationDebugList()}`);
       _validateIncludedElements(options, tableNames);
 
       // If we're not raw, we have to make sure we include the primary key for de-duplication
-      if (options.attributes && !options.raw) {
-        // (read once: the getter copies the primary key set into a new array on every access)
-        const primaryKeyAttribute = this.primaryKeyAttribute;
-        if (
-          primaryKeyAttribute &&
-          !options.attributes.includes(primaryKeyAttribute) &&
-          (!options.group || !options.hasSingleAssociation || options.hasMultiAssociation)
-        ) {
-          options.attributes = [primaryKeyAttribute].concat(options.attributes);
-        }
+      if (
+        options.attributes &&
+        !options.raw &&
+        this.primaryKeyAttribute &&
+        !options.attributes.includes(this.primaryKeyAttribute) &&
+        (!options.group || !options.hasSingleAssociation || options.hasMultiAssociation)
+      ) {
+        options.attributes = [this.primaryKeyAttribute].concat(options.attributes);
       }
     }
 
@@ -1473,8 +1464,7 @@ ${associationOwner._getAssociationDebugList()}`);
   }
 
   static _warnOnInvalidOptions(options, validColumnNames) {
-    // the warning is only about options without a where, so there is nothing to check when there is one
-    if (!isPlainObject(options) || options.where) {
+    if (!isPlainObject(options)) {
       return;
     }
 

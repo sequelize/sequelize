@@ -681,8 +681,7 @@ Use Sequelize#query if you wish to use replacements.`);
 
     const last = args.at(-1);
 
-    // this runs for every query: check the cheap own-key test before isPlainObject
-    if (last && typeof last === 'object' && Object.hasOwn(last, 'logging') && isPlainObject(last)) {
+    if (last && isPlainObject(last) && Object.hasOwn(last, 'logging')) {
       options = last;
 
       // remove options from set of logged arguments if options.logging is equal to console.log or console.debug
