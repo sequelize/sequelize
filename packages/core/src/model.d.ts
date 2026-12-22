@@ -829,7 +829,8 @@ export interface FindOptions<TAttributes = any>
     Paranoid,
     IndexHintable,
     SearchPathable,
-    MaxExecutionTimeHintable {
+    MaxExecutionTimeHintable,
+    Hookable {
   /**
    * A list of associations to eagerly load using a left join (a single association is also supported).
    *
@@ -969,7 +970,8 @@ export interface CountOptions<TAttributes = any>
     Projectable<TAttributes>,
     Paranoid,
     Poolable,
-    MaxExecutionTimeHintable {
+    MaxExecutionTimeHintable,
+    Hookable {
   /**
    * Include options. See `find` for details
    */

@@ -51,6 +51,14 @@ import { User } from './models/user';
     }),
   ).toEqualTypeOf<User | null>();
 
+  // hooks
+
+  expectTypeOf(
+    await User.findByPk(Buffer.from('asdf'), {
+      hooks: false,
+    }),
+  ).toEqualTypeOf<User | null>();
+
   // combination
 
   expectTypeOf(

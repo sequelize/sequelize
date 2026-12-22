@@ -78,6 +78,11 @@ MyModel.findAndCountAll({
   expectTypeOf(rows).toEqualTypeOf<MyModel[]>();
 });
 
+MyModel.findAndCountAll({ hooks: false }).then(({ count, rows }) => {
+  expectTypeOf(count).toEqualTypeOf<number>();
+  expectTypeOf(rows).toEqualTypeOf<MyModel[]>();
+});
+
 MyModel.count({ include: OtherModel }).then(count => {
   expectTypeOf(count).toEqualTypeOf<number>();
 });

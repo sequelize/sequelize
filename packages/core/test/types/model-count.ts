@@ -11,6 +11,7 @@ expectTypeOf(MyModel.count({ group: 'tag', countGroupedRows: true })).toEqualTyp
   Promise<Array<{ [key: string]: unknown; count: number }>>
 >();
 expectTypeOf(MyModel.count({ col: 'tag', distinct: true })).toEqualTypeOf<Promise<number>>();
+expectTypeOf(MyModel.count({ hooks: false })).toEqualTypeOf<Promise<number>>();
 expectTypeOf(
   MyModel.count({
     where: {
