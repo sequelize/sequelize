@@ -200,7 +200,7 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
 
   replaceBooleanDefaults(sql) {
     return sql
-      .replaceAll(/DEFAULT '?false'?/g, 'DEFAULT 0')
-      .replaceAll(/DEFAULT '?true'?/g, 'DEFAULT 1');
+      .replaceAll(/DEFAULT (?:'false'(?!')|false\b)/g, 'DEFAULT 0')
+      .replaceAll(/DEFAULT (?:'true'(?!')|true\b)/g, 'DEFAULT 1');
   }
 }
