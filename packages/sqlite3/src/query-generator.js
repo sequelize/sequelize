@@ -199,8 +199,14 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
   }
 
   replaceBooleanDefaults(sql) {
-    return sql
-      .replaceAll(/DEFAULT (?:'false'(?!')|false\b)/g, 'DEFAULT 0')
-      .replaceAll(/DEFAULT (?:'true'(?!')|true\b)/g, 'DEFAULT 1');
+    // Quoted strings and identifiers are matched too, so that their content is left unchanged.
+    return sql.replaceAll(
+      /DEFAULT (?:'(true|false)'(?!')|(true|false)\b)|'(?:[^']|'')*'|`[^`]*`/g,
+      (match, quoted, bare) => {
+        const value = quoted ?? bare;
+
+        return value ? `DEFAULT ${value === 'true' ? 1 : 0}` : match;
+      },
+    );
   }
 }
