@@ -848,7 +848,8 @@ export interface FindOptions<TAttributes = any>
     IndexHintable,
     SearchPathable,
     MaxExecutionTimeHintable,
-    AliasMinifiable {
+    AliasMinifiable,
+    Hookable {
   /**
    * A list of associations to eagerly load using a left join (a single association is also supported).
    *
@@ -983,7 +984,8 @@ export interface CountOptions<TAttributes = any>
     Paranoid,
     Poolable,
     MaxExecutionTimeHintable,
-    AliasMinifiable {
+    AliasMinifiable,
+    Hookable {
   /**
    * Include options. See `find` for details
    */

@@ -14,6 +14,11 @@ import { User } from './models/user';
     expectTypeOf(users).toEqualTypeOf<User[]>();
   }
 
+  {
+    const users = await User.findAll({ hooks: false });
+    expectTypeOf(users).toEqualTypeOf<User[]>();
+  }
+
   const rawUsers = await User.findAll({ raw: true });
   expectTypeOf(rawUsers).toEqualTypeOf<Array<Attributes<User>>>();
 

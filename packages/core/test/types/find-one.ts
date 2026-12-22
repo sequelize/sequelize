@@ -66,6 +66,10 @@ User.findOne({ where: { '$include1.$include2.includeAttr$': 'blah2' } });
     }),
   ).toEqualTypeOf<User | null>();
 
+  // hooks
+
+  expectTypeOf(await User.findOne({ hooks: false })).toEqualTypeOf<User | null>();
+
   // combination
 
   expectTypeOf(
