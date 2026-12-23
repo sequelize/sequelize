@@ -1,8 +1,10 @@
 'use strict';
 
 const { AbstractQuery, DataTypes } = require('@sequelize/core');
+const { logger } = require('@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js');
 const { sequelize } = require('../support');
 const { expect } = require('chai');
+const { format } = require('node:util');
 const { match, stub } = require('sinon');
 
 describe('AbstractQuery', () => {
@@ -557,8 +559,8 @@ describe('AbstractQuery', () => {
       expect(this.sequelizeStub.log).to.have.been.calledOnce;
       expect(this.sequelizeStub.log).to.have.been.calledWithMatch('Executing (test): SELECT 1');
 
-      expect(debugStub).to.have.been.calledWith('Executing (test): SELECT 1');
-      expect(debugStub).to.have.been.calledWith('Executed (test): SELECT 1');
+      expect(debugStub).to.have.been.calledWith('%s', 'Executing (test): SELECT 1');
+      expect(debugStub).to.have.been.calledWith('%s', 'Executed (test): SELECT 1');
     });
 
     it('logs before and after with benchmark', function () {
@@ -573,8 +575,24 @@ describe('AbstractQuery', () => {
         { benchmark: true },
       );
 
-      expect(debugStub).to.have.been.calledWith('Executing (test): SELECT 1');
-      expect(debugStub).to.have.been.calledWith('Executed (test): SELECT 1');
+      expect(debugStub).to.have.been.calledWith('%s', 'Executing (test): SELECT 1');
+      expect(debugStub).to.have.been.calledWith('%s', 'Executed (test): SELECT 1');
+    });
+
+    it('does not interpret the SQL as a format string in debug logs', function () {
+      const debug = logger.debugContext('sql:test');
+      debug.enabled = true;
+      // with colors, `debug` appends the elapsed time as an extra argument, which '%f' would consume
+      debug.useColors = true;
+      debug.log = stub();
+
+      const sql = `SELECT * FROM "users" WHERE "name" LIKE '%fauzi%' OR "name" LIKE '%olga%'`;
+      const qry = new this.cls(this.connectionStub, this.sequelizeStub, {});
+      qry._logQuery(sql, debug)();
+
+      expect(debug.log).to.have.been.calledTwice;
+      expect(format(...debug.log.firstCall.args)).to.include(`Executing (test): ${sql}`);
+      expect(format(...debug.log.secondCall.args)).to.include(`Executed (test): ${sql}`);
     });
 
     it('supports logging bigints', function () {
@@ -602,9 +620,11 @@ describe('AbstractQuery', () => {
       complete();
 
       expect(debugStub).to.have.been.calledWith(
+        '%s',
         'Executing (test): SELECT 1; with parameters [ 1n ]',
       );
       expect(debugStub).to.have.been.calledWith(
+        '%s',
         'Executed (test): SELECT 1; with parameters [ 1n ]',
       );
     });

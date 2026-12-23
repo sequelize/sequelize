@@ -1269,13 +1269,13 @@ export class AbstractQuery {
    * When benchmarking is enabled, the completion logger emits timing information.
    *
    * @param sql - The SQL string to log.
-   * @param debugContext - A function receiving debug messages.
+   * @param debugContext - A function receiving a printf-style format and its arguments.
    * @param parameters - Optional bound parameters to display when enabled.
    * @returns A callback to be invoked after query execution to finalize logging.
    */
   protected _logQuery(
     sql: string,
-    debugContext: (msg: string) => void,
+    debugContext: (format: string, ...args: unknown[]) => void,
     parameters?: unknown[] | Record<string, unknown>,
   ): () => void {
     const { connection, options } = this;
@@ -1293,14 +1293,15 @@ export class AbstractQuery {
     const fmt = `(${connection.uuid || 'default'}): ${sql}${logParameter}`;
     const queryLabel = options.queryLabel ? `${options.queryLabel}\n` : '';
     const msg = `${queryLabel}Executing ${fmt}`;
-    debugContext(msg);
+    // the SQL must not be used as the format: it can include sequences such as '%f'
+    debugContext('%s', msg);
     if (!benchmark) {
       this.sequelize.log(`${queryLabel}Executing ${fmt}`, options);
     }
 
     return () => {
       const afterMsg = `${queryLabel}Executed ${fmt}`;
-      debugContext(afterMsg);
+      debugContext('%s', afterMsg);
       if (benchmark) {
         this.sequelize.log(afterMsg, Date.now() - startTime, options);
       }
