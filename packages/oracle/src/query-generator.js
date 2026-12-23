@@ -395,7 +395,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       query += `(SELECT USERNAME AS "schema_name" FROM ALL_USERS WHERE ORACLE_MAINTAINED = 'N')`;
     }
 
-    return query;
+    return `${query} ORDER BY owner, table_name`;
   }
 
   dropTableQuery(tableName) {
