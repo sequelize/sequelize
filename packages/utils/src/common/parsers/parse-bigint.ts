@@ -8,6 +8,12 @@ import { isNumber } from '../predicates/is-number.js';
 const BASE10_INTEGER_REGEX =
   /^(?<integerStr>-?[0-9]*)(\.(?<decimalStr>[0-9]+))?([eE](?<exponentStr>[-+]?[0-9]+))?$/;
 
+/**
+ * The largest exponent a JS number can have. Without a limit, a short string
+ * such as '1e10000000' would expand to millions of digits and block the event loop.
+ */
+const MAX_EXPONENT = 308;
+
 function parseBigIntInternal(value: string | number): bigint | null {
   if (isNumber(value)) {
     if (!Number.isSafeInteger(value)) {
@@ -38,7 +44,7 @@ function parseBigIntInternal(value: string | number): bigint | null {
   }
 
   const scale = Number(exponentStr) - decimalStr.length;
-  if (!Number.isSafeInteger(scale)) {
+  if (scale > MAX_EXPONENT) {
     return null;
   }
 

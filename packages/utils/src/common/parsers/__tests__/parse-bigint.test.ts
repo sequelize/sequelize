@@ -32,6 +32,13 @@ describe('parseBigInt', () => {
     }
   });
 
+  it('should not expand exponents larger than a number can have', () => {
+    expect(parseBigInt('1e308')).to.equal(10n ** 308n);
+    for (const input of ['1e309', '1e10000000', '1e99999999999999999999']) {
+      expect(parseBigInt(input), input).to.be.null;
+    }
+  });
+
   it('should return null when input is an unsafe integer', () => {
     expect(parseBigInt(Number.MAX_SAFE_INTEGER + 1)).to.be.null;
     expect(parseBigInt(Number.MIN_SAFE_INTEGER - 1)).to.be.null;
