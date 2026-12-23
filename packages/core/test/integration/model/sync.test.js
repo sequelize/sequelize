@@ -23,28 +23,32 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       expect(await sequelize.queryInterface.tableExists('unique_texts')).to.equal(false);
     });
 
-    it('throws a clear error before adding unique indexes whose columns cannot be unique', async () => {
-      // Create the table without the unique index, so that "alter" reaches
-      // the index validation of Model.sync instead of the one of createTable.
-      await sequelize.queryInterface.createTable('unique_texts', {
-        id: { type: DataTypes.INTEGER, primaryKey: true },
-        value: DataTypes.TEXT,
-      });
-      const Item = sequelize.define(
-        'UniqueText',
-        { value: DataTypes.TEXT },
-        {
-          tableName: 'unique_texts',
-          timestamps: false,
-          indexes: [{ unique: true, fields: ['value'] }],
-        },
-      );
+    // Oracle cannot alter CLOB columns (ORA-22859), so "alter" fails on the TEXT column
+    // before it reaches the index validation.
+    if (dialect !== 'oracle') {
+      it('throws a clear error before adding unique indexes whose columns cannot be unique', async () => {
+        // Create the table without the unique index, so that "alter" reaches
+        // the index validation of Model.sync instead of the one of createTable.
+        await sequelize.queryInterface.createTable('unique_texts', {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+          value: DataTypes.TEXT,
+        });
+        const Item = sequelize.define(
+          'UniqueText',
+          { value: DataTypes.TEXT },
+          {
+            tableName: 'unique_texts',
+            timestamps: false,
+            indexes: [{ unique: true, fields: ['value'] }],
+          },
+        );
 
-      await expect(Item.sync({ alter: true })).to.be.rejectedWith(
-        Error,
-        `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
-      );
-    });
+        await expect(Item.sync({ alter: true })).to.be.rejectedWith(
+          Error,
+          `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
+        );
+      });
+    }
 
     it('throws a clear error when creating the table of a unique index whose column cannot be unique', async () => {
       const Item = sequelize.define(
