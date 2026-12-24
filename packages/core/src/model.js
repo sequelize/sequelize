@@ -3192,14 +3192,7 @@ ${associationOwner._getAssociationDebugList()}`);
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
 
-    const limit = options.limit === undefined ? scope.limit : options.limit;
-    const separate = options.separate === undefined ? scope.separate : options.separate;
-    if (
-      options.parent &&
-      options.as &&
-      scope.include &&
-      !isFetchedSeparately({ limit, separate })
-    ) {
+    if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
       const aliasPath = [options.as];
       for (
         let parent = options.parent;
@@ -3211,19 +3204,24 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const ownerAlias = aliasPath.join('->');
       if (ownerAlias !== this.name) {
-        const visit = include => {
-          if (isFetchedSeparately(include)) {
-            return;
-          }
+        const visitIncludes = (scopeParent, parent) => {
+          for (const include of scopeParent.include ?? []) {
+            const override = parent?.include?.find(
+              ({ association }) => association === include.association,
+            );
+            if (isFetchedSeparately(override, include)) {
+              continue;
+            }
 
-          if (include.on) {
-            include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
-          }
+            if (include.on) {
+              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+            }
 
-          include.include?.forEach(visit);
+            visitIncludes(include, override);
+          }
         };
 
-        scope.include.forEach(visit);
+        visitIncludes(scope, options);
       }
     }
 
@@ -4748,7 +4746,10 @@ function combineWheresWithAnd(whereA, whereB) {
   };
 }
 
-function isFetchedSeparately({ limit, separate }) {
+function isFetchedSeparately(options, scope) {
+  const limit = options?.limit === undefined ? scope.limit : options.limit;
+  const separate = options?.separate === undefined ? scope.separate : options.separate;
+
   return separate === undefined ? Boolean(limit) : separate;
 }
 

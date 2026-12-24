@@ -164,30 +164,54 @@ describe('column references to the scope owner in the "on" of a scope include', 
     });
   }
 
-  for (const separateOptions of [{ separate: true }, { limit: 1 }]) {
-    it(`keeps references below a scope include with ${Object.keys(separateOptions)[0]}`, async () => {
-      vars.Foo.addScope(
-        'withNotes',
-        {
-          include: [
-            {
-              association: 'notes',
-              ...separateOptions,
-              include: [
-                { association: 'foo', on: sql.where(sql.col('foo.name2'), Op.eq, 'match') },
-              ],
-            },
-          ],
-        },
-        { override: true },
-      );
+  function scopeFooNotes(notesOptions: Omit<IncludeOptions, 'association'>) {
+    vars.Foo.addScope(
+      'withNotes',
+      { include: [{ association: 'notes', ...notesOptions }] },
+      { override: true },
+    );
+
+    return vars.Foo.withScope('withNotes');
+  }
+
+  for (const [description, scopeOptions, callerOptions] of [
+    ['with separate', { separate: true }, {}],
+    ['with a limit', { limit: 1 }, {}],
+    ['made separate by the caller', {}, { separate: true }],
+    ['limited by the caller', {}, { limit: 1 }],
+  ] as const) {
+    it(`keeps references below a scope include ${description}`, async () => {
+      const Foo = scopeFooNotes({
+        ...scopeOptions,
+        include: [{ association: 'foo', on: sql.where(sql.col('foo.name2'), Op.eq, 'match') }],
+      });
 
       const baz = await vars.Baz.findOne({
-        include: [{ model: vars.Foo.withScope('withNotes'), as: 'foos' }],
+        include: [
+          { model: Foo, as: 'foos', include: [{ association: 'notes', ...callerOptions }] },
+        ],
         rejectOnEmpty: true,
       });
 
       expect(baz.foos?.[0].notes?.[0].foo?.name).to.equal('foo');
+    });
+  }
+
+  for (const [description, scopeOptions, callerOptions] of [
+    ['separate', { separate: true }, { separate: false }],
+    ['limit', { limit: 1 }, { limit: null }],
+  ] as const) {
+    it(`resolves in a scope include when the caller clears its ${description}`, async () => {
+      const Foo = scopeFooNotes({ ...scopeOptions, on: { fooName: sql.col('foo.name') } });
+
+      const baz = await vars.Baz.findOne({
+        include: [
+          { model: Foo, as: 'foos', include: [{ association: 'notes', ...callerOptions }] },
+        ],
+        rejectOnEmpty: true,
+      });
+
+      expect(baz.foos?.[0].notes?.[0].name).to.equal('note');
     });
   }
 });
