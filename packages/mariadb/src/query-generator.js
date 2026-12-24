@@ -141,14 +141,7 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
-    // RENAME COLUMN (MariaDB >= 10.5.2) only changes the name and preserves
-    // the full column definition, unlike CHANGE which redefines the column
-    // from the partial definition built by renameColumn and silently drops
-    // e.g. GENERATED ALWAYS AS, AUTO_INCREMENT, comments and collations.
-    // MariaDB 10.4 is still supported and does not have RENAME COLUMN, so
-    // keep using CHANGE there. renameColumn describes the table before
-    // generating this query, which connects and loads the database version,
-    // so the version is known here in real usage.
+    // MariaDB < 10.5.2 does not have RENAME COLUMN
     const databaseVersion = this.dialect.sequelize.getDatabaseVersionIfExist();
     const supportsRenameColumn = databaseVersion == null || semver.gte(databaseVersion, '10.5.2');
 
@@ -159,7 +152,9 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
         attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
       } else {
         const definition = attributes[attrName];
-        attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+        attrString.push(
+          `${this.quoteIdentifier(attrBefore)} ${this.quoteIdentifier(attrName)} ${definition}`,
+        );
       }
     }
 

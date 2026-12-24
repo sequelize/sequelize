@@ -155,11 +155,6 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
       attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
     }
 
-    // RENAME COLUMN (MySQL >= 8.0.3, below the minimum supported version)
-    // only changes the name and preserves the full column definition,
-    // unlike CHANGE which redefines the column from the partial definition
-    // built by renameColumn and silently drops e.g. GENERATED ALWAYS AS,
-    // AUTO_INCREMENT, comments and collations.
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),

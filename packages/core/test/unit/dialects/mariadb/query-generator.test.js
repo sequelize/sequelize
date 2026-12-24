@@ -160,15 +160,11 @@ if (dialect === 'mariadb') {
 
       renameColumnQuery: [
         {
-          // RENAME COLUMN preserves the full column definition (e.g.
-          // GENERATED ALWAYS AS, AUTO_INCREMENT) instead of redefining the
-          // column from the partial definition renameColumn builds.
           arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
           expectation: 'ALTER TABLE `myTable` RENAME COLUMN `full_name` TO `display_name`;',
           context: MariaDbQueryGenerator,
         },
         {
-          // MariaDB < 10.5.2 does not support RENAME COLUMN
           arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
           expectation: 'ALTER TABLE `myTable` CHANGE `full_name` `display_name` VARCHAR(511);',
           context: MariaDbQueryGenerator,

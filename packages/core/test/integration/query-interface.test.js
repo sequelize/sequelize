@@ -1,12 +1,13 @@
 'use strict';
 
 const uniq = require('lodash/uniq');
+const semver = require('semver');
 
 const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes, QueryTypes } = require('@sequelize/core');
+const { DataTypes, QueryTypes, sql } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -282,39 +283,76 @@ describe('QueryInterface', () => {
       });
 
       if (dialectName === 'mysql' || dialectName === 'mariadb') {
-        it('preserves generated columns when renaming them', async function () {
-          await this.sequelize.queryRaw(
-            'CREATE TABLE `generated_users` (' +
-              '`first_name` VARCHAR(255), ' +
-              '`last_name` VARCHAR(255), ' +
-              "`full_name` VARCHAR(511) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED, " +
-              '`initials` VARCHAR(2) GENERATED ALWAYS AS (CONCAT(LEFT(`first_name`, 1), LEFT(`last_name`, 1))) VIRTUAL' +
-              ')',
-          );
+        describe('column definition', () => {
+          beforeEach(function () {
+            if (
+              dialectName === 'mariadb' &&
+              semver.lt(this.sequelize.getDatabaseVersion(), '10.5.2')
+            ) {
+              this.skip();
+            }
+          });
 
-          try {
-            await this.queryInterface.renameColumn('generated_users', 'full_name', 'display_name');
-            await this.queryInterface.renameColumn('generated_users', 'initials', 'monogram');
-
-            const columns = await this.sequelize.queryRaw(
-              'SELECT COLUMN_NAME AS columnName, EXTRA AS extra, ' +
-                'GENERATION_EXPRESSION AS generationExpression ' +
-                'FROM INFORMATION_SCHEMA.COLUMNS ' +
-                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'generated_users' " +
-                "AND COLUMN_NAME IN ('display_name', 'monogram') " +
-                'ORDER BY COLUMN_NAME',
-              { type: QueryTypes.SELECT },
+          it('preserves generated columns when renaming them', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `generated_users` (' +
+                '`first_name` VARCHAR(255), ' +
+                '`last_name` VARCHAR(255), ' +
+                "`full_name` VARCHAR(511) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED, " +
+                '`initials` VARCHAR(2) GENERATED ALWAYS AS (CONCAT(LEFT(`first_name`, 1), LEFT(`last_name`, 1))) VIRTUAL' +
+                ')',
             );
 
-            expect(columns).to.have.lengthOf(2);
-            const [displayName, monogram] = columns;
-            expect(displayName.extra).to.include('STORED GENERATED');
-            expect(displayName.generationExpression).to.not.be.empty;
-            expect(monogram.extra).to.include('VIRTUAL GENERATED');
-            expect(monogram.generationExpression).to.not.be.empty;
-          } finally {
-            await this.queryInterface.dropTable('generated_users');
-          }
+            try {
+              await this.queryInterface.renameColumn(
+                'generated_users',
+                'full_name',
+                'display_name',
+              );
+              await this.queryInterface.renameColumn('generated_users', 'initials', 'monogram');
+
+              const columns = await this.sequelize.queryRaw(
+                'SELECT COLUMN_NAME AS columnName, EXTRA AS extra, ' +
+                  'GENERATION_EXPRESSION AS generationExpression ' +
+                  'FROM INFORMATION_SCHEMA.COLUMNS ' +
+                  "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'generated_users' " +
+                  "AND COLUMN_NAME IN ('display_name', 'monogram') " +
+                  'ORDER BY COLUMN_NAME',
+                { type: QueryTypes.SELECT },
+              );
+
+              expect(columns).to.have.lengthOf(2);
+              const [displayName, monogram] = columns;
+              expect(displayName.extra).to.include('STORED GENERATED');
+              expect(displayName.generationExpression).to.not.be.empty;
+              expect(monogram.extra).to.include('VIRTUAL GENERATED');
+              expect(monogram.generationExpression).to.not.be.empty;
+            } finally {
+              await this.queryInterface.dropTable('generated_users');
+            }
+          });
+
+          it('renames a column with a CURRENT_TIMESTAMP default', async function () {
+            const Users = this.sequelize.define(
+              '_Users',
+              {
+                username: DataTypes.STRING,
+                registeredAt: {
+                  type: DataTypes.DATE(0),
+                  allowNull: false,
+                  defaultValue: sql.literal('CURRENT_TIMESTAMP'),
+                },
+              },
+              { freezeTableName: true, timestamps: false },
+            );
+
+            await Users.sync({ force: true });
+            await this.queryInterface.renameColumn('_Users', 'registeredAt', 'joinedAt');
+            await this.queryInterface.insert(null, '_Users', { username: 'swen' });
+
+            const [user] = await this.queryInterface.select(null, '_Users', {});
+            expect(new Date(user.joinedAt).getFullYear()).to.be.greaterThan(2000);
+          });
         });
       }
     });
