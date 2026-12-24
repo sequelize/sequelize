@@ -4012,17 +4012,25 @@ Instead of specifying a Model, either:
       }
 
       const attributes = Array.from(modelDefinition.physicalAttributes.keys());
-      const valuesBeforeValidation = attributes.map(key => {
-        const value = this.dataValues[key];
-
-        return value instanceof BaseSqlExpression ? value : cloneDeepLodash(value);
-      });
+      const valuesBefore = { ...this.dataValues };
+      const changedBefore = this.changed() || [];
       await this.validate(options);
 
-      options.fields = union(
-        options.fields,
-        attributes.filter((key, i) => !isEqual(this.dataValues[key], valuesBeforeValidation[i])),
+      const hookChanged = attributes.filter(
+        key =>
+          !options.fields.includes(key) &&
+          (!isEqual(this.dataValues[key], valuesBefore[key]) ||
+            (this.changed(key) && !changedBefore.includes(key))),
       );
+
+      if (hookChanged.length > 0) {
+        options.fields = [...options.fields, ...hookChanged];
+        await this.validate({
+          ...options,
+          hooks: false,
+          skip: difference(Array.from(modelDefinition.attributes.keys()), hookChanged),
+        });
+      }
 
       if (versionAttr && options.fields.length > 0 && !options.fields.includes(versionAttr)) {
         options.fields.push(versionAttr);
