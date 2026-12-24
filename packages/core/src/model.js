@@ -3194,8 +3194,12 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const limit = options.limit === undefined ? scope.limit : options.limit;
     const separate = options.separate === undefined ? scope.separate : options.separate;
-    const fetchedSeparately = separate === undefined ? Boolean(limit) : separate;
-    if (options.parent && options.as && scope.include && !fetchedSeparately) {
+    if (
+      options.parent &&
+      options.as &&
+      scope.include &&
+      !isFetchedSeparately({ limit, separate })
+    ) {
       const aliasPath = [options.as];
       for (
         let parent = options.parent;
@@ -3208,6 +3212,10 @@ ${associationOwner._getAssociationDebugList()}`);
       const ownerAlias = aliasPath.join('->');
       if (ownerAlias !== this.name) {
         const visit = include => {
+          if (isFetchedSeparately(include)) {
+            return;
+          }
+
           if (include.on) {
             include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
           }
@@ -4740,6 +4748,10 @@ function combineWheresWithAnd(whereA, whereB) {
   };
 }
 
+function isFetchedSeparately({ limit, separate }) {
+  return separate === undefined ? Boolean(limit) : separate;
+}
+
 function remapOwnerColumns(value, modelName, ownerAlias) {
   if (value instanceof Col) {
     const isSingle = value.identifiers.length === 1;
@@ -4748,7 +4760,7 @@ function remapOwnerColumns(value, modelName, ownerAlias) {
       return value;
     }
 
-    return isSingle ? new Col([ownerAlias, ...rest].join('.')) : new Col(ownerAlias, ...rest);
+    return new Col([ownerAlias, ...rest].join('.'));
   }
 
   if (value instanceof Where) {

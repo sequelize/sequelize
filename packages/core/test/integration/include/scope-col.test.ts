@@ -31,6 +31,16 @@ describe('column references to the scope owner in the "on" of a scope include', 
       declare name2: string;
     }
 
+    @Table({ modelName: 'note', timestamps: false })
+    class Note extends Model<InferAttributes<Note>, InferCreationAttributes<Note>> {
+      @Attribute(DataTypes.STRING)
+      @PrimaryKey
+      declare name: string;
+
+      declare fooName: CreationOptional<string | null>;
+      declare foo?: NonAttribute<Foo | null>;
+    }
+
     @Table({ modelName: 'foo', timestamps: false })
     class Foo extends Model<InferAttributes<Foo>, InferCreationAttributes<Foo>> {
       @Attribute(DataTypes.STRING)
@@ -42,6 +52,9 @@ describe('column references to the scope owner in the "on" of a scope include', 
 
       @BelongsTo(() => Bar, 'barName')
       declare bar?: NonAttribute<Bar | null>;
+
+      @HasMany(() => Note, 'fooName')
+      declare notes?: NonAttribute<Note[]>;
 
       declare barName: CreationOptional<string | null>;
       declare bazName: CreationOptional<string | null>;
@@ -69,14 +82,14 @@ describe('column references to the scope owner in the "on" of a scope include', 
       declare bazs?: NonAttribute<Baz[]>;
     }
 
-    sequelize.addModels([Bar, Foo, Baz, Qux]);
+    sequelize.addModels([Bar, Note, Foo, Baz, Qux]);
     await sequelize.sync({ force: true });
 
-    return { Bar, Foo, Baz, Qux };
+    return { Bar, Note, Foo, Baz, Qux };
   });
 
   beforeEach(async () => {
-    const { Bar, Foo, Baz, Qux } = vars;
+    const { Bar, Note, Foo, Baz, Qux } = vars;
 
     await Qux.create({ name: 'qux' });
     await Baz.create({ name: 'baz', quxName: 'qux' });
@@ -85,6 +98,7 @@ describe('column references to the scope owner in the "on" of a scope include', 
       { name: 'bar2', name2: 'other' },
     ]);
     await Foo.create({ name: 'foo', name2: 'match', bazName: 'baz' });
+    await Note.create({ name: 'note', fooName: 'foo' });
   });
 
   function scopeFoo(on: WhereOptions, scopeOptions?: Pick<IncludeOptions, 'limit' | 'separate'>) {
@@ -147,6 +161,33 @@ describe('column references to the scope owner in the "on" of a scope include', 
           expect(qux.bazs?.[0].foos?.[0].bar?.name).to.equal('bar1');
         });
       }
+    });
+  }
+
+  for (const separateOptions of [{ separate: true }, { limit: 1 }]) {
+    it(`keeps references below a scope include with ${Object.keys(separateOptions)[0]}`, async () => {
+      vars.Foo.addScope(
+        'withNotes',
+        {
+          include: [
+            {
+              association: 'notes',
+              ...separateOptions,
+              include: [
+                { association: 'foo', on: sql.where(sql.col('foo.name2'), Op.eq, 'match') },
+              ],
+            },
+          ],
+        },
+        { override: true },
+      );
+
+      const baz = await vars.Baz.findOne({
+        include: [{ model: vars.Foo.withScope('withNotes'), as: 'foos' }],
+        rejectOnEmpty: true,
+      });
+
+      expect(baz.foos?.[0].notes?.[0].foo?.name).to.equal('foo');
     });
   }
 });
