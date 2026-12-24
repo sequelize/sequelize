@@ -17,7 +17,7 @@ import { assertIsGeoJson } from '../geo-json.js';
 import type { ModelStatic, Rangable, RangePart } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
 import { makeBufferFromTypedArray } from '../utils/buffer.js';
-import { isValidTimeZone } from '../utils/dayjs.js';
+import { isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
 import { doNotUseRealDataType } from '../utils/deprecations.js';
 import { joinSQLFragments } from '../utils/join-sql-fragments';
 import { Validator } from '../utils/validator-extras';
@@ -69,6 +69,8 @@ export interface BindParamOptions {
 export type DataTypeUseContext =
   | { model: ModelStatic; attributeName: string; sequelize: Sequelize }
   | { tableName: TableNameWithSchema; columnName: string; sequelize: Sequelize };
+
+const MAX_DAYJS_OFFSET_IN_HOURS = 16;
 
 /**
  * A symbol that can be used as the key for a static property on a DataType class to uniquely identify it.
@@ -1523,9 +1525,10 @@ export class DATE extends AbstractDataType<AcceptedDate> {
       // and is off by the daylight saving shift close to a change of that time zone.
       // This shifts the date in UTC instead, then sets the offset without converting again.
       // Only format the result: its toDate() is not the input date unless the process runs in UTC.
-      const offset = dayjs(date).utcOffset(timezone).utcOffset();
+      const offset = parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
+      const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
 
-      return dayjs(date).utc().add(offset, 'minute').utcOffset(offset, true);
+      return dayjs(date).utc().add(offset, 'minute').utcOffset(dayjsOffset, true);
     }
 
     return dayjs(date);

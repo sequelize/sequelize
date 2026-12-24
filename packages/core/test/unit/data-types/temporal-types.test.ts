@@ -151,6 +151,42 @@ describe('DataTypes.DATE', () => {
         });
       });
 
+      for (const timezone of ['+05', '+0500']) {
+        it(`accepts ${timezone} as the "timezone" option`, () => {
+          const offsetType = DataTypes.DATE().toDialectDataType(
+            createSequelizeInstance({ timezone }).dialect,
+          );
+
+          expectPerDialect(() => offsetType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+            default: '2022-01-01 17:13:14.123 +05:00',
+            'mariadb mysql': '2022-01-01 17:13:14',
+            snowflake: '2022-01-01 17:13:14.123',
+          });
+        });
+      }
+
+      it('reads small "timezone" offsets as minutes', () => {
+        const positiveType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+00:15' }).dialect,
+        );
+
+        expectPerDialect(() => positiveType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 12:28:14.123 +00:15',
+          'mariadb mysql': '2022-01-01 12:28:14',
+          snowflake: '2022-01-01 12:28:14.123',
+        });
+
+        const negativeType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '-00:15' }).dialect,
+        );
+
+        expectPerDialect(() => negativeType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 11:58:14.123 -00:15',
+          'mariadb mysql': '2022-01-01 11:58:14',
+          snowflake: '2022-01-01 11:58:14.123',
+        });
+      });
+
       it('uses the offset of the "timezone" option whatever the time zone of the process is', () => {
         const offsetType = DataTypes.DATE().toDialectDataType(
           createSequelizeInstance({ timezone: '+05:30' }).dialect,

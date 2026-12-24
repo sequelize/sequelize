@@ -73,6 +73,7 @@ import {
 } from './transaction.js';
 import { getIntersection } from './utils/array.js';
 import { normalizeReplicationConfig } from './utils/connection-options.js';
+import { normalizeTimeZone } from './utils/dayjs.js';
 import * as Deprecations from './utils/deprecations.js';
 import { showAllToListSchemas } from './utils/deprecations.js';
 import { logger } from './utils/logger.js';
@@ -621,6 +622,9 @@ Connection options can be used at the root of the option bag, in the "replicatio
       defaultTimestampPrecision: 6,
       nullJsonStringification: 'json',
       ...persistedSequelizeOptions,
+      ...(persistedSequelizeOptions.timezone && {
+        timezone: normalizeTimeZone(persistedSequelizeOptions.timezone),
+      }),
       retry: {
         max: 5,
         match: ['SQLITE_BUSY: database is locked'],

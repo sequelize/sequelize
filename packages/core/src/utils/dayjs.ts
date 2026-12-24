@@ -40,3 +40,26 @@ export function isValidTimeZone(tz: string) {
 
   return status;
 }
+
+const UTC_OFFSET_PATTERN = /^([+-])(\d\d):(\d\d)$/;
+
+export function normalizeTimeZone(tz: string): string {
+  try {
+    const { timeZone } = new Intl.DateTimeFormat(undefined, { timeZone: tz }).resolvedOptions();
+
+    return UTC_OFFSET_PATTERN.test(timeZone) ? timeZone : tz;
+  } catch {
+    return tz;
+  }
+}
+
+export function parseUtcOffset(offset: string): number | null {
+  const match = UTC_OFFSET_PATTERN.exec(offset);
+  if (!match) {
+    return null;
+  }
+
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+
+  return match[1] === '-' ? -minutes : minutes;
+}

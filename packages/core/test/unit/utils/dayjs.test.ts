@@ -1,4 +1,7 @@
-import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
+import {
+  isValidTimeZone,
+  normalizeTimeZone,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { expect } from 'chai';
 
 describe('isValidTimeZone', () => {
@@ -18,4 +21,24 @@ describe('isValidTimeZone', () => {
   it('returns false for an unknown time zone', () => {
     expect(isValidTimeZone('Invalid/Timezone')).to.equal(false);
   });
+});
+
+describe('normalizeTimeZone', () => {
+  for (const [timeZone, expected] of [
+    ['+05', '+05:00'],
+    ['+0530', '+05:30'],
+    ['-0800', '-08:00'],
+    ['+00', '+00:00'],
+    ['+00:15', '+00:15'],
+  ]) {
+    it(`normalizes ${timeZone} to ${expected}`, () => {
+      expect(normalizeTimeZone(timeZone)).to.equal(expected);
+    });
+  }
+
+  for (const timeZone of ['Asia/Kolkata', 'UTC', 'Invalid/Timezone', '+01:70']) {
+    it(`does not change ${timeZone}`, () => {
+      expect(normalizeTimeZone(timeZone)).to.equal(timeZone);
+    });
+  }
 });
