@@ -177,6 +177,25 @@ describe('Model.upsert', () => {
     expect(updateValues.id).to.equal(42);
   });
 
+  it('replaces a primary key passed by the caller if beforeUpsert changes it', async () => {
+    const Item = sequelize.define('Item', {
+      id: { type: DataTypes.INTEGER, primaryKey: true },
+      name: DataTypes.STRING,
+    });
+    stub.resolves([Item.build(), true]);
+    Item.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.id = 42;
+    });
+
+    await Item.upsert({ id: 1, name: 'Whiskers' });
+
+    const [, insertValues, updateValues, where] = stub.getCall(0).args;
+    expect(insertValues.id).to.equal(42);
+    expect(updateValues.id).to.equal(42);
+    expect(where).to.deep.equal({ id: 42 });
+  });
+
   it('validates before beforeUpsert, so the hook does not receive invalid values', async () => {
     const hook = sinon.spy();
     const unhook = vars.User.hooks.addListener('beforeUpsert', hook);
@@ -220,6 +239,47 @@ describe('Model.upsert', () => {
     }
 
     expect(stub).not.to.have.been.called;
+  });
+
+  it('validates values written by a setter that beforeUpsert triggers', async () => {
+    const Item = sequelize.define('Item', {
+      name: DataTypes.STRING,
+      mail: { type: DataTypes.STRING, validate: { isEmail: true } },
+      virtualMail: {
+        type: DataTypes.VIRTUAL,
+        set(val) {
+          this.set('mail', val);
+        },
+      },
+    });
+    Item.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.virtualMail = 'not an email';
+    });
+
+    await expect(Item.upsert({ name: 'Whiskers' }, { fields: ['name'] })).to.be.rejected;
+
+    expect(stub).not.to.have.been.called;
+  });
+
+  it('updates attributes set by beforeValidate after beforeUpsert changed values', async () => {
+    const Item = sequelize.define('Item', { name: DataTypes.STRING, slug: DataTypes.STRING });
+    stub.resolves([Item.build(), true]);
+    Item.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.name = 'Hooked';
+    });
+    Item.hooks.addListener('beforeValidate', instance => {
+      if (instance.get('name') === 'Hooked') {
+        instance.set('slug', 'hooked');
+      }
+    });
+
+    await Item.upsert({ name: 'Whiskers' });
+
+    const [, insertValues, updateValues] = stub.getCall(0).args;
+    expect(insertValues.slug).to.equal('hooked');
+    expect(updateValues.slug).to.equal('hooked');
   });
 
   it('validates once when beforeUpsert changes nothing', async () => {

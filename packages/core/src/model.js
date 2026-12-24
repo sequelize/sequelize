@@ -2213,9 +2213,10 @@ ${associationOwner._getAssociationDebugList()}`);
       await this.hooks.runAsync('beforeUpsert', values, options);
 
       const hookChangedValues = pojo();
-      for (const key of union(Object.keys(valuesBeforeHook), Object.keys(values))) {
-        if (values[key] !== valuesBeforeHook[key]) {
-          hookChangedValues[key] = values[key];
+      for (const key of getChangedKeys(values, valuesBeforeHook)) {
+        hookChangedValues[key] = values[key];
+        if (modelDefinition.primaryKeysAttributeNames.has(key)) {
+          delete instance.dataValues[key];
         }
       }
 
@@ -2224,6 +2225,15 @@ ${associationOwner._getAssociationDebugList()}`);
         if (modelDefinition.attributes.has(key)) {
           instance.changed(key, true);
         }
+      }
+
+      // The hook can write invalid data, so validate again if it changed anything.
+      const changedDataKeys = getChangedKeys(instance.dataValues, dataValuesBeforeHook);
+      if (options.validate && changedDataKeys.length > 0) {
+        await instance.validate({
+          ...options,
+          fields: union(options.fields, Object.keys(hookChangedValues), changedDataKeys),
+        });
       }
 
       changed = [...instance._changed];
@@ -2236,14 +2246,6 @@ ${associationOwner._getAssociationDebugList()}`);
         isEqual(options.fields, fieldNamesBeforeHook)
       ) {
         options.fields = changed;
-      }
-
-      // The hook can write invalid data, so validate again if it changed anything.
-      if (options.validate && hasShallowDifference(instance.dataValues, dataValuesBeforeHook)) {
-        await instance.validate({
-          ...options,
-          fields: union(options.fields, Object.keys(hookChangedValues)),
-        });
       }
     }
 
@@ -4759,18 +4761,12 @@ function combineWheresWithAnd(whereA, whereB) {
 }
 
 /**
- * Whether two objects differ in their own keys or in the values of these keys, compared by identity.
+ * Returns the own keys whose values differ between two objects, compared by identity.
  *
  * @param {object} a
  * @param {object} b
- * @returns {boolean}
+ * @returns {string[]}
  */
-function hasShallowDifference(a, b) {
-  for (const key of union(Object.keys(a), Object.keys(b))) {
-    if (a[key] !== b[key]) {
-      return true;
-    }
-  }
-
-  return false;
+function getChangedKeys(a, b) {
+  return union(Object.keys(a), Object.keys(b)).filter(key => a[key] !== b[key]);
 }
