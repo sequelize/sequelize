@@ -51,12 +51,10 @@ describe('Sequelize#sync', () => {
       tableName: Task.table.tableName,
       schema: 'tenant',
     });
-    const defaultUser = localSequelize.queryGenerator.quoteTable(User.table);
-    const defaultTask = localSequelize.queryGenerator.quoteTable(Task.table);
 
     for (const dropQuery of dropQueries) {
-      expect(dropQuery).to.not.include(`DROP TABLE IF EXISTS ${defaultUser}`);
-      expect(dropQuery).to.not.include(`DROP TABLE IF EXISTS ${defaultTask}`);
+      expect(dropQuery.includes(quotedUser) || dropQuery.includes(quotedTask), dropQuery).to.be
+        .true;
     }
 
     expect(dropQueries.some(query => query.includes(quotedUser))).to.be.true;
