@@ -26,10 +26,8 @@ export class InstanceValidator {
     };
 
     if (options.fields && !options.skip) {
-      // like lodash's difference, only array-like objects count as values to exclude
-      const fields = new Set(isArrayLikeObject(options.fields) ? Array.from(options.fields) : []);
       options.skip = Array.from(modelInstance.modelDefinition.attributes.keys()).filter(
-        attributeName => !fields.has(attributeName),
+        attributeName => !options.fields.includes(attributeName),
       );
     } else {
       options.skip ??= [];
@@ -224,7 +222,6 @@ export class InstanceValidator {
 
     const attribute = this.modelInstance.modelDefinition.attributes.get(attributeName);
 
-    // for...in matches lodash's forIn: own and inherited enumerable keys, nothing for null/undefined
     for (const validatorType in attribute.validate) {
       let test = attribute.validate[validatorType];
       if (['isUrl', 'isURL', 'isEmail'].includes(validatorType)) {
@@ -484,12 +481,3 @@ export class InstanceValidator {
  * @private
  */
 InstanceValidator.RAW_KEY_NAME = 'original';
-
-function isArrayLikeObject(value) {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Number.isSafeInteger(value.length) &&
-    value.length >= 0
-  );
-}

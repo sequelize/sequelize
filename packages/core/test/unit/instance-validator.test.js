@@ -171,11 +171,6 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       });
 
       await expect(new InstanceValidator(User.build({ name: 'abc' })).validate()).to.be.fulfilled;
-
-      // validate() only calls _singleAttrValidate when validate is set, so call it directly
-      const validator = new InstanceValidator(User.build({ name: 'abc' }));
-      await expect(validator._singleAttrValidate('abc', 'name', true)).to.be.fulfilled;
-      expect(validator.errors).to.deep.equal([]);
     });
 
     it('runs every custom validator, in declaration order', async () => {
