@@ -33,6 +33,7 @@ export interface MariaDbConnectionOptions extends Omit<
   | 'typeCast'
   // Replaced by Sequelize's global option
   | 'timezone'
+  | 'utcDates'
   // Users cannot use MariaDB's placeholders, they use Sequelize's syntax instead
   | 'namedPlaceholders'
   | 'arrayParenthesis'
@@ -48,6 +49,10 @@ export interface MariaDbConnectionOptions extends Omit<
   | 'supportBigNumbers'
   | 'bigNumberStrings'
   | 'autoJsonMap'
+  | 'bitOneIsBoolean'
+  | 'fullResult'
+  | 'jsonStrings'
+  | 'setAsString'
   // This option is not necessary because we do not allow using decimalAsNumber,
   // insertIdAsNumber, nor bigIntAsNumber.
   // If someone requests to enable this option, do not accept it.
@@ -55,7 +60,12 @@ export interface MariaDbConnectionOptions extends Omit<
   | 'checkNumberRange'
   // unsafe compatibility option
   | 'permitSetMultiParamEntries'
-> {}
+> {
+  /**
+   * @deprecated This option has no effect. The mariadb connector does not use it.
+   */
+  logPackets?: boolean;
+}
 
 /**
  * MariaDB Connection Manager
