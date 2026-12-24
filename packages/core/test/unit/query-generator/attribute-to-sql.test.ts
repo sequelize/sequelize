@@ -157,7 +157,6 @@ describe('QueryGenerator#attributeToSql', () => {
     },
   );
 
-  // TIMESTAMP columns are NOT NULL by default in MySQL & MariaDB (unless explicit_defaults_for_timestamp is enabled)
   testSql(
     { type: 'TIMESTAMP', allowNull: true },
     {
