@@ -16,6 +16,7 @@ import {
   AbstractQueryInterface,
   BaseError,
   QueryTypes,
+  TransactionNestMode,
   UnknownConstraintError,
 } from '@sequelize/core';
 import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
@@ -26,7 +27,7 @@ import {
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import isEmpty from 'lodash/isEmpty';
 import type { SqliteDialect } from './dialect.js';
-import { SqliteQueryInterfaceInternal } from './query-interface.internal.js';
+import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
 export class SqliteQueryInterface<
@@ -104,7 +105,7 @@ export class SqliteQueryInterface<
       const indexes = await this.showIndex(tableName, options);
       for (const index of indexes) {
         // A partial unique index only applies to the rows matching its WHERE clause
-        if ('partial' in index && index.partial) {
+        if (isPartialIndex(index)) {
           continue;
         }
 
@@ -551,6 +552,31 @@ export class SqliteQueryInterface<
       attrNameAfter,
       fields,
     );
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+
+    await this.sequelize.transaction(
+      { nestMode: TransactionNestMode.savepoint, transaction: options?.transaction },
+      async transaction => {
+        const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(tableName, {
+          ...options,
+          transaction,
+        });
+
+        for (const indexSql of partialIndexSql.values()) {
+          sql.push(
+            this.#internalQueryInterface.renameColumnInIndexSql(
+              indexSql,
+              attrNameBefore,
+              attrNameAfter,
+            ),
+          );
+        }
+
+        await this.#internalQueryInterface.executeQueriesSequentially(sql, {
+          ...options,
+          transaction,
+          raw: true,
+        });
+      },
+    );
   }
 }

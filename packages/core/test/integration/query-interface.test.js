@@ -6,7 +6,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes } = require('@sequelize/core');
+const { DataTypes, UniqueConstraintError } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -280,6 +280,66 @@ describe('QueryInterface', () => {
           this.queryInterface.renameColumn('_Users', 'email', 'pseudo'),
         ).to.be.rejectedWith("Table _Users doesn't have the column email");
       });
+
+      if (['postgres', 'sqlite3'].includes(dialectName)) {
+        describe('with a partial unique index', () => {
+          beforeEach(async function () {
+            await this.queryInterface.createTable('items', {
+              id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+              code: { type: DataTypes.STRING, allowNull: false },
+              active: { type: DataTypes.INTEGER, allowNull: false },
+              price: DataTypes.INTEGER,
+            });
+          });
+
+          async function expectPartialUniqueIndex(
+            queryInterface,
+            { active = 'active', code = 'code' },
+          ) {
+            await queryInterface.bulkInsert('items', [
+              { [code]: 'a', [active]: 0 },
+              { [code]: 'a', [active]: 0 },
+              { [code]: 'a', [active]: 1 },
+            ]);
+            await expect(
+              queryInterface.bulkInsert('items', [{ [code]: 'a', [active]: 1 }]),
+            ).to.be.rejectedWith(UniqueConstraintError);
+          }
+
+          for (const columnName of ['price', 'code', 'active']) {
+            it(`keeps the index when renaming the column "${columnName}"`, async function () {
+              await this.queryInterface.addIndex('items', ['code'], {
+                unique: true,
+                where: { active: 1 },
+              });
+
+              await this.queryInterface.renameColumn('items', columnName, 'renamed');
+
+              await expectPartialUniqueIndex(this.queryInterface, { [columnName]: 'renamed' });
+            });
+          }
+
+          if (dialectName === 'sqlite3') {
+            for (const [left, right] of ['``', '""', '[]', ['', '']]) {
+              it(`renames columns written as ${left}active${right} in the index`, async function () {
+                await this.sequelize.queryRaw(
+                  `CREATE UNIQUE INDEX active ON items (code) WHERE ${left}ACTIVE${right} = 1 AND code <> 'active'`,
+                );
+
+                await this.queryInterface.renameColumn('items', 'active', 'renamed');
+
+                const [index] = await this.queryInterface.showIndex('items');
+                expect(index.name).to.equal('active');
+                await expectPartialUniqueIndex(this.queryInterface, { active: 'renamed' });
+                await this.queryInterface.bulkInsert('items', [
+                  { code: 'active', renamed: 1 },
+                  { code: 'active', renamed: 1 },
+                ]);
+              });
+            }
+          }
+        });
+      }
     });
   }
 

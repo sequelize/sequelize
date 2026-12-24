@@ -446,6 +446,27 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
       }
 
+      if (['postgres', 'sqlite3'].includes(dialect)) {
+        it('adds a unique key if the column only has a partial unique index', async function () {
+          await this.queryInterface.addIndex('users', ['email'], {
+            unique: true,
+            where: { firstName: 'a' },
+          });
+
+          await this.queryInterface.changeColumn('users', 'email', {
+            type: DataTypes.STRING,
+            unique: true,
+          });
+
+          await this.queryInterface.bulkInsert('users', [
+            { email: 'a@example.com', firstName: 'b' },
+          ]);
+          await expect(
+            this.queryInterface.bulkInsert('users', [{ email: 'a@example.com', firstName: 'c' }]),
+          ).to.be.rejectedWith(UniqueConstraintError);
+        });
+      }
+
       it('does not remove the unique key when unique is not set', async function () {
         await this.queryInterface.changeColumn('users', 'email', {
           type: DataTypes.STRING,
