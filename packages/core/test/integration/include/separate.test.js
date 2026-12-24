@@ -513,8 +513,6 @@ if (current.dialect.supports.groupedLimit) {
         expect(results[0].user.tasks[0].user.company.id).to.equal(3);
       });
 
-      // A where makes the include required. Next to a duplicating include under a top-level limit,
-      // the separate query used to receive the parent's subQuery flag and lose its WHERE and LIMIT.
       it('should run a separate include with where and limit next to a duplicating include under findByPk', async function () {
         const Company = this.sequelize.define('Company', {});
         const User = this.sequelize.define('User', {});
@@ -558,7 +556,6 @@ if (current.dialect.supports.groupedLimit) {
         expect(tasksByUser).to.deep.equal({ 1: [true, true], 2: [true] });
       });
 
-      // The separate query must plan its own subquery, so its limit counts users, not joined task rows.
       it('should apply the limit of a separate include to its rows, not to the rows of its own includes', async function () {
         const Company = this.sequelize.define('Company', {});
         const User = this.sequelize.define('User', {});
@@ -591,6 +588,60 @@ if (current.dialect.supports.groupedLimit) {
           [1, 3],
           [2, 1],
         ]);
+      });
+
+      it('should apply the limit of a separate include after filtering on its required nested includes', async function () {
+        const Company = this.sequelize.define('Company', {});
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+        const Step = this.sequelize.define('Step', {});
+
+        Company.hasMany(User, { as: 'users' });
+        User.hasMany(Task, { as: 'tasks' });
+        Task.hasMany(Step, { as: 'steps' });
+
+        await this.sequelize.sync({ force: true });
+        await Company.create({ id: 1 });
+        await User.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+          { id: 3, companyId: 1 },
+        ]);
+        await Task.bulkCreate([
+          { id: 1, userId: 2 },
+          { id: 2, userId: 2 },
+          { id: 3, userId: 3 },
+          { id: 4, userId: 3 },
+        ]);
+        await Step.bulkCreate([{ taskId: 3 }, { taskId: 3 }, { taskId: 4 }]);
+
+        const findUsers = async nestedInclude => {
+          const company = await Company.findByPk(1, {
+            include: [
+              {
+                association: 'users',
+                separate: true,
+                limit: 2,
+                order: [['id', 'ASC']],
+                include: [nestedInclude],
+              },
+            ],
+          });
+
+          return company.users.map(user => [user.id, user.tasks.length]);
+        };
+
+        expect(await findUsers({ association: 'tasks', required: true })).to.deep.equal([
+          [2, 2],
+          [3, 2],
+        ]);
+        expect(
+          await findUsers({
+            association: 'tasks',
+            required: true,
+            include: [{ association: 'steps', required: true }],
+          }),
+        ).to.deep.equal([[3, 2]]);
       });
 
       it('does not modify values that look like the placeholder used for grouped limits', async function () {

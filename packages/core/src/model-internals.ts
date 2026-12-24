@@ -33,10 +33,15 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     options.topLimit = options.limit;
   }
 
+  const isInSeparateQuery = Boolean(
+    options.parent && (options.separate || options.isInSeparateQuery),
+  );
+
   options.include = options.include.map((include: any) => {
     include = ModelSubclass._conformInclude(include, options.model);
     include.parent = options;
     include.topLimit = options.topLimit;
+    include.isInSeparateQuery = isInSeparateQuery;
 
     ModelSubclass._validateIncludedElement.call(options.model, include, tableNames, options);
 
@@ -59,10 +64,7 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     include.hasParentWhere = options.hasParentWhere || Boolean(options.where);
     include.hasParentRequired = options.hasParentRequired || Boolean(options.required);
 
-    if (include.separate) {
-      // Not part of this query: Model._findSeparate runs it as its own query, which plans its
-      // own subquery. A flag computed here (e.g. from a duplicating sibling and this query's
-      // limit) would turn that query's grouped limit into a subquery without WHERE or LIMIT.
+    if (include.separate || isInSeparateQuery) {
       include.subQueryFilter = false;
     } else if (include.subQuery !== false && options.hasDuplicating && options.topLimit) {
       if (include.duplicating) {
