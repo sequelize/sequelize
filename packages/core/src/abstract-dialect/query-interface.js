@@ -477,7 +477,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       );
 
       const uniqueColumnNames = Object.values(model.getIndexes())
-        .filter(c => c.unique && c.fields.length > 0)
+        .filter(c => c.unique && (!c.where || options.conflictWhere) && c.fields.length > 0)
         .map(c => getIndexColumnNames(c))
         .filter(columnNames => columnNames != null);
       // For fields in updateValues, try to find a constraint or unique index

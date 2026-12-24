@@ -340,8 +340,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       if (index.unique && index.fields) {
         for (const field of index.fields) {
           const columnName = typeof field === 'string' ? field : field.name || field.attribute;
-          // TODO: columnName can't be used to get an attribute from modelDefinition.attributes, this is a bug
-          if (!uniqueColumns.includes(columnName) && modelDefinition.attributes.has(columnName)) {
+          if (!uniqueColumns.includes(columnName) && modelDefinition.columns.has(columnName)) {
             uniqueColumns.push(columnName);
           }
         }

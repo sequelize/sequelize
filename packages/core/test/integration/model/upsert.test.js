@@ -959,6 +959,15 @@ describe('Model', () => {
             expect(newRow.name).to.eq('John');
           });
 
+          it('should insert without conflictWhere', async () => {
+            const { User } = vars;
+
+            await User.upsert({ name: 'John', isUnique: false });
+            await User.upsert({ name: 'John', isUnique: false });
+
+            expect(await User.count()).to.eq(2);
+          });
+
           it('should update with another unique user', async () => {
             const { User } = vars;
 

@@ -429,8 +429,7 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
       if (index.unique && index.fields) {
         for (const field of index.fields) {
           const fieldName = typeof field === 'string' ? field : field.name || field.attribute;
-          // TODO: "index.fields" are column names, not an attribute name. This is a bug.
-          if (!uniqueAttrs.includes(fieldName) && attributes.has(fieldName)) {
+          if (!uniqueAttrs.includes(fieldName) && modelDefinition.columns.has(fieldName)) {
             uniqueAttrs.push(fieldName);
           }
         }
