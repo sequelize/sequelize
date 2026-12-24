@@ -3192,16 +3192,16 @@ ${associationOwner._getAssociationDebugList()}`);
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
 
-    // When this model is itself included, the table of the scope owner is no longer named after the model.
-    // Point references to it, in the `on` of the scope's includes, to the alias it has in the query.
-    // A separate fetch runs the scope in its own statement, where this model is the root
-    // and keeps its own name, so references to it must not be remapped. A `limit` on the
-    // include turns it into a separate fetch below.
-    const fetchedSeparately =
-      options.separate === true || (options.limit && options.separate === undefined);
+    const limit = options.limit === undefined ? scope.limit : options.limit;
+    const separate = options.separate === undefined ? scope.separate : options.separate;
+    const fetchedSeparately = separate === undefined ? Boolean(limit) : separate;
     if (options.parent && options.as && scope.include && !fetchedSeparately) {
       const aliasPath = [options.as];
-      for (let parent = options.parent; parent?.parent; parent = parent.parent) {
+      for (
+        let parent = options.parent;
+        parent?.parent && !parent.separate;
+        parent = parent.parent
+      ) {
         aliasPath.unshift(parent.as);
       }
 
