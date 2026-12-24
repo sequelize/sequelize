@@ -77,8 +77,14 @@ jobs:
           any-of-issue-labels: 'invalid'
           any-of-pr-labels: 'invalid'
       - name: Print outputs (stale-bug)
-        run: echo ${{ join(steps.stale-bug.outputs.*, ',') }}
+        env:
+          OUTPUTS: ${{ join(steps.stale-bug.outputs.*, ',') }}
+        run: echo "$OUTPUTS"
       - name: Print outputs (stale-feature)
-        run: echo ${{ join(steps.stale-feature.outputs.*, ',') }}
+        env:
+          OUTPUTS: ${{ join(steps.stale-feature.outputs.*, ',') }}
+        run: echo "$OUTPUTS"
       - name: Print outputs (invalid)
-        run: echo ${{ join(steps.invalid.outputs.*, ',') }}
+        env:
+          OUTPUTS: ${{ join(steps.invalid.outputs.*, ',') }}
+        run: echo "$OUTPUTS"

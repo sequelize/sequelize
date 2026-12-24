@@ -11,6 +11,8 @@ on:
     # random HH:MM to avoid a load spike on GitHub Actions at 00:00
     - cron: 35 14 * * *
 name: Semgrep
+permissions:
+  contents: read
 jobs:
   semgrep:
     name: Scan
@@ -21,4 +23,6 @@ jobs:
       image: returntocorp/semgrep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - run: semgrep ci
