@@ -75,6 +75,7 @@ export const CONFIG: DialectConfigs = {
     port: parseSafeInteger.orThrow(
       env.MYSQL_PORT_3306_TCP_PORT || env.SEQ_MYSQL_PORT || seqPort || 20_057,
     ),
+    allowPublicKeyRetrieval: true,
     pool: {
       max: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),
