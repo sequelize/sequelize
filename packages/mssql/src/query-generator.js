@@ -14,6 +14,7 @@ import each from 'lodash/each';
 import forOwn from 'lodash/forOwn';
 import isPlainObject from 'lodash/isPlainObject';
 import isString from 'lodash/isString';
+import uniq from 'lodash/uniq';
 import { MsSqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 /* istanbul ignore next */
@@ -319,7 +320,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
     const sourceTableAlias = this.quoteTable(`${tableName}_source`);
     const primaryKeysColumns = [];
     const identityColumns = [];
-    const uniqueColumns = [];
     const tableNameQuoted = this.quoteTable(tableName);
     let needIdentityInsertWrapper = false;
 
@@ -332,18 +332,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
       if (attribute.autoIncrement) {
         identityColumns.push(attribute.columnName);
-      }
-    }
-
-    // Add unique indexes defined by indexes option to uniqueAttrs
-    for (const index of model.getIndexes()) {
-      if (index.unique && index.fields) {
-        for (const field of index.fields) {
-          const columnName = typeof field === 'string' ? field : field.name || field.attribute;
-          if (!uniqueColumns.includes(columnName) && modelDefinition.columns.has(columnName)) {
-            uniqueColumns.push(columnName);
-          }
-        }
       }
     }
 
@@ -413,6 +401,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       if (!joinCondition) {
+        const uniqueColumns = uniq(clauses.flatMap(clause => Object.keys(clause)));
         joinCondition = getJoinSnippet(uniqueColumns).join(' AND ');
       }
     }

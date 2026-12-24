@@ -169,10 +169,14 @@ describe('QueryInterface#upsert', () => {
       {
         systemId: { type: DataTypes.INTEGER, columnName: 'system_id' },
         system: DataTypes.STRING,
+        externalId: { type: DataTypes.INTEGER, columnName: 'external_id' },
       },
       {
         timestamps: false,
-        indexes: [{ unique: true, fields: [{ name: 'system_id' }, { name: 'system' }] }],
+        indexes: [
+          { unique: true, fields: [{ name: 'system_id' }, { name: 'system' }] },
+          { unique: true, fields: ['external_id'] },
+        ],
       },
     );
 
