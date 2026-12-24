@@ -26,6 +26,7 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import isEmpty from 'lodash/isEmpty';
+import { renameColumnInIndexSql } from './_internal/rename-column-in-index-sql.js';
 import type { SqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
@@ -563,10 +564,10 @@ export class SqliteQueryInterface<
 
         for (const indexSql of partialIndexSql.values()) {
           sql.push(
-            this.#internalQueryInterface.renameColumnInIndexSql(
+            renameColumnInIndexSql(
               indexSql,
               attrNameBefore,
-              attrNameAfter,
+              this.queryGenerator.quoteIdentifier(attrNameAfter),
             ),
           );
         }

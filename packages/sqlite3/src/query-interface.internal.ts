@@ -7,9 +7,6 @@ import type { SqliteQueryGenerator } from './query-generator.js';
 import type { SqliteQueryInterface } from './query-interface.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
-const SQL_TOKEN_REGEX =
-  /[xX]?'(?:[^']|'')*'|`(?:[^`]|``)*`|"(?:[^"]|"")*"|\[[^\]]*\]|[\w$\u0080-\uFFFF]+|\(/g;
-
 export function isPartialIndex(index: IndexDescription): boolean {
   return 'partial' in index && Boolean(index.partial);
 }
@@ -72,35 +69,6 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
         }),
       ),
     );
-  }
-
-  /**
-   * Replaces the name of a column in the column list and the WHERE clause of a CREATE INDEX statement.
-   *
-   * @param indexSql
-   * @param columnNameBefore
-   * @param columnNameAfter
-   */
-  renameColumnInIndexSql(
-    indexSql: string,
-    columnNameBefore: string,
-    columnNameAfter: string,
-  ): string {
-    let isAfterTableName = false;
-
-    return indexSql.replaceAll(SQL_TOKEN_REGEX, token => {
-      if (token === '(') {
-        isAfterTableName = true;
-      }
-
-      const identifier = /^[`"[]/.test(token)
-        ? token.slice(1, -1).replaceAll('``', '`').replaceAll('""', '"')
-        : token;
-
-      return isAfterTableName && identifier.toLowerCase() === columnNameBefore.toLowerCase()
-        ? this.#queryGenerator.quoteIdentifier(columnNameAfter)
-        : token;
-    });
   }
 
   /**
