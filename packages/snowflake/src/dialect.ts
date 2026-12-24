@@ -196,6 +196,17 @@ export class SnowflakeDialect extends AbstractDialect<
     return createUnspecifiedOrderedBindCollector();
   }
 
+  escapeString(value: string): string {
+    // Snowflake treats the backslash as an escape character in single-quoted string constants, so it needs to be escaped
+    value = value.replaceAll('\\', '\\\\').replaceAll("'", "''");
+
+    return `'${value}'`;
+  }
+
+  canBackslashEscape() {
+    return true;
+  }
+
   getDefaultSchema(): string {
     return 'PUBLIC';
   }
