@@ -870,6 +870,34 @@ Caused by: "undefined" cannot be escaped`),
           },
         );
 
+        testSql(
+          { intAttr1: { [Op.any]: sql`ARRAY[LENGTH(${'abc'})]` } },
+          {
+            default: `[intAttr1] = ANY (ARRAY[LENGTH('abc')])`,
+          },
+        );
+
+        testSql(
+          { intAttr1: { [Op.any]: { [Op.values]: [sql`LENGTH(${'abc'})`, 2] } } },
+          {
+            default: `[intAttr1] = ANY (VALUES (LENGTH('abc')), (2))`,
+          },
+        );
+
+        testSql(
+          { intAttr1: { [Op.all]: sql`ARRAY[LENGTH(${'abc'})]` } },
+          {
+            default: `[intAttr1] = ALL (ARRAY[LENGTH('abc')])`,
+          },
+        );
+
+        testSql(
+          { intAttr1: { [Op.all]: { [Op.values]: [sql`LENGTH(${'abc'})`, 2] } } },
+          {
+            default: `[intAttr1] = ALL (VALUES (LENGTH('abc')), (2))`,
+          },
+        );
+
         // e.g. "col" LIKE ANY (VALUES ("col2"))
         testSql(
           {
@@ -2061,6 +2089,13 @@ Caused by: "undefined" cannot be escaped`),
         );
 
         testSql(
+          { intRangeAttr: { [Op.contains]: sql`LENGTH(${'abc'})` } },
+          {
+            default: `[intRangeAttr] @> LENGTH('abc')`,
+          },
+        );
+
+        testSql(
           // @ts-expect-error -- `ARRAY Op.contains ELEMENT` is not a valid query
           { intArrayAttr: { [Op.contains]: 1 } },
           {
@@ -3177,6 +3212,28 @@ Caused by: "undefined" cannot be escaped`),
             default: `[jsonAttr] = 'null'`,
             mysql: `\`jsonAttr\` = CAST('null' AS JSON)`,
             mssql: `[jsonAttr] = N'null'`,
+          },
+        );
+
+        testSql(
+          { jsonAttr: sql`${'value'}` },
+          {
+            default: `[jsonAttr] = 'value'`,
+            mssql: `[jsonAttr] = N'value'`,
+          },
+        );
+
+        testSql(
+          { jsonAttr: sql`${null}` },
+          {
+            default: `[jsonAttr] = NULL`,
+          },
+        );
+
+        testSql(
+          { jsonAttr: sql`${{ key: 'value' }}` },
+          {
+            default: new Error('Could not guess type of value'),
           },
         );
 

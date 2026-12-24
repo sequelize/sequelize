@@ -385,7 +385,6 @@ export class WhereSqlBuilder {
       return '1 = 1';
     }
 
-    // the left operand is escaped first so bind parameters are collected in the order they appear in the query
     const leftSql = this.#queryGenerator.escape(left, leftEscapeOptions);
 
     let rightSql: string;
@@ -482,7 +481,12 @@ export class WhereSqlBuilder {
     // - RANGE<VALUE> Op.contains VALUE
     // - ARRAY<VALUE> Op.contains ARRAY<VALUE>
     // When the left operand is a range RANGE, we must be able to serialize the right operand as either a RANGE or a VALUE.
-    if (!rightDataType && leftDataType instanceof DataTypes.RANGE && !Array.isArray(right)) {
+    if (
+      !rightDataType &&
+      leftDataType instanceof DataTypes.RANGE &&
+      !Array.isArray(right) &&
+      !(right instanceof Literal)
+    ) {
       // This serializes the right operand as a VALUE
       return this.formatBinaryOperation(
         left,
@@ -697,8 +701,6 @@ export class WhereSqlBuilder {
       leftDataType,
       operator,
       new Literal(literalBuilder),
-      // The value inside CONCAT() is compared to the attribute, so it keeps the attribute's type
-      // (unless it is itself a literal), even though the CONCAT() literal around it would not get it.
       this.#getEscapeType(right, rightDataType, leftDataType),
       options,
     );
@@ -768,7 +770,7 @@ export class WhereSqlBuilder {
       type: this.#getEscapeType(left, leftDataType, rightDataType),
     });
     const rightSql =
-      this.#formatOpAnyAll(right, rightDataType ?? leftDataType) ||
+      this.#formatOpAnyAll(right, rightDataType, leftDataType) ||
       this.#queryGenerator.escape(right, {
         ...options,
         type: this.#getEscapeType(right, rightDataType, leftDataType),
@@ -777,34 +779,44 @@ export class WhereSqlBuilder {
     return `${wrapAmbiguousWhere(left, leftSql)} ${this.#operatorMap[operator]} ${wrapAmbiguousWhere(right, rightSql)}`;
   }
 
-  #formatOpAnyAll(value: unknown, type: NormalizedDataType | undefined): string {
+  #formatOpAnyAll(
+    value: unknown,
+    valueDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+  ): string {
     if (!isPlainObject(value)) {
       return '';
     }
 
     if (Op.any in value) {
-      return `ANY (${this.#formatOpValues(value[Op.any], type)})`;
+      return `ANY (${this.#formatOpValues(value[Op.any], valueDataType, otherOperandDataType)})`;
     }
 
     if (Op.all in value) {
-      return `ALL (${this.#formatOpValues(value[Op.all], type)})`;
+      return `ALL (${this.#formatOpValues(value[Op.all], valueDataType, otherOperandDataType)})`;
     }
 
     return '';
   }
 
-  #formatOpValues(value: unknown, type: NormalizedDataType | undefined): string {
+  #formatOpValues(
+    value: unknown,
+    valueDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+  ): string {
     if (isPlainObject(value) && Op.values in value) {
-      const options = { type };
-
       const operand: unknown[] = Array.isArray(value[Op.values])
         ? (value[Op.values] as unknown[])
         : [value[Op.values]];
 
-      const valueSql = operand.map(v => `(${this.#queryGenerator.escape(v, options)})`).join(', ');
+      const valueSql = this.#escapeEach(operand, valueDataType, otherOperandDataType, EMPTY_OBJECT)
+        .map(v => `(${v})`)
+        .join(', ');
 
       return `VALUES ${valueSql}`;
     }
+
+    const type = this.#getEscapeType(value, valueDataType, otherOperandDataType);
 
     return this.#queryGenerator.escape(value, { type: type && new DataTypes.ARRAY(type) });
   }
@@ -969,16 +981,6 @@ export class WhereSqlBuilder {
     return operand;
   }
 
-  /**
-   * Returns the type an operand is escaped with.
-   * An operand without a type of its own is escaped with the type of the other operand,
-   * unless it is a literal: the values interpolated in a literal are not values of the other operand
-   * (e.g. the 'abc' in `{ intAttr: sql\`LENGTH(${'abc'})\` }`), so they are escaped based on their JS type.
-   *
-   * @param operand The operand to escape
-   * @param operandDataType The type of the operand, if known
-   * @param otherOperandDataType The type of the operand it is compared to
-   */
   #getEscapeType(
     operand: Expression,
     operandDataType: NormalizedDataType | undefined,
@@ -991,15 +993,6 @@ export class WhereSqlBuilder {
     return otherOperandDataType;
   }
 
-  /**
-   * Escapes the values of an operand that is a list (Op.in, Op.between),
-   * choosing the escape type of each value separately so a literal among them is treated like a literal operand.
-   *
-   * @param values The values to escape
-   * @param valuesDataType The type of the values, if known
-   * @param otherOperandDataType The type of the operand they are compared to
-   * @param options The escape options
-   */
   #escapeEach(
     values: readonly unknown[],
     valuesDataType: NormalizedDataType | undefined,
