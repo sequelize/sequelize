@@ -59,7 +59,8 @@ export interface SyncOptions extends Logging, Hookable {
    *
    * Without this option or `force`, tables that already exist are left as they are, with two exceptions: the enums
    * they use are updated (PostgreSQL), and {@link Sequelize#sync} always enables this option to add the foreign keys
-   * of models that reference each other in a cycle (all dialects except SQLite).
+   * of models that reference each other in a cycle (all dialects except SQLite). In that case, columns that are
+   * no longer in the model are also removed.
    *
    * Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not)
    * therefore requires this option, or a migration.

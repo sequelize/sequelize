@@ -971,9 +971,7 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
-    // Don't add missing indexes to tables that already exist, unless "alter" is used.
     // "createTable" does not create indexes, so they must still be added for new tables.
-    // https://github.com/sequelize/sequelize/issues/15888
     if (!tableExists || options.alter) {
       const existingIndexes = await this.queryInterface.showIndex(tableName, options);
       const missingIndexes = this.getIndexes()
