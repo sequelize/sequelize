@@ -2220,6 +2220,12 @@ ${associationOwner._getAssociationDebugList()}`);
       }
 
       instance.set(hookChangedValues);
+      for (const key of Object.keys(hookChangedValues)) {
+        if (modelDefinition.attributes.has(key)) {
+          instance.changed(key, true);
+        }
+      }
+
       changed = [...instance._changed];
 
       // Follow the changed attributes only if `fields` is still the default list.
@@ -2234,7 +2240,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
       // The hook can write invalid data, so validate again if it changed anything.
       if (options.validate && hasShallowDifference(instance.dataValues, dataValuesBeforeHook)) {
-        await instance.validate(options);
+        await instance.validate({
+          ...options,
+          fields: union(options.fields, Object.keys(hookChangedValues)),
+        });
       }
     }
 

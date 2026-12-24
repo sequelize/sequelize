@@ -116,6 +116,24 @@ describe('Model.upsert', () => {
     expect(updateValues.value).to.equal('222');
   });
 
+  it('updates an attribute that beforeUpsert sets to its default value', async () => {
+    const Cat = sequelize.define('Cat', {
+      name: DataTypes.STRING,
+      mood: { type: DataTypes.STRING, defaultValue: 'happy' },
+    });
+    stub.resolves([Cat.build(), true]);
+    Cat.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.mood = 'happy';
+    });
+
+    await Cat.upsert({ name: 'Whiskers' });
+
+    const [, insertValues, updateValues] = stub.getCall(0).args;
+    expect(insertValues.mood).to.equal('happy');
+    expect(updateValues.mood).to.equal('happy');
+  });
+
   it('does not add beforeUpsert changes to explicitly configured update fields', async () => {
     const unhook = vars.User.hooks.addListener('beforeUpsert', attributes => {
       const values = attributes as unknown as Record<string, unknown>;
@@ -182,6 +200,21 @@ describe('Model.upsert', () => {
 
     try {
       await expect(vars.User.upsert({ name: 'Old Cat', secretValue: 1 })).to.be.rejected;
+    } finally {
+      unhook();
+    }
+
+    expect(stub).not.to.have.been.called;
+  });
+
+  it('validates values changed by beforeUpsert that are not in options.fields', async () => {
+    const unhook = vars.User.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.secretValue = 'not a number';
+    });
+
+    try {
+      await expect(vars.User.upsert({ name: 'Old Cat' }, { fields: ['name'] })).to.be.rejected;
     } finally {
       unhook();
     }
