@@ -125,22 +125,22 @@ describe('Sequelize#drop', () => {
 
     expect(localSequelize.models.getModelsTopoSortedByForeignKey()).to.eq(null);
 
-    // showConstraints uses raw: true, so queryRaw resolves to the rows array directly.
-    const stub = sinon.stub(localSequelize, 'queryRaw').callsFake(async () => [] as any);
+    const showConstraints = sinon
+      .stub(localSequelize.queryInterface, 'showConstraints')
+      .resolves([]);
+    const stub = sinon.stub(localSequelize, 'queryRaw').resolves([[], 0]);
 
     await localSequelize.drop({ schema: 'tenant' });
 
-    const queries = stub.getCalls().map(call => String(call.args[0]));
-    const dropQueries = queries.filter(query => query.includes('DROP TABLE'));
-    // The constraint lookup mentions CONSTRAINT_SCHEMA (casing differs per dialect).
-    const constraintQueries = queries.filter(query =>
-      query.toLowerCase().includes('constraint_schema'),
-    );
+    expect(showConstraints.getCalls().map(call => call.args[0])).to.deep.equal([
+      { ...A.table, schema: 'tenant' },
+      { ...B.table, schema: 'tenant' },
+    ]);
 
-    expect(constraintQueries.length).to.be.greaterThan(0);
-    for (const constraintQuery of constraintQueries) {
-      expect(constraintQuery).to.include('tenant');
-    }
+    const dropQueries = stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .filter(query => query.includes('DROP TABLE'));
 
     expect(dropQueries.length).to.be.greaterThan(0);
     for (const dropQuery of dropQueries) {
