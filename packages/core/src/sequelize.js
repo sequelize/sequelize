@@ -827,13 +827,7 @@ Sequelize.prototype.QueryTypes = Sequelize.QueryTypes = QueryTypes;
 Sequelize.prototype.Validator = Sequelize.Validator = Validator;
 
 /**
- * These statics are exposed through lazy getters instead of plain assignments:
- * `model.js` and `sequelize.js` import each other, so reading them eagerly here
- * throws `ReferenceError: Cannot access 'Model' before initialization` when a
- * module that imports `model.js` first (for example
- * `@sequelize/core/decorators-legacy`) triggers this file's evaluation before
- * `model.js` has finished initializing. The getters resolve the bindings on
- * first access, by which time all modules have loaded.
+ * Lazy getters avoid a TDZ error from the circular `model.js`/`sequelize.js` import.
  * See https://github.com/sequelize/sequelize/issues/18558
  */
 for (const [name, getValue] of [
