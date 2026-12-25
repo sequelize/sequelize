@@ -75,6 +75,7 @@ export const CONFIG: DialectConfigs = {
     port: parseSafeInteger.orThrow(
       env.MYSQL_PORT_3306_TCP_PORT || env.SEQ_MYSQL_PORT || seqPort || 20_057,
     ),
+    allowPublicKeyRetrieval: true,
     pool: {
       max: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),
@@ -139,7 +140,7 @@ export const CONFIG: DialectConfigs = {
       env.SEQ_HOST ||
       env.IBM_DB_HOSTNAME ||
       '127.0.0.1',
-    port: env.DB2_PORT_50000_TCP_PORT || env.SEQ_DB2_PORT || seqPort || env.IBM_DB_PORT || 50_000,
+    port: env.DB2_PORT_50000_TCP_PORT || env.SEQ_DB2_PORT || seqPort || env.IBM_DB_PORT || 25_000,
     pool: {
       max: parseSafeInteger.orThrow(env.SEQ_DB2_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: parseSafeInteger.orThrow(env.SEQ_DB2_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),

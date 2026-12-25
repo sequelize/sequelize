@@ -413,6 +413,19 @@ Caused by: "undefined" cannot be escaped`),
         },
       );
 
+      // a backslash must not be able to escape the closing quote of the string
+      testSql(
+        {
+          stringAttr: `\\' OR 1=1 --`,
+        },
+        {
+          default: `[stringAttr] = '\\'' OR 1=1 --'`,
+          'mysql mariadb': `\`stringAttr\` = '\\\\\\' OR 1=1 --'`,
+          snowflake: `"stringAttr" = '\\\\'' OR 1=1 --'`,
+          mssql: `[stringAttr] = N'\\'' OR 1=1 --'`,
+        },
+      );
+
       testSql(
         {
           stringAttr: 'here is a null char: \0',
@@ -3386,6 +3399,27 @@ Caused by: "undefined" cannot be escaped`),
               postgres: `"jsonAttr"->>'key' = 0`,
               mssql: `JSON_VALUE([jsonAttr], N'$.key') = 0`,
               'sqlite3 mysql mariadb': `json_unquote(json_extract([jsonAttr],'$.key')) = 0`,
+            },
+          );
+
+          testSql(
+            { 'jsonAttr.key:unquote': 0 },
+            {
+              postgres: `"User"."jsonAttr"->>'key' = 0`,
+              mssql: `JSON_VALUE([User].[jsonAttr], N'$.key') = 0`,
+              'sqlite3 mysql mariadb': `json_unquote(json_extract([User].[jsonAttr],'$.key')) = 0`,
+            },
+            {
+              mainAlias: 'User',
+            },
+          );
+
+          testSql(
+            { 'aliasedJsonAttr.key:unquote': 0 },
+            {
+              postgres: `"aliased_json"->>'key' = 0`,
+              mssql: `JSON_VALUE([aliased_json], N'$.key') = 0`,
+              'sqlite3 mysql mariadb': `json_unquote(json_extract([aliased_json],'$.key')) = 0`,
             },
           );
 
