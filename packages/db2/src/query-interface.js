@@ -3,9 +3,7 @@
 import { BaseError, Op, QueryTypes } from '@sequelize/core';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import clone from 'lodash/clone';
-import intersection from 'lodash/intersection';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
 import { Db2QueryInterfaceTypeScript } from './query-interface-typescript.internal';
 
 /**
@@ -23,8 +21,6 @@ export class Db2QueryInterface extends Db2QueryInterfaceTypeScript {
     const wheres = [];
     const attributes = Object.keys(insertValues);
     let indexFields;
-
-    options = clone(options);
 
     if (!isWhereEmpty(where)) {
       wheres.push(where);
@@ -48,7 +44,7 @@ export class Db2QueryInterface extends Db2QueryInterfaceTypeScript {
     }
 
     for (const index of indexes) {
-      if (intersection(attributes, index).length === index.length) {
+      if (index.every(field => attributes.includes(field))) {
         where = {};
         for (const field of index) {
           where[field] = insertValues[field];
