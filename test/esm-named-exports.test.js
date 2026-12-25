@@ -59,6 +59,7 @@ const ignoredCjsKeysMap = {
     'VIRTUAL',
   ],
   '@sequelize/core/decorators-legacy': ['__esModule'],
+  '@sequelize/abstract-sqlite': ['__esModule'],
   '@sequelize/db2': ['__esModule'],
   '@sequelize/db2-ibmi': ['__esModule'],
   '@sequelize/mariadb': ['__esModule'],
