@@ -829,6 +829,18 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       await transaction.rollback();
     });
 
+    it('does not run a query waiting on a savepoint whose parent transaction was rolled back', async () => {
+      if (!sequelize.dialect.supports.savepoints) {
+        return;
+      }
+
+      const { transactionSequelize, User } = await defineUser();
+      const transaction = await transactionSequelize.startUnmanagedTransaction();
+      const savepoint = await transactionSequelize.startUnmanagedTransaction({ transaction });
+
+      await rollBackFromARunningQuery(User, savepoint, transaction);
+    });
+
     it('queues a COMMIT sent from the async context of a query that has finished', async () => {
       const { transactionSequelize, User } = await defineUser();
       let inFinishedQuery: (<R>(fn: () => R) => R) | undefined;

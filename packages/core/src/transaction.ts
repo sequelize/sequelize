@@ -16,15 +16,15 @@ export const COMPLETES_TRANSACTION = Symbol('completesTransaction');
 // Transactions whose COMMIT or ROLLBACK has run, or failed. `finished` is set as soon as one is called, before it runs.
 const endedTransactions = new WeakSet<Transaction>();
 
-// Whether this transaction, or one it is nested in, has run its COMMIT or ROLLBACK.
-export function hasTransactionEnded(transaction: Transaction): boolean {
+// This transaction, or the one it is nested in, if its COMMIT or ROLLBACK has run.
+export function findEndedTransaction(transaction: Transaction): Transaction | undefined {
   for (let current: Transaction | null = transaction; current; current = current.parent) {
     if (endedTransactions.has(current)) {
-      return true;
+      return current;
     }
   }
 
-  return false;
+  return undefined;
 }
 
 /**

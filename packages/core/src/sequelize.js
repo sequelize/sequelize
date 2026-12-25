@@ -43,7 +43,7 @@ import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
 import {
   COMPLETES_TRANSACTION,
-  hasTransactionEnded,
+  findEndedTransaction,
   IsolationLevel,
   Lock,
   Transaction,
@@ -439,9 +439,10 @@ Use Sequelize#query if you wish to use replacements.`);
         const run = () => {
           // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
           // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
-          if (options.transaction && hasTransactionEnded(options.transaction)) {
+          const ended = options.transaction && findEndedTransaction(options.transaction);
+          if (ended) {
             const error = new Error(
-              `Transaction ${options.transaction.id} ended (${options.transaction.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+              `Transaction ${ended.id} ended (${ended.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
             );
             error.sql = sql;
             throw error;
