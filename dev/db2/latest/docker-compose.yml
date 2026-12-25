@@ -7,7 +7,7 @@ services:
     environment:
       DBNAME: testdb
     ports:
-      - 50000:50000
+      - 25000:50000
     volumes:
       - db2-latest:/database
     healthcheck:
