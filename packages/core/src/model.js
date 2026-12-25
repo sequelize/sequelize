@@ -138,6 +138,7 @@ const nonCascadingOptions = [
   'plain',
   'group',
   'having',
+  'tableAs',
 ];
 
 /**
@@ -1358,7 +1359,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
   /**
    * Search for multiple instances.
-   * See {@link https://sequelize.org/docs/v7/category/querying/} for more information about querying.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/model-querying-basics/} for more information about querying.
    *
    * __Example of a simple search:__
    * ```js
@@ -3855,6 +3856,13 @@ Instead of specifying a Model, either:
       raw: options.raw,
       attributes: include.originalAttributes,
       comesFromDatabase: options.comesFromDatabase,
+      // The table alias of this include in the query, used by reload().
+      // A separate include is the root of its own query, so it does not have one.
+      includeAlias: include.separate
+        ? undefined
+        : this._options.includeAlias
+          ? `${this._options.includeAlias}->${include.as}`
+          : include.as,
     };
     let isEmpty;
 
@@ -4258,8 +4266,18 @@ Instead of specifying a Model, either:
    * @returns {Promise<Model>}
    */
   async reload(options) {
+    const { include, includeAlias, includeNames } = this._options;
+    // The include options of an included instance may refer to it by its alias (e.g. in "on"),
+    // so the alias is kept when the instance becomes the root of the query.
+    // It cannot be kept if one of its own includes uses the same name.
+    const tableAs =
+      include && !options?.include && !includeNames.includes(includeAlias)
+        ? includeAlias
+        : undefined;
+
     options = defaults({ where: this.where() }, options, {
-      include: this._options.include || undefined,
+      include: include || undefined,
+      tableAs,
     });
 
     const reloaded = await this.constructor.findOne(options);
@@ -4270,7 +4288,7 @@ Instead of specifying a Model, either:
     }
 
     // update the internal options of the instance
-    this._options = reloaded._options;
+    this._options = { ...reloaded._options, includeAlias: tableAs };
     // re-set instance values
     this.set(reloaded.dataValues, {
       raw: true,
@@ -4393,7 +4411,7 @@ Instead of specifying a Model, either:
    * Returns true if this instance is "soft deleted".
    * Throws an error if {@link ModelOptions.paranoid} is not enabled.
    *
-   * See {@link https://sequelize.org/docs/v7/models/paranoid/} to learn more about soft deletion / paranoid models.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/paranoid/} to learn more about soft deletion / paranoid models.
    *
    * @returns {boolean}
    */
@@ -4417,7 +4435,7 @@ Instead of specifying a Model, either:
    * Restores the row corresponding to this instance.
    * Only available for paranoid models.
    *
-   * See {@link https://sequelize.org/docs/v7/models/paranoid/} to learn more about soft deletion / paranoid models.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/paranoid/} to learn more about soft deletion / paranoid models.
    *
    * @param {object}      [options={}] restore options
    * @returns {Promise}
@@ -4584,7 +4602,7 @@ Instead of specifying a Model, either:
    * Defines a 1:n association between two models.
    * The foreign key is added on the target model.
    *
-   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -4603,7 +4621,7 @@ Instead of specifying a Model, either:
    * Create an N:M association with a join table. Defining `through` is required.
    * The foreign keys are added on the through model.
    *
-   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -4629,7 +4647,7 @@ Instead of specifying a Model, either:
    * Creates a 1:1 association between this model (the source) and the provided target.
    * The foreign key is added on the target model.
    *
-   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -4648,7 +4666,7 @@ Instead of specifying a Model, either:
    * Creates an association between this (the source) and the provided target.
    * The foreign key is added on the source Model.
    *
-   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
    *
    * @example
    * ```javascript
