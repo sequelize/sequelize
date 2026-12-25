@@ -64,6 +64,16 @@ describe(getTestDialectTeaser('hasMany'), () => {
     expect(Object.keys(User.associations)).to.deep.eq(['tasks']);
   });
 
+  it('supports a primary key name that ends with an underscore', () => {
+    const User = sequelize.define('User', {
+      id_: { type: DataTypes.INTEGER, primaryKey: true },
+    });
+    const UserStuff = sequelize.define('UserStuff');
+
+    expect(() => User.hasMany(UserStuff)).to.not.throw();
+    expect(UserStuff.getAttributes()).to.have.property('userId');
+  });
+
   describe('optimizations using bulk create, destroy and update', () => {
     const vars = beforeAll2(() => {
       class User extends Model<InferAttributes<User>> {
