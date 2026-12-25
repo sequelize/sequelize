@@ -1448,7 +1448,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add HAVING to sub or main query
     if (Object.hasOwn(options, 'having')) {
       options.having = this.whereItemsQuery(options.having, {
-        ...options,
+        ...this._withColumnAliasLookup(options, mainTable.as, model),
         model,
         mainAlias: mainTable.as || tableName,
       });
@@ -1577,7 +1577,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const isColumn = model?.modelDefinition?.columns.has(src);
     const alias = isColumn ? null : this._getAliasForField(tableName, src, options);
 
-    return this.quote(alias || src, model, undefined, options);
+    return this.quote(
+      alias || src,
+      model,
+      undefined,
+      this._withColumnAliasLookup(options, tableName, model),
+    );
   }
 
   escapeAttributes(attributes, options, mainTableAs) {
@@ -1934,6 +1939,33 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     return null;
+  }
+
+  _withColumnAliasLookup(options, tableName, model) {
+    if (!options.minifyAliases || !options.aliasesByTable) {
+      return options;
+    }
+
+    return {
+      ...options,
+      getMinifiedColumnAlias: name => {
+        const isColumn = model?.modelDefinition?.columns.has(name);
+
+        return isColumn ? undefined : options.aliasesByTable[`${tableName}${name}`];
+      },
+    };
+  }
+
+  _minifyOrderedAlias(expression, tableName, options) {
+    const name = this.#internals.getSingleIdentifier(expression);
+
+    if (name === undefined || !options.minifyAliases || !options.aliasesByTable) {
+      return expression;
+    }
+
+    const alias = options.aliasesByTable[`${tableName}${name}`];
+
+    return alias ? new Literal(this.quoteIdentifier(alias)) : expression;
   }
 
   _getAliasForFieldFromQueryOptions(field, options) {
@@ -2704,6 +2736,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   getQueryOrders(options, model, subQuery) {
     const mainQueryOrder = [];
     const subQueryOrder = [];
+    const mainTableAs = options.tableAs || model?.name;
+    const quoteOptions = this._withColumnAliasLookup(options, mainTableAs, model);
 
     if (Array.isArray(options.order)) {
       for (const rawOrder of options.order) {
@@ -2715,11 +2749,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             order = [order];
           }
 
+          order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);
+
           const associationOrderInfo = this._getAssociationOrderInfo(order, model, options);
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
             const subOrder = [...order];
-            subQueryOrder.push(this.quote(subOrder, model, '->', options));
+            subQueryOrder.push(this.quote(subOrder, model, '->', quoteOptions));
           }
 
           if (
@@ -2755,7 +2791,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               parent = null;
             }
 
-            subQueryOrder.push(this.quote(orderToQuote, parent, '->', options));
+            subQueryOrder.push(this.quote(orderToQuote, parent, '->', quoteOptions));
           }
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
@@ -2777,15 +2813,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             if (aliasedAttribute) {
               const alias = this._getAliasForField(model.name, aliasedAttribute[1], options);
 
-              order[0] = new Col(alias || aliasedAttribute[1]);
+              order[0] = alias
+                ? new Literal(this.quoteIdentifier(alias))
+                : new Col(aliasedAttribute[1]);
             }
           }
 
-          mainQueryOrder.push(this.quote(order, model, '->', options));
+          mainQueryOrder.push(this.quote(order, model, '->', quoteOptions));
         }
       }
     } else if (options.order instanceof BaseSqlExpression) {
-      const sql = this.quote(options.order, model, '->', options);
+      const order = this._minifyOrderedAlias(options.order, mainTableAs, options);
+      const sql = this.quote(order, model, '->', quoteOptions);
       if (subQuery) {
         subQueryOrder.push(sql);
       }

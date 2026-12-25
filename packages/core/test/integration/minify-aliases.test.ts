@@ -163,6 +163,31 @@ describe('minifyAliases', () => {
         order: ['id'],
       },
     ],
+    'ordering by nested includes': () => [
+      vars.User,
+      {
+        include: [{ association: 'tasks', include: ['tags'] }],
+        order: ['id', ['tasks', 'title', 'DESC'], ['tasks', 'tags', 'label', 'DESC']],
+      },
+    ],
+    'a limit without a subquery': () => [
+      vars.User,
+      { include: ['tasks'], order: ['id', ['tasks', 'id', 'ASC']], limit: 3, subQuery: false },
+    ],
+    'grouping over an include': () => [
+      vars.Task,
+      {
+        attributes: [[fn('COUNT', col('Task.task_id')), 'count']],
+        include: [{ association: 'user', attributes: ['name'] }],
+        group: ['user.user_name'],
+        order: [['user', 'name', 'ASC']],
+        raw: true,
+      },
+    ],
+    'raw without nest': () => [
+      vars.User,
+      { include: ['tasks'], raw: true, order: ['id', ['tasks', 'id', 'ASC']] },
+    ],
     'raw and nest': () => [
       vars.User,
       { include: ['tasks'], raw: true, nest: true, order: ['id', ['tasks', 'id', 'ASC']] },

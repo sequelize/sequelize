@@ -1,5 +1,5 @@
 import type { RequiredBy } from '@sequelize/utils';
-import { EMPTY_OBJECT, isPlainObject, isString, join, map, pojo } from '@sequelize/utils';
+import { EMPTY_OBJECT, isPlainObject, join, map, pojo } from '@sequelize/utils';
 import isObject from 'lodash/isObject';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
@@ -780,15 +780,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
     }
 
     if (piece instanceof Identifier) {
-      return piece.values
-        .map(value => {
-          if (isString(value)) {
-            return this.quoteIdentifier(value);
-          }
-
-          return this.quoteTable(value);
-        })
-        .join('.');
+      return this.#internals.formatIdentifier(piece, options);
     }
 
     if (piece instanceof Cast) {

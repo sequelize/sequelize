@@ -2357,6 +2357,59 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       });
     });
 
+    it('minifies references to selected aliases', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SUM', col('duration')), 'total']],
+          group: [col('total')],
+          having: where(col('total'), Op.gt, 1),
+          order: [
+            [col('total'), 'DESC'],
+            sqlTag.identifier('total'),
+            fn('ABS', col('total')),
+            fn('ABS', col('duration')),
+          ],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SUM([duration]) AS [_0] FROM [Projects] AS [Project] GROUP BY [_0] HAVING [_0] > 1 ORDER BY [_0] DESC, [_0], ABS([_0]), ABS([duration]);',
+        oracle:
+          'SELECT SUM("duration") AS "_0" FROM "Projects" "Project" GROUP BY "_0" HAVING "_0" > 1 ORDER BY "_0" DESC, "_0", ABS("_0"), ABS("duration");',
+      });
+    });
+
+    it('does not minify columns that have the same name as a selected alias', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SIGN', col('duration')), 'duration']],
+          where: where(col('duration'), Op.gt, 1),
+          group: [col('duration')],
+          order: [col('duration'), fn('ABS', col('duration'))],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SIGN([duration]) AS [_0] FROM [Projects] AS [Project] WHERE [duration] > 1 GROUP BY [duration] ORDER BY [_0], ABS([duration]);',
+        oracle:
+          'SELECT SIGN("duration") AS "_0" FROM "Projects" "Project" WHERE "duration" > 1 GROUP BY "duration" ORDER BY "_0", ABS("duration");',
+      });
+    });
+
     if (maxTableAliasLength < Number.MAX_SAFE_INTEGER) {
       it('does not minify a table alias at the dialect limit', () => {
         const sql = selectWithAliasOfLength(maxTableAliasLength);

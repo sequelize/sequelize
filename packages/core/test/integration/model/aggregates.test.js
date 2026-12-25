@@ -43,6 +43,14 @@ describe('Model', () => {
         100,
       );
     });
+
+    it('supports minifyAliases', async function () {
+      const options = { where: { mood: 'happy' }, minifyAliases: true };
+
+      expect(await this.Payment.sum('amount', options)).to.equal(100);
+      expect(await this.Payment.min('amount', options)).to.equal(10);
+      expect(await this.Payment.max('amount', options)).to.equal(90);
+    });
   });
 
   for (const methodName of ['min', 'max']) {

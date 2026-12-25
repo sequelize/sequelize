@@ -1737,6 +1737,8 @@ ${associationOwner._getAssociationDebugList()}`);
     // counting grouped rows is not possible with `this.aggregate`
     // use a subquery to get the count
     if (options.group && options.countGroupedRows) {
+      options.minifyAliases ??= this.sequelize.options.minifyAliases;
+
       const query = removeTrailingSemicolon(this.queryGenerator.selectQuery(this.table, options));
 
       const queryCountAll = this.queryGenerator.generateCountAllQuery(query);
