@@ -504,6 +504,45 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         });
       }
 
+      it('waits for a transaction that already inserted the same row', async function () {
+        if (['sqlite3', 'snowflake'].includes(dialectName)) {
+          return;
+        }
+
+        const transaction = await this.customSequelize.startUnmanagedTransaction();
+        await this.User.create({ uniqueName: 'winner' }, { transaction });
+
+        const [[user, created]] = await Promise.all([
+          this.User.findOrCreate({ where: { uniqueName: 'winner' } }),
+          delay(100).then(async () => transaction.commit()),
+        ]);
+
+        expect(user.uniqueName).to.equal('winner');
+        expect(created).to.equal(false);
+      });
+
+      if (dialect.supports.repeatableReadFailsOnConcurrentInsert) {
+        it('does not need a second connection to find the row of a concurrent transaction', async function () {
+          const sequelize = Support.createSingleTestSequelizeInstance({
+            pool: { max: 1, acquire: 1000 },
+          });
+          const User = sequelize.define('User', {
+            uniqueName: { type: DataTypes.STRING, unique: true },
+          });
+
+          const transaction = await this.customSequelize.startUnmanagedTransaction();
+          await this.User.create({ uniqueName: 'winner' }, { transaction });
+
+          const [[user, created]] = await Promise.all([
+            User.findOrCreate({ where: { uniqueName: 'winner' } }),
+            delay(100).then(async () => transaction.commit()),
+          ]);
+
+          expect(user.uniqueName).to.equal('winner');
+          expect(created).to.equal(false);
+        });
+      }
+
       it('should not fail silently with concurrency higher than pool, a unique constraint and a create hook resulting in mismatched values', async function () {
         if (['sqlite3', 'mssql', 'db2', 'ibmi', 'oracle'].includes(dialectName)) {
           return;
