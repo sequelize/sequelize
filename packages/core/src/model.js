@@ -2078,7 +2078,7 @@ ${associationOwner._getAssociationDebugList()}`);
         const otherCreated = await this.findOne(
           defaults(
             {
-              transaction: internalTransaction ? null : transaction,
+              transaction: internalTransaction && !useReadCommitted ? null : transaction,
             },
             options,
           ),
