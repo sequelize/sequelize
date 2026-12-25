@@ -3567,6 +3567,27 @@ Caused by: "undefined" cannot be escaped`),
           );
 
           testSql(
+            { 'jsonAttr.key:unquote': 0 },
+            {
+              postgres: `"User"."jsonAttr"->>'key' = 0`,
+              mssql: `JSON_VALUE([User].[jsonAttr], N'$.key') = 0`,
+              'sqlite3 mysql mariadb': `json_unquote(json_extract([User].[jsonAttr],'$.key')) = 0`,
+            },
+            {
+              mainAlias: 'User',
+            },
+          );
+
+          testSql(
+            { 'aliasedJsonAttr.key:unquote': 0 },
+            {
+              postgres: `"aliased_json"->>'key' = 0`,
+              mssql: `JSON_VALUE([aliased_json], N'$.key') = 0`,
+              'sqlite3 mysql mariadb': `json_unquote(json_extract([aliased_json],'$.key')) = 0`,
+            },
+          );
+
+          testSql(
             { 'jsonAttr.nested.key:unquote': 0 },
             {
               postgres: `"jsonAttr"#>>ARRAY['nested','key']::VARCHAR(255)[] = 0`,
