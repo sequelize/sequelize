@@ -1019,7 +1019,10 @@ ${associationOwner._getAssociationDebugList()}`);
     const tableName = getTableNameWithSyncSchema(this, options);
     delete options.schema;
 
-    return await this.queryInterface.dropTable(tableName, options);
+    return await this.queryInterface.dropTable(
+      tableName.schema === this.table.schema ? this : tableName,
+      options,
+    );
   }
 
   /**
