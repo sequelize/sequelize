@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import { createSequelizeInstance, expectsql, getTestDialect, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support';
 
 const dialect = sequelize.dialect;
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 // TODO: check the tests with COMMENT after attributeToSql quotes the comment
 // TODO: double check if all column SQL types are possible results of attributeToSql after #15533 has been merged

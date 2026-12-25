@@ -1,8 +1,8 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { expectsql, getTestDialect, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support';
 
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 describe('QueryInterface#dropTable', () => {
   afterEach(() => {

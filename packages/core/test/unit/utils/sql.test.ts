@@ -9,6 +9,7 @@ import {
   createSequelizeInstance,
   expectPerDialect,
   expectsql,
+  getTestDialect,
   sequelize,
   toHaveProperties,
   toMatchSql,
@@ -18,7 +19,7 @@ const { list } = sqlTag;
 
 const dialect = sequelize.dialect;
 
-const supportsNamedParameters = ['sqlite3', 'mssql'].includes(dialect.name);
+const supportsNamedParameters = ['sqlite3', 'mssql'].includes(getTestDialect());
 
 describe('mapBindParameters', () => {
   it('parses named bind parameters', () => {

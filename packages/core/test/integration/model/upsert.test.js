@@ -1,10 +1,10 @@
 'use strict';
 
 const { expect } = require('chai');
-const { beforeEach2, sequelize, useFakeTimers } = require('../support');
+const { beforeEach2, getTestDialect, sequelize, useFakeTimers } = require('../support');
 const { DataTypes, Sequelize, sql } = require('@sequelize/core');
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   before(function () {

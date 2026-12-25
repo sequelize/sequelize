@@ -623,7 +623,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       ...persistedSequelizeOptions,
       retry: {
         max: 5,
-        match: ['SQLITE_BUSY: database is locked'],
+        match: ['SQLITE_BUSY: database is locked', 'database is locked'],
         ...persistedSequelizeOptions.retry,
       },
       replication: normalizeReplicationConfig(

@@ -121,6 +121,8 @@ jobs:
         run: yarn lerna run test-unit-sqlite3 --scope=@sequelize/core
       - name: Unit tests (sqlite3 package)
         run: yarn lerna run test-unit --scope=@sequelize/sqlite3
+      - name: Unit tests (core - node-sqlite)
+        run: yarn lerna run test-unit-node-sqlite --scope=@sequelize/core
       - name: Unit tests (core - mssql)
         run: yarn lerna run test-unit-mssql --scope=@sequelize/core
       - name: Unit tests (mssql package)
@@ -226,11 +228,12 @@ jobs:
       fail-fast: false
       matrix:
         node-version: [22, 24, 26]
-    name: sqlite3 (Node ${{ matrix.node-version }})
+        dialect: [sqlite3, node-sqlite]
+    name: ${{ matrix.dialect }} (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     needs: [unit-test, test-typings]
     env:
-      DIALECT: sqlite3
+      DIALECT: ${{ matrix.dialect }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -19,6 +19,7 @@
     "test-integration-postgres": "yarn lerna run test-integration-postgres",
     "test-integration-postgres-native": "yarn lerna run test-integration-postgres-native",
     "test-integration-sqlite3": "yarn lerna run test-integration-sqlite3",
+    "test-integration-node-sqlite": "yarn lerna run test-integration-node-sqlite",
     "test-integration-mssql": "yarn lerna run test-integration-mssql",
     "test-integration-db2": "yarn lerna run test-integration-db2",
     "test-integration-ibmi": "yarn lerna run test-integration-ibmi",
@@ -65,6 +66,7 @@
     "sscce-postgres": "cross-env DIALECT=postgres yarn sscce",
     "sscce-postgres-native": "cross-env DIALECT=postgres-native yarn sscce",
     "sscce-sqlite3": "cross-env DIALECT=sqlite3 yarn sscce",
+    "sscce-node-sqlite": "cross-env DIALECT=node-sqlite yarn sscce",
     "sscce-mssql": "cross-env DIALECT=mssql yarn sscce",
     "sscce-db2": "cross-env DIALECT=db2 yarn sscce",
     "sscce-oracle": "cross-env DIALECT=oracle yarn sscce"

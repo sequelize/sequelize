@@ -3,9 +3,9 @@ import type { MsSqlDialect } from '@sequelize/mssql';
 import type { PostgresDialect } from '@sequelize/postgres';
 import type { SnowflakeDialect } from '@sequelize/snowflake';
 import { expect } from 'chai';
-import { createSequelizeInstance, sequelize } from '../support';
+import { createSequelizeInstance, getTestDialect, sequelize } from '../support';
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;
 
 describe('QueryInterface#listTables', () => {

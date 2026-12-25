@@ -3004,6 +3004,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@sequelize/node-sqlite@workspace:packages/node-sqlite":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/node-sqlite@workspace:packages/node-sqlite"
+  dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
 "@sequelize/oracle@workspace:packages/oracle":
   version: 0.0.0-use.local
   resolution: "@sequelize/oracle@workspace:packages/oracle"
