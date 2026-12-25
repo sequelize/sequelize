@@ -14,13 +14,55 @@ jobs:
       name: notifications
       deployment: false
     steps:
-      - uses: sequelize/proxy-release-to-open-collective@d8edaf56f12f51518fb97829b699a2e2e6d8166e # main
+      - name: Publish release update
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          OPEN_COLLECTIVE_KEY: ${{ secrets.OPEN_COLLECTIVE_KEY }}
+          RELEASE_ID: ${{ github.event.client_payload.release-id }}
         with:
-          releaseId: ${{ github.event.client_payload.release-id }}
-          projectSlug: sequelize/sequelize
-          ocSlug: sequelize
-          ocApiKey: ${{ secrets.OPEN_COLLECTIVE_KEY }}
-          githubToken: ${{ github.token }}
+          script: |
+            async function openCollective(query, variables) {
+              const response = await fetch('https://api.opencollective.com/graphql/v2', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Personal-Token': process.env.OPEN_COLLECTIVE_KEY,
+                },
+                body: JSON.stringify({ query, variables }),
+              });
+              const body = await response.text();
+              if (!response.ok) {
+                throw new Error(`Open Collective responded with ${response.status}: ${body}`);
+              }
+
+              const { data, errors } = JSON.parse(body);
+              if (errors) {
+                throw new Error(`Open Collective rejected the request: ${JSON.stringify(errors)}`);
+              }
+
+              return data;
+            }
+
+            const { data: release } = await github.rest.repos.getRelease({
+              ...context.repo,
+              release_id: process.env.RELEASE_ID,
+              mediaType: { format: 'html' },
+            });
+
+            const { createUpdate } = await openCollective(
+              'mutation ($update: UpdateCreateInput!) { createUpdate(update: $update) { id } }',
+              {
+                update: {
+                  account: { slug: 'sequelize' },
+                  title: `Release of Sequelize ${release.name}`,
+                  html: release.body_html.replaceAll(/<(\/?)h1\b/g, '<$1h2'),
+                },
+              },
+            );
+
+            await openCollective('mutation ($id: String!) { publishUpdate(id: $id) { id } }', {
+              id: createUpdate.id,
+            });
   build-website:
     name: Build website
     runs-on: ubuntu-latest
