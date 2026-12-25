@@ -2,7 +2,7 @@ import { EMPTY_OBJECT, freezeDeep, getImmutablePojo, isFunction, isString } from
 import type { Class } from 'type-fest';
 import type { Sequelize } from '../sequelize.js';
 import { logger } from '../utils/logger.js';
-import { merge } from '../utils/object.js';
+import { cloneDeep, merge } from '../utils/object.js';
 import type { DeepPartial } from '../utils/types.js';
 import type { AbstractConnectionManager } from './connection-manager.js';
 import type { AbstractDataType } from './data-types.js';
@@ -529,7 +529,7 @@ export abstract class AbstractDialect<
   });
 
   protected static extendSupport(supportsOverwrite: DeepPartial<DialectSupports>): DialectSupports {
-    return merge(this.supports, supportsOverwrite) as DialectSupports;
+    return merge(cloneDeep(this.supports), supportsOverwrite) as DialectSupports;
   }
 
   readonly sequelize: Sequelize<this>;

@@ -79,11 +79,31 @@ describe('defaults', () => {
 
 describe('removeUndefined & removeNullish', () => {
   it('returns a copy without the undefined or nullish properties', () => {
-    const symbol = Symbol('a');
-    const value = { a: undefined, b: null, c: 0, [symbol]: 1 };
+    const symbols = [Symbol('a'), Symbol('b'), Symbol('c')];
+    const value = {
+      a: undefined,
+      b: null,
+      c: 0,
+      [symbols[0]]: undefined,
+      [symbols[1]]: null,
+      [symbols[2]]: 1,
+    };
+    const original = { ...value };
 
-    expect(removeUndefined(value)).to.deep.equal({ b: null, c: 0, [symbol]: 1 });
-    expect(removeNullish(value)).to.deep.equal({ c: 0, [symbol]: 1 });
-    expect(value).to.deep.equal({ a: undefined, b: null, c: 0, [symbol]: 1 });
+    expect(removeUndefined(value)).to.deep.equal({
+      b: null,
+      c: 0,
+      [symbols[1]]: null,
+      [symbols[2]]: 1,
+    });
+    expect(removeNullish(value)).to.deep.equal({ c: 0, [symbols[2]]: 1 });
+    expect(value).to.deep.equal(original);
+  });
+
+  it('includes inherited properties', () => {
+    const value = Object.assign(Object.create({ a: 1, b: undefined }), { c: 2 });
+
+    expect(removeUndefined(value)).to.deep.equal({ a: 1, c: 2 });
+    expect(removeNullish(value)).to.deep.equal({ a: 1, c: 2 });
   });
 });

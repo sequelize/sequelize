@@ -212,15 +212,14 @@ type NoUndefinedField<T> = { [P in keyof T]: Exclude<T[P], null | undefined> };
 type NoNullishField<T> = { [P in keyof T]: Exclude<T[P], null | undefined> };
 
 function omitBy<T extends {}>(obj: T, shouldOmit: (value: unknown) => boolean): Partial<T> {
-  const result: { [key: string]: any } = { ...obj };
-
-  for (const key of Object.keys(result)) {
-    if (shouldOmit(result[key])) {
-      delete result[key];
-    }
+  const keys: PropertyKey[] = Object.getOwnPropertySymbols(obj);
+  for (const key in obj) {
+    keys.push(key);
   }
 
-  return result as Partial<T>;
+  return Object.fromEntries(
+    keys.map(key => [key, obj[key as keyof T]]).filter(([, value]) => !shouldOmit(value)),
+  ) as Partial<T>;
 }
 
 export function removeUndefined<T extends {}>(val: T): NoUndefinedField<T> {
