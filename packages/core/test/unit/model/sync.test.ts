@@ -1,3 +1,4 @@
+import type { SyncOptions } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -53,35 +54,47 @@ describe('Sequelize#sync', () => {
     return;
   }
 
-  it('adds the foreign keys of cyclic models to the table that Model.sync created', async () => {
+  async function getForeignKeyQueries(schemaOfHook?: string, options?: SyncOptions) {
     const cyclicSequelize = createSequelizeInstance();
     const User = cyclicSequelize.define('User');
     const Team = cyclicSequelize.define('Team');
-    const Log = cyclicSequelize.define('Log');
     User.belongsTo(Team, { foreignKey: 'teamId' });
     Team.belongsTo(User, { foreignKey: 'ownerId' });
-    Log.belongsTo(User, { foreignKey: 'userId' });
-    Log.hooks.addListener('beforeSync', options => {
-      options.schema = 'tenant';
-    });
+
+    if (schemaOfHook) {
+      for (const model of [User, Team]) {
+        model.hooks.addListener('beforeSync', syncOptions => {
+          syncOptions.schema = schemaOfHook;
+        });
+      }
+    }
 
     const stub = sinon.stub(cyclicSequelize, 'queryRaw').resolves([[], 0]);
-    await cyclicSequelize.sync();
+    await cyclicSequelize.sync(options);
 
-    const { queryGenerator } = cyclicSequelize;
-    const foreignKeyQueries = stub
+    return stub
       .getCalls()
       .map(call => String(call.args[0]))
       .filter(query => query.includes('REFERENCES'));
+  }
 
-    expect(foreignKeyQueries).to.have.length(3);
-    for (const table of [
-      User.table,
-      Team.table,
-      { tableName: Log.table.tableName, schema: 'tenant' },
-    ]) {
-      const quotedTable = `ALTER TABLE ${queryGenerator.quoteTable(table)} `;
-      expect(foreignKeyQueries.filter(query => query.includes(quotedTable))).to.have.length(1);
-    }
+  function expectForeignKeysInSchema(queries: string[], schema: string) {
+    const users = sequelize.queryGenerator.quoteTable({ tableName: 'Users', schema });
+    const teams = sequelize.queryGenerator.quoteTable({ tableName: 'Teams', schema });
+
+    expect(queries).to.have.length(2);
+    expect(queries[0]).to.include(`ALTER TABLE ${users} `).and.to.include(`REFERENCES ${teams} `);
+    expect(queries[1]).to.include(`ALTER TABLE ${teams} `).and.to.include(`REFERENCES ${users} `);
+  }
+
+  it('adds the foreign keys of cyclic models in the schema passed to sync', async () => {
+    expectForeignKeysInSchema(
+      await getForeignKeyQueries(undefined, { schema: 'tenant' }),
+      'tenant',
+    );
+  });
+
+  it('adds the foreign keys of cyclic models in the schema set by a beforeSync hook', async () => {
+    expectForeignKeysInSchema(await getForeignKeyQueries('tenant'), 'tenant');
   });
 });

@@ -778,6 +778,22 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       expect(await getForeignKeyColumns(Membership)).to.deep.eq(['teamId', 'userId']);
     });
 
+    it('supports a many-to-many association of a model with itself', async () => {
+      const { User } = defineCyclicModels();
+      const Friendship = sequelize.define('Friendship', {}, { timestamps: false });
+      User.belongsToMany(User, {
+        as: 'friends',
+        inverse: { as: 'friendOf' },
+        through: Friendship,
+        foreignKey: 'userId',
+        otherKey: 'friendId',
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Friendship)).to.deep.eq(['friendId', 'userId']);
+    });
+
     it('ignores the other options of columns with a foreign key', async () => {
       const { Team } = defineCyclicModels();
       const Settings = sequelize.define(

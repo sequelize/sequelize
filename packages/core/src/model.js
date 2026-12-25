@@ -899,7 +899,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
     if (!tableExists) {
       await this.queryInterface.createTable(tableName, physicalAttributes, options, this);
-      options.createdTables?.set(this, tableName);
+      options.createdTables?.set(this, { tableName, options });
     } else {
       // enums are always updated, even if alter is not set. createTable calls it too.
       await this.queryInterface.ensureEnums(tableName, physicalAttributes, options, this);

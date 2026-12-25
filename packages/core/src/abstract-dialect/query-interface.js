@@ -141,6 +141,39 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   }
 
   /**
+   * Adds the foreign keys that were left out by the `withoutForeignKeyConstraints` option of {@link createTable}.
+   *
+   * @param {object} tableName
+   * @param {Iterable<object>} attributes The attributes the table was created with
+   * @param {object} [options] Query options
+   * @private
+   */
+  async _addForeignKeys(tableName, attributes, options) {
+    const { schema } = this.queryGenerator.extractTableDetails(tableName);
+    const columns = {};
+    for (const attribute of attributes) {
+      if (attribute.references) {
+        const { columnName, onDelete, onUpdate, references, type, unique } =
+          this.#internals.withReferencesSchema(attribute, schema);
+        columns[columnName] = { onDelete, onUpdate, references, type, unique };
+      }
+    }
+
+    // All columns are passed together, because the referential actions of one can depend on the others
+    const definitions = this.queryGenerator.attributesToSql(columns, {
+      context: 'changeColumn',
+      tableOrModel: tableName,
+    });
+
+    for (const [columnName, definition] of Object.entries(definitions)) {
+      await this.sequelize.queryRaw(
+        this.queryGenerator.changeColumnQuery(tableName, { [columnName]: definition }),
+        options,
+      );
+    }
+  }
+
+  /**
    * Add a new column to a table
    *
    * ```js
