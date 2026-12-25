@@ -985,10 +985,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               const jsonAttribute = previousModelDefinition.attributes.get(itemSplit[0]);
               if (jsonAttribute.type instanceof DataTypes.JSON) {
                 // just quote identifiers for now
-                // the main model (index 0) is selected under "tableAs" if one is set
-                const tableName = (index === 0 && options?.tableAs) || previousModel.name;
                 const identifier = this.quoteIdentifiers(
-                  `${tableName}.${jsonAttribute.columnName}`,
+                  `${previousModel.name}.${jsonAttribute.columnName}`,
                 );
 
                 // get path
@@ -1040,7 +1038,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       if (i > 0) {
         sql += `${this.#internals.quoteTableAlias(tableNames.join(connector), options)}.`;
       } else if (typeof collection[0] === 'string' && parent) {
-        sql += `${this.quoteIdentifier(options?.tableAs || parent.name)}.`;
+        sql += `${this.quoteIdentifier(parent.name)}.`;
       }
 
       // loop through everything past i and append to the sql
@@ -1052,10 +1050,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     if (collection._modelAttribute) {
-      const isMainModel = collection.Model.getInitialModel() === parent?.getInitialModel();
-      const tableName = (isMainModel && options?.tableAs) || collection.Model.name;
-
-      return `${this.quoteTable(tableName)}.${this.quoteIdentifier(collection.fieldName)}`;
+      return `${this.quoteTable(collection.Model.name)}.${this.quoteIdentifier(collection.fieldName)}`;
     }
 
     if (collection instanceof BaseSqlExpression) {
@@ -1152,6 +1147,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       mainTable.as = mainTable.model.name;
     }
 
+    // Scopes and hooks can add includes, so this can only be checked here.
+    if (
+      options.rootAlias &&
+      (mainTable.as === options.rootAlias.from ||
+        this.#isJoinAlias(options.rootAlias.from, options.include))
+    ) {
+      options.rootAlias = undefined;
+    }
+
     if (options.minifyAliases) {
       options.includeAliases ||= new Map();
       options.reservedTableAliases ||= new Set(options.includeAliases.values());
@@ -1225,7 +1229,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           include,
           { externalAs: mainTable.as, internalAs: mainTable.as },
           topLevelInfo,
-          { replacements: options.replacements, minifyAliases: options.minifyAliases },
+          {
+            replacements: options.replacements,
+            minifyAliases: options.minifyAliases,
+            rootAlias: options.rootAlias,
+          },
         );
 
         subJoinQueries = subJoinQueries.concat(joinQueries.subQuery);
@@ -1584,6 +1592,24 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       model,
       undefined,
       options,
+    );
+  }
+
+  #isJoinAlias(alias, includes, parentAlias) {
+    return Boolean(
+      includes?.some(include => {
+        if (include.separate) {
+          return false;
+        }
+
+        const as = parentAlias ? `${parentAlias}->${include.as}` : include.as;
+
+        return (
+          as === alias ||
+          (include.through && `${as}->${include.through.as}` === alias) ||
+          this.#isJoinAlias(alias, include.include, as)
+        );
+      }),
     );
   }
 
@@ -2239,6 +2265,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         minifyAliases: topLevelInfo.options.minifyAliases,
         includeAliases: topLevelInfo.options.includeAliases,
         reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        rootAlias: topLevelInfo.options.rootAlias,
       });
     }
 
@@ -2250,6 +2277,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         minifyAliases: topLevelInfo.options.minifyAliases,
         includeAliases: topLevelInfo.options.includeAliases,
         reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        rootAlias: topLevelInfo.options.rootAlias,
       });
       if (joinWhere) {
         joinOn = joinWithLogicalOperator([joinOn, joinWhere], include.or ? Op.or : Op.and);
@@ -2643,6 +2671,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           aliasesByTable: topLevelInfo.options.aliasesByTable,
           includeAliases: topLevelInfo.options.includeAliases,
           reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          rootAlias: topLevelInfo.options.rootAlias,
         },
         topInclude.through.model,
       );
@@ -2680,6 +2709,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           aliasesByTable: topLevelInfo.options.aliasesByTable,
           includeAliases: topLevelInfo.options.includeAliases,
           reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          rootAlias: topLevelInfo.options.rootAlias,
         },
         topInclude.model,
       );

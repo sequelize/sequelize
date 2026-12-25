@@ -174,6 +174,12 @@ export interface FormatWhereOptions extends Partial<BindParamOptions>, Parameter
    * ```
    */
   readonly mainAlias?: string | undefined;
+
+  /**
+   * Set by {@link Model#reload}. References to the table alias `from` are resolved to `to`,
+   * the alias of the root table.
+   */
+  readonly rootAlias?: { readonly from: string; readonly to: string } | undefined;
 }
 
 export interface ParameterOptions {
