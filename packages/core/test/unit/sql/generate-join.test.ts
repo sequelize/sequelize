@@ -103,11 +103,33 @@ describe('QueryGenerator#generateJoin', () => {
       },
     );
 
+    const CompanyCar = sequelize.define(
+      'CompanyCar',
+      {
+        carId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+          autoIncrement: true,
+        },
+        externalId: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      {
+        tableName: 'companyCar',
+      },
+    );
+
     const userTasks = User.hasMany(Task, { as: 'Tasks', foreignKey: 'userId', inverse: 'User' });
     const userCompany = User.belongsTo(Company, { as: 'Company', foreignKey: 'companyId' });
     const userProfession = User.belongsTo(Profession, {
       as: 'Profession',
       foreignKey: 'professionId',
+    });
+    const userCompanyCar = User.belongsTo(CompanyCar, {
+      as: 'CompanyCar',
+      foreignKey: { keys: ['carId', 'externalId'] },
     });
     const professionProfessionals = Profession.hasMany(User, {
       as: 'Professionals',
@@ -130,6 +152,7 @@ describe('QueryGenerator#generateJoin', () => {
       companyOwner,
       userProfession,
       userTasks,
+      userCompanyCar,
       professionProfessionals,
     };
   });
@@ -150,6 +173,43 @@ describe('QueryGenerator#generateJoin', () => {
       {
         default: 'LEFT OUTER JOIN [company] AS [Company] ON [User].[company_id] = [Company].[id]',
         oracle: `LEFT OUTER JOIN "company" "Company" ON "User"."company_id" = "Company"."id"`,
+      },
+    );
+  });
+
+  it('Generates a join query for a belongsTo association using composite foreign key', () => {
+    const { User } = vars;
+
+    expectJoin(
+      'include[0]',
+      {
+        model: User,
+        include: [vars.userCompanyCar],
+      },
+      {
+        default:
+          'LEFT OUTER JOIN [companyCar] AS [CompanyCar] ON [User].[carId] = [CompanyCar].[carId] AND [User].[externalId] = [CompanyCar].[externalId]',
+        oracle:
+          'LEFT OUTER JOIN "companyCar" "CompanyCar" ON "User"."carId" = "CompanyCar"."carId" AND "User"."externalId" = "CompanyCar"."externalId"',
+      },
+    );
+  });
+
+  it('Generates a join on every column of a composite foreign key when using groupedLimit', () => {
+    const { User } = vars;
+
+    expectJoin(
+      'include[0]',
+      {
+        model: User,
+        groupedLimit: {},
+        include: [vars.userCompanyCar],
+      },
+      {
+        default:
+          'LEFT OUTER JOIN [companyCar] AS [CompanyCar] ON [User].[carId] = [CompanyCar].[carId] AND [User].[externalId] = [CompanyCar].[externalId]',
+        oracle:
+          'LEFT OUTER JOIN "companyCar" "CompanyCar" ON "User"."carId" = "CompanyCar"."carId" AND "User"."externalId" = "CompanyCar"."externalId"',
       },
     );
   });
