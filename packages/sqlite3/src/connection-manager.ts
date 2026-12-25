@@ -1,9 +1,8 @@
+import type { AbstractSqliteConnectionOptions } from '@sequelize/abstract-sqlite';
+import { AbstractSqliteConnectionManager } from '@sequelize/abstract-sqlite';
 import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
-import { AbstractConnectionManager, ConnectionError } from '@sequelize/core';
+import { ConnectionError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import { checkFileExists } from '@sequelize/utils/node';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import * as Sqlite3 from 'sqlite3';
 import type { SqliteDialect } from './dialect.js';
 
@@ -21,23 +20,7 @@ export interface SqliteConnection extends AbstractConnection, Sqlite3.Database {
   [CLOSED_SYMBOL]?: boolean;
 }
 
-export interface SqliteConnectionOptions {
-  /**
-   * Path to the SQLite database file
-   *
-   * Special values:
-   * - ':memory:': to use a temporary in-memory database.
-   * - '': to create a temporary disk-based database.
-   *
-   * Note: temporary databases require the pool to have the following configuration:
-   * - max size: 1
-   * - idle timeout: Infinity
-   * - max uses per resource: Infinity
-   *
-   * @default 'sequelize.sqlite' in your current working directory
-   */
-  storage?: string;
-
+export interface SqliteConnectionOptions extends AbstractSqliteConnectionOptions {
   /**
    * The mode to open the database connection with.
    *
@@ -81,7 +64,7 @@ export {
   OPEN_URI,
 } from 'sqlite3';
 
-export class SqliteConnectionManager extends AbstractConnectionManager<
+export class SqliteConnectionManager extends AbstractSqliteConnectionManager<
   SqliteDialect,
   SqliteConnection
 > {
@@ -94,52 +77,13 @@ export class SqliteConnectionManager extends AbstractConnectionManager<
   }
 
   async connect(options: ConnectionOptions<SqliteDialect>): Promise<SqliteConnection> {
-    // Using ?? instead of || is important because an empty string signals to SQLite to create a temporary disk-based database.
-    const storage = options.storage ?? path.join(process.cwd(), 'sequelize.sqlite');
-    const inMemory = storage === ':memory:';
-
-    const isTemporaryStorage = inMemory || storage === '';
-    if (isTemporaryStorage) {
-      const pool = this.sequelize.pool;
-      const writePool = pool.write;
-
-      // @ts-expect-error -- PR sequelize-pool to expose `idleTimeoutMillis`
-      if (writePool.idleTimeoutMillis !== Infinity) {
-        throw new Error(`SQLite is configured to use a temporary database, but the pool is configured to close idle connections, which would lead to data loss while the application is running.
-To fix this, set the pool's idleTimeoutMillis to Infinity, or use a non-temporary database.`);
-      }
-
-      // @ts-expect-error -- PR sequelize-pool to expose `maxUsesPerResource`
-      if (writePool.maxUsesPerResource !== Infinity) {
-        // @ts-expect-error -- PR sequelize-pool to expose `maxUsesPerResource`
-        throw new Error(`SQLite is configured to use a temporary database, but the pool is configured to close connections after ${writePool.maxUsesPerResources}, which would lead to data loss while the application is running.
-To fix this, set the pool's maxUsesPerResource to Infinity, or use a non-temporary database.`);
-      }
-
-      if (writePool.maxSize !== 1) {
-        throw new Error(`SQLite is configured to use a temporary database, but the pool is configured to allow more than one connection, which would create separate temporary databases.
-To fix this, set the pool's maxSize to 1, or use a non-temporary database.`);
-      }
-
-      if (pool.read) {
-        throw new Error(`SQLite is configured to use a temporary database, but read-replication is enabled, which would read a different temporary database.
-To fix this, disable read replication, or use a non-temporary database.`);
-      }
-    }
-
     const defaultReadWriteMode = this.#lib.OPEN_READWRITE | this.#lib.OPEN_CREATE;
     const readWriteMode = options.mode ?? defaultReadWriteMode;
 
-    const storageDir = path.dirname(storage);
-
-    if (
-      !isTemporaryStorage &&
-      (readWriteMode & this.#lib.OPEN_CREATE) !== 0 &&
-      !(await checkFileExists(storageDir))
-    ) {
-      // automatic path provision for `options.storage`
-      await fs.mkdir(storageDir, { recursive: true });
-    }
+    const storage = await this.prepareStorage(
+      options,
+      (readWriteMode & this.#lib.OPEN_CREATE) !== 0,
+    );
 
     const connection = await new Promise<SqliteConnection>((resolve, reject) => {
       const connectionInstance = new this.#lib.Database(

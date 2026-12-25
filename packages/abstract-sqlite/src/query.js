@@ -9,25 +9,10 @@ import {
   UniqueConstraintError,
   ValidationErrorItem,
 } from '@sequelize/core';
-import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import { pojo } from '@sequelize/utils';
 import isEqual from 'lodash/isEqual';
-import isPlainObject from 'lodash/isPlainObject';
 import merge from 'lodash/merge';
 
-const debug = logger.debugContext('sql:sqlite3');
-
-// sqlite3 currently ignores bigint values, so we have to translate to string for now
-// There's a WIP here: https://github.com/TryGhost/node-sqlite3/pull/1501
-function stringifyIfBigint(value) {
-  if (typeof value === 'bigint') {
-    return value.toString();
-  }
-
-  return value;
-}
-
-export class SqliteQuery extends AbstractQuery {
+export class AbstractSqliteQuery extends AbstractQuery {
   getInsertIdField() {
     return 'lastID';
   }
@@ -164,86 +149,24 @@ export class SqliteQuery extends AbstractQuery {
   }
 
   async run(sql, parameters) {
-    const conn = this.connection;
     this.sql = sql;
-    const method = this.getDatabaseMethod();
-    const complete = this._logQuery(sql, debug, parameters);
+    const complete = this._logQuery(sql, this._debug, parameters);
 
-    const executeSql = async () => {
-      if (!parameters) {
-        parameters = [];
-      }
+    let response;
+    try {
+      response = await this._execute(sql, parameters);
+    } catch (error) {
+      error.sql = sql;
+      throw this.formatError(error);
+    }
 
-      if (isPlainObject(parameters)) {
-        const newParameters = pojo();
+    complete();
 
-        for (const key of Object.keys(parameters)) {
-          newParameters[`$${key}`] = stringifyIfBigint(parameters[key]);
-        }
-
-        parameters = newParameters;
-      } else {
-        parameters = parameters.map(stringifyIfBigint);
-      }
-
-      let response;
-      try {
-        if (method === 'run') {
-          response = await this.#runSeries(conn, sql, parameters);
-        } else {
-          response = await this.#allSeries(conn, sql, parameters);
-        }
-      } catch (error) {
-        error.sql = this.sql;
-        throw this.formatError(error);
-      }
-
-      complete();
-
-      return this._handleQueryResponse(response.statement, response.results);
-    };
-
-    return executeSql();
-  }
-
-  #allSeries(connection, query, parameters) {
-    return new Promise((resolve, reject) => {
-      connection.serialize(() => {
-        connection.all(query, parameters, function (err, results) {
-          if (err) {
-            reject(err);
-
-            return;
-          }
-
-          // node-sqlite3 passes the statement object as `this` to the callback
-          // eslint-disable-next-line no-invalid-this
-          resolve({ statement: this, results });
-        });
-      });
-    });
-  }
-
-  #runSeries(connection, query, parameters) {
-    return new Promise((resolve, reject) => {
-      connection.serialize(() => {
-        connection.run(query, parameters, function (err, results) {
-          if (err) {
-            reject(err);
-
-            return;
-          }
-
-          // node-sqlite3 passes the statement object as `this` to the callback
-          // eslint-disable-next-line no-invalid-this
-          resolve({ statement: this, results });
-        });
-      });
-    });
+    return this._handleQueryResponse(response.metaData, response.rows);
   }
 
   formatError(err) {
-    switch (err.code) {
+    switch (this._getErrorCode(err)) {
       case 'SQLITE_CONSTRAINT_UNIQUE':
       case 'SQLITE_CONSTRAINT_PRIMARYKEY':
       case 'SQLITE_CONSTRAINT_TRIGGER':
@@ -303,6 +226,10 @@ export class SqliteQuery extends AbstractQuery {
       default:
         return new DatabaseError(err);
     }
+  }
+
+  _getErrorCode(err) {
+    return err.code;
   }
 
   async handleShowIndexesQuery(data) {

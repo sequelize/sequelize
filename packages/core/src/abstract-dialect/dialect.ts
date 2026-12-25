@@ -279,6 +279,10 @@ export type DialectSupports = {
     changeSchema: boolean;
     changeSchemaAndTable: boolean;
   };
+  createTable: {
+    /** Whether "CREATE TABLE" can declare the unique keys of the table */
+    uniqueKeys: boolean;
+  };
   createSchema: {
     authorization: boolean;
     charset: boolean;
@@ -511,6 +515,9 @@ export abstract class AbstractDialect<
     renameTable: {
       changeSchema: true,
       changeSchemaAndTable: true,
+    },
+    createTable: {
+      uniqueKeys: true,
     },
     createSchema: {
       authorization: false,

@@ -523,7 +523,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @private
    */
   async _syncModelsWithCyclicReferences(options) {
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.add) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
@@ -575,7 +575,7 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.remove) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
