@@ -1038,7 +1038,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       if (i > 0) {
         sql += `${this.#internals.quoteTableAlias(tableNames.join(connector), options)}.`;
       } else if (typeof collection[0] === 'string' && parent) {
-        sql += `${this.quoteIdentifier(parent.name)}.`;
+        sql += `${this.quoteIdentifier(options?.tableAs || parent.name)}.`;
       }
 
       // loop through everything past i and append to the sql
