@@ -872,5 +872,127 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(result.length).to.equal(1);
       expect(result[0].name).to.equal('comment2');
     });
+
+    it('supports nested required includes that use the same alias', async function () {
+      const Category = this.sequelize.define(
+        'Category',
+        { name: DataTypes.STRING, parentId: DataTypes.INTEGER },
+        { timestamps: false },
+      );
+
+      Category.hasMany(Category, {
+        as: 'children',
+        foreignKey: 'parentId',
+        inverse: 'parent',
+        foreignKeyConstraints: false,
+      });
+
+      await this.sequelize.sync({ force: true });
+
+      const root = await Category.create({ name: 'root' });
+      const child = await Category.create({ name: 'child', parentId: root.id });
+      const grandchild = await Category.create({ name: 'grandchild', parentId: child.id });
+      await Category.create({ name: 'great-grandchild', parentId: grandchild.id });
+
+      const twoLevels = await Category.findAll({
+        include: [
+          {
+            association: 'children',
+            required: true,
+            include: [{ association: 'children', required: true }],
+          },
+        ],
+        order: [['name', 'DESC']],
+        limit: 5,
+      });
+
+      expect(twoLevels.map((category: any) => category.name)).to.deep.equal(['root', 'child']);
+      expect(twoLevels[0].children[0].children[0].name).to.equal('grandchild');
+
+      const threeLevels = await Category.findAll({
+        include: [
+          {
+            association: 'children',
+            required: true,
+            include: [
+              {
+                association: 'children',
+                required: true,
+                include: [{ association: 'children', required: true }],
+              },
+            ],
+          },
+        ],
+        limit: 5,
+      });
+
+      expect(threeLevels.map((category: any) => category.name)).to.deep.equal(['root']);
+    });
+
+    it('supports a nested required include that has the same alias as the main model', async function () {
+      const Author = this.sequelize.define(
+        'Author',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const Book = this.sequelize.define(
+        'Book',
+        { title: DataTypes.STRING },
+        { timestamps: false },
+      );
+
+      Author.hasMany(Book, { as: 'books', foreignKey: 'authorId', inverse: 'Author' });
+
+      await this.sequelize.sync({ force: true });
+
+      await Author.create({ name: 'author0' });
+      const author1 = await Author.create({ name: 'author1' });
+      await Book.create({ title: 'book', authorId: author1.id });
+
+      const result = await Author.findAll({
+        include: [
+          {
+            association: 'books',
+            required: true,
+            include: [{ association: 'Author', required: true }],
+          },
+        ],
+        order: ['name'],
+        limit: 1,
+      });
+
+      expect(result.map((author: any) => author.name)).to.deep.equal(['author1']);
+    });
+
+    it('supports a required many-to-many include whose singular alias is the name of the main model', async function () {
+      const Person = this.sequelize.define(
+        'Person',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+
+      Person.belongsToMany(Person, {
+        as: { singular: 'Person', plural: 'People' },
+        inverse: { as: { singular: 'Follower', plural: 'Followers' } },
+        through: 'Follow',
+        foreignKey: 'followerId',
+        otherKey: 'followedId',
+      });
+
+      await this.sequelize.sync({ force: true });
+
+      await Person.create({ name: 'person0' });
+      const person1 = await Person.create({ name: 'person1' });
+      const person2 = await Person.create({ name: 'person2' });
+      await person1.addPerson(person2);
+
+      const result = await Person.findAll({
+        include: [{ association: 'People', required: true }],
+        order: ['name'],
+        limit: 1,
+      });
+
+      expect(result.map((person: any) => person.name)).to.deep.equal(['person1']);
+    });
   });
 });

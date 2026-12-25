@@ -1086,7 +1086,7 @@ describe('QueryGenerator#selectQuery', () => {
           'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE ([Company].[scopeId] IN (42) AND [Users->profession].[name] = ${queryGenerator.escape('test')}) AND ` +
           'EXISTS ( SELECT [Users].[companyId] FROM [Users] AS [Users] ' +
-          'INNER JOIN [Professions] AS [profession] ON [Users].[professionId] = [profession].[id] ' +
+          'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE [Users].[companyId] = [Company].[id] ) ORDER BY [Company].[id] LIMIT 5) AS [Company];`,
         'db2 ibmi':
           'SELECT [Company].* FROM (' +
@@ -1095,7 +1095,7 @@ describe('QueryGenerator#selectQuery', () => {
           'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE ([Company].[scopeId] IN (42) AND [Users->profession].[name] = ${queryGenerator.escape('test')}) AND ` +
           'EXISTS ( SELECT [Users].[companyId] FROM [Users] AS [Users] ' +
-          'INNER JOIN [Professions] AS [profession] ON [Users].[professionId] = [profession].[id] ' +
+          'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE [Users].[companyId] = [Company].[id] ) ` +
           `ORDER BY [Company].[id] FETCH NEXT 5 ROWS ONLY) AS [Company];`,
         mssql:
@@ -1105,7 +1105,7 @@ describe('QueryGenerator#selectQuery', () => {
           'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE ([Company].[scopeId] IN (42) AND [Users->profession].[name] = ${queryGenerator.escape('test')}) AND ` +
           'EXISTS ( SELECT [Users].[companyId] FROM [Users] AS [Users] ' +
-          'INNER JOIN [Professions] AS [profession] ON [Users].[professionId] = [profession].[id] ' +
+          'INNER JOIN [Professions] AS [Users->profession] ON [Users].[professionId] = [Users->profession].[id] ' +
           `WHERE [Users].[companyId] = [Company].[id] ) ` +
           `ORDER BY [Company].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY) AS [Company];`,
         oracle:
@@ -1115,7 +1115,7 @@ describe('QueryGenerator#selectQuery', () => {
           `INNER JOIN "Professions" "Users->profession" ON "Users"."professionId" = "Users->profession"."id" ` +
           `WHERE ("Company"."scopeId" IN (42) AND "Users->profession"."name" = 'test') AND EXISTS (` +
           `SELECT "Users"."companyId" FROM "Users" "Users" ` +
-          `INNER JOIN "Professions" "profession" ON "Users"."professionId" = "profession"."id" ` +
+          `INNER JOIN "Professions" "Users->profession" ON "Users"."professionId" = "Users->profession"."id" ` +
           `WHERE "Users"."companyId" = "Company"."id"` +
           `) ORDER BY "Company"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY) "Company";`,
       },

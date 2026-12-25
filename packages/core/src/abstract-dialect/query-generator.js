@@ -1673,6 +1673,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     ) {
       includeAs.internalAs = `${parentTableName.internalAs}->${include.as}`;
       includeAs.externalAs = `${parentTableName.externalAs}.${include.as}`;
+    } else if (topLevelInfo.options.includeAliasPrefix) {
+      includeAs.internalAs = `${topLevelInfo.options.includeAliasPrefix}->${include.as}`;
+      includeAs.externalAs = `${topLevelInfo.options.includeAliasPrefix}.${include.as}`;
     }
 
     const minifiedInternalAs =
@@ -2146,6 +2149,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
+    const { includeAliasPrefix } = topLevelInfo.options;
+    if (includeAliasPrefix) {
+      asLeft = asLeft ? `${includeAliasPrefix}->${asLeft}` : includeAliasPrefix;
+    }
+
     if (!asLeft) {
       asLeft = parent.as || parent.model.name;
     } else {
@@ -2520,34 +2528,44 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const topAssociation = topInclude.association;
     topInclude.association = undefined;
 
+    // The tables of this filter have the same aliases as in the main query ("posts->user" instead of "user").
+    // Otherwise, a nested include could have the same alias as the main table of the filter,
+    // or hide the table of the outer query that the filter is compared to.
     if (topInclude.through && Object(topInclude.through.model) === topInclude.through.model) {
+      const throughAs = `${topInclude.as}->${topInclude.through.as}`;
+      const minifiedThroughAs =
+        topLevelInfo.options.minifiedAliases?.addTable(throughAs) ?? throughAs;
+      const throughInclude = _validateIncludedElements({
+        model: topInclude.through.model,
+        include: [
+          {
+            association: topAssociation.fromThroughToTarget,
+            required: true,
+            where: topInclude.where,
+            include: topInclude.include,
+          },
+        ],
+      }).include;
+      throughInclude[0].as = topInclude.as;
+
       query = this.selectQuery(
         topInclude.through.model.table,
         {
           attributes: [topInclude.through.model.primaryKeyField],
-          include: _validateIncludedElements({
-            model: topInclude.through.model,
-            include: [
-              {
-                association: topAssociation.fromThroughToTarget,
-                required: true,
-                where: topInclude.where,
-                include: topInclude.include,
-              },
-            ],
-          }).include,
+          include: throughInclude,
           model: topInclude.through.model,
           where: {
             [Op.and]: [
               new Literal(
                 [
                   `${this.quoteIdentifier(topParent.model.name)}.${this.quoteIdentifier(topAssociation.sourceKeyField || topParent.model.primaryKeyField)}`,
-                  `${this.quoteIdentifier(topInclude.through.model.name)}.${this.quoteIdentifier(topAssociation.identifierField)}`,
+                  `${this.quoteIdentifier(minifiedThroughAs, minifiedThroughAs.startsWith('%'))}.${this.quoteIdentifier(topAssociation.identifierField)}`,
                 ].join(' = '),
               ),
               topInclude.through.where,
             ],
           },
+          tableAs: minifiedThroughAs,
           includeIgnoreAttributes: false,
           minifiedAliases: topLevelInfo.options.minifiedAliases,
         },
@@ -2579,6 +2597,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             [Op.and]: [topInclude.where, new Literal(join)],
           },
           tableAs: minifiedTopIncludeAs,
+          includeAliasPrefix: topInclude.as,
           includeIgnoreAttributes: false,
           minifiedAliases: topLevelInfo.options.minifiedAliases,
         },
