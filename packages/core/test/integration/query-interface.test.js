@@ -7,7 +7,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes, QueryTypes, sql } = require('@sequelize/core');
+const { DataTypes, QueryTypes } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -333,20 +333,9 @@ describe('QueryInterface', () => {
           });
 
           it('renames a column with a CURRENT_TIMESTAMP default', async function () {
-            const Users = this.sequelize.define(
-              '_Users',
-              {
-                username: DataTypes.STRING,
-                registeredAt: {
-                  type: DataTypes.DATE(0),
-                  allowNull: false,
-                  defaultValue: sql.literal('CURRENT_TIMESTAMP'),
-                },
-              },
-              { freezeTableName: true, timestamps: false },
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `_Users` (`username` VARCHAR(255), `registeredAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
             );
-
-            await Users.sync({ force: true });
             await this.queryInterface.renameColumn('_Users', 'registeredAt', 'joinedAt');
             await this.queryInterface.insert(null, '_Users', { username: 'swen' });
 
