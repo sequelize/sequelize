@@ -4,6 +4,7 @@ on:
     branches:
       - v6
   pull_request:
+  workflow_dispatch:
 
 env:
   SEQ_DB: sequelize_test
@@ -166,9 +167,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: yarn global add node-gyp --ignore-engines
       - run: yarn install --frozen-lockfile --ignore-engines
-      # pg-native 3.8.0 uses `??`, which Node 10 cannot parse - requiring it throws a SyntaxError
-      # before any test runs. Pin the last release Node 10 can load; newer Node versions keep
-      # testing against the current one.
+      # pg-native 3.8.0+ uses syntax Node 10 cannot parse
       - run: yarn add pg-native@${{ matrix.node-version == 10 && '3.7.0' || 'latest' }} --ignore-engines
         if: matrix.native
       - name: Unit Tests
@@ -313,25 +312,43 @@ jobs:
         test-postgres,
         test-mysql-mariadb,
       ]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/v6' || github.ref == 'refs/heads/v6-beta')
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v6'
+    environment: release
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 18.x
-      - run: yarn global add node-gyp --ignore-engines
-      - run: yarn install --frozen-lockfile --ignore-engines
-      - run: npx semantic-release
-      - id: sequelize
-        uses: sdepold/github-action-get-latest-release@master
+      - run: yarn install --frozen-lockfile --ignore-engines --ignore-scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          repository: sequelize/sequelize
+          node-version: 24.x
+      - run: npm ci --prefix .github/release --ignore-scripts
+      - run: npm audit signatures --prefix .github/release
+      - name: Release
+        id: release
+        run: |
+          previous_tag="$(git tag --points-at HEAD)"
+          .github/release/node_modules/.bin/semantic-release
+          tag="$(git tag --points-at HEAD)"
+          if [ "$tag" != "$previous_tag" ]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Notify channels
+        if: steps.release.outputs.tag
         run: |
-          curl -XPOST -u "sdepold:${{ secrets.GH_TOKEN }}" -H "Accept: application/vnd.github.v3+json" -H "Content-Type: application/json" https://api.github.com/repos/sequelize/sequelize/dispatches --data '{"event_type":"Release notifier","client_payload":{"release-id": ${{ steps.sequelize.outputs.id }}}}'
-      - name: Notify docs repo
-        run: |
-          curl -XPOST -u "sdepold:${{ secrets.GH_TOKEN }}" -H "Accept: application/vnd.github.v3+json" -H "Content-Type: application/json" https://api.github.com/repos/sequelize/website/dispatches --data '{"event_type":"Build website"}'
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$release_id"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}

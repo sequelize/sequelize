@@ -1,7 +1,7 @@
 /* eslint-disable camelcase */
 /**
  * Merges all the to be released commits into the v6 branch and pushes it to the remote.
- * The push will then trigger the release process via the GitHub Action workflow.
+ * The release itself is started by running the CI workflow manually on the v6 branch.
  *
  * Main branch must be up-to-date. To be executed on the target branch.
  *
