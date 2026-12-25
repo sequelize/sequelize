@@ -17,6 +17,6 @@ export async function down({ sequelize }) {
    * Add commands to revert seed here.
    *
    * Example:
-   * await sequelize.queryInterface.bulkDelete('People', null, {});
+   * await sequelize.queryInterface.bulkDelete('People');
    */
 }
