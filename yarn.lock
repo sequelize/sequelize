@@ -2785,6 +2785,18 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@sequelize/better-sqlite3@workspace:packages/better-sqlite3":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/better-sqlite3@workspace:packages/better-sqlite3"
+  dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+    "@types/better-sqlite3": "npm:^9.6.0"
+    better-sqlite3: "npm:^13.2.0"
+  languageName: unknown
+  linkType: soft
+
 "@sequelize/cli@workspace:packages/cli":
   version: 0.0.0-use.local
   resolution: "@sequelize/cli@workspace:packages/cli"
@@ -2950,6 +2962,8 @@ __metadata:
     typedoc-plugin-missing-exports: "npm:4.1.4"
     typescript: "npm:6.0.3"
   dependenciesMeta:
+    better-sqlite3:
+      built: false
     esbuild:
       built: true
     ibm_db:
@@ -3491,6 +3505,15 @@ __metadata:
   version: 1.0.38
   resolution: "@types/argparse@npm:1.0.38"
   checksum: 10c0/4fc892da5df16923f48180da2d1f4562fa8b0507cf636b24780444fa0a1d7321d4dc0c0ecbee6152968823f5a2ae0d321b4f8c705a489bf1ae1245bdeb0868fd
+  languageName: node
+  linkType: hard
+
+"@types/better-sqlite3@npm:^9.6.0":
+  version: 9.6.0
+  resolution: "@types/better-sqlite3@npm:9.6.0"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10c0/630273028a281addb0df36d204d0edcd0ab000f55ed89fdc742536a6ead4d4404287ebfb1714f5c58ec2f08fd508baf810e1d8f093ff9d480b9f3fb6495d141a
   languageName: node
   linkType: hard
 
@@ -4671,6 +4694,16 @@ __metadata:
   version: 4.0.0
   resolution: "before-after-hook@npm:4.0.0"
   checksum: 10c0/9f8ae8d1b06142bcfb9ef6625226b5e50348bb11210f266660eddcf9734e0db6f9afc4cb48397ee3f5ac0a3728f3ae401cdeea88413f7bed748a71db84657be2
+  languageName: node
+  linkType: hard
+
+"better-sqlite3@npm:^13.2.0":
+  version: 13.2.0
+  resolution: "better-sqlite3@npm:13.2.0"
+  dependencies:
+    node-addon-api: "npm:^8.0.0"
+    node-gyp: "npm:latest"
+  checksum: 10c0/b1073206f9fcc73ff31300c90805a71ade2b93b5c43cc2db7117f3f3decd82c9991018f8ffbe58f57310b6b037bb4a6d0986b32e5c3b1266be71410e8fa148ad
   languageName: node
   linkType: hard
 
