@@ -451,6 +451,21 @@ describe('Model#reload', () => {
       });
     }
 
+    it('can order by a model attribute of an instance loaded through an include', async () => {
+      const user = await vars.User.findOne({
+        include: [{ association: 'posts', include: ['venue'] }],
+        rejectOnEmpty: true,
+      });
+      const post = user.posts![0];
+
+      await vars.Post.update({ city: 'Gouda' }, { where: { id: post.id } });
+
+      // @ts-expect-error -- model attributes are not part of the "order" typings
+      await post.reload({ order: [[vars.Post.getAttributes().city, 'ASC']] });
+
+      expect(post.city).to.equal('Gouda');
+    });
+
     it('resolves the full alias of an instance included more than one level deep', async () => {
       const venue = await vars.Venue.findOne({ rejectOnEmpty: true });
       await vars.Post.update({ venueId: venue.id }, { where: {} });
