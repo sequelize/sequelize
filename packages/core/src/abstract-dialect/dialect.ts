@@ -106,6 +106,11 @@ export type DialectSupports = {
   isolationLevels: boolean;
   connectionTransactionMethods: boolean;
   settingIsolationLevelDuringTransaction: boolean;
+  /**
+   * Whether REPEATABLE READ transactions fail immediately when they insert a unique value
+   * that another open transaction already inserted, instead of waiting for that transaction.
+   */
+  repeatableReadFailsOnConcurrentInsert: boolean;
   startTransaction: {
     useBegin: boolean;
     readOnly: boolean;
@@ -370,6 +375,7 @@ export abstract class AbstractDialect<
     isolationLevels: true,
     connectionTransactionMethods: false,
     settingIsolationLevelDuringTransaction: true,
+    repeatableReadFailsOnConcurrentInsert: false,
     startTransaction: {
       useBegin: false,
       readOnly: false,
