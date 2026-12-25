@@ -3,6 +3,7 @@
 const { expect } = require('chai');
 const { DataTypes, Deferrable, Model, UniqueConstraintError } = require('@sequelize/core');
 const isEqual = require('lodash/isEqual');
+const sinon = require('sinon');
 const { getTestDialect, getTestDialectTeaser, sequelize } = require('../support');
 
 const dialect = getTestDialect();
@@ -689,6 +690,116 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(bFks[0].referencedTableName).to.eq('As');
     expect(bFks[0].referencedColumnNames).to.deep.eq(['id']);
     expect(bFks[0].columnNames).to.deep.eq(['aId']);
+  });
+
+  describe('with cyclic associations', () => {
+    // mssql refuses cyclic references unless ON DELETE and ON UPDATE is set to NO ACTION
+    const noAction = dialect === 'mssql' ? { onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } : null;
+
+    function defineCyclicModels(attributes) {
+      const User = sequelize.define('User', { ...attributes }, { timestamps: false });
+      const Team = sequelize.define('Team', {}, { timestamps: false });
+
+      User.belongsTo(Team, { as: 'mainTeam', foreignKey: { name: 'mainTeamId', ...noAction } });
+      Team.belongsTo(User, { as: 'owner', foreignKey: { name: 'ownerId', ...noAction } });
+
+      return { User, Team };
+    }
+
+    async function getForeignKeyColumns(model) {
+      const constraints = await sequelize.queryInterface.showConstraints(model, {
+        constraintType: 'FOREIGN KEY',
+      });
+
+      return constraints.flatMap(constraint => constraint.columnNames).sort();
+    }
+
+    it('keeps columns that are not in the model if alter is not set', async () => {
+      const { User: OldUser } = defineCyclicModels({ legacy: DataTypes.STRING });
+      await sequelize.sync();
+      await OldUser.create({ legacy: 'value' });
+
+      const { Team, User } = defineCyclicModels();
+      await sequelize.sync();
+
+      expect(await sequelize.queryInterface.describeTable(User)).to.have.property('legacy');
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('respects the drop option of alter', async () => {
+      defineCyclicModels({ legacy: DataTypes.STRING });
+      await sequelize.sync();
+
+      const { User } = defineCyclicModels({ added: DataTypes.STRING });
+      await sequelize.sync({ alter: { drop: false } });
+
+      const columns = await sequelize.queryInterface.describeTable(User);
+      expect(columns).to.have.property('legacy');
+      expect(columns).to.have.property('added');
+    });
+
+    it('alters existing tables if alter is true', async () => {
+      defineCyclicModels({ legacy: DataTypes.STRING });
+      await sequelize.sync();
+
+      const { Team, User } = defineCyclicModels({ added: DataTypes.STRING });
+      await sequelize.sync({ alter: true });
+
+      const columns = await sequelize.queryInterface.describeTable(User);
+      expect(columns).not.to.have.property('legacy');
+      expect(columns).to.have.property('added');
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('can add a column that references a new table', async () => {
+      sequelize.define('User', {}, { timestamps: false });
+      await sequelize.sync();
+
+      const { Team, User } = defineCyclicModels();
+      await sequelize.sync({ alter: true });
+
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('adds foreign keys to primary key columns', async () => {
+      const { Team, User } = defineCyclicModels();
+      const Membership = sequelize.define('Membership', {}, { timestamps: false });
+      User.belongsToMany(Team, {
+        through: Membership,
+        foreignKey: 'userId',
+        otherKey: 'teamId',
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Membership)).to.deep.eq(['teamId', 'userId']);
+    });
+
+    it('runs each sync hook once and returns the instance', async () => {
+      const { User } = defineCyclicModels();
+      const hooks = {
+        beforeSync: sinon.spy(),
+        afterSync: sinon.spy(),
+        afterBulkSync: sinon.spy(),
+      };
+
+      User.hooks.addListener('beforeSync', hooks.beforeSync);
+      User.hooks.addListener('afterSync', hooks.afterSync);
+      const removeListener = sequelize.hooks.addListener('afterBulkSync', hooks.afterBulkSync);
+
+      try {
+        expect(await sequelize.sync()).to.eq(sequelize);
+      } finally {
+        removeListener();
+      }
+
+      expect(hooks.beforeSync).to.have.been.calledOnce;
+      expect(hooks.afterSync).to.have.been.calledOnce;
+      expect(hooks.afterBulkSync).to.have.been.calledOnce;
+    });
   });
 
   // TODO: sqlite3's foreign_key_list pragma does not return the DEFERRABLE status of the column
