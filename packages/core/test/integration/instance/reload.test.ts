@@ -6,7 +6,7 @@ import type {
   InferCreationAttributes,
   NonAttribute,
 } from '@sequelize/core';
-import { DataTypes, InstanceError, Model } from '@sequelize/core';
+import { DataTypes, InstanceError, Model, Op, sql } from '@sequelize/core';
 import { Attribute, BelongsTo, HasMany, NotNull, Table } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import { describe } from 'mocha';
@@ -362,6 +362,181 @@ describe('Model#reload', () => {
 
       expect(foo.bars).to.be.ok;
       expect(foo.bars![0].name).to.equal('bar');
+    });
+  });
+
+  context('instances loaded through an include', () => {
+    setResetMode('destroy');
+
+    const vars = beforeAll2(async () => {
+      class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+        declare id: CreationOptional<number>;
+
+        declare posts?: NonAttribute<Post[]>;
+      }
+
+      class Post extends Model<InferAttributes<Post>, InferCreationAttributes<Post>> {
+        declare id: CreationOptional<number>;
+
+        @Attribute(DataTypes.STRING)
+        declare city: string | null;
+
+        @BelongsTo(() => User, { foreignKey: 'userId', inverse: { as: 'posts', type: 'hasMany' } })
+        declare user?: NonAttribute<User>;
+
+        declare userId: number | null;
+
+        @BelongsTo(() => Venue, 'venueId')
+        declare venue?: NonAttribute<Venue | null>;
+
+        declare venueId: number | null;
+      }
+
+      class Venue extends Model<InferAttributes<Venue>, InferCreationAttributes<Venue>> {
+        declare id: CreationOptional<number>;
+
+        @Attribute(DataTypes.STRING)
+        declare city: string | null;
+
+        @BelongsTo(() => User, 'ownerId')
+        declare owner?: NonAttribute<User | null>;
+
+        declare ownerId: number | null;
+      }
+
+      class Node extends Model<InferAttributes<Node>, InferCreationAttributes<Node>> {
+        declare id: CreationOptional<number>;
+
+        @HasMany(() => Node, { foreignKey: 'parentId', inverse: { as: 'parent' } })
+        declare children?: NonAttribute<Node[]>;
+
+        declare parent?: NonAttribute<Node | null>;
+
+        declare parentId: number | null;
+      }
+
+      sequelize.addModels([User, Post, Venue, Node]);
+      await sequelize.sync({ force: true });
+
+      return { User, Post, Venue, Node };
+    });
+
+    beforeEach(async () => {
+      const user = await vars.User.create();
+      await vars.Post.create({ city: 'Utrecht', userId: user.id });
+      await vars.Venue.create({ city: 'Utrecht' });
+    });
+
+    for (const [name, on] of [
+      ['sql.col', { city: sql.col('posts.city') }],
+      ['Op.col', { city: { [Op.col]: 'posts.city' } }],
+      ['sql.fn', { city: sql.fn('trim', sql.col('posts.city')) }],
+    ] as const) {
+      it(`resolves the include alias in a nested "on" using ${name}`, async () => {
+        const user = await vars.User.findOne({
+          include: [{ association: 'posts', include: [{ association: 'venue', on }] }],
+          rejectOnEmpty: true,
+        });
+        const post = user.posts![0];
+
+        await vars.Venue.update({ city: 'Gouda' }, { where: { city: 'Utrecht' } });
+        await vars.Post.update({ city: 'Gouda' }, { where: { id: post.id } });
+
+        // reloading twice ensures the alias is not lost by the first reload
+        await post.reload();
+        await post.reload({ order: [['city', 'ASC']] });
+
+        expect(post.city).to.equal('Gouda');
+        expect(post.venue?.city).to.equal('Gouda');
+      });
+    }
+
+    it('resolves the full alias of an instance included more than one level deep', async () => {
+      const venue = await vars.Venue.findOne({ rejectOnEmpty: true });
+      await vars.Post.update({ venueId: venue.id }, { where: {} });
+
+      const user = await vars.User.findOne({
+        include: [
+          {
+            association: 'posts',
+            include: [
+              {
+                association: 'venue',
+                include: [
+                  {
+                    association: 'owner',
+                    on: { id: { [Op.ne]: sql.col('posts->venue.id') } },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const loadedVenue = user.posts![0].venue!;
+
+      await loadedVenue.reload();
+
+      expect(loadedVenue.city).to.equal('Utrecht');
+    });
+
+    it('can reload when a nested include has the same alias as the instance', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+      await Node.create({ parentId: child.id });
+
+      const loaded = await Node.findByPk(root.id, {
+        include: [{ association: 'children', include: [{ association: 'children' }] }],
+        rejectOnEmpty: true,
+      });
+      const loadedChild = loaded.children![0];
+
+      await loadedChild.reload();
+
+      expect(loadedChild.children).to.have.length(1);
+    });
+
+    it('keeps the model name as the alias of a separate include', async () => {
+      const user = await vars.User.findOne({
+        include: [
+          {
+            association: 'posts',
+            separate: true,
+            include: [{ association: 'venue', on: { city: sql.col('Post.city') } }],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const post = user.posts![0];
+
+      await post.reload();
+
+      expect(post.venue?.city).to.equal('Utrecht');
+    });
+
+    it('does not pass the include alias on to separate includes', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+
+      const loaded = await Node.findByPk(child.id, {
+        include: [
+          {
+            association: 'parent',
+            include: [{ association: 'children', separate: true, include: ['parent'] }],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const parent = loaded.parent!;
+
+      await parent.reload();
+
+      expect(parent.children).to.have.length(1);
     });
   });
 });
