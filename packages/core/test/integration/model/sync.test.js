@@ -4,7 +4,12 @@ const { expect } = require('chai');
 const { DataTypes, Deferrable, Model, UniqueConstraintError } = require('@sequelize/core');
 const isEqual = require('lodash/isEqual');
 const sinon = require('sinon');
-const { getTestDialect, getTestDialectTeaser, sequelize } = require('../support');
+const {
+  createSequelizeInstance,
+  getTestDialect,
+  getTestDialectTeaser,
+  sequelize,
+} = require('../support');
 
 const dialect = getTestDialect();
 
@@ -820,6 +825,35 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
       expect(await getForeignKeyColumns(Settings)).to.deep.eq(['team_id']);
     });
+
+    it('supports a cascading foreign key to the same table', async () => {
+      const { User } = defineCyclicModels();
+      User.belongsTo(User, {
+        as: 'manager',
+        foreignKey: { name: 'managerId', onDelete: 'CASCADE' },
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId', 'managerId']);
+    });
+
+    if (sequelize.dialect.supports.searchPath) {
+      it('does not add foreign keys again if the search path contains the tables', async () => {
+        await sequelize.createSchema('tenant');
+        const tenantSequelize = createSequelizeInstance({ prependSearchPath: true });
+        const User = tenantSequelize.define('User', {}, { timestamps: false });
+        const Team = tenantSequelize.define('Team', {}, { timestamps: false });
+        User.belongsTo(Team, { as: 'mainTeam', foreignKey: 'mainTeamId' });
+        Team.belongsTo(User, { as: 'owner', foreignKey: 'ownerId' });
+
+        await tenantSequelize.sync({ searchPath: 'tenant' });
+        await tenantSequelize.sync({ searchPath: 'tenant' });
+
+        const table = { tableName: User.table.tableName, schema: 'tenant' };
+        expect(await getForeignKeyColumns(table)).to.deep.eq(['mainTeamId']);
+      });
+    }
 
     it('runs each sync hook once and returns the instance', async () => {
       const { User } = defineCyclicModels();

@@ -1,4 +1,4 @@
-import type { Sequelize, SyncOptions } from '@sequelize/core';
+import type { DataType, Sequelize, SyncOptions } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -56,6 +56,8 @@ describe('Sequelize#sync', () => {
 
   async function syncAndGetForeignKeyQueries(instance: Sequelize, options?: SyncOptions) {
     const stub = sinon.stub(instance, 'queryRaw').resolves([[], 0]);
+    // @ts-expect-error -- not typed
+    sinon.stub(instance.queryInterface, 'ensureEnums').resolves();
     await instance.sync(options);
 
     return stub
@@ -118,6 +120,27 @@ describe('Sequelize#sync', () => {
     expect(queries.find(query => query.includes('ownerId'))).to.include(
       `REFERENCES ${sequelize.queryGenerator.quoteTable(User)} `,
     );
+  });
+
+  it('supports ENUM columns with a foreign key in cyclic models', async () => {
+    async function getRoleQueries(type: DataType) {
+      const cyclicSequelize = createSequelizeInstance();
+      const User = cyclicSequelize.define('User', {
+        role: { type, references: { table: 'Roles', key: 'name' } },
+      });
+      const Team = cyclicSequelize.define('Team');
+      User.belongsTo(Team, { foreignKey: 'teamId' });
+      Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+      const queries = await syncAndGetForeignKeyQueries(cyclicSequelize);
+
+      return queries.filter(query => query.includes('Roles'));
+    }
+
+    const queries = await getRoleQueries(DataTypes.ENUM('admin', 'member'));
+
+    expect(queries).to.have.length(1);
+    expect(queries).to.deep.eq(await getRoleQueries(DataTypes.STRING));
   });
 
   it('limits the referential actions of cyclic models in the order of the attributes', async () => {

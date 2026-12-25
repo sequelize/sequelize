@@ -141,6 +141,29 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   }
 
   /**
+   * Tables in the default schema are created without a schema in their name, so the search path decides where they end up.
+   * {@link tableExists} only looks in the default schema.
+   *
+   * @param {object} tableName
+   * @param {object} [options] Query options
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async _tableExistsInSearchPath(tableName, options) {
+    const { dialect } = this.sequelize;
+    if (!dialect.supports.searchPath || tableName.schema !== dialect.getDefaultSchema()) {
+      return false;
+    }
+
+    const [row] = await this.sequelize.query('SELECT current_schema() AS "schema"', {
+      ...options,
+      type: QueryTypes.SELECT,
+    });
+
+    return this.tableExists({ ...tableName, schema: row.schema }, options);
+  }
+
+  /**
    * Adds the foreign keys that were left out by the `withoutForeignKeyConstraints` option of {@link createTable}.
    *
    * @param {object} tableName The table that was created for the model
@@ -150,13 +173,23 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
    */
   async _addForeignKeys(tableName, model, options) {
     const isInOtherSchema = tableName.schema !== model.table.schema;
+    // changeColumnQuery drops the type of a foreign key, but cannot do that for every type (such as ENUM)
+    const type = this.sequelize.normalizeDataType(DataTypes.INTEGER);
     const columns = pojo();
     for (const [attributeName, attribute] of model.modelDefinition.physicalAttributes) {
       if (attribute.references) {
-        const { columnName, onDelete, onUpdate, references, type, unique } = isInOtherSchema
+        const { columnName, Model, onDelete, onUpdate, references, unique } = isInOtherSchema
           ? this.#internals.withReferencesSchema(attribute, tableName.schema)
           : attribute;
-        columns[attributeName] = { columnName, onDelete, onUpdate, references, type, unique };
+        columns[attributeName] = {
+          columnName,
+          Model,
+          onDelete,
+          onUpdate,
+          references,
+          type,
+          unique,
+        };
       }
     }
 
