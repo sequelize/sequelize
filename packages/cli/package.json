@@ -4,15 +4,15 @@
   },
   "bugs": "https://github.com/sequelize/sequelize/issues",
   "dependencies": {
-    "@inquirer/checkbox": "^5.2.7",
-    "@inquirer/confirm": "^6.3.4",
-    "@inquirer/input": "^5.1.8",
-    "@inquirer/select": "^5.2.7",
-    "@oclif/core": "^5.1.9",
-    "@oclif/plugin-help": "^7.0.5",
+    "@inquirer/checkbox": "^5.3.2",
+    "@inquirer/confirm": "^6.4.2",
+    "@inquirer/input": "^5.2.2",
+    "@inquirer/select": "^5.3.2",
+    "@oclif/core": "^5.1.18",
+    "@oclif/plugin-help": "^7.0.13",
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
-    "ansis": "^4.4.0",
+    "ansis": "^4.6.0",
     "cosmiconfig": "^10.0.1",
     "umzug": "^3.8.3",
     "zod": "^4.6.7"
@@ -24,10 +24,10 @@
     "@types/chai": "5.2.3",
     "@types/mocha": "10.0.10",
     "chai": "6.3.0",
-    "concurrently": "10.0.6",
+    "concurrently": "10.1.0",
     "mocha": "12.0.3",
-    "oclif": "6.0.10",
-    "rimraf": "6.1.3"
+    "oclif": "6.0.20",
+    "rimraf": "6.1.5"
   },
   "engines": {
     "node": "^22.18.0 || >=24.0.0"
