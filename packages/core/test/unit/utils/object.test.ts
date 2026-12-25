@@ -100,6 +100,15 @@ describe('removeUndefined & removeNullish', () => {
     expect(value).to.deep.equal(original);
   });
 
+  it('drops the __proto__ key', () => {
+    const value = JSON.parse('{ "__proto__": { "a": 1 }, "b": 2 }');
+
+    for (const result of [removeUndefined(value), removeNullish(value)]) {
+      expect(Object.keys(result)).to.deep.equal(['b']);
+      expect(Object.getPrototypeOf(result)).to.equal(Object.prototype);
+    }
+  });
+
   it('includes inherited properties', () => {
     const value = Object.assign(Object.create({ a: 1, b: undefined }), { c: 2 });
 

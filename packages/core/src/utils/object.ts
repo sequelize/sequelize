@@ -214,7 +214,9 @@ type NoNullishField<T> = { [P in keyof T]: Exclude<T[P], null | undefined> };
 function omitBy<T extends {}>(obj: T, shouldOmit: (value: unknown) => boolean): Partial<T> {
   const keys: PropertyKey[] = Object.getOwnPropertySymbols(obj);
   for (const key in obj) {
-    keys.push(key);
+    if (key !== '__proto__') {
+      keys.push(key);
+    }
   }
 
   return Object.fromEntries(
