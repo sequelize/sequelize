@@ -17,6 +17,7 @@ import { Blob } from 'node:buffer';
 import {
   allowDeprecationsInSuite,
   beforeAll2,
+  getTestDialect,
   isOracleJSONConstraintsSupported,
   sequelize,
   setResetMode,
@@ -25,6 +26,7 @@ import {
 dayjs.extend(DayjsTimezone);
 
 const dialect = sequelize.dialect;
+const dialectName = getTestDialect();
 
 enum TestEnum {
   A = 'A',
@@ -64,7 +66,7 @@ describe('DataTypes', () => {
     });
 
     // TODO: add length check constraint in sqlite
-    if (dialect.name !== 'sqlite3') {
+    if (dialectName !== 'sqlite3') {
       it('throws if the string is too long', async () => {
         await expect(
           vars.User.create({
@@ -135,7 +137,7 @@ describe('DataTypes', () => {
     });
 
     it('accepts strings', async () => {
-      if (dialect.name === 'oracle') {
+      if (dialectName === 'oracle') {
         const expected = await getRawBytesForOracle(vars.User, 'binaryStringAttr', 'abc');
         await testSimpleInOut(vars.User, 'binaryStringAttr', 'abc', expected as any);
       } else {
@@ -145,7 +147,7 @@ describe('DataTypes', () => {
 
     it('is deserialized as a string when DataType is not specified', async () => {
       const expected =
-        dialect.name === 'oracle'
+        dialectName === 'oracle'
           ? await getRawBytesForOracle(vars.User, 'binaryStringAttr', 'abc')
           : 'abc';
 
@@ -180,9 +182,9 @@ describe('DataTypes', () => {
     });
 
     // TODO: add length check constraint in sqlite
-    if (dialect.name !== 'sqlite3') {
+    if (dialectName !== 'sqlite3') {
       const maxValue =
-        dialect.name === 'oracle'
+        dialectName === 'oracle'
           ? '10000000000' // too long for RAW(5), max is 0xFFFFFFFFFF
           : '123456'; // too long for other dialects
 
@@ -303,7 +305,7 @@ describe('DataTypes', () => {
     });
 
     it('serialize/deserializes strings', async () => {
-      if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
         // mysql trims CHAR columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
         await testSimpleInOut(vars.User, 'charAttr', '12345 ', '12345');
@@ -321,7 +323,7 @@ describe('DataTypes', () => {
     });
 
     it('is deserialized as a string when DataType is not specified', async () => {
-      if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
         // mysql trims CHAR columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
         await testSimpleInOutRaw(vars.User, 'charAttr', '12345 ', '12345');
@@ -376,7 +378,7 @@ describe('DataTypes', () => {
       return { User };
     });
 
-    if (dialect.name === 'oracle') {
+    if (dialectName === 'oracle') {
       // When string is inserted to CHAR.BINARY(internally RAW column is used), it is stored as binary.
       // For 'abc', We see it is written as [0x0A, 0xBC] but not [0x61, 0x62, 0x63].
       // ' 1234' -> [0x20, 0x31, 0x32, 0x33, 0x34].
@@ -403,7 +405,7 @@ describe('DataTypes', () => {
     } else {
       it('is serialized/deserialized as strings', async () => {
         // mysql does not pad columns, unless PAD_CHAR_TO_FULL_LENGTH is true
-        if (dialect.name === 'db2') {
+        if (dialectName === 'db2') {
           await testSimpleInOut(vars.User, 'binaryCharAttr', '1234', '1234 ');
         } else {
           await testSimpleInOut(vars.User, 'binaryCharAttr', '1234', '1234');
@@ -413,7 +415,7 @@ describe('DataTypes', () => {
       it('is deserialized as a string when DataType is not specified', async () => {
         // mysql does not pad columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
-        if (dialect.name === 'db2') {
+        if (dialectName === 'db2') {
           await testSimpleInOutRaw(vars.User, 'binaryCharAttr', Buffer.from(' 234'), ' 234 ');
         } else {
           await testSimpleInOutRaw(vars.User, 'binaryCharAttr', Buffer.from(' 234'), ' 234');
@@ -586,14 +588,14 @@ describe('DataTypes', () => {
       await expect(vars.User.create({ booleanAttr: Buffer.from([]) })).to.be.rejected;
     });
 
-    if (dialect.name === 'mysql' || dialect.name === 'sqlite3' || dialect.name === 'mariadb') {
+    if (dialectName === 'mysql' || dialectName === 'sqlite3' || dialectName === 'mariadb') {
       // MySQL uses TINYINT(1). We can't know if the value is a boolean if the DataType is not specified.
       // SQLite: sqlite3 does not tell us which type a column is, so we can't know if the value is a boolean.
       it('is deserialized as a number when DataType is not specified', async () => {
         await testSimpleInOutRaw(vars.User, 'booleanAttr', true, 1);
         await testSimpleInOutRaw(vars.User, 'booleanAttr', false, 0);
       });
-    } else if (dialect.name === 'oracle') {
+    } else if (dialectName === 'oracle') {
       // Oracle uses CHAR(1).
       it('is deserialized as a char string when DataType is not specified', async () => {
         await testSimpleInOutRaw(vars.User, 'booleanAttr', true, '1');
@@ -800,7 +802,8 @@ describe('DataTypes', () => {
       it('is deserialized as a string when DataType is not specified', async () => {
         // oracle dialect returns BigInt as JS number by default in raw sql mode
         // unless its overwritten by fetchTypeHandler.
-        const expected = dialect.name === 'oracle' ? 123 : '123';
+        // SQLite does not tell us which type a column is, so only unsafe integers are returned as strings.
+        const expected = ['oracle', 'sqlite3'].includes(dialectName) ? 123 : '123';
 
         await testSimpleInOutRaw(vars.User, 'bigintAttr', 123n, expected);
       });
@@ -1037,7 +1040,7 @@ describe('DataTypes', () => {
       await expect(vars.User.create({ decimalAttr: 'abc' })).to.be.rejected;
     });
 
-    if (dialect.name === 'sqlite3' || dialect.name === 'oracle') {
+    if (dialectName === 'sqlite3' || dialectName === 'oracle') {
       // sqlite3 doesn't give us a way to do sql type-based parsing, *and* returns bigints as js numbers.
       // this behavior is undesired but is still tested against to ensure we update this test when this is finally fixed.
       //
@@ -1084,19 +1087,19 @@ describe('DataTypes', () => {
         vars.User,
         'decimalAttr',
         123.4,
-        dialect.name === 'mssql' ? '123.4' : '123.40',
+        dialectName === 'mssql' ? '123.4' : '123.40',
       );
       await testSimpleInOut(
         vars.User,
         'decimalAttr',
         123n,
-        dialect.name === 'mssql' ? '123' : '123.00',
+        dialectName === 'mssql' ? '123' : '123.00',
       );
       await testSimpleInOut(
         vars.User,
         'decimalAttr',
         '123.4',
-        dialect.name === 'mssql' ? '123.4' : '123.40',
+        dialectName === 'mssql' ? '123.4' : '123.40',
       );
       await testSimpleInOut(vars.User, 'decimalAttr', '123.451', '123.45');
     });
@@ -1114,7 +1117,7 @@ describe('DataTypes', () => {
     it('does not lose precision', async () => {
       // FIXME: Tedious parses Decimal as a JS number, which loses precision.
       //  https://github.com/tediousjs/tedious/issues/678
-      if (dialect.name === 'mssql') {
+      if (dialectName === 'mssql') {
         return;
       }
 
@@ -1158,7 +1161,7 @@ describe('DataTypes', () => {
         vars.User,
         'decimalAttr',
         123n,
-        dialect.name === 'mssql' ? '123' : '123.00',
+        dialectName === 'mssql' ? '123' : '123.00',
       );
     });
   });
@@ -1247,14 +1250,14 @@ describe('DataTypes', () => {
         vars.User,
         'dateAttr',
         '2022-01-01T00:00:00Z',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '2022-01-01 00:00:00.000+00'
           : // sqlite decided to have a weird format that is not ISO 8601 compliant
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '2022-01-01 00:00:00.000 +00:00'
-            : dialect.name === 'db2'
+            : dialectName === 'db2'
               ? '2022-01-01 00:00:00.000000+00'
-              : dialect.name === 'oracle'
+              : dialectName === 'oracle'
                 ? new Date('2022-01-01T00:00:00Z') // For oracle, DATE columns are fetched as js dates for raw sql.
                 : '2022-01-01 00:00:00+00',
       );
@@ -1294,7 +1297,7 @@ describe('DataTypes', () => {
 
     it('clamps to specified precision', async () => {
       // sqlite and oracle do not support restricting the precision
-      if (dialect.name !== 'sqlite3' && dialect.name !== 'oracle') {
+      if (dialectName !== 'sqlite3' && dialectName !== 'oracle') {
         await testSimpleInOut(
           vars.User,
           'dateMinPrecisionAttr',
@@ -1309,7 +1312,7 @@ describe('DataTypes', () => {
         );
 
         // Date is also used for inserting, so we also lose precision during insert.
-        if (dialect.name === 'mysql' || dialect.name === 'mariadb' || dialect.name === 'db2') {
+        if (dialectName === 'mysql' || dialectName === 'mariadb' || dialectName === 'db2') {
           await testSimpleInOutRaw(
             vars.User,
             'dateMaxPrecisionAttr',
@@ -1394,7 +1397,7 @@ describe('DataTypes', () => {
       }
     });
 
-    if (dialect.name === 'oracle') {
+    if (dialectName === 'oracle') {
       // Date columns are always fetched as js dates for raw sql.
       it(`is deserialized as a date when DataType is not specified`, async () => {
         await testSimpleInOutRaw(
@@ -1450,10 +1453,10 @@ describe('DataTypes', () => {
         vars.User,
         'timeMinPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '04:05:06.000'
           : // sqlite3 does not support restricting the precision of TIME
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '04:05:06.123456'
             : '04:05:06',
       );
@@ -1462,10 +1465,10 @@ describe('DataTypes', () => {
         vars.User,
         'timeTwoPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '04:05:06.120'
           : // sqlite3 does not support restricting the precision of TIME
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '04:05:06.123456'
             : '04:05:06.12',
       );
@@ -1476,7 +1479,7 @@ describe('DataTypes', () => {
         vars.User,
         'timeMaxPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql' ? '04:05:06.123' : '04:05:06.123456',
+        dialectName === 'mssql' ? '04:05:06.123' : '04:05:06.123456',
       );
     });
   });
@@ -1521,7 +1524,7 @@ describe('DataTypes', () => {
 
   describe('UUID default values', () => {
     beforeAll2(async () => {
-      if (dialect.name === 'postgres') {
+      if (dialectName === 'postgres') {
         await sequelize.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"');
       }
     });
@@ -1696,7 +1699,7 @@ describe('DataTypes', () => {
   for (const jsonTypeName of ['JSON', 'JSONB'] as const) {
     const JsonType = DataTypes[jsonTypeName];
     describe(`DataTypes.${jsonTypeName}`, () => {
-      if (dialect.name === 'oracle') {
+      if (dialectName === 'oracle') {
         before(async function checkOracleVersionForJSONSupport(this: Mocha.Context) {
           return (async () => {
             if (!(await isOracleJSONConstraintsSupported())) {
@@ -1771,7 +1774,7 @@ describe('DataTypes', () => {
 
       it('produces the right DataType in the database', async () => {
         const table = await sequelize.queryInterface.describeTable(vars.User.table);
-        switch (dialect.name) {
+        switch (dialectName) {
           // mssql & sqlite use text columns with CHECK constraints
           case 'mssql':
             expect(table.jsonStr.type).to.equal('NVARCHAR(MAX)');
@@ -1822,8 +1825,8 @@ describe('DataTypes', () => {
       //
       // Oracle JSON is BLOB column and it returns Buffer for raw sql.
       // When native JSON support is added, this can be removed.
-      if (dialect.name !== 'mariadb' && dialect.name !== 'oracle') {
-        if (dialect.name === 'mssql' || dialect.name === 'sqlite3') {
+      if (dialectName !== 'mariadb' && dialectName !== 'oracle') {
+        if (dialectName === 'mssql' || dialectName === 'sqlite3') {
           // MSSQL: does not have a JSON type, so we can't parse it if our DataType is not specified.
           // SQLite: sqlite3 does not tell us the type of a column, we cannot parse based on it.
           it(`is deserialized as a JSON string value when DataType is not specified`, async () => {

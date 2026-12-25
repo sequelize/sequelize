@@ -7,7 +7,7 @@ const { DataTypes, Op } = require('@sequelize/core');
 const Support = require('../support');
 const sinon = require('sinon');
 
-const dialectName = Support.sequelize.dialect.name;
+const dialectName = Support.getTestDialect();
 
 describe('Model.count', () => {
   context('test-shared models', () => {

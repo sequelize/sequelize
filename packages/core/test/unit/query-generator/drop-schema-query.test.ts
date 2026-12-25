@@ -1,7 +1,7 @@
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import { expectsql, getTestDialect, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support';
 
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 const notSupportedError = new Error(`Schemas are not supported in ${dialectName}.`);
 

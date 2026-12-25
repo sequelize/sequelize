@@ -1,6 +1,6 @@
-import { expectsql, getTestDialect, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support';
 
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 const notSupportedError = new Error(`Schemas are not supported in ${dialectName}.`);
 

@@ -197,7 +197,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
   describe('getDialect', () => {
     allowDeprecationsInSuite(['SEQUELIZE0031']);
     it('returns the defined dialect', function () {
-      expect(this.sequelize.getDialect()).to.equal(dialect);
+      expect(this.sequelize.getDialect()).to.equal(this.sequelize.dialect.name);
     });
   });
 

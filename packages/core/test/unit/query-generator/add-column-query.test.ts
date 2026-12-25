@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support';
 
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 describe('QueryGenerator#addColumnQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
