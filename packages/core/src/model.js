@@ -50,6 +50,7 @@ import {
 } from './model-internals';
 import { ModelTypeScript } from './model-typescript';
 import { Op } from './operators';
+import { IsolationLevel } from './transaction';
 import { intersects } from './utils/array';
 import {
   noDoubleNestedGroup,
@@ -2009,7 +2010,17 @@ ${associationOwner._getAssociationDebugList()}`);
 
     try {
       // TODO: use managed sequelize.transaction() instead
-      transaction = await this.sequelize.startUnmanagedTransaction(options);
+      transaction = await this.sequelize.startUnmanagedTransaction(
+        internalTransaction && this.sequelize.dialect.supports.repeatableReadFailsOnConcurrentInsert
+          ? {
+              ...options,
+              isolationLevel:
+                options.isolationLevel ??
+                this.sequelize.options.isolationLevel ??
+                IsolationLevel.READ_COMMITTED,
+            }
+          : options,
+      );
       options.transaction = transaction;
 
       const found = await this.findOne(options);
