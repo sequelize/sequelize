@@ -1,9 +1,9 @@
 import type { ReferentialAction } from '@sequelize/core';
 import { DataTypes, Deferrable } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { getTestDialect, sequelize } from '../support';
 
-const dialect = sequelize.dialect.name;
+const dialect = getTestDialect();
 
 describe('Sequelize#drop', () => {
   it('supports dropping cyclic associations', async () => {

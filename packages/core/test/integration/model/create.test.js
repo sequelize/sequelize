@@ -212,7 +212,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
     });
 
-    if (!['sqlite3', 'mssql', 'db2', 'ibmi'].includes(current.dialect.name)) {
+    if (!['sqlite3', 'mssql', 'db2', 'ibmi'].includes(dialectName)) {
       it('should not deadlock with no existing entries and no outer transaction', async function () {
         const User = this.customSequelize.define('User', {
           email: {

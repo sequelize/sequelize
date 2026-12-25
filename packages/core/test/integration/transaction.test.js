@@ -896,7 +896,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       };
 
       await expect(Promise.all([newTransactionFunc(), newTransactionFunc()])).to.be.rejectedWith(
-        'SQLITE_BUSY: database is locked',
+        'database is locked',
       );
     });
   }

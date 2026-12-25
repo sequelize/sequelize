@@ -1,10 +1,10 @@
 import { AbstractQuery } from '@sequelize/core';
 
 export interface SqliteQueryMetadata {
-  /** The rowid of the last inserted row */
-  lastID: number;
+  /** The rowid of the last inserted row, if the query does not return rows. A string if it is not a safe integer. */
+  lastID?: number | string;
   /** The number of rows changed by the query */
-  changes: number;
+  changes?: number;
 }
 
 export interface SqliteQueryResponse {

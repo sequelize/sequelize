@@ -8,6 +8,7 @@ module.exports = {
     'packages/mariadb',
     'packages/mssql',
     'packages/mysql',
+    'packages/node-sqlite',
     'packages/oracle',
     'packages/postgres',
     'packages/snowflake',

@@ -191,6 +191,7 @@ Before starting any work, try to run the tests locally in order to be sure your 
 
 ```
 yarn nx run @sequelize/core:test-sqlite3
+yarn nx run @sequelize/core:test-node-sqlite
 ```
 
 Then, if you want to run tests for another dialect, assuming you've set it up as written on section 3, run the corresponding command:
@@ -227,6 +228,7 @@ Run it for the dialect of your choice using one of the following commands:
 - `npm run sscce-mysql` / `yarn sscce-mysql`
 - `npm run sscce-postgres` / `yarn sscce-postgres`
 - `npm run sscce-sqlite3` / `yarn sscce-sqlite3`
+- `npm run sscce-node-sqlite` / `yarn sscce-node-sqlite`
 - `npm run sscce-mssql` / `yarn sscce-mssql`
 - `npm run sscce-db2` / `yarn sscce-db2`
 
@@ -256,6 +258,8 @@ We use a simple conventional commits convention:
   - `mysql`
   - `mariadb`
   - `sqlite3`
+  - `node-sqlite`
+  - `abstract-sqlite`
   - `mssql`
   - `db2`
   - `ibmi`

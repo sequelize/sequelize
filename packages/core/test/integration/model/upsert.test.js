@@ -4,12 +4,13 @@ const { expect } = require('chai');
 const {
   beforeEach2,
   createSingleTestSequelizeInstance,
+  getTestDialect,
   sequelize,
   useFakeTimers,
 } = require('../support');
 const { DataTypes, Sequelize, sql } = require('@sequelize/core');
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   before(function () {

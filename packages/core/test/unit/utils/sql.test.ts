@@ -9,6 +9,7 @@ import {
   createSequelizeInstance,
   expectPerDialect,
   expectsql,
+  getTestDialect,
   sequelize,
   toHaveProperties,
   toMatchSql,
@@ -18,7 +19,7 @@ const { list } = sqlTag;
 
 const dialect = sequelize.dialect;
 
-const supportsNamedParameters = ['sqlite3', 'mssql'].includes(dialect.name);
+const supportsNamedParameters = ['sqlite3', 'mssql'].includes(getTestDialect());
 const endsCommentAtCarriageReturn = ['postgres', 'mssql'].includes(dialect.name);
 
 describe('mapBindParameters', () => {
@@ -452,7 +453,7 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
-  if (dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     for (const identifier of ['[a"b]', '[a--b]', '[a $id b]']) {
       it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
         const sql = `SELECT ${identifier}, $id`;
@@ -907,7 +908,7 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
-  if (dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     for (const identifier of ['[a"b]', '[a--b]', '[a :id b]']) {
       it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
         const sql = `SELECT ${identifier}, :id`;
@@ -1317,7 +1318,7 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
     });
   }
 
-  if (dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     for (const identifier of ['[a"b]', '[a--b]', '[a ? b]']) {
       it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
         const sql = `SELECT ${identifier}, ?`;

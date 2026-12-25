@@ -2,7 +2,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model, sql } from '@sequelize/core';
 import { Attribute, Default, HasMany, PrimaryKey, Unique } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../../support';
+import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;
@@ -374,7 +374,7 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     expect(readings.map(({ id }) => id)).to.deep.equal([null, second.id]);
   });
 
-  if (sequelize.dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     it('does not choose between two instances if the database skipped a null value', async () => {
       const Member = sequelize.define('Member', {
         name: { type: DataTypes.STRING, unique: true },

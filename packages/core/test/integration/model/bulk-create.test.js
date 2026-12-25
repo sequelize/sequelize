@@ -5,12 +5,13 @@ const sinon = require('sinon');
 const {
   beforeEach2,
   createMultiTransactionalTestSequelizeInstance,
+  getTestDialect,
   sequelize,
 } = require('../support');
 const { AggregateError, col, DataTypes, Op } = require('@sequelize/core');
 
 const dialect = sequelize.dialect;
-const dialectName = dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   beforeEach(async function () {
