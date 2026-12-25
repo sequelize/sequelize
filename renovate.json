@@ -41,6 +41,5 @@
     }
   ],
   "rangeStrategy": "bump",
-  "labels": ["no-autoupdate"],
   "postUpdateOptions": ["yarnDedupeHighest"]
 }
