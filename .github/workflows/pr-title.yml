@@ -28,6 +28,7 @@ jobs:
             docs
             meta
           scopes: |
+            abstract-sqlite
             cli
             core
             db2

@@ -29,7 +29,7 @@ import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/uti
 import { defaultValueSchemable } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { randomBytes } from 'node:crypto';
-import type { SqliteDialect } from './dialect.js';
+import type { AbstractSqliteDialect } from './dialect.js';
 import { SqliteQueryGeneratorInternal } from './query-generator.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
@@ -45,7 +45,7 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
   readonly #internals: SqliteQueryGeneratorInternal;
 
   constructor(
-    dialect: SqliteDialect,
+    dialect: AbstractSqliteDialect,
     internals: SqliteQueryGeneratorInternal = new SqliteQueryGeneratorInternal(dialect),
   ) {
     super(dialect, internals);
