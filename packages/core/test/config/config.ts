@@ -1,3 +1,4 @@
+import { BetterSqlite3Dialect } from '@sequelize/better-sqlite3';
 import type { ConnectionOptions, Options } from '@sequelize/core';
 import { Db2Dialect } from '@sequelize/db2';
 import { IBMiDialect } from '@sequelize/db2-ibmi';
@@ -19,6 +20,11 @@ export function getSqliteDatabasePath(name: string): string {
 }
 
 const { env } = process;
+
+const SQLITE_DIALECTS: Record<string, unknown> = {
+  'better-sqlite3': BetterSqlite3Dialect,
+  'node-sqlite': NodeSqliteDialect,
+};
 
 export interface DialectConfigs {
   mssql: Options<MsSqlDialect>;
@@ -110,9 +116,7 @@ export const CONFIG: DialectConfigs = {
   },
 
   sqlite3: {
-    dialect: (env.DIALECT === 'node-sqlite'
-      ? NodeSqliteDialect
-      : SqliteDialect) as typeof SqliteDialect,
+    dialect: (SQLITE_DIALECTS[env.DIALECT || ''] ?? SqliteDialect) as typeof SqliteDialect,
     storage: getSqliteDatabasePath('default.sqlite'),
   },
 
