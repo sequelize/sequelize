@@ -752,8 +752,11 @@ describe('QueryGenerator#createTableQuery', () => {
       );
     });
 
-    for (const field of ['myColumn', { name: 'myColumn' }]) {
-      it(`with a unique index on a field that is also unique (${typeof field} field)`, () => {
+    for (const [index, constraintName] of [
+      [{ fields: ['myColumn'], name: 'myIndex' }, 'myIndex'],
+      [{ fields: [{ name: 'myColumn' }] }, 'my_table_my_column_unique'],
+    ] as const) {
+      it(`with a unique index on a field that is also unique (${constraintName})`, () => {
         expectsql(
           () =>
             queryGenerator.createTableQuery(
@@ -762,7 +765,7 @@ describe('QueryGenerator#createTableQuery', () => {
               // oracle converts unique indexes to unique keys
               {
                 uniqueKeys: { otherIndex: { fields: ['otherColumn'] } },
-                indexes: [{ unique: true, fields: [field], name: 'myIndex' }],
+                indexes: [{ unique: true, ...index }],
               } as Parameters<typeof queryGenerator.createTableQuery>[2],
             ),
           {
@@ -778,7 +781,7 @@ describe('QueryGenerator#createTableQuery', () => {
               'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, UNIQUE "otherIndex" ("otherColumn"));',
             db2: 'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE NOT NULL, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"));',
             ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn")); END`,
-            oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"), CONSTRAINT "myIndex" UNIQUE ("myColumn"))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
+            oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"), CONSTRAINT "${constraintName}" UNIQUE ("myColumn"))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
           },
         );
       });
