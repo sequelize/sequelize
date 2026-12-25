@@ -229,6 +229,13 @@ export class MariaDbQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
+          // The values of the key are joined with "-", which they can also contain themselves.
+          // What remains after the values of the other columns is the value of the last column.
+          const columnCount = uniqueKey.fields.length;
+          if (values.length > columnCount) {
+            values.push(values.splice(columnCount - 1).join('-'));
+          }
+
           fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
