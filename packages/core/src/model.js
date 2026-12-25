@@ -115,6 +115,14 @@ const validQueryKeywords = new Set([
   'indexHints',
   'groupedLimit',
   'maxExecutionTimeHintMs',
+  'replacements',
+  'bind',
+  'retry',
+  'nest',
+  'instance',
+  'mapToModel',
+  'fieldMap',
+  'supportsSearchPath',
 ]);
 
 // List of attributes that should not be implicitly passed into subqueries/includes.

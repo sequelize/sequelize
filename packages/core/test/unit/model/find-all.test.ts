@@ -52,6 +52,30 @@ describe('Model._warnOnInvalidOptions', () => {
     expect(loggerSpy.called).to.equal(false);
   });
 
+  it('Does not warn the user if they use a model attribute without a where clause that shares its name with a raw query option', () => {
+    const User = sequelize.define('User', {
+      replacements: 'string',
+      bind: 'string',
+      retry: 'string',
+      nest: 'boolean',
+      instance: 'string',
+      mapToModel: 'boolean',
+      fieldMap: 'string',
+      supportsSearchPath: 'boolean',
+    });
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
+      replacements: {},
+      bind: {},
+      retry: { max: 1 },
+      nest: true,
+      instance: null,
+      mapToModel: true,
+      fieldMap: {},
+      supportsSearchPath: false,
+    });
+    expect(loggerSpy.called).to.equal(false);
+  });
+
   it('Does not warn the user if they use valid query options', () => {
     const User = sequelize.define('User', { order: 'string' });
     (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
