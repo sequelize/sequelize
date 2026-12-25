@@ -359,7 +359,7 @@ export class OracleQuery extends AbstractQuery {
     if (this.model) {
       const modelDefinition = this.model.modelDefinition;
       result = result.map(row => {
-        const parsedRow = {};
+        const parsedRow = { ...row };
         for (const key of Object.keys(row)) {
           let value = row[key];
           if (modelDefinition.rawAttributes[key] && modelDefinition.rawAttributes[key].type) {

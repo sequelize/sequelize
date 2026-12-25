@@ -1005,7 +1005,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   jsonPathExtractionQuery(column, path) {
     const quotedColumn = this.isIdentifierQuoted(column) ? column : this.quoteIdentifier(column);
 
-    const paths = path.map(subPath => {
+    const paths = path.map(segment => {
+      const subPath = String(segment);
+
       return /\D/.test(subPath) ? this.addTicks(subPath, '"') : subPath;
     });
 
