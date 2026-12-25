@@ -53,6 +53,7 @@ import {
 } from './model-internals';
 import { ModelTypeScript } from './model-typescript';
 import { Op } from './operators';
+import { IsolationLevel } from './transaction';
 import { intersects } from './utils/array';
 import {
   noDoubleNestedGroup,
@@ -1564,6 +1565,9 @@ ${associationOwner._getAssociationDebugList()}`);
         const map = await include.association.get(results, {
           ...omit(options, nonCascadingOptions),
           ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
+          // The scope of the included model has already been merged into the include options,
+          // so the association must not apply the default scope of its target on top of it.
+          scope: false,
         });
 
         for (const result of results) {
@@ -2004,12 +2008,19 @@ ${associationOwner._getAssociationDebugList()}`);
     setTransactionFromCls(options, this.sequelize);
 
     const internalTransaction = !options.transaction;
+    const useReadCommitted =
+      internalTransaction &&
+      this.sequelize.dialect.supports.repeatableReadFailsOnConcurrentInsert &&
+      options.isolationLevel === undefined &&
+      this.sequelize.options.isolationLevel === undefined;
     let values;
     let transaction;
 
     try {
       // TODO: use managed sequelize.transaction() instead
-      transaction = await this.sequelize.startUnmanagedTransaction(options);
+      transaction = await this.sequelize.startUnmanagedTransaction(
+        useReadCommitted ? { ...options, isolationLevel: IsolationLevel.READ_COMMITTED } : options,
+      );
       options.transaction = transaction;
 
       const found = await this.findOne(options);
@@ -2070,7 +2081,7 @@ ${associationOwner._getAssociationDebugList()}`);
         const otherCreated = await this.findOne(
           defaults(
             {
-              transaction: internalTransaction ? null : transaction,
+              transaction: internalTransaction && !useReadCommitted ? null : transaction,
             },
             options,
           ),
@@ -3321,29 +3332,6 @@ Instead of specifying a Model, either:
     }
 
     const modelDefinition = this.modelDefinition;
-    const attributeDefs = modelDefinition.attributes;
-
-    if (Array.isArray(fields)) {
-      fields = fields.map(attributeName => {
-        const attributeDef = attributeDefs.get(attributeName);
-        if (attributeDef && attributeDef.columnName !== attributeName) {
-          return attributeDef.columnName;
-        }
-
-        return attributeName;
-      });
-    } else if (fields && typeof fields === 'object') {
-      fields = Object.keys(fields).reduce((rawFields, attributeName) => {
-        const attributeDef = attributeDefs.get(attributeName);
-        if (attributeDef && attributeDef.columnName !== attributeName) {
-          rawFields[attributeDef.columnName] = fields[attributeName];
-        } else {
-          rawFields[attributeName] = fields[attributeName];
-        }
-
-        return rawFields;
-      }, {});
-    }
 
     this._injectScope(options);
     this._optionsMustContainWhere(options);
@@ -3359,8 +3347,8 @@ Instead of specifying a Model, either:
 
     const where = { ...options.where };
 
-    // A plain object whose keys are the fields to be incremented and whose values are
-    // the amounts to be incremented by.
+    // A plain object whose keys are the attributes to be incremented and whose values are
+    // the amounts to be incremented by. The query generator maps them to column names.
     let incrementAmountsByField = {};
     if (Array.isArray(fields)) {
       incrementAmountsByField = {};
@@ -3368,9 +3356,9 @@ Instead of specifying a Model, either:
         incrementAmountsByField[field] = options.by;
       }
     } else {
-      // If the `fields` argument is not an array, then we assume it already has the
-      // form necessary to be placed directly in the `incrementAmountsByField` variable.
-      incrementAmountsByField = fields;
+      // If the `fields` argument is not an array, then we assume it already has the form
+      // necessary for `incrementAmountsByField`. Copy it: the version is added to it below.
+      incrementAmountsByField = { ...fields };
     }
 
     // If optimistic locking is enabled, we can take advantage that this is an
@@ -3384,8 +3372,7 @@ Instead of specifying a Model, either:
 
     const updatedAtAttrName = modelDefinition.timestampAttributeNames.updatedAt;
     if (!options.silent && updatedAtAttrName && !incrementAmountsByField[updatedAtAttrName]) {
-      const columnName = modelDefinition.getColumnName(updatedAtAttrName);
-      extraAttributesToBeUpdated[columnName] =
+      extraAttributesToBeUpdated[updatedAtAttrName] =
         this._getDefaultTimestamp(updatedAtAttrName) || new Date();
     }
 

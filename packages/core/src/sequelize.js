@@ -826,13 +826,25 @@ Sequelize.prototype.QueryTypes = Sequelize.QueryTypes = QueryTypes;
  */
 Sequelize.prototype.Validator = Sequelize.Validator = Validator;
 
-Sequelize.Model = Model;
+/**
+ * Lazy getters avoid a TDZ error from the circular `model.js`/`sequelize.js` import.
+ * See https://github.com/sequelize/sequelize/issues/18558
+ */
+for (const [name, getValue] of [
+  ['Model', () => Model],
+  ['BelongsToAssociation', () => BelongsToAssociation],
+  ['HasOneAssociation', () => HasOneAssociation],
+  ['HasManyAssociation', () => HasManyAssociation],
+  ['BelongsToManyAssociation', () => BelongsToManyAssociation],
+]) {
+  Object.defineProperty(Sequelize, name, {
+    configurable: true,
+    enumerable: true,
+    get: getValue,
+  });
+}
 
 Sequelize.AbstractQueryInterface = AbstractQueryInterface;
-Sequelize.BelongsToAssociation = BelongsToAssociation;
-Sequelize.HasOneAssociation = HasOneAssociation;
-Sequelize.HasManyAssociation = HasManyAssociation;
-Sequelize.BelongsToManyAssociation = BelongsToManyAssociation;
 
 Sequelize.DataTypes = DataTypes;
 for (const dataTypeName in DataTypes) {
