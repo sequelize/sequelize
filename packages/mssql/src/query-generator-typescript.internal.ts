@@ -220,7 +220,7 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
     if (!type || type === 'CHECK') {
       sources.push(
         joinSQLFragments([
-          `SELECT [name] AS constraintName, [type_desc] AS constraintType, [parent_object_id] AS constraintTableId, null AS columnNames, null as referencedTableSchema, null AS referencedTableName`,
+          `SELECT [name] AS constraintName, [type_desc] AS constraintType, [parent_object_id] AS constraintTableId, CAST(null AS sysname) AS columnNames, null as referencedTableSchema, null AS referencedTableName`,
           `, null AS referencedColumnNames, null AS deleteAction, null AS updateAction, [definition], null AS column_id FROM sys.check_constraints c`,
         ]),
       );
