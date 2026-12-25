@@ -8,6 +8,7 @@ import {
   merge,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import {
+  camelize,
   pluralize,
   singularize,
   underscoredIf,
@@ -31,6 +32,19 @@ describe('Utils', () => {
       it("doesn't underscore if second param is false", () => {
         expect(underscoredIf('fooBar', false)).to.equal('fooBar');
       });
+    });
+  });
+
+  describe('camelize', () => {
+    it('returns lower camel case', () => {
+      expect(camelize('foo_bar')).to.equal('fooBar');
+      expect(camelize('Foo-Bar')).to.equal('fooBar');
+    });
+
+    it('does not throw on a trailing separator', () => {
+      expect(camelize('id_')).to.equal('id');
+      expect(camelize('foo_bar-')).to.equal('fooBar');
+      expect(camelize('foo__bar_')).to.equal('fooBar');
     });
   });
 
