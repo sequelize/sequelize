@@ -43,6 +43,7 @@ function mapBindParametersAndReplacements(
   let currentDollarStringTagName = null;
   let isString = false;
   let isColumn = false;
+  let isDoubleQuoted = false;
   let previousSliceEnd = 0;
   let isSingleLineComment = false;
   let isCommentBlock = false;
@@ -63,6 +64,17 @@ function mapBindParametersAndReplacements(
       if (char === `'` && (!stringIsBackslashEscapable || !isBackslashEscaped(sqlString, i - 1))) {
         isString = false;
         stringIsBackslashEscapable = false;
+      }
+
+      continue;
+    }
+
+    if (isDoubleQuoted) {
+      if (
+        char === '"' &&
+        (!dialect.canBackslashEscape() || !isBackslashEscaped(sqlString, i - 1))
+      ) {
+        isDoubleQuoted = false;
       }
 
       continue;
@@ -103,6 +115,11 @@ function mapBindParametersAndReplacements(
 
     if (char === dialect.TICK_CHAR_LEFT) {
       isColumn = true;
+      continue;
+    }
+
+    if (char === '"') {
+      isDoubleQuoted = true;
       continue;
     }
 

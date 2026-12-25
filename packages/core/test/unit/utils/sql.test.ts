@@ -383,6 +383,31 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   });
 
+  it('does not consider the token to be a bind parameter if it is in a double-quoted string or identifier', () => {
+    const { sql } = mapBindParameters(`SELECT "it's $id" FROM users WHERE id = $id`, dialect);
+
+    expectsql(sql, {
+      default: `SELECT "it's $id" FROM users WHERE id = ?`,
+      postgres: `SELECT "it's $id" FROM users WHERE id = $1`,
+      sqlite3: `SELECT "it's $id" FROM users WHERE id = $id`,
+      mssql: `SELECT "it's $id" FROM users WHERE id = @id`,
+      oracle: `SELECT "it's $id" FROM users WHERE id = :1`,
+    });
+  });
+
+  if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+    it('considers \\ to escape the next character in double-quoted strings', () => {
+      const { sql } = mapBindParameters(
+        `SELECT "a \\" $id" FROM users WHERE id = $id AND name = "\\\\" AND age = $id`,
+        dialect,
+      );
+
+      expect(sql).to.equal(
+        `SELECT "a \\" $id" FROM users WHERE id = ? AND name = "\\\\" AND age = ?`,
+      );
+    });
+  }
+
   it('does not consider the token to be a bind parameter if it is in string but a previous comment included a string delimiter', () => {
     const { sql } = mapBindParameters(
       `
@@ -739,6 +764,30 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   });
 
+  it('does not consider the token to be a replacement if it is in a double-quoted string or identifier', () => {
+    const sql = injectReplacements(`SELECT "it's :id" FROM users WHERE id = :id`, dialect, {
+      id: 1,
+    });
+
+    expectsql(sql, {
+      default: `SELECT "it's :id" FROM users WHERE id = 1`,
+    });
+  });
+
+  if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+    it('considers \\ to escape the next character in double-quoted strings', () => {
+      const sql = injectReplacements(
+        `SELECT "a \\" :id" FROM users WHERE id = :id AND name = "\\\\" AND age = :id`,
+        dialect,
+        { id: 1 },
+      );
+
+      expect(sql).to.equal(
+        `SELECT "a \\" :id" FROM users WHERE id = 1 AND name = "\\\\" AND age = 1`,
+      );
+    });
+  }
+
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(
       `
@@ -1012,6 +1061,14 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
         SELECT * FROM users -- WHERE id = ?
         WHERE id = 1
       `,
+    });
+  });
+
+  it('does not consider the token to be a replacement if it is in a double-quoted string or identifier', () => {
+    const sql = injectReplacements(`SELECT "what's ? " FROM users WHERE id = ?`, dialect, [1]);
+
+    expectsql(sql, {
+      default: `SELECT "what's ? " FROM users WHERE id = 1`,
     });
   });
 
