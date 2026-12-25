@@ -985,8 +985,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               const jsonAttribute = previousModelDefinition.attributes.get(itemSplit[0]);
               if (jsonAttribute.type instanceof DataTypes.JSON) {
                 // just quote identifiers for now
+                // the main model (index 0) is selected under "tableAs" if one is set
+                const tableName = (index === 0 && options?.tableAs) || previousModel.name;
                 const identifier = this.quoteIdentifiers(
-                  `${previousModel.name}.${jsonAttribute.columnName}`,
+                  `${tableName}.${jsonAttribute.columnName}`,
                 );
 
                 // get path
@@ -1050,7 +1052,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     if (collection._modelAttribute) {
-      return `${this.quoteTable(collection.Model.name)}.${this.quoteIdentifier(collection.fieldName)}`;
+      const isMainModel = collection.Model.getInitialModel() === parent?.getInitialModel();
+      const tableName = (isMainModel && options?.tableAs) || collection.Model.name;
+
+      return `${this.quoteTable(tableName)}.${this.quoteIdentifier(collection.fieldName)}`;
     }
 
     if (collection instanceof BaseSqlExpression) {
