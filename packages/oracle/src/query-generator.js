@@ -280,7 +280,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
               return field;
             }
 
-            return field.attribute;
+            return field.attribute ?? field.name;
           });
 
           // Now we have to be sure that the constraint isn't already declared in uniqueKeys
