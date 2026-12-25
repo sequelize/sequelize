@@ -137,6 +137,7 @@ export function createSequelizeInstance<Dialect extends AbstractDialect = Abstra
   const sequelizeOptions = defaults(options, config, {
     // the test suite was written before CLS was turned on by default.
     disableClsTransactions: true,
+    minifyAliases: Boolean(process.env.SEQ_MINIFY_ALIASES),
   } as const);
 
   if (dialectName === 'postgres') {

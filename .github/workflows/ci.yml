@@ -280,7 +280,7 @@ jobs:
     needs: [unit-test, test-typings]
     env:
       DIALECT: ${{ matrix.native && 'postgres-native' || 'postgres' }}
-      SEQ_PG_MINIFY_ALIASES: ${{ matrix.minify-aliases && '1' || '' }}
+      SEQ_MINIFY_ALIASES: ${{ matrix.minify-aliases && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1574,12 +1574,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   aliasGrouping(field, model, tableName, options) {
     const src = Array.isArray(field) ? field[0] : field;
 
-    return this.quote(
-      this._getAliasForField(tableName, src, options) || src,
-      model,
-      undefined,
-      options,
-    );
+    const isColumn = model?.modelDefinition?.columns.has(src);
+    const alias = isColumn ? null : this._getAliasForField(tableName, src, options);
+
+    return this.quote(alias || src, model, undefined, options);
   }
 
   escapeAttributes(attributes, options, mainTableAs) {
@@ -2202,9 +2200,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
 
         // Check for potential aliased JOIN condition
-        joinOn =
-          this._getAliasForField(tableName, attrNameLeft, topLevelInfo.options) ||
-          `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
+        const alias = this._getAliasForField(tableName, attrNameLeft, topLevelInfo.options);
+        joinOn = alias
+          ? this.quoteIdentifier(alias)
+          : `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
 
         if (topLevelInfo.subQuery) {
           const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(columnNameLeft)}`;
@@ -2218,9 +2217,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const joinSource = `${asLeft.replaceAll('->', '.')}.${attrNameLeft}`;
 
         // Check for potential aliased JOIN condition
-        joinOn =
-          this._getAliasForField(asLeft, joinSource, topLevelInfo.options) ||
-          this.quoteIdentifier(joinSource);
+        joinOn = this.quoteIdentifier(
+          this._getAliasForField(asLeft, joinSource, topLevelInfo.options) || joinSource,
+        );
       }
     }
 

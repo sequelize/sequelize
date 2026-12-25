@@ -385,7 +385,8 @@ export class OracleQuery extends AbstractQuery {
     if (this.model) {
       const modelDefinition = this.model.modelDefinition;
       result = result.map(row => {
-        return mapValues(row, (value, key) => {
+        return mapValues(row, (value, columnAlias) => {
+          const key = this.options.aliasesMapping?.get(columnAlias) ?? columnAlias;
           if (modelDefinition.rawAttributes[key] && modelDefinition.rawAttributes[key].type) {
             let typeid = modelDefinition.rawAttributes[key].type.toLocaleString();
             if (modelDefinition.rawAttributes[key].type.getDataTypeId() === 'JSON') {

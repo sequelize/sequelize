@@ -2302,6 +2302,61 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       });
     });
 
+    it('quotes minified aliases in join conditions', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Author = localSequelize.define(
+        'Author',
+        {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            autoIncrement: true,
+            columnName: 'author_id',
+          },
+        },
+        { timestamps: false },
+      );
+      const Book = localSequelize.define('Book', {}, { timestamps: false });
+
+      Author.hasMany(Book, { as: 'books', foreignKey: 'authorId' });
+
+      const options = _validateIncludedElements({
+        model: Author,
+        attributes: [['author_id', 'id']],
+        include: [{ association: Author.associations.books, attributes: ['id'] }],
+        limit: 1,
+        minifyAliases: true,
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Author.table, options, Author);
+
+      const quote = (identifier: string) =>
+        localSequelize.queryGenerator.quoteIdentifier(identifier);
+
+      expect(sql).to.include(`ON ${quote('_0')} = ${quote('books')}.${quote('authorId')}`);
+    });
+
+    it('groups by the column when a minified alias has the same name', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SIGN', col('duration')), 'duration']],
+          group: ['duration'],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SIGN([duration]) AS [_0] FROM [Projects] AS [Project] GROUP BY [duration];',
+        oracle: 'SELECT SIGN("duration") AS "_0" FROM "Projects" "Project" GROUP BY "duration";',
+      });
+    });
+
     if (maxTableAliasLength < Number.MAX_SAFE_INTEGER) {
       it('does not minify a table alias at the dialect limit', () => {
         const sql = selectWithAliasOfLength(maxTableAliasLength);
