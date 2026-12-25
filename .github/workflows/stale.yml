@@ -76,15 +76,3 @@ jobs:
           days-before-pr-close: 14
           any-of-issue-labels: 'invalid'
           any-of-pr-labels: 'invalid'
-      - name: Print outputs (stale-bug)
-        env:
-          OUTPUTS: ${{ join(steps.stale-bug.outputs.*, ',') }}
-        run: echo "$OUTPUTS"
-      - name: Print outputs (stale-feature)
-        env:
-          OUTPUTS: ${{ join(steps.stale-feature.outputs.*, ',') }}
-        run: echo "$OUTPUTS"
-      - name: Print outputs (invalid)
-        env:
-          OUTPUTS: ${{ join(steps.invalid.outputs.*, ',') }}
-        run: echo "$OUTPUTS"
