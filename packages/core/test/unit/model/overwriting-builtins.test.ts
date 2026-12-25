@@ -78,6 +78,35 @@ describe('Model', () => {
     expect(user.nonAttribute).to.eq('def');
   });
 
+  it('makes attributes take priority over class properties for every instance of a bulkBuild', () => {
+    class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+      id: CreationOptional<number> = 10;
+      firstName: string = 'abc';
+      nonAttribute: NonAttribute<string> = 'def';
+    }
+
+    User.init(
+      {
+        id: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+          autoIncrement: true,
+        },
+        firstName: {
+          type: DataTypes.STRING,
+          allowNull: false,
+        },
+      },
+      { sequelize },
+    );
+
+    const users = User.bulkBuild([{ firstName: 'Zoe' }, { firstName: 'Ada' }]);
+
+    expect(users.map(user => Object.hasOwn(user, 'firstName'))).to.deep.equal([false, false]);
+    expect(users.map(user => user.firstName)).to.deep.equal(['Zoe', 'Ada']);
+    expect(users.map(user => user.nonAttribute)).to.deep.equal(['def', 'def']);
+  });
+
   it('makes associations take priority over class properties defined on the model', () => {
     // This is the same issue as above, but for associations
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
