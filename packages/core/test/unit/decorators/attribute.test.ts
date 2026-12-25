@@ -373,6 +373,28 @@ describe(`@Attribute legacy decorator`, () => {
     });
   }
 
+  it('inherits references to a model', () => {
+    class DummyModel extends Model {}
+
+    abstract class BaseUser extends Model<InferAttributes<BaseUser>> {
+      @Attribute({
+        type: DataTypes.INTEGER,
+        references: DummyModel,
+      })
+      declare dummyId: number;
+    }
+
+    class User extends BaseUser {}
+
+    sequelize.addModels([DummyModel, User]);
+
+    // model should not be cloned
+    expect(User.modelDefinition.rawAttributes.dummyId.references).to.equal(DummyModel);
+    expect(User.modelDefinition.attributes.get('dummyId')!.references).to.deep.equal({
+      table: DummyModel.table,
+    });
+  });
+
   it('inherits attributes from multiple levels', () => {
     abstract class RootUser extends Model<InferAttributes<RootUser>> {
       @Attribute(DataTypes.STRING)
