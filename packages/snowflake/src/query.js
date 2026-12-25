@@ -9,11 +9,6 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import map from 'lodash/map';
-import mapKeys from 'lodash/mapKeys';
-import reduce from 'lodash/reduce';
-import zipObject from 'lodash/zipObject';
 
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
@@ -128,25 +123,23 @@ export class SnowflakeQuery extends AbstractQuery {
           attrsMap[attrName.toLowerCase()] = attrName;
         }
 
-        data = data.map(data =>
-          reduce(
-            data,
-            (prev, value, key) => {
-              if (value !== undefined && attrsMap[key]) {
-                prev[attrsMap[key]] = value;
-                delete prev[key];
-              }
-
-              return prev;
-            },
-            data,
-          ),
-        );
+        for (const row of data) {
+          for (const key of Object.keys(row)) {
+            const value = row[key];
+            if (value !== undefined && attrsMap[key]) {
+              row[attrsMap[key]] = value;
+              delete row[key];
+            }
+          }
+        }
       }
 
-      this.options.fieldMap = mapKeys(this.options.fieldMap, (v, k) => {
-        return k.toUpperCase();
-      });
+      this.options.fieldMap = Object.fromEntries(
+        Object.entries(this.options.fieldMap ?? {}).map(([key, value]) => [
+          key.toUpperCase(),
+          value,
+        ]),
+      );
 
       return this.handleSelectQuery(data);
     }
@@ -220,13 +213,13 @@ export class SnowflakeQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -237,7 +230,7 @@ export class SnowflakeQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
       }
@@ -287,7 +280,7 @@ export class SnowflakeQuery extends AbstractQuery {
       return acc;
     }, {});
 
-    return map(data, item => ({
+    return Object.values(data).map(item => ({
       primary: item.Key_name === 'PRIMARY',
       fields: item.fields,
       name: item.Key_name,

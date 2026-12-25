@@ -3,7 +3,6 @@
 import { Op, QueryTypes } from '@sequelize/core';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import intersection from 'lodash/intersection';
 import { MsSqlQueryInterfaceTypescript } from './query-interface-typescript.internal.js';
 
 /**
@@ -68,7 +67,7 @@ export class MsSqlQueryInterface extends MsSqlQueryInterfaceTypescript {
 
     const attributes = Object.keys(insertValues);
     for (const index of uniqueColumnNames) {
-      if (intersection(attributes, index).length === index.length) {
+      if (index.every(field => attributes.includes(field))) {
         where = {};
         for (const field of index) {
           where[field] = insertValues[field];

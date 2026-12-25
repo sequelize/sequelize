@@ -5,11 +5,7 @@ import { CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-sem
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import each from 'lodash/each';
-import isEmpty from 'lodash/isEmpty';
-import isPlainObject from 'lodash/isPlainObject';
-import map from 'lodash/map';
-import reduce from 'lodash/reduce';
+import { isPlainObject } from '@sequelize/utils';
 import { ENUM } from './_internal/data-types-overrides.js';
 import { PostgresQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 import { PostgresQueryGeneratorInternal } from './query-generator.internal.js';
@@ -78,28 +74,21 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     let attributesClause = attrStr.join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (index, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = generateIndexName(tableName, index);
-        }
+      for (const [key, index] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? generateIndexName(tableName, index)
+          : key;
 
         attributesClause += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${index.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
-    const pks = reduce(
-      attributes,
-      (acc, attribute, key) => {
-        if (attribute.includes('PRIMARY KEY')) {
-          acc.push(this.quoteIdentifier(key));
-        }
-
-        return acc;
-      },
-      [],
-    ).join(', ');
+    const pks = Object.keys(attributes)
+      .filter(key => attributes[key].includes('PRIMARY KEY'))
+      .map(key => this.quoteIdentifier(key))
+      .join(', ');
 
     if (pks.length > 0) {
       attributesClause += `, PRIMARY KEY (${pks})`;
@@ -340,7 +329,7 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   }
 
   expandOptions(options) {
-    return options === undefined || isEmpty(options) ? '' : options.join(' ');
+    return options?.length > 0 ? options.join(' ') : '';
   }
 
   decodeTriggerEventType(eventSpecifier) {
@@ -363,29 +352,31 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   }
 
   expandTriggerEventSpec(fireOnSpec) {
-    if (isEmpty(fireOnSpec)) {
+    if (!fireOnSpec || Object.keys(fireOnSpec).length === 0) {
       throw new Error('no table change events specified to trigger on');
     }
 
-    return map(fireOnSpec, (fireValue, fireKey) => {
-      const EVENT_MAP = {
-        insert: 'INSERT',
-        update: 'UPDATE',
-        delete: 'DELETE',
-        truncate: 'TRUNCATE',
-      };
+    return Object.entries(fireOnSpec)
+      .map(([fireKey, fireValue]) => {
+        const EVENT_MAP = {
+          insert: 'INSERT',
+          update: 'UPDATE',
+          delete: 'DELETE',
+          truncate: 'TRUNCATE',
+        };
 
-      if (!EVENT_MAP[fireValue]) {
-        throw new Error(`parseTriggerEventSpec: undefined trigger event ${fireKey}`);
-      }
+        if (!EVENT_MAP[fireValue]) {
+          throw new Error(`parseTriggerEventSpec: undefined trigger event ${fireKey}`);
+        }
 
-      let eventSpec = EVENT_MAP[fireValue];
-      if (eventSpec === 'UPDATE' && Array.isArray(fireValue) && fireValue.length > 0) {
-        eventSpec += ` OF ${fireValue.join(', ')}`;
-      }
+        let eventSpec = EVENT_MAP[fireValue];
+        if (eventSpec === 'UPDATE' && Array.isArray(fireValue) && fireValue.length > 0) {
+          eventSpec += ` OF ${fireValue.join(', ')}`;
+        }
 
-      return eventSpec;
-    }).join(' OR ');
+        return eventSpec;
+      })
+      .join(' OR ');
   }
 
   pgEnumName(tableName, columnName, options = {}) {

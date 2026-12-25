@@ -10,9 +10,6 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import map from 'lodash/map';
-import zipObject from 'lodash/zipObject';
 
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
@@ -208,13 +205,13 @@ export class MySqlQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -225,7 +222,7 @@ export class MySqlQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
       }
@@ -299,7 +296,7 @@ export class MySqlQuery extends AbstractQuery {
       return acc;
     }, {});
 
-    return map(data, item => {
+    return Object.values(data).map(item => {
       return {
         primary: item.Key_name === 'PRIMARY',
         fields: item.fields,

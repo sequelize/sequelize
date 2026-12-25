@@ -1,6 +1,5 @@
 import { getDataTypeParser } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
-import identity from 'lodash/identity';
 import assert from 'node:assert';
 import wkx from 'wkx';
 import type { PostgresDialect } from '../dialect.js';
@@ -84,5 +83,8 @@ export function registerPostgresDbDataTypeParsers(dialect: PostgresDialect) {
   // - datetime without time zone
   // - dateonly
   // The Sequelize DataType specified by the user will do further parsing of the arrays of strings (like convert values to Date objects).
-  dialect.registerDataTypeParser(['tstzrange', 'tsrange', 'daterange'], buildRangeParser(identity));
+  dialect.registerDataTypeParser(
+    ['tstzrange', 'tsrange', 'daterange'],
+    buildRangeParser(value => value),
+  );
 }

@@ -2,8 +2,7 @@
 
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
 import { MariaDbQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
@@ -53,15 +52,15 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
 
         attributesClause += `, UNIQUE ${this.quoteIdentifier(indexName)} (${columns.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
