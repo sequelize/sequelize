@@ -121,6 +121,7 @@ const nonCascadingOptions = [
   'group',
   'having',
   'subQuery',
+  'hasMultiAssociation',
 ];
 
 /**

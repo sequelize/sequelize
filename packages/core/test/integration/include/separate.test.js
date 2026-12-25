@@ -556,6 +556,35 @@ if (current.dialect.supports.groupedLimit) {
         expect(tasksByUser).to.deep.equal({ 1: [true, true], 2: [true] });
       });
 
+      it('should order a limited separate include by an attribute that is not selected', async function () {
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', { position: DataTypes.INTEGER });
+
+        User.hasMany(Task, { as: 'tasks' });
+
+        await this.sequelize.sync({ force: true });
+        await User.create({ id: 1 });
+        await Task.bulkCreate([
+          { id: 1, userId: 1, position: 3 },
+          { id: 2, userId: 1, position: 2 },
+          { id: 3, userId: 1, position: 1 },
+        ]);
+
+        const user = await User.findByPk(1, {
+          include: [
+            {
+              association: 'tasks',
+              separate: true,
+              attributes: ['id', 'userId'],
+              order: [['position', 'ASC']],
+              limit: 2,
+            },
+          ],
+        });
+
+        expect(user.tasks.map(task => task.id)).to.deep.equal([3, 2]);
+      });
+
       it('should apply the limit of a separate include to its rows, not to the rows of its own includes', async function () {
         const Company = this.sequelize.define('Company', {});
         const User = this.sequelize.define('User', {});
