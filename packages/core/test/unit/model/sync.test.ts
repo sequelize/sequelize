@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { createSequelizeInstance, sequelize } from '../../support';
 
 const dialect = sequelize.dialect;
 
@@ -45,5 +45,43 @@ describe('Model#sync', () => {
     }
 
     expect(stub.callCount).to.eq(0);
+  });
+});
+
+describe('Sequelize#sync', () => {
+  if (!dialect.supports.schemas) {
+    return;
+  }
+
+  it('adds the foreign keys of cyclic models to the table that Model.sync created', async () => {
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User');
+    const Team = cyclicSequelize.define('Team');
+    const Log = cyclicSequelize.define('Log');
+    User.belongsTo(Team, { foreignKey: 'teamId' });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+    Log.belongsTo(User, { foreignKey: 'userId' });
+    Log.hooks.addListener('beforeSync', options => {
+      options.schema = 'tenant';
+    });
+
+    const stub = sinon.stub(cyclicSequelize, 'queryRaw').resolves([[], 0]);
+    await cyclicSequelize.sync();
+
+    const { queryGenerator } = cyclicSequelize;
+    const foreignKeyQueries = stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .filter(query => query.includes('REFERENCES'));
+
+    expect(foreignKeyQueries).to.have.length(3);
+    for (const table of [
+      User.table,
+      Team.table,
+      { tableName: Log.table.tableName, schema: 'tenant' },
+    ]) {
+      const quotedTable = `ALTER TABLE ${queryGenerator.quoteTable(table)} `;
+      expect(foreignKeyQueries.filter(query => query.includes(quotedTable))).to.have.length(1);
+    }
   });
 });

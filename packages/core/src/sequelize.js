@@ -534,28 +534,28 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    const newTables = new Map();
+    // filled by Model.sync
+    const createdTables = new Map();
+    const syncOptions = { ...options, createdTables, withoutForeignKeyConstraints: true };
     const existingModels = [];
 
-    // create the missing tables, but don't create foreign key constraints
+    // create the missing tables first, because altering an existing table can add a reference to them
     for (const model of this.models) {
       const table = options.schema ? { ...model.table, schema: options.schema } : model.table;
 
       if (!options.force && (await this.queryInterface.tableExists(table, options))) {
         existingModels.push(model);
-        continue;
+      } else {
+        await model.sync(syncOptions);
       }
-
-      await model.sync({ ...options, withoutForeignKeyConstraints: true });
-      newTables.set(model, table);
     }
 
     for (const model of existingModels) {
-      await model.sync(options);
+      await model.sync(syncOptions);
     }
 
     // add the foreign key constraints of the new tables
-    for (const [model, table] of newTables) {
+    for (const [model, table] of createdTables) {
       for (const attribute of model.modelDefinition.physicalAttributes.values()) {
         const { columnName, onDelete, onUpdate, references, type } = attribute;
         if (references) {
