@@ -122,11 +122,15 @@ function cloneValue(value: unknown, onlyPlain: boolean, seen: Map<object, unknow
     return result;
   }
 
-  if (!isPlainObjectPrototype(Object.getPrototypeOf(value))) {
+  const prototype: object | null = Object.getPrototypeOf(value);
+  if (!isPlainObjectPrototype(prototype)) {
     return value;
   }
 
-  const result: Record<PropertyKey, unknown> = {};
+  // An object from another realm keeps that realm's prototype: the "where" validation rejects such objects,
+  // and an empty one must not turn into a valid filter that matches every row.
+  const result: Record<PropertyKey, unknown> =
+    prototype === null || prototype === Object.prototype ? {} : Object.create(prototype);
   seen.set(value, result);
   for (const key of Object.keys(value)) {
     const cloned = cloneValue((value as Record<string, unknown>)[key], onlyPlain, seen);

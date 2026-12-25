@@ -87,6 +87,17 @@ describe('cloneDeep', () => {
       expect(clone.where[1]).not.to.equal(original[1]);
     });
 
+    it('keeps the prototype of a plain object from another realm', () => {
+      const original = runInNewContext('({ where: {} })');
+
+      const clone = cloneDeep(original);
+
+      expect(clone).not.to.equal(original);
+      expect(clone.where).not.to.equal(original.where);
+      expect(Object.getPrototypeOf(clone)).to.equal(Object.getPrototypeOf(original));
+      expect(Object.getPrototypeOf(clone.where)).to.equal(Object.getPrototypeOf(original.where));
+    });
+
     it('clones a plain object from another realm', () => {
       const original = runInNewContext('({ where: { name: "a" }, order: [["id", "ASC"]] })');
 

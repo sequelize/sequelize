@@ -1,5 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
+import { runInNewContext } from 'node:vm';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import { sequelize } from '../../support';
@@ -34,5 +35,12 @@ describe('Model.destroy', () => {
         where: new Where(),
       }),
     ).to.be.rejectedWith('Invalid value received for the "where" option.');
+  });
+
+  it('rejects an empty where object from another realm instead of deleting every row', async () => {
+    await expect(User.destroy({ where: runInNewContext('({})') })).to.be.rejectedWith(
+      'Invalid value received for the "where" option.',
+    );
+    expect(stubDelete).not.to.have.been.called;
   });
 });
