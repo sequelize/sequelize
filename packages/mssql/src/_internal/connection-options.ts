@@ -14,6 +14,7 @@ export type InlinedTediousOptions = Omit<
   | 'useColumnNames'
   // Conflicts with our own isolationLevel option, which does the same thing
   | 'isolationLevel'
+  | 'vectorTypeSupport'
 >;
 
 export const INLINED_OPTION_OBJ = {
