@@ -1,6 +1,11 @@
-import { MapView, SetView, cloneDeepPlainValues, pojo, some } from '@sequelize/utils';
-import isPlainObject from 'lodash/isPlainObject';
-import omit from 'lodash/omit';
+import {
+  MapView,
+  SetView,
+  cloneDeepPlainValues,
+  isPlainObject,
+  pojo,
+  some,
+} from '@sequelize/utils';
 import NodeUtil from 'node:util';
 import { isDataTypeClass } from './abstract-dialect/data-types-utils.js';
 import { AbstractDataType } from './abstract-dialect/data-types.js';
@@ -534,8 +539,9 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
           rawAttribute.field ??
           underscoredIf(attributeName, this.underscored);
 
+        const { unique: ignoreUnique, index: ignoreIndex, ...otherOptions } = rawAttribute;
         const builtAttribute = pojo<NormalizedAttributeOptions>({
-          ...omit(rawAttribute, ['unique', 'index']),
+          ...otherOptions,
           type: this.#sequelize.normalizeDataType(rawAttribute.type),
           references: normalizeReference(rawAttribute.references),
 
