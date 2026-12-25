@@ -554,30 +554,39 @@ export class SqliteQueryInterface<
       fields,
     );
 
-    await this.sequelize.transaction(
-      { nestMode: TransactionNestMode.savepoint, transaction: options?.transaction },
-      async transaction => {
-        const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(tableName, {
-          ...options,
-          transaction,
-        });
+    const recreateTable = async (queryOptions?: QueryRawOptions) => {
+      const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
+        tableName,
+        queryOptions,
+      );
 
-        for (const indexSql of partialIndexSql.values()) {
-          sql.push(
-            renameColumnInIndexSql(
-              indexSql,
-              attrNameBefore,
-              this.queryGenerator.quoteIdentifier(attrNameAfter),
-            ),
-          );
-        }
+      for (const indexSql of partialIndexSql.values()) {
+        sql.push(
+          renameColumnInIndexSql(
+            indexSql,
+            attrNameBefore,
+            this.queryGenerator.quoteIdentifier(attrNameAfter),
+          ),
+        );
+      }
 
-        await this.#internalQueryInterface.executeQueriesSequentially(sql, {
-          ...options,
-          transaction,
-          raw: true,
-        });
-      },
-    );
+      await this.#internalQueryInterface.executeQueriesSequentially(sql, {
+        ...queryOptions,
+        raw: true,
+      });
+    };
+
+    if (
+      options?.connection ||
+      options?.transaction ||
+      (options?.transaction === undefined && this.sequelize.getCurrentClsTransaction())
+    ) {
+      await recreateTable(options);
+    } else {
+      await this.sequelize.transaction(
+        { nestMode: TransactionNestMode.separate },
+        async transaction => recreateTable({ ...options, transaction }),
+      );
+    }
   }
 }

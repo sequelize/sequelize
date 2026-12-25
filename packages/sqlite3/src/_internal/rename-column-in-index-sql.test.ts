@@ -44,4 +44,9 @@ describe('renameColumnInIndexSql', () => {
     "(`new`) /* a don't */ WHERE `new` = 1 -- a isn't\nAND `new` <> 'a'",
   );
   testRename('a', "(b) WHERE a IN ('a', 'it''s a')", "(b) WHERE `new` IN ('a', 'it''s a')");
+  testRename(
+    'a',
+    '(b COLLATE/* c */a) WHERE a /* c */ (b) = a',
+    '(b COLLATE/* c */a) WHERE a /* c */ (b) = `new`',
+  );
 });

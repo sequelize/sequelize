@@ -1,11 +1,12 @@
 const IDENTIFIER = /`(?:[^`]|``)*`|"(?:[^"]|"")*"|\[[^\]]*\]|[\w$\u0080-\uFFFF]+/.source;
-const COMMENT = /--.*|\/\*[^]*?\*\//.source;
+const COMMENT = /--[^\n]*(?:\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\//.source;
+const SPACE = `(?:\\s|${COMMENT})`;
 const STRING = /x?'(?:[^']|'')*'/.source;
 
 const SQL_TOKEN_REGEX = new RegExp(
   [
-    `(?<ignored>${COMMENT}|${STRING}|COLLATE\\s+(?:${IDENTIFIER}))`,
-    `(?<openingParenthesis>(?:(?:${IDENTIFIER})\\s*)?\\()`,
+    `(?<ignored>${COMMENT}|${STRING}|COLLATE${SPACE}+(?:${IDENTIFIER}))`,
+    `(?<openingParenthesis>(?:(?:${IDENTIFIER})${SPACE}*)?\\()`,
     IDENTIFIER,
   ].join('|'),
   'gi',

@@ -6,7 +6,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes, UniqueConstraintError } = require('@sequelize/core');
+const { DataTypes, TransactionType, UniqueConstraintError } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -320,6 +320,29 @@ describe('QueryInterface', () => {
           }
 
           if (dialectName === 'sqlite3') {
+            it('uses the transaction of the caller', async function () {
+              await this.sequelize.transaction(
+                { type: TransactionType.IMMEDIATE },
+                async transaction => {
+                  await this.queryInterface.renameColumn('items', 'price', 'renamed', {
+                    transaction,
+                  });
+                },
+              );
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('renamed');
+            });
+
+            it('uses the connection of the caller', async function () {
+              await this.sequelize.withConnection(async connection => {
+                await this.sequelize.queryRaw('BEGIN IMMEDIATE', { connection });
+                await this.queryInterface.renameColumn('items', 'price', 'renamed', { connection });
+                await this.sequelize.queryRaw('COMMIT', { connection });
+              });
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('renamed');
+            });
+
             for (const [left, right] of ['``', '""', '[]', ['', '']]) {
               it(`renames columns written as ${left}active${right} in the index`, async function () {
                 await this.sequelize.queryRaw(
