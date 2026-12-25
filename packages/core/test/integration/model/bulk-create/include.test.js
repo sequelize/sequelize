@@ -377,6 +377,30 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(await Tag.count()).to.equal(3);
       });
 
+      it('should bulkCreate data for BelongsToMany relations only once with individualHooks', async function () {
+        const User = this.sequelize.define('User', {
+          username: DataTypes.STRING,
+        });
+        const Task = this.sequelize.define('Task', {
+          title: DataTypes.STRING,
+        });
+
+        User.belongsToMany(Task, { through: 'user_task' });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.bulkCreate(
+          [
+            { username: 'John', tasks: [{ title: 'Get rich' }, { title: 'Die trying' }] },
+            { username: 'Jack', tasks: [{ title: 'Prepare sandwich' }] },
+          ],
+          { include: [Task], individualHooks: true },
+        );
+
+        expect(await Task.count()).to.equal(3);
+        expect(await this.sequelize.models.getOrThrow('user_task').count()).to.equal(3);
+      });
+
       it('should bulkCreate data for HasOne relations', async function () {
         const User = this.sequelize.define('User', {
           username: DataTypes.STRING,
