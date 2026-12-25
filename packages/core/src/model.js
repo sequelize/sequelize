@@ -2005,21 +2005,18 @@ ${associationOwner._getAssociationDebugList()}`);
     setTransactionFromCls(options, this.sequelize);
 
     const internalTransaction = !options.transaction;
+    const useReadCommitted =
+      internalTransaction &&
+      this.sequelize.dialect.supports.repeatableReadFailsOnConcurrentInsert &&
+      options.isolationLevel === undefined &&
+      this.sequelize.options.isolationLevel === undefined;
     let values;
     let transaction;
 
     try {
       // TODO: use managed sequelize.transaction() instead
       transaction = await this.sequelize.startUnmanagedTransaction(
-        internalTransaction && this.sequelize.dialect.supports.repeatableReadFailsOnConcurrentInsert
-          ? {
-              ...options,
-              isolationLevel:
-                options.isolationLevel ??
-                this.sequelize.options.isolationLevel ??
-                IsolationLevel.READ_COMMITTED,
-            }
-          : options,
+        useReadCommitted ? { ...options, isolationLevel: IsolationLevel.READ_COMMITTED } : options,
       );
       options.transaction = transaction;
 

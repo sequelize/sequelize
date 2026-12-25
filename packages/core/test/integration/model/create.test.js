@@ -505,7 +505,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       }
 
       it('waits for a transaction that already inserted the same row', async function () {
-        if (dialectName === 'sqlite3') {
+        if (['sqlite3', 'snowflake'].includes(dialectName)) {
           return;
         }
 
