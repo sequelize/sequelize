@@ -426,5 +426,7 @@ jobs:
         with:
           repository: sequelize/sequelize
       - name: Notify channels
-        run: |
-          curl -XPOST -u "sdepold:${{ secrets.GH_TOKEN }}" -H "Accept: application/vnd.github.v3+json" -H "Content-Type: application/json" https://api.github.com/repos/sequelize/sequelize/dispatches --data '{"event_type":"Release notifier","client_payload":{"release-id": ${{ steps.sequelize.outputs.id }}}}'
+        run: gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$RELEASE_ID"
+        env:
+          GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
+          RELEASE_ID: '${{ steps.sequelize.outputs.id }}'
