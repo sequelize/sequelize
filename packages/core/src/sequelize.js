@@ -556,11 +556,7 @@ Use Sequelize#query if you wish to use replacements.`);
 
     // add the foreign key constraints of the new tables
     for (const [model, created] of createdTables) {
-      await this.queryInterface._addForeignKeys(
-        created.tableName,
-        model.modelDefinition.physicalAttributes.values(),
-        created.options,
-      );
+      await this.queryInterface._addForeignKeys(created.tableName, model, created.options);
     }
   }
 

@@ -1,6 +1,6 @@
 'use strict';
 
-import { map } from '@sequelize/utils';
+import { map, pojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults';
 import find from 'lodash/find';
 import intersection from 'lodash/intersection';
@@ -143,19 +143,20 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   /**
    * Adds the foreign keys that were left out by the `withoutForeignKeyConstraints` option of {@link createTable}.
    *
-   * @param {object} tableName
-   * @param {Iterable<object>} attributes The attributes the table was created with
+   * @param {object} tableName The table that was created for the model
+   * @param {Model} model
    * @param {object} [options] Query options
    * @private
    */
-  async _addForeignKeys(tableName, attributes, options) {
-    const { schema } = this.queryGenerator.extractTableDetails(tableName);
-    const columns = {};
-    for (const attribute of attributes) {
+  async _addForeignKeys(tableName, model, options) {
+    const isInOtherSchema = tableName.schema !== model.table.schema;
+    const columns = pojo();
+    for (const [attributeName, attribute] of model.modelDefinition.physicalAttributes) {
       if (attribute.references) {
-        const { columnName, onDelete, onUpdate, references, type, unique } =
-          this.#internals.withReferencesSchema(attribute, schema);
-        columns[columnName] = { onDelete, onUpdate, references, type, unique };
+        const { columnName, onDelete, onUpdate, references, type, unique } = isInOtherSchema
+          ? this.#internals.withReferencesSchema(attribute, tableName.schema)
+          : attribute;
+        columns[attributeName] = { columnName, onDelete, onUpdate, references, type, unique };
       }
     }
 
