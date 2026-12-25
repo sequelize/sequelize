@@ -107,6 +107,21 @@ describe('Sequelize#drop', () => {
     }
   });
 
+  it('does not drop anything if one of the models already declares another schema', async () => {
+    localSequelize = createSequelizeInstance();
+
+    const Country = localSequelize.define('BulkDropCountry', {}, { schema: 'other' });
+    const User = localSequelize.define('BulkDropUser', {});
+    User.belongsTo(Country);
+
+    const stub = sinon.stub(localSequelize, 'queryRaw').resolves([[], 0]);
+
+    await expect(localSequelize.drop({ schema: 'tenant' })).to.be.rejectedWith(
+      'Model BulkDropCountry already specifies schema other',
+    );
+    expect(stub.callCount).to.eq(0);
+  });
+
   it('inspects foreign keys in the schema option before dropping cyclically dependent models #18423', async () => {
     localSequelize = createSequelizeInstance();
 

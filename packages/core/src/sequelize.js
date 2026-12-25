@@ -555,6 +555,8 @@ Use Sequelize#query if you wish to use replacements.`);
    * @returns {Promise}
    */
   async drop(options) {
+    const tableNames = Array.from(this.models, model => getTableNameWithSyncSchema(model, options));
+
     // if 'cascade' is specified, we don't have to worry about cyclic dependencies.
     if (options && options.cascade) {
       for (const model of this.models) {
@@ -588,9 +590,7 @@ Use Sequelize#query if you wish to use replacements.`);
 
     // has cyclic dependency: we first remove each foreign key, then delete each model.
     // The foreign key lookup must target the same schema as the drop itself (#18423).
-    for (const model of this.models) {
-      const tableName = getTableNameWithSyncSchema(model, options);
-
+    for (const tableName of tableNames) {
       const foreignKeys = await this.queryInterface.showConstraints(tableName, {
         ...options,
         constraintType: 'FOREIGN KEY',
