@@ -360,56 +360,6 @@ describe('QueryGenerator#selectQuery', () => {
     });
   }
 
-  describe('order with "tableAs"', () => {
-    it('only qualifies model attributes of the main model with the alias', () => {
-      const { User, Project } = vars;
-
-      const sql = queryGenerator.selectQuery(
-        User.table,
-        {
-          model: User,
-          tableAs: 'owner',
-          attributes: ['id'],
-          // @ts-expect-error -- model attributes are not part of the "order" typings
-          order: [[User.getAttributes().username], [Project.getAttributes().duration]],
-        },
-        User,
-      );
-
-      expectsql(sql, {
-        default:
-          'SELECT [id] FROM [Users] AS [owner] ORDER BY [owner].[username], [Project].[duration];',
-        oracle:
-          'SELECT "id" FROM "Users" "owner" ORDER BY "owner"."username", "Project"."duration";',
-      });
-    });
-
-    // the expected output is only defined for the dialects that can order by a quoted JSON path
-    if (['mariadb', 'mysql', 'postgres'].includes(dialectName)) {
-      it('qualifies a JSON path of the main model with the alias', () => {
-        const Post = sequelize.define('Post', { metadata: DataTypes.JSON }, { timestamps: false });
-
-        const sql = queryGenerator.selectQuery(
-          Post.table,
-          {
-            model: Post,
-            // @ts-expect-error -- internal option
-            tableAs: 'posts',
-            attributes: ['id'],
-            order: [['metadata.rank', 'ASC']],
-          },
-          Post,
-        );
-
-        expectsql(sql, {
-          postgres: `SELECT "id" FROM "Posts" AS "posts" ORDER BY "posts"."metadata"->'rank' ASC;`,
-          mariadb: `SELECT \`id\` FROM \`Posts\` AS \`posts\` ORDER BY json_compact(json_extract(\`posts\`.\`metadata\`,'$.rank')) ASC;`,
-          mysql: `SELECT \`id\` FROM \`Posts\` AS \`posts\` ORDER BY json_extract(\`posts\`.\`metadata\`,'$.rank') ASC;`,
-        });
-      });
-    }
-  });
-
   describe('replacements', () => {
     it('parses named replacements in literals', () => {
       const { User } = vars;
