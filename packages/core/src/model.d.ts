@@ -6,7 +6,7 @@ import type {
   StrictRequiredBy,
 } from '@sequelize/utils';
 import type { SetRequired } from 'type-fest';
-import type { IsURLOptions, UUIDVersion } from 'validator';
+import type { IsEmailOptions, IsURLOptions, UUIDVersion } from 'validator';
 import type { AbstractConnection } from './abstract-dialect/connection-manager.js';
 import type { DataType, NormalizedDataType } from './abstract-dialect/data-types.js';
 import type { IndexField, IndexOptions, TableName } from './abstract-dialect/query-interface';
@@ -1500,12 +1500,12 @@ export interface ColumnValidateOptions {
   /**
    * checks for email format (foo@bar.com)
    */
-  isEmail?: boolean | { msg: string };
+  isEmail?: boolean | (IsEmailOptions & { msg?: never }) | { msg: string; args?: IsEmailOptions };
 
   /**
    * checks for url format (http://foo.com)
    */
-  isUrl?: boolean | IsURLOptions | { msg: string; args?: IsURLOptions };
+  isUrl?: boolean | (IsURLOptions & { msg?: never }) | { msg: string; args?: IsURLOptions };
 
   /**
    * checks for IPv4 (129.89.23.1) or IPv6 format

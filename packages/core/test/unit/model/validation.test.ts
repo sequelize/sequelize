@@ -281,6 +281,35 @@ describe('InstanceValidator', () => {
         });
       });
     }
+
+    describe('isEmail options', () => {
+      it('uses the options passed directly', async () => {
+        await expect(validateWith('isEmail', { allow_display_name: true }, 'Abc <abc@abc.com>')).to
+          .be.fulfilled;
+        await expect(validateWith('isEmail', {}, 'Abc <abc@abc.com>')).to.be.rejectedWith(
+          ValidationError,
+        );
+      });
+
+      it('uses the options passed through args alongside a custom message', async () => {
+        const error = await expect(
+          validateWith(
+            'isEmail',
+            { msg: 'Invalid email', args: { host_whitelist: ['abc.com'] } },
+            'abc@xyz.com',
+          ),
+        ).to.be.rejectedWith(ValidationError);
+        expect(error.get('name')[0].message).to.equal('Invalid email');
+
+        await expect(
+          validateWith(
+            'isEmail',
+            { msg: 'Invalid email', args: { host_whitelist: ['abc.com'] } },
+            'abc@abc.com',
+          ),
+        ).to.be.fulfilled;
+      });
+    });
   });
 
   if (dialect.supports.dataTypes.DECIMAL) {

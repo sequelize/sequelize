@@ -68,6 +68,40 @@ UserWithUrl.init(
         isUrl: { msg: 'Must be a valid URL', args: { require_tld: false } },
       },
     },
+    blog: {
+      type: DataTypes.STRING,
+      validate: {
+        // @ts-expect-error -- options next to msg must go in args
+        isUrl: { msg: 'Must be a valid URL', require_protocol: true },
+      },
+    },
+  },
+  { sequelize },
+);
+
+class UserWithEmail extends Model {}
+
+UserWithEmail.init(
+  {
+    email: {
+      type: DataTypes.STRING,
+      validate: {
+        isEmail: { allow_display_name: true },
+      },
+    },
+    workEmail: {
+      type: DataTypes.STRING,
+      validate: {
+        isEmail: { msg: 'Must be a valid email', args: { host_whitelist: ['example.com'] } },
+      },
+    },
+    personalEmail: {
+      type: DataTypes.STRING,
+      validate: {
+        // @ts-expect-error -- options next to msg must go in args
+        isEmail: { msg: 'Must be a valid email', allow_display_name: true },
+      },
+    },
   },
   { sequelize },
 );
