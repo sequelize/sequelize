@@ -5,7 +5,7 @@ const { DataTypes, Deferrable, Model, UniqueConstraintError } = require('@sequel
 const isEqual = require('lodash/isEqual');
 const sinon = require('sinon');
 const {
-  createSequelizeInstance,
+  createSingleTestSequelizeInstance,
   getTestDialect,
   getTestDialectTeaser,
   sequelize,
@@ -841,7 +841,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     if (sequelize.dialect.supports.searchPath) {
       it('does not add foreign keys again if the search path contains the tables', async () => {
         await sequelize.createSchema('tenant');
-        const tenantSequelize = createSequelizeInstance({ prependSearchPath: true });
+        const tenantSequelize = createSingleTestSequelizeInstance({ prependSearchPath: true });
         const User = tenantSequelize.define('User', {}, { timestamps: false });
         const Team = tenantSequelize.define('Team', {}, { timestamps: false });
         User.belongsTo(Team, { as: 'mainTeam', foreignKey: 'mainTeamId' });
