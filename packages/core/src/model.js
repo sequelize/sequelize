@@ -50,6 +50,7 @@ import {
 } from './model-internals';
 import { ModelTypeScript } from './model-typescript';
 import { Op } from './operators';
+import { IsolationLevel } from './transaction';
 import { intersects } from './utils/array';
 import {
   noDoubleNestedGroup,
@@ -1581,6 +1582,9 @@ ${associationOwner._getAssociationDebugList()}`);
         const map = await include.association.get(results, {
           ...omit(options, nonCascadingOptions),
           ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
+          // The scope of the included model has already been merged into the include options,
+          // so the association must not apply the default scope of its target on top of it.
+          scope: false,
         });
 
         for (const result of results) {
@@ -2021,12 +2025,19 @@ ${associationOwner._getAssociationDebugList()}`);
     setTransactionFromCls(options, this.sequelize);
 
     const internalTransaction = !options.transaction;
+    const useReadCommitted =
+      internalTransaction &&
+      this.sequelize.dialect.supports.repeatableReadFailsOnConcurrentInsert &&
+      options.isolationLevel === undefined &&
+      this.sequelize.options.isolationLevel === undefined;
     let values;
     let transaction;
 
     try {
       // TODO: use managed sequelize.transaction() instead
-      transaction = await this.sequelize.startUnmanagedTransaction(options);
+      transaction = await this.sequelize.startUnmanagedTransaction(
+        useReadCommitted ? { ...options, isolationLevel: IsolationLevel.READ_COMMITTED } : options,
+      );
       options.transaction = transaction;
 
       const found = await this.findOne(options);
@@ -2087,7 +2098,7 @@ ${associationOwner._getAssociationDebugList()}`);
         const otherCreated = await this.findOne(
           defaults(
             {
-              transaction: internalTransaction ? null : transaction,
+              transaction: internalTransaction && !useReadCommitted ? null : transaction,
             },
             options,
           ),
