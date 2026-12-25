@@ -859,4 +859,24 @@ describe('QueryGenerator#createTableQuery', () => {
       );
     });
   });
+
+  it('keeps string default values that contain "false" or "true"', () => {
+    expectsql(
+      queryGenerator.createTableQuery('myTable', {
+        label: "TEXT DEFAULT 'falsehood'",
+        mode: "TEXT DEFAULT 'true story'",
+        note: "TEXT DEFAULT 'it''s DEFAULT true'",
+      }),
+      {
+        default:
+          "CREATE TABLE IF NOT EXISTS [myTable] ([label] TEXT DEFAULT 'falsehood', [mode] TEXT DEFAULT 'true story', [note] TEXT DEFAULT 'it''s DEFAULT true');",
+        'mariadb mysql':
+          "CREATE TABLE IF NOT EXISTS `myTable` (`label` TEXT DEFAULT 'falsehood', `mode` TEXT DEFAULT 'true story', `note` TEXT DEFAULT 'it''s DEFAULT true') ENGINE=InnoDB;",
+        mssql:
+          "IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([label] TEXT DEFAULT 'falsehood', [mode] TEXT DEFAULT 'true story', [note] TEXT DEFAULT 'it''s DEFAULT true');",
+        ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("label" TEXT DEFAULT 'falsehood', "mode" TEXT DEFAULT 'true story', "note" TEXT DEFAULT 'it''s DEFAULT true'); END`,
+        oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("label" TEXT DEFAULT ''falsehood'', "mode" TEXT DEFAULT ''true story'', "note" TEXT DEFAULT ''it''''s DEFAULT true'')'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
+      },
+    );
+  });
 });
