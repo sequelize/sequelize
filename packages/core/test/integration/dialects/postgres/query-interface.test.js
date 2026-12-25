@@ -8,7 +8,7 @@ const expect = chai.expect;
 const Support = require('../../support');
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
+const { DataTypes, Op } = require('@sequelize/core');
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryInterface', () => {
@@ -362,6 +362,95 @@ if (dialect.startsWith('postgres')) {
         const indexes = await this.queryInterface.showIndex('Group');
         const indexColumns = uniq(indexes.map(index => index.name));
         expect(indexColumns).to.be.empty;
+      });
+    });
+
+    describe('showConstraints', () => {
+      it('shows a foreign key that references a table in another schema', async function () {
+        const levels = { tableName: 'levels', schema: 'archive' };
+        await this.queryInterface.createSchema('archive');
+        await this.queryInterface.createTable(levels, {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+        });
+        await this.queryInterface.createTable('actors', { level_id: DataTypes.INTEGER });
+        await this.queryInterface.addConstraint('actors', {
+          name: 'actors_level_fk',
+          type: 'FOREIGN KEY',
+          fields: ['level_id'],
+          references: { table: levels, field: 'id' },
+        });
+
+        const foreignKeys = await this.queryInterface.showConstraints('actors', {
+          constraintType: 'FOREIGN KEY',
+        });
+
+        expect(foreignKeys).to.deep.equal([
+          {
+            constraintCatalog: 'sequelize_test',
+            constraintSchema: 'public',
+            constraintName: 'actors_level_fk',
+            constraintType: 'FOREIGN KEY',
+            tableCatalog: 'sequelize_test',
+            tableSchema: 'public',
+            tableName: 'actors',
+            columnNames: ['level_id'],
+            referencedTableSchema: 'archive',
+            referencedTableName: 'levels',
+            referencedColumnNames: ['id'],
+            deleteAction: 'NO ACTION',
+            updateAction: 'NO ACTION',
+            deferrable: 'INITIALLY_IMMEDIATE',
+          },
+        ]);
+      });
+
+      it('only shows the columns of the given table when another table has a constraint with the same name', async function () {
+        await this.queryInterface.createTable('levels', {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+        });
+        await this.queryInterface.createTable('tags', {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+        });
+        await this.queryInterface.createTable('actors', { level_id: DataTypes.INTEGER });
+        await this.queryInterface.createTable('roles', { tag_id: DataTypes.INTEGER });
+        await this.queryInterface.addConstraint('actors', {
+          name: 'shared_fk',
+          type: 'FOREIGN KEY',
+          fields: ['level_id'],
+          references: { table: 'levels', field: 'id' },
+        });
+        await this.queryInterface.addConstraint('roles', {
+          name: 'shared_fk',
+          type: 'FOREIGN KEY',
+          fields: ['tag_id'],
+          references: { table: 'tags', field: 'id' },
+        });
+
+        const [foreignKey, ...others] = await this.queryInterface.showConstraints('actors', {
+          constraintType: 'FOREIGN KEY',
+        });
+
+        expect(others).to.be.empty;
+        expect(foreignKey.columnNames).to.deep.equal(['level_id']);
+        expect(foreignKey.referencedTableName).to.equal('levels');
+        expect(foreignKey.referencedColumnNames).to.deep.equal(['id']);
+      });
+
+      it('shows the definition of a CHECK constraint on a table whose name needs quoting', async function () {
+        await this.queryInterface.createTable('Actors', { age: DataTypes.INTEGER });
+        await this.queryInterface.addConstraint('Actors', {
+          name: 'actors_age_check',
+          type: 'CHECK',
+          fields: ['age'],
+          where: { age: { [Op.gt]: 10 } },
+        });
+
+        const constraints = await this.queryInterface.showConstraints('Actors', {
+          constraintName: 'actors_age_check',
+        });
+
+        expect(constraints).to.have.length(1);
+        expect(constraints[0].definition).to.equal('(age > 10)');
       });
     });
   });

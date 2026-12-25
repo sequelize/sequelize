@@ -42,7 +42,7 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
         let dataTypeString = dataType;
         if (dataType.includes('PRIMARY KEY')) {
           if (dataType.includes('INT')) {
-            // Only INTEGER is allowed for primary key, see https://github.com/sequelize/sequelize/issues/969 (no lenght, unsigned etc)
+            // Only INTEGER is allowed for primary key, see https://github.com/sequelize/sequelize/issues/969 (no length, unsigned etc)
             dataTypeString = containsAutoIncrement
               ? 'INTEGER PRIMARY KEY AUTOINCREMENT'
               : 'INTEGER PRIMARY KEY';
@@ -199,8 +199,14 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
   }
 
   replaceBooleanDefaults(sql) {
-    return sql
-      .replaceAll(/DEFAULT '?false'?/g, 'DEFAULT 0')
-      .replaceAll(/DEFAULT '?true'?/g, 'DEFAULT 1');
+    // Quoted strings and identifiers are matched too, so that their content is left unchanged.
+    return sql.replaceAll(
+      /DEFAULT (?:'(true|false)'(?!')|(true|false)\b)|'(?:[^']|'')*'|`[^`]*`/g,
+      (match, quoted, bare) => {
+        const value = quoted ?? bare;
+
+        return value ? `DEFAULT ${value === 'true' ? 1 : 0}` : match;
+      },
+    );
   }
 }
