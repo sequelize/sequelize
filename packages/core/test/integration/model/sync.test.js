@@ -778,6 +778,33 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       expect(await getForeignKeyColumns(Membership)).to.deep.eq(['teamId', 'userId']);
     });
 
+    it('ignores the other options of columns with a foreign key', async () => {
+      const { Team } = defineCyclicModels();
+      const Settings = sequelize.define(
+        'Settings',
+        {
+          name: { type: DataTypes.STRING, primaryKey: true },
+          teamId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            defaultValue: 1,
+            columnName: 'team_id',
+            references: { model: Team, key: 'id' },
+            ...noAction,
+          },
+          virtualTeamId: {
+            type: DataTypes.VIRTUAL,
+            references: { model: Team, key: 'id' },
+          },
+        },
+        { timestamps: false },
+      );
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Settings)).to.deep.eq(['team_id']);
+    });
+
     it('runs each sync hook once and returns the instance', async () => {
       const { User } = defineCyclicModels();
       const hooks = {

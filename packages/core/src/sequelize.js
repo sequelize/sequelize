@@ -556,9 +556,15 @@ Use Sequelize#query if you wish to use replacements.`);
 
     // add the foreign key constraints of the new tables
     for (const [model, table] of newTables) {
-      for (const [columnName, column] of model.modelDefinition.columns) {
-        if (column.references) {
-          await this.queryInterface.changeColumn(table, columnName, column, options);
+      for (const attribute of model.modelDefinition.physicalAttributes.values()) {
+        const { columnName, onDelete, onUpdate, references, type } = attribute;
+        if (references) {
+          await this.queryInterface.changeColumn(
+            table,
+            columnName,
+            { onDelete, onUpdate, references, type },
+            options,
+          );
         }
       }
     }
