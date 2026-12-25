@@ -126,8 +126,9 @@ export class SnowflakeQuery extends AbstractQuery {
         for (const row of data) {
           for (const key of Object.keys(row)) {
             const value = row[key];
-            if (value !== undefined && attrsMap[key]) {
-              row[attrsMap[key]] = value;
+            const attributeName = attrsMap[key];
+            if (value !== undefined && attributeName && attributeName !== key) {
+              row[attributeName] = value;
               delete row[key];
             }
           }
