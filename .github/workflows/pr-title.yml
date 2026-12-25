@@ -29,6 +29,7 @@ jobs:
             meta
           scopes: |
             abstract-sqlite
+            better-sqlite3
             cli
             core
             db2

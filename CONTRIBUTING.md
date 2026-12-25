@@ -191,6 +191,7 @@ Before starting any work, try to run the tests locally in order to be sure your 
 ```
 yarn lerna run test-sqlite3
 yarn lerna run test-node-sqlite
+yarn lerna run test-better-sqlite3
 ```
 
 Then, if you want to run tests for another dialect, assuming you've set it up as written on section 3, run the corresponding command:
@@ -228,6 +229,7 @@ Run it for the dialect of your choice using one of the following commands:
 - `npm run sscce-postgres` / `yarn sscce-postgres`
 - `npm run sscce-sqlite3` / `yarn sscce-sqlite3`
 - `npm run sscce-node-sqlite` / `yarn sscce-node-sqlite`
+- `npm run sscce-better-sqlite3` / `yarn sscce-better-sqlite3`
 - `npm run sscce-mssql` / `yarn sscce-mssql`
 - `npm run sscce-db2` / `yarn sscce-db2`
 
@@ -258,6 +260,7 @@ We use a simple conventional commits convention:
   - `mariadb`
   - `sqlite3`
   - `node-sqlite`
+  - `better-sqlite3`
   - `abstract-sqlite`
   - `mssql`
   - `db2`

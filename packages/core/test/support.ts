@@ -33,6 +33,7 @@ const packagesDir = path.resolve(__dirname, '..', '..');
  * Values of the DIALECT environment variable that share the expectations of another dialect.
  */
 const DIALECT_VARIANTS: Record<string, DialectName> = {
+  'better-sqlite3': 'sqlite3',
   'node-sqlite': 'sqlite3',
   'postgres-native': 'postgres',
 };
