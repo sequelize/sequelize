@@ -391,7 +391,7 @@ jobs:
   ci-result:
     # Renovate branches are tested by the "push" run. The other run must not report the same check name.
     name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/') && 'CI result (see push run)' || 'CI result' }}
-    if: always()
+    if: ${{ !cancelled() }}
     permissions: {}
     # TODO: add test-mssql-oldest here when it's uncommented
     needs:
