@@ -106,6 +106,24 @@ const validQueryKeywords = new Set([
   'hooks',
   'force',
   'name',
+  'useMaster',
+  'model',
+  'connection',
+  'skipLocked',
+  'minifyAliases',
+  'subQuery',
+  'tableHints',
+  'indexHints',
+  'groupedLimit',
+  'maxExecutionTimeHintMs',
+  'replacements',
+  'bind',
+  'retry',
+  'nest',
+  'instance',
+  'mapToModel',
+  'fieldMap',
+  'supportsSearchPath',
 ]);
 
 // List of attributes that should not be implicitly passed into subqueries/includes.
@@ -1379,7 +1397,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const modelDefinition = this.modelDefinition;
 
-    this._warnOnInvalidOptions(options, Object.keys(modelDefinition.attributes));
+    this._warnOnInvalidOptions(options);
 
     const tableNames = {};
 
@@ -1464,14 +1482,16 @@ ${associationOwner._getAssociationDebugList()}`);
     return await Model._findSeparate(results, options);
   }
 
-  static _warnOnInvalidOptions(options, validColumnNames) {
-    if (!isPlainObject(options)) {
+  static _warnOnInvalidOptions(options) {
+    if (!isPlainObject(options) || options.where) {
       return;
     }
 
-    const unrecognizedOptions = Object.keys(options).filter(k => !validQueryKeywords.has(k));
-    const unexpectedModelAttributes = intersection(unrecognizedOptions, validColumnNames);
-    if (!options.where && unexpectedModelAttributes.length > 0) {
+    const modelDefinition = this.modelDefinition;
+    const unexpectedModelAttributes = Object.keys(options).filter(
+      k => !validQueryKeywords.has(k) && modelDefinition.attributes.has(k),
+    );
+    if (unexpectedModelAttributes.length > 0) {
       logger.warn(
         `Model attributes (${unexpectedModelAttributes.join(', ')}) passed into finder method options of model ${this.name}, but the options.where object is empty. Did you forget to use options.where?`,
       );
