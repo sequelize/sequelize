@@ -1,5 +1,21 @@
-const SQL_TOKEN_REGEX =
-  /[xX]?'(?:[^']|'')*'|`(?:[^`]|``)*`|"(?:[^"]|"")*"|\[[^\]]*\]|(?:[\w$\u0080-\uFFFF]+\s*)?\(|[\w$\u0080-\uFFFF]+/g;
+const IDENTIFIER = /`(?:[^`]|``)*`|"(?:[^"]|"")*"|\[[^\]]*\]|[\w$\u0080-\uFFFF]+/.source;
+const COMMENT = /--.*|\/\*[^]*?\*\//.source;
+const STRING = /x?'(?:[^']|'')*'/.source;
+
+const SQL_TOKEN_REGEX = new RegExp(
+  [
+    `(?<ignored>${COMMENT}|${STRING}|COLLATE\\s+(?:${IDENTIFIER}))`,
+    `(?<openingParenthesis>(?:(?:${IDENTIFIER})\\s*)?\\()`,
+    IDENTIFIER,
+  ].join('|'),
+  'gi',
+);
+
+const EXPRESSION_KEYWORDS = new Set(
+  'and as asc between case collate desc distinct else end escape from glob in is isnull like match not notnull null or regexp then when where'.split(
+    ' ',
+  ),
+);
 
 function toAsciiLowerCase(value: string): string {
   return value.replaceAll(/[A-Z]/g, character => character.toLowerCase());
@@ -19,10 +35,17 @@ export function renameColumnInIndexSql(
 ): string {
   let isAfterTableName = false;
 
-  return indexSql.replaceAll(SQL_TOKEN_REGEX, token => {
-    if (token.endsWith('(')) {
+  return indexSql.replaceAll(SQL_TOKEN_REGEX, (token, ignored, openingParenthesis) => {
+    if (openingParenthesis) {
       isAfterTableName = true;
+    }
 
+    if (
+      ignored ||
+      openingParenthesis ||
+      !isAfterTableName ||
+      EXPRESSION_KEYWORDS.has(token.toLowerCase())
+    ) {
       return token;
     }
 
@@ -30,7 +53,7 @@ export function renameColumnInIndexSql(
       ? token.slice(1, -1).replaceAll(token[0].repeat(2), token[0])
       : token;
 
-    return isAfterTableName && toAsciiLowerCase(identifier) === toAsciiLowerCase(columnName)
+    return toAsciiLowerCase(identifier) === toAsciiLowerCase(columnName)
       ? newQuotedColumnName
       : token;
   });

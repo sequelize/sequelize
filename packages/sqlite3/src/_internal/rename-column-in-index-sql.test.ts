@@ -26,4 +26,22 @@ describe('renameColumnInIndexSql', () => {
   );
   testRename('Ä', '(Ä) WHERE ä = 1', '(`new`) WHERE ä = 1');
   testRename('a""b', '(`a""b`) WHERE "a""b" = 1', '(`new`) WHERE "a""b" = 1');
+  testRename('lower', '(a) WHERE "lower" (a) = lower', '(a) WHERE "lower" (a) = `new`');
+  testRename(
+    'nocase',
+    '(a COLLATE nocase, b collate "nocase") WHERE nocase = 1',
+    '(a COLLATE nocase, b collate "nocase") WHERE `new` = 1',
+  );
+  testRename('desc', '(a DESC) WHERE "desc" = 1', '(a DESC) WHERE `new` = 1');
+  testRename(
+    'null',
+    '(a) WHERE a IS NOT NULL AND `null` = 1',
+    '(a) WHERE a IS NOT NULL AND `new` = 1',
+  );
+  testRename(
+    'a',
+    "(a) /* a don't */ WHERE a = 1 -- a isn't\nAND a <> 'a'",
+    "(`new`) /* a don't */ WHERE `new` = 1 -- a isn't\nAND `new` <> 'a'",
+  );
+  testRename('a', "(b) WHERE a IN ('a', 'it''s a')", "(b) WHERE `new` IN ('a', 'it''s a')");
 });
