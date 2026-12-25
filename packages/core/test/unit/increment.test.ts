@@ -26,7 +26,16 @@ describe('Model.increment', () => {
       },
     );
 
-    return { User, Account };
+    const Order = sequelize.define(
+      'Order',
+      {
+        count: { type: DataTypes.INTEGER, columnName: 'total' },
+        total: { type: DataTypes.INTEGER, columnName: 'grand_total' },
+      },
+      { timestamps: false },
+    );
+
+    return { User, Account, Order };
   });
 
   afterEach(() => {
@@ -60,5 +69,30 @@ describe('Model.increment', () => {
       'postgres sqlite3':
         'UPDATE [accounts] SET [number]=[number]+ 1,[lock_version]=[lock_version]+ 1 WHERE [id] = 1 RETURNING *',
     });
+  });
+
+  it('increments the right column when it has the name of another attribute', async () => {
+    const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+
+    await vars.Order.increment('count', { where: { id: 1 } });
+    await vars.Order.increment({ count: 2 }, { where: { id: 1 } });
+
+    expect(stub.callCount).to.eq(2);
+    for (const [index, amount] of [1, 2].entries()) {
+      expectsql(stub.getCall(index).args[0], {
+        default: `UPDATE [Orders] SET [total]=[total]+ ${amount} WHERE [id] = 1`,
+        mssql: `UPDATE [Orders] SET [total]=[total]+ ${amount} OUTPUT INSERTED.* WHERE [id] = 1`,
+        'postgres sqlite3': `UPDATE [Orders] SET [total]=[total]+ ${amount} WHERE [id] = 1 RETURNING *`,
+      });
+    }
+  });
+
+  it('does not change the amounts passed by the caller', async () => {
+    sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+    const amounts = { number: 2 };
+
+    await vars.Account.increment(amounts, { where: { id: 1 } });
+
+    expect(amounts).to.deep.eq({ number: 2 });
   });
 });
