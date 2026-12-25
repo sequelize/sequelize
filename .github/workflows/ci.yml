@@ -19,7 +19,7 @@ concurrency:
 jobs:
   install-and-build:
     # We already run the CI on "push" for renovate branches
-    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'renovate/') }}
+    if: ${{ github.event.pull_request.user.login != 'renovate[bot]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -387,11 +387,10 @@ jobs:
   #       run: yarn lerna run test-integration --scope=@sequelize/core
   #     - name: Smoke Tests
   #       run: yarn lerna run test-smoke --scope=@sequelize/core
-  # The only job of this workflow that branch protection should require, as the jobs above differ per event.
   ci-result:
     # Renovate branches are tested by the "push" run. The other run must not report the same check name.
-    name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/') && 'CI result (see push run)' || 'CI result' }}
-    if: ${{ !cancelled() }}
+    name: ${{ github.event.pull_request.user.login == 'renovate[bot]' && 'CI result (see push run)' || 'CI result' }}
+    if: ${{ github.event_name == 'merge_group' || !cancelled() }}
     permissions: {}
     # TODO: add test-mssql-oldest here when it's uncommented
     needs:
@@ -410,7 +409,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check that every job succeeded
-        if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'renovate/') }}
+        if: ${{ github.event.pull_request.user.login != 'renovate[bot]' }}
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
