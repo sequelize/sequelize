@@ -435,4 +435,33 @@ describe('Model.upsert', () => {
 
     expect(stub.getCall(0).args[2].created_at).to.equal(createdAt);
   });
+
+  it('validates a value set by beforeUpsert that equals the default value', async () => {
+    const Cat = sequelize.define('Cat', {
+      name: DataTypes.STRING,
+      mood: { type: DataTypes.STRING, defaultValue: '', validate: { notEmpty: true } },
+    });
+    Cat.hooks.addListener('beforeUpsert', attributes => {
+      const values = attributes as unknown as Record<string, unknown>;
+      values.mood = '';
+    });
+
+    await expect(Cat.upsert({ name: 'Whiskers' })).to.be.rejectedWith('notEmpty');
+
+    expect(stub).not.to.have.been.called;
+  });
+
+  it('updates all changed fields if beforeUpsert removes options.fields', async () => {
+    const unhook = vars.UserUnderscored.hooks.addListener('beforeUpsert', (_values, options) => {
+      delete options.fields;
+    });
+
+    try {
+      await vars.UserUnderscored.upsert({ name: 'Old Cat' });
+    } finally {
+      unhook();
+    }
+
+    expect(Object.keys(stub.getCall(0).args[2])).to.deep.equal(['name', 'updated_at']);
+  });
 });

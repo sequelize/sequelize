@@ -2268,11 +2268,14 @@ ${associationOwner._getAssociationDebugList()}`);
       }
 
       // The hook can write invalid data, so validate again if it changed anything.
-      const changedDataKeys = getChangedKeys(instance.dataValues, dataValuesBeforeHook);
-      if (options.validate && changedDataKeys.length > 0) {
+      const hookChangedKeys = union(
+        Object.keys(hookChangedValues),
+        getChangedKeys(instance.dataValues, dataValuesBeforeHook),
+      );
+      if (options.validate && hookChangedKeys.length > 0) {
         await instance.validate({
           ...options,
-          fields: union(options.fields, Object.keys(hookChangedValues), changedDataKeys),
+          fields: union(options.fields, hookChangedKeys),
         });
       }
 
@@ -2280,8 +2283,11 @@ ${associationOwner._getAssociationDebugList()}`);
 
       // Follow the changed attributes only if `fields` is still the default list.
       // A list passed by the caller, or changed by the hook, is left as is.
-      hasExplicitFields ||=
-        options.fields !== fieldsBeforeHook || !isEqual(options.fields, fieldNamesBeforeHook);
+      hasExplicitFields =
+        Boolean(options.fields) &&
+        (hasExplicitFields ||
+          options.fields !== fieldsBeforeHook ||
+          !isEqual(options.fields, fieldNamesBeforeHook));
       if (!hasExplicitFields) {
         options.fields = changed;
       }
