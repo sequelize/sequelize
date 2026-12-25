@@ -2412,6 +2412,35 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       }
     });
 
+    it('uses the minified table alias in expressions of included attributes', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define('Task', {}, { timestamps: false });
+      const User = localSequelize.define('User', {}, { timestamps: false });
+      const longAlias = 'a'.repeat(257);
+      const aliases = [`${longAlias}1`, `${longAlias}2`];
+
+      const include = aliases.map(as => ({
+        association: Task.belongsTo(User, { as, foreignKey: 'userId' }),
+        attributes: [[fn('ABS', sqlTag.attribute(`$${as}.id$`)), 'copy']] as any,
+      }));
+
+      const options = _validateIncludedElements({
+        model: Task,
+        attributes: ['id'],
+        include,
+        minifyAliases: true,
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+
+      const minifies = maxTableAliasLength < longAlias.length;
+      const [first, second] = minifies ? ['%0', '%1'] : aliases;
+      const quote = (name: string) => localSequelize.queryGenerator.quoteIdentifiers(name);
+
+      expect(sql).to.include(`ABS(${quote(`${first}.id`)})`);
+      expect(sql).to.include(`ABS(${quote(`${second}.id`)})`);
+    });
+
     it('minifies references to selected aliases', () => {
       const { Project } = vars;
 
