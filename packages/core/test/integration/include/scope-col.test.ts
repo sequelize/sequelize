@@ -31,7 +31,7 @@ describe('column references to the scope owner in the "on" of a scope include', 
       declare name2: string;
     }
 
-    @Table({ modelName: 'note', timestamps: false })
+    @Table({ modelName: 'note', timestamps: false, scopes: { limited: { limit: 1 } } })
     class Note extends Model<InferAttributes<Note>, InferCreationAttributes<Note>> {
       @Attribute(DataTypes.STRING)
       @PrimaryKey
@@ -189,6 +189,39 @@ describe('column references to the scope owner in the "on" of a scope include', 
       const baz = await vars.Baz.findOne({
         include: [
           { model: Foo, as: 'foos', include: [{ association: 'notes', ...callerOptions }] },
+        ],
+        rejectOnEmpty: true,
+      });
+
+      expect(baz.foos?.[0].notes?.[0].foo?.name).to.equal('foo');
+    });
+  }
+
+  for (const source of ['scope', 'caller']) {
+    it(`keeps references below a scope include limited by the scope of the model the ${source} passes`, async () => {
+      const { Baz, Foo, Note } = vars;
+      const notes = { model: Note.withScope('limited'), as: 'notes' };
+      const foo = { association: 'foo', on: sql.where(sql.col('foo.name2'), Op.eq, 'match') };
+
+      Foo.addScope(
+        'withNotes',
+        {
+          include: [
+            source === 'scope'
+              ? { ...notes, include: [foo] }
+              : { association: 'notes', include: [foo] },
+          ],
+        },
+        { override: true },
+      );
+
+      const baz = await Baz.findOne({
+        include: [
+          {
+            model: Foo.withScope('withNotes'),
+            as: 'foos',
+            include: source === 'caller' ? [notes] : [],
+          },
         ],
         rejectOnEmpty: true,
       });

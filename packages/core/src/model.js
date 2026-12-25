@@ -3209,7 +3209,8 @@ ${associationOwner._getAssociationDebugList()}`);
             const override = parent?.include?.find(
               ({ association }) => association === include.association,
             );
-            if (isFetchedSeparately(override, include)) {
+            const { model } = override ?? include;
+            if (isFetchedSeparately(override, include, model._scope)) {
               continue;
             }
 
@@ -4746,9 +4747,9 @@ function combineWheresWithAnd(whereA, whereB) {
   };
 }
 
-function isFetchedSeparately(options, scope) {
-  const limit = options?.limit === undefined ? scope.limit : options.limit;
-  const separate = options?.separate === undefined ? scope.separate : options.separate;
+function isFetchedSeparately(...optionsByPriority) {
+  const limit = optionsByPriority.find(options => options?.limit !== undefined)?.limit;
+  const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
 
   return separate === undefined ? Boolean(limit) : separate;
 }
