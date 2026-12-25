@@ -13,6 +13,8 @@ Sequelize is an easy-to-use and promise-based [Node.js](https://nodejs.org/en/ab
 
 Would you like to contribute? Read [our contribution guidelines](./CONTRIBUTING.md) to learn more. There are many ways to help! 😃
 
+We especially welcome people who want to help shape the direction of Sequelize. Join a [discussion](https://github.com/sequelize/sequelize/discussions) or talk to us on [Slack](https://sequelize.org/slack).
+
 ## :computer: Getting started
 
 Ready to start using Sequelize? Head to [sequelize.org](https://sequelize.org) to begin!
