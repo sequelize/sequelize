@@ -6,7 +6,12 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes, TransactionType, UniqueConstraintError } = require('@sequelize/core');
+const {
+  DatabaseError,
+  DataTypes,
+  TransactionType,
+  UniqueConstraintError,
+} = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -343,23 +348,39 @@ describe('QueryInterface', () => {
               expect(await this.queryInterface.describeTable('items')).to.have.property('renamed');
             });
 
-            for (const [left, right] of ['``', '""', '[]', ['', '']]) {
-              it(`renames columns written as ${left}active${right} in the index`, async function () {
-                await this.sequelize.queryRaw(
-                  `CREATE UNIQUE INDEX active ON items (code) WHERE ${left}ACTIVE${right} = 1 AND code <> 'active'`,
-                );
-
-                await this.queryInterface.renameColumn('items', 'active', 'renamed');
-
-                const [index] = await this.queryInterface.showIndex('items');
-                expect(index.name).to.equal('active');
-                await expectPartialUniqueIndex(this.queryInterface, { active: 'renamed' });
-                await this.queryInterface.bulkInsert('items', [
-                  { code: 'active', renamed: 1 },
-                  { code: 'active', renamed: 1 },
-                ]);
+            it('rolls back on the connection of the caller if an index cannot be recreated', async function () {
+              await this.queryInterface.addIndex('items', ['code'], {
+                unique: true,
+                where: { active: 1 },
               });
-            }
+
+              await this.sequelize.withConnection(async connection => {
+                await this.sequelize.queryRaw('BEGIN', { connection });
+                await expect(
+                  this.queryInterface.renameColumn('items', 'price', 'code', { connection }),
+                ).to.be.rejectedWith(DatabaseError, 'duplicate column name');
+                await this.sequelize.queryRaw('COMMIT', { connection });
+              });
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('price');
+              await expectPartialUniqueIndex(this.queryInterface, {});
+            });
+
+            it('only renames references to the column in the index', async function () {
+              await this.sequelize.queryRaw(
+                `CREATE UNIQUE INDEX active ON items (code COLLATE nocase) WHERE ACTIVE = 1 AND code <> 'active'`,
+              );
+
+              await this.queryInterface.renameColumn('items', 'active', 'nocase');
+
+              const [index] = await this.queryInterface.showIndex('items');
+              expect(index.name).to.equal('active');
+              await expectPartialUniqueIndex(this.queryInterface, { active: 'nocase' });
+              await this.queryInterface.bulkInsert('items', [
+                { code: 'active', nocase: 1 },
+                { code: 'active', nocase: 1 },
+              ]);
+            });
           }
         });
       }

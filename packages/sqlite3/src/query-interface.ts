@@ -26,7 +26,6 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import isEmpty from 'lodash/isEmpty';
-import { renameColumnInIndexSql } from './_internal/rename-column-in-index-sql.js';
 import type { SqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
@@ -554,26 +553,37 @@ export class SqliteQueryInterface<
       fields,
     );
 
+    const savepoint = this.queryGenerator.quoteIdentifier('sequelize_rename_column');
+
     const recreateTable = async (queryOptions?: QueryRawOptions) => {
-      const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
-        tableName,
-        queryOptions,
-      );
+      const rawQueryOptions = { ...queryOptions, raw: true };
 
-      for (const indexSql of partialIndexSql.values()) {
-        sql.push(
-          renameColumnInIndexSql(
-            indexSql,
-            attrNameBefore,
-            this.queryGenerator.quoteIdentifier(attrNameAfter),
-          ),
-        );
+      await this.sequelize.queryRaw(`SAVEPOINT ${savepoint}`, rawQueryOptions);
+      try {
+        const indexes = await this.showIndex(tableName, queryOptions);
+        if (indexes.some(isPartialIndex)) {
+          // Let SQLite rename the column in the SQL of the indexes, then undo the rename
+          await this.sequelize.queryRaw(
+            `ALTER TABLE ${this.queryGenerator.quoteTable(tableName)} RENAME COLUMN ${this.queryGenerator.quoteIdentifier(attrNameBefore)} TO ${this.queryGenerator.quoteIdentifier(attrNameAfter)}`,
+            rawQueryOptions,
+          );
+          const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
+            tableName,
+            queryOptions,
+          );
+          await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+          sql.push(...partialIndexSql.values());
+        }
+
+        await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
+      } catch (error) {
+        await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+        throw error;
+      } finally {
+        await this.sequelize.queryRaw(`RELEASE ${savepoint}`, rawQueryOptions);
       }
-
-      await this.#internalQueryInterface.executeQueriesSequentially(sql, {
-        ...queryOptions,
-        raw: true,
-      });
     };
 
     if (
