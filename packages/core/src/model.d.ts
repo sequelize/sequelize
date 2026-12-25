@@ -1126,6 +1126,9 @@ export interface UpsertOptions<TAttributes = any>
   /**
    * The fields to insert / update. Defaults to all fields.
    *
+   * By default, `createdAt` is only used when a row is inserted: on conflict, the existing row keeps its value.
+   * Include `createdAt` in this list to update it as well.
+   *
    * If none of the specified fields are present on the provided `values` object,
    * an insert will still be attempted, but duplicate key conflicts will be ignored.
    */
