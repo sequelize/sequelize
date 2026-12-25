@@ -96,6 +96,7 @@ function mapBindParametersAndReplacements(
     if (isCommentBlock) {
       if (char === '*' && sqlString[i + 1] === '/') {
         isCommentBlock = false;
+        i++;
       }
 
       continue;

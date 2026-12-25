@@ -826,6 +826,14 @@ SELECT 1 // it's
     });
   });
 
+  it('does not consider the end of a block comment to be the start of another comment', () => {
+    for (const expression of ['8 /* a *//2', '8 /* a */*2', '8 /* a *//* b */']) {
+      expect(injectReplacements(`SELECT ${expression}, :id`, dialect, { id: 1 })).to.equal(
+        `SELECT ${expression}, 1`,
+      );
+    }
+  });
+
   it('does not interpret ::x as a replacement, as it is a cast', () => {
     expect(injectReplacements(`('foo')::string`, dialect, [0])).to.equal(`('foo')::string`);
   });
