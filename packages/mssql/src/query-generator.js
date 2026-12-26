@@ -10,11 +10,7 @@ import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-ow
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import isPlainObject from 'lodash/isPlainObject';
-import isString from 'lodash/isString';
-import uniq from 'lodash/uniq';
+import { isPlainObject } from '@sequelize/utils';
 import { MsSqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 /* istanbul ignore next */
@@ -82,17 +78,17 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options?.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = generateIndexName(tableName, columns);
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? generateIndexName(tableName, columns)
+          : key;
 
         attributesClauseParts.push(
           `CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields
             .map(field => this.quoteIdentifier(field))
             .join(', ')})`,
         );
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -138,7 +134,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
     let commentStr = '';
 
-    if (dataType.comment && isString(dataType.comment)) {
+    if (dataType.comment && typeof dataType.comment === 'string') {
       commentStr = this.commentTemplate(dataType.comment, table, key);
       // attributeToSql will try to include `COMMENT 'Comment Text'` when it returns if the comment key
       // is present. This is needed for createTable statement where that part is extracted with regex.
@@ -252,19 +248,19 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       // normal case
-      forOwn(attrValueHash, (value, key) => {
+      for (const [key, value] of Object.entries(attrValueHash)) {
         if (value !== null && attributes[key] && attributes[key].autoIncrement) {
           needIdentityInsertWrapper = true;
         }
 
         if (!allAttributes.includes(key)) {
           if (value === null && attributes[key] && attributes[key].autoIncrement) {
-            return;
+            continue;
           }
 
           allAttributes.push(key);
         }
-      });
+      }
     }
 
     if (allAttributes.length > 0) {
@@ -406,7 +402,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       if (!joinCondition) {
-        const uniqueColumns = uniq(clauses.flatMap(clause => Object.keys(clause)));
+        const uniqueColumns = [...new Set(clauses.flatMap(clause => Object.keys(clause)))];
         joinCondition = getJoinSnippet(uniqueColumns).join(' AND ');
       }
     }

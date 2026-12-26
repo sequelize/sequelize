@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
-    "publish-all": "nx release --yes --preid alpha",
+    "version-all": "nx release --preid alpha --skip-publish",
+    "pack-all": "bash dev/pack-all.sh",
     "format": "npm run format:eslint && npm run format:prettier",
     "format:eslint": "eslint . --fix --report-unused-disable-directives",
     "format:prettier": "prettier --write .",

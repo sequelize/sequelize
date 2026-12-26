@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/oracle",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/oracle"
+  },
   "scripts": {
     "build": "../../build-packages.mjs oracle",
     "test": "concurrently \"npm:test-*\"",
@@ -40,7 +44,6 @@
     "@sequelize/utils": "workspace:*",
     "@types/oracledb": "^26.1.0",
     "dayjs": "^1.11.23",
-    "lodash": "^4.18.1",
     "oracledb": "^26.1.0",
     "semver": "^7.8.6"
   }

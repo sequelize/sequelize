@@ -8,7 +8,6 @@ import type {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import { inspect, isBigInt, isNumber, isString } from '@sequelize/utils';
-import identity from 'lodash/identity.js';
 import assert from 'node:assert';
 import wkx from 'wkx';
 import { PostgresQueryGenerator } from '../query-generator';
@@ -301,7 +300,7 @@ export class HSTORE extends BaseTypes.HSTORE {
   }
 }
 
-const defaultRangeParser = buildRangeParser(identity);
+const defaultRangeParser = buildRangeParser(value => value);
 
 export class RANGE<
   T extends BaseTypes.BaseNumberDataType | DATE | DATEONLY = INTEGER,

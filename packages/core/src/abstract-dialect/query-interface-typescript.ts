@@ -1,5 +1,4 @@
 import { isAnyObject, isNotNullish } from '@sequelize/utils';
-import isEmpty from 'lodash/isEmpty';
 import assert from 'node:assert';
 import type { ConstraintChecking } from '../deferrable';
 import { Deferrable } from '../deferrable';
@@ -423,7 +422,7 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
        * it will not throw an error like built-ins do (e.g. DESCRIBE on MySql).
        */
-      if (isEmpty(data)) {
+      if (Object.keys(data).length === 0) {
         throw new Error(
           `No description found for table ${table.tableName}${table.schema ? ` in schema ${table.schema}` : ''}. Check the table name and schema; remember, they _are_ case sensitive.`,
         );

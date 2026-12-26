@@ -164,6 +164,12 @@ export interface DropOptions extends Logging {
    * Also drop all objects depending on this table, such as views. Only works in postgres
    */
   cascade?: boolean;
+
+  /**
+   * The schema the table should be dropped from. Can only be used on models that do not already
+   * specify a schema, or that are using the default schema.
+   */
+  schema?: string;
 }
 
 /**

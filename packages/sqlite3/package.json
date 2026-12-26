@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/sqlite3",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/sqlite3"
+  },
   "scripts": {
     "build": "../../build-packages.mjs sqlite3",
     "test": "concurrently \"npm:test-*\"",
@@ -39,7 +43,6 @@
   "dependencies": {
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
-    "lodash": "^4.18.1",
     "sqlite3": "^6.0.1"
   },
   "devDependencies": {
