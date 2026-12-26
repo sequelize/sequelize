@@ -477,6 +477,63 @@ describe('AbstractQuery', () => {
         },
       ]);
     });
+
+    it('does not merge top level rows whose composite primary keys concatenate to the same string', () => {
+      const Room = sequelize.define('room', {
+        floor: { primaryKey: true, type: DataTypes.INTEGER },
+        number: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const Seat = sequelize.define('seat', {
+        id: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const association = Room.hasMany(Seat, { foreignKey: 'roomNumber', sourceKey: 'number' });
+
+      const result = AbstractQuery._groupJoinData(
+        [
+          { floor: 1, number: 11, 'seats.id': 1 },
+          { floor: 1, number: 11, 'seats.id': 2 },
+          { floor: 11, number: 1, 'seats.id': 3 },
+        ],
+        { model: Room, includeMap: { seats: { model: Seat, association } } },
+        { checkExisting: true },
+      );
+
+      expect(result).to.deep.equal([
+        { floor: 1, number: 11, seats: [{ id: 1 }, { id: 2 }] },
+        { floor: 11, number: 1, seats: [{ id: 3 }] },
+      ]);
+    });
+
+    it('does not merge included rows whose composite primary keys concatenate to the same string', () => {
+      const Building = sequelize.define('building', {
+        id: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const Room = sequelize.define('room', {
+        floor: { primaryKey: true, type: DataTypes.INTEGER },
+        number: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const association = Building.hasMany(Room, { foreignKey: 'buildingId' });
+
+      const result = AbstractQuery._groupJoinData(
+        [
+          { id: 1, 'rooms.floor': 1, 'rooms.number': 11 },
+          { id: 1, 'rooms.floor': 11, 'rooms.number': 1 },
+          { id: 1, 'rooms.floor': 11, 'rooms.number': 1 },
+        ],
+        { model: Building, includeMap: { rooms: { model: Room, association } } },
+        { checkExisting: true },
+      );
+
+      expect(result).to.deep.equal([
+        {
+          id: 1,
+          rooms: [
+            { floor: 1, number: 11 },
+            { floor: 11, number: 1 },
+          ],
+        },
+      ]);
+    });
   });
 
   describe('handleSelectQuery', () => {
