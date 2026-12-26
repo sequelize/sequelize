@@ -3,6 +3,7 @@ import NodeUtil from 'node:util';
 import type { IndexOptions } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors';
+import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import type { Attributes, Filterable, Model, Transactionable } from './model';
 import type { ModelDefinition } from './model-definition.js';
 import type { Sequelize } from './sequelize';
@@ -33,10 +34,15 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     options.topLimit = options.limit;
   }
 
+  const isInSeparateQuery = Boolean(
+    options.parent && (options.separate || options.isInSeparateQuery),
+  );
+
   options.include = options.include.map((include: any) => {
     include = ModelSubclass._conformInclude(include, options.model);
     include.parent = options;
     include.topLimit = options.topLimit;
+    include.isInSeparateQuery = isInSeparateQuery;
 
     ModelSubclass._validateIncludedElement.call(options.model, include, tableNames, options);
 
@@ -59,7 +65,9 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     include.hasParentWhere = options.hasParentWhere || Boolean(options.where);
     include.hasParentRequired = options.hasParentRequired || Boolean(options.required);
 
-    if (include.subQuery !== false && options.hasDuplicating && options.topLimit) {
+    if (include.separate || isInSeparateQuery) {
+      include.subQueryFilter = false;
+    } else if (include.subQuery !== false && options.hasDuplicating && options.topLimit) {
       if (include.duplicating) {
         include.subQuery = include.subQuery || false;
         include.subQueryFilter = include.required;
@@ -73,9 +81,7 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
         include.subQueryFilter = include.subQuery;
       } else {
         include.subQueryFilter = false;
-        include.subQuery =
-          include.subQuery ||
-          (include.hasParentRequired && include.hasRequired && !include.separate);
+        include.subQuery = include.subQuery || (include.hasParentRequired && include.hasRequired);
       }
     }
 
@@ -203,6 +209,41 @@ export function conformIndex(index: IndexOptions): IndexOptions {
   }
 
   return index;
+}
+
+/**
+ * Returns the names of the columns an index is made of.
+ * The fields of an index can be column names or objects with a `name` property (to set options like `order`).
+ * `attribute` is a legacy alias of `name` that addIndexQuery still accepts, so it is accepted here too.
+ *
+ * Returns null if the index includes something that is not a column, like an expression,
+ * as such an index cannot be used to infer the conflict target of an upsert.
+ *
+ * @param index The index
+ */
+export function getIndexColumnNames(index: IndexOptions): string[] | null {
+  const columnNames: string[] = [];
+
+  for (const field of index.fields ?? []) {
+    if (typeof field === 'string') {
+      columnNames.push(field);
+      continue;
+    }
+
+    if (field instanceof BaseSqlExpression) {
+      return null;
+    }
+
+    // @ts-expect-error -- "attribute" is missing from the typings. See https://github.com/sequelize/sequelize/issues/18567
+    const columnName: unknown = field?.name ?? field?.attribute;
+    if (typeof columnName !== 'string') {
+      return null;
+    }
+
+    columnNames.push(columnName);
+  }
+
+  return columnNames;
 }
 
 export function getPrimaryKeyValueOrThrow(instance: Model, attributeName: string): unknown {

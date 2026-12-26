@@ -20,7 +20,7 @@ module.exports = {
      * Add commands to revert seed here.
      *
      * Example:
-     * await sequelize.queryInterface.bulkDelete('People', null, {});
+     * await sequelize.queryInterface.bulkDelete('People');
      */
   },
 };
