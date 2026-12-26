@@ -2,7 +2,6 @@ import type { ReadonlyMapLike } from '@sequelize/utils';
 import { SetView, combinedIterator, map, pojo } from '@sequelize/utils';
 // @ts-expect-error -- lodash/_baseIsNative is not recognized as a separate module for @types/lodash
 import baseIsNative from 'lodash/_baseIsNative';
-import cloneDeepWith from 'lodash/cloneDeepWith';
 import forOwn from 'lodash/forOwn';
 import getValue from 'lodash/get';
 import isEqual from 'lodash/isEqual';
@@ -76,29 +75,111 @@ export function merge(...args: object[]): object {
   return result;
 }
 
+/**
+ * Deep-clones arrays and plain objects (own enumerable string and symbol keys, such as operators).
+ * Any other object (model instances, SQL expressions, dates, data types…) is kept by reference, and so are
+ * functions (model classes), except that a function with a `clone` method is cloned with it unless `onlyPlain` is set.
+ *
+ * It runs on the options of every finder call, so it only handles what Sequelize passes to it.
+ * Shared references and cycles (include trees point back to their parent) are kept.
+ *
+ * @param obj
+ * @param onlyPlain
+ */
 export function cloneDeep<T>(obj: T, onlyPlain?: boolean): T {
-  return cloneDeepWith(obj, elem => {
-    // Do not try to customize cloning of arrays or POJOs
-    if (Array.isArray(elem) || isPlainObject(elem)) {
-      return;
+  return cloneValue(obj, onlyPlain === true, new Map()) as T;
+}
+
+function cloneValue(value: unknown, onlyPlain: boolean, seen: Map<object, unknown>): unknown {
+  if (typeof value === 'function') {
+    const clone: unknown = onlyPlain ? undefined : (value as { clone?: unknown }).clone;
+    if (typeof clone === 'function') {
+      return clone.call(value) ?? value;
     }
 
-    // If we specified to clone only plain objects & arrays, we ignore everything else
-    // In any case, don't clone stuff that's an object, but not a plain one - fx example sequelize models and instances
-    if (onlyPlain || typeof elem === 'object') {
-      return elem;
+    return value;
+  }
+
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+
+  const existing = seen.get(value);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  if (Array.isArray(value)) {
+    const length = value.length;
+    const result: unknown[] = [];
+    seen.set(value, result);
+    // By index, not with the iterator: an overridden Symbol.iterator must not drop elements (where conditions)
+    // from the copy. A hole in a sparse array becomes undefined.
+    for (let i = 0; i < length; i++) {
+      result.push(cloneValue(value[i], onlyPlain, seen));
     }
 
-    // Preserve special data-types like `fn` across clones
-    if (elem && typeof elem.clone === 'function') {
-      return elem.clone() ?? elem;
-    }
+    return result;
+  }
 
-    // Return other functions (such as model classes) by reference: lodash would turn a top-level function into a plain object
-    if (typeof elem === 'function') {
-      return elem;
+  const prototype: object | null = Object.getPrototypeOf(value);
+  if (!isPlainObjectPrototype(prototype)) {
+    return value;
+  }
+
+  // An object from another realm keeps that realm's prototype: the "where" validation rejects such objects,
+  // and an empty one must not turn into a valid filter that matches every row.
+  const result: Record<PropertyKey, unknown> =
+    prototype === null || prototype === Object.prototype ? {} : Object.create(prototype);
+  seen.set(value, result);
+  for (const key of Object.keys(value)) {
+    const cloned = cloneValue((value as Record<string, unknown>)[key], onlyPlain, seen);
+    if (key === '__proto__') {
+      // an own "__proto__" key (from JSON.parse for instance) stays an own key, it must not set the prototype
+      Object.defineProperty(result, key, {
+        configurable: true,
+        enumerable: true,
+        value: cloned,
+        writable: true,
+      });
+    } else {
+      result[key] = cloned;
     }
-  });
+  }
+
+  for (const symbol of Object.getOwnPropertySymbols(value)) {
+    if (Object.prototype.propertyIsEnumerable.call(value, symbol)) {
+      result[symbol] = cloneValue((value as Record<symbol, unknown>)[symbol], onlyPlain, seen);
+    }
+  }
+
+  return result;
+}
+
+const objectConstructorSource = Function.prototype.toString.call(Object);
+
+/**
+ * Whether an object with this prototype is a plain object: no prototype, or an Object.prototype,
+ * this realm's or another realm's (vm). A class whose prototype chain ends right away (`extends null`) is not plain.
+ *
+ * @param proto
+ */
+function isPlainObjectPrototype(proto: object | null): boolean {
+  if (proto === null || proto === Object.prototype) {
+    return true;
+  }
+
+  if (Object.getPrototypeOf(proto) !== null) {
+    return false;
+  }
+
+  // another realm's Object.prototype: its constructor is that realm's native Object function
+  const constructor: unknown = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+
+  return (
+    typeof constructor === 'function' &&
+    Function.prototype.toString.call(constructor) === objectConstructorSource
+  );
 }
 
 /**
