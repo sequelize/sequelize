@@ -196,6 +196,9 @@ export class MariaDbQuery extends AbstractQuery {
 
     const meta = rows.meta;
     const tableName = this.model.table.tableName;
+    const minifiedAliases = new Map(
+      Array.from(this.options.aliasesMapping ?? [], ([alias, name]) => [name, alias]),
+    );
 
     for (const field of Object.keys(this.model.fieldRawAttributesMap)) {
       const modelField = this.model.fieldRawAttributesMap[field];
@@ -203,10 +206,10 @@ export class MariaDbQuery extends AbstractQuery {
         continue;
       }
 
+      const key = minifiedAliases.get(modelField.fieldName) ?? modelField.fieldName;
+
       const metaEntry =
-        meta?.find(
-          column => column.name() === modelField.fieldName || column.name() === modelField.field,
-        ) ??
+        meta?.find(column => column.name() === key || column.name() === modelField.field) ??
         meta?.find(
           column => column.orgName() === modelField.field && column.orgTable() === tableName,
         );
@@ -217,8 +220,8 @@ export class MariaDbQuery extends AbstractQuery {
       }
 
       for (const row of rows) {
-        if (row[modelField.fieldName] && typeof row[modelField.fieldName] === 'string') {
-          row[modelField.fieldName] = JSON.parse(row[modelField.fieldName]);
+        if (row[key] && typeof row[key] === 'string') {
+          row[key] = JSON.parse(row[key]);
         }
       }
     }

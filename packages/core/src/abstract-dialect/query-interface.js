@@ -715,6 +715,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       raw: true,
       plain: true,
       type: QueryTypes.SELECT,
+      minifyAliases: this.sequelize.options.minifyAliases,
     });
 
     const sql = this.queryGenerator.selectQuery(tableName, options, Model);

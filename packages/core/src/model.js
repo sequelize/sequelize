@@ -74,6 +74,7 @@ import {
   flattenObjectDeep,
   getObjectFromMap,
   mergeDefaults,
+  removeUndefined,
 } from './utils/object';
 import { isWhereEmpty } from './utils/query-builder-utils';
 import { removeTrailingSemicolon } from './utils/string.js';
@@ -1746,11 +1747,18 @@ ${associationOwner._getAssociationDebugList()}`);
     // counting grouped rows is not possible with `this.aggregate`
     // use a subquery to get the count
     if (options.group && options.countGroupedRows) {
-      const query = removeTrailingSemicolon(this.queryGenerator.selectQuery(this.table, options));
+      options.minifyAliases ??= this.sequelize.options.minifyAliases;
+
+      const query = removeTrailingSemicolon(
+        this.queryGenerator.selectQuery(this.table, options, this),
+      );
 
       const queryCountAll = this.queryGenerator.generateCountAllQuery(query);
 
-      const result = await this.sequelize.query(queryCountAll);
+      const result = await this.sequelize.query(
+        queryCountAll,
+        removeUndefined({ transaction: options.transaction, connection: options.connection }),
+      );
 
       const count = Number(result[0][0].count || result[0][0].COUNT);
 

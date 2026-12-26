@@ -4,9 +4,10 @@ import type { AssociationPath } from '../expression-builders/association-path.js
 import type { Attribute } from '../expression-builders/attribute.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import type { Cast } from '../expression-builders/cast.js';
-import type { Col } from '../expression-builders/col.js';
+import { Col } from '../expression-builders/col.js';
 import type { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js';
 import type { Fn } from '../expression-builders/fn.js';
+import { Identifier } from '../expression-builders/identifier.js';
 import type { JsonPath } from '../expression-builders/json-path.js';
 import type { Literal } from '../expression-builders/literal.js';
 import type { Sequelize } from '../sequelize.js';
@@ -23,6 +24,10 @@ interface TableAliasOptions extends EscapeOptions {
   minifyAliases?: boolean;
   includeAliases?: Map<string, string>;
   reservedTableAliases?: Set<string>;
+}
+
+interface ColumnAliasOptions extends EscapeOptions {
+  getMinifiedColumnAlias?(name: string): string | undefined;
 }
 
 export interface UniqueTypeOptions {
@@ -422,10 +427,48 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     return `CAST(${castSql} AS ${targetSql})`;
   }
 
-  formatCol(piece: Col, options?: EscapeOptions) {
+  getSingleIdentifier(piece: unknown): string | undefined {
+    const identifiers =
+      piece instanceof Col
+        ? piece.identifiers
+        : piece instanceof Identifier
+          ? piece.values
+          : EMPTY_ARRAY;
+
+    const [name] = identifiers;
+    const isQualified = piece instanceof Col && typeof name === 'string' && name.includes('.');
+
+    return identifiers.length === 1 && typeof name === 'string' && !isQualified ? name : undefined;
+  }
+
+  formatIdentifier(piece: Identifier, options?: ColumnAliasOptions): string {
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
+    }
+
+    return piece.values
+      .map(value => {
+        return typeof value === 'string'
+          ? this.queryGenerator.quoteIdentifier(value)
+          : this.queryGenerator.quoteTable(value);
+      })
+      .join('.');
+  }
+
+  formatCol(piece: Col, options?: ColumnAliasOptions) {
     // TODO: can this be removed?
     if (piece.identifiers.length === 1 && piece.identifiers[0].startsWith('*')) {
       return '*';
+    }
+
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
     }
 
     // Weird legacy behavior

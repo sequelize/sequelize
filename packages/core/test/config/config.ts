@@ -126,7 +126,6 @@ export const CONFIG: DialectConfigs = {
       max: Number(env.SEQ_PG_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: Number(env.SEQ_PG_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),
     },
-    minifyAliases: Boolean(env.SEQ_PG_MINIFY_ALIASES),
   },
 
   db2: {

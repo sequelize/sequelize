@@ -4,7 +4,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
+const { col, DataTypes, fn, sql } = require('@sequelize/core');
 
 const current = Support.sequelize;
 
@@ -70,6 +70,38 @@ describe(Support.getTestDialectTeaser('Model'), () => {
               expect(user.get('email')).to.be.ok;
             }
           });
+        }
+      });
+
+      describe('selected aliases', () => {
+        beforeEach(async function () {
+          this.User = this.sequelize.define(
+            'User',
+            { name: DataTypes.STRING },
+            { timestamps: false },
+          );
+
+          await this.User.sync({ force: true });
+          await this.User.bulkCreate([{ name: 'bob' }, { name: 'eve' }, { name: 'anna' }]);
+        });
+
+        for (const minifyAliases of [false, true]) {
+          for (const [description, reference] of [
+            ['a string', 'upperName'],
+            ['col()', col('upperName')],
+            ['sql.identifier()', sql.identifier('upperName')],
+          ]) {
+            it(`supports ${description} with minifyAliases: ${minifyAliases}`, async function () {
+              const users = await this.User.findAll({
+                attributes: ['id', [fn('UPPER', col('name')), 'upperName']],
+                order: [[reference, 'DESC']],
+                limit: 2,
+                minifyAliases,
+              });
+
+              expect(users.map(user => user.get('upperName'))).to.deep.equal(['EVE', 'BOB']);
+            });
+          }
         }
       });
 

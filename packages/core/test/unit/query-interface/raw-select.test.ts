@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../support';
 
 describe('QueryInterface#rawSelect', () => {
   const vars = beforeAll2(() => {
@@ -47,6 +47,24 @@ describe('QueryInterface#rawSelect', () => {
       default: `SELECT [id] FROM [Users] AS [User] WHERE [User].[username] = 'some :data';`,
       mssql: `SELECT [id] FROM [Users] AS [User] WHERE [User].[username] = N'some :data';`,
       oracle: `SELECT "id" FROM "Users" "User" WHERE "User"."username" = 'some :data';`,
+    });
+  });
+
+  it('uses the minifyAliases option of the Sequelize instance', async () => {
+    const localSequelize = createSequelizeInstance({ minifyAliases: true });
+    const User = localSequelize.define('User', {}, { timestamps: false });
+    const stub = sinon.stub(localSequelize, 'queryRaw').resolves([[], undefined]);
+
+    await User.count();
+    await User.count({ minifyAliases: false });
+
+    expectsql(stub.firstCall.args[0], {
+      default: 'SELECT count(*) AS [_0] FROM [Users] AS [User];',
+      oracle: 'SELECT count(*) AS "_0" FROM "Users" "User";',
+    });
+    expectsql(stub.secondCall.args[0], {
+      default: 'SELECT count(*) AS [count] FROM [Users] AS [User];',
+      oracle: 'SELECT count(*) AS "count" FROM "Users" "User";',
     });
   });
 });

@@ -360,8 +360,9 @@ export class OracleQuery extends AbstractQuery {
       const modelDefinition = this.model.modelDefinition;
       result = result.map(row => {
         const parsedRow = { ...row };
-        for (const key of Object.keys(row)) {
-          let value = row[key];
+        for (const columnAlias of Object.keys(row)) {
+          const key = this.options.aliasesMapping?.get(columnAlias) ?? columnAlias;
+          let value = row[columnAlias];
           if (modelDefinition.rawAttributes[key] && modelDefinition.rawAttributes[key].type) {
             let typeid = modelDefinition.rawAttributes[key].type.toLocaleString();
             if (modelDefinition.rawAttributes[key].type.getDataTypeId() === 'JSON') {
@@ -384,7 +385,7 @@ export class OracleQuery extends AbstractQuery {
             }
           }
 
-          parsedRow[key] = value;
+          parsedRow[columnAlias] = value;
         }
 
         return parsedRow;
