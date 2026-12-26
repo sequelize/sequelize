@@ -47,6 +47,24 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
       );
     });
 
+    it('supports negative indexes', () => {
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            [-1],
+            false,
+          ),
+        {
+          default: notSupportedError,
+          mariadb: `json_compact(json_extract(\`profile\`,'$[-1]'))`,
+          'mysql sqlite3': `json_extract(\`profile\`,'$[-1]')`,
+          postgres: `"profile"->-1`,
+          oracle: `json_value("profile",'$."-1"')`,
+        },
+      );
+    });
+
     it('creates a nested json extract operation', () => {
       expectPerDialect(
         () =>

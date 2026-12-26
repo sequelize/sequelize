@@ -2877,7 +2877,6 @@ __metadata:
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
     ibm_db: "npm:^4.1.1"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -3002,7 +3001,6 @@ __metadata:
     "@sequelize/utils": "workspace:*"
     "@types/oracledb": "npm:^26.1.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     oracledb: "npm:^26.1.0"
     semver: "npm:^7.8.6"
   languageName: unknown
