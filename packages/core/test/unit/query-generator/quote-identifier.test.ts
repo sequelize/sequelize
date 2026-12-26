@@ -114,6 +114,13 @@ describe('QueryGenerator#quoteIdentifier', () => {
       });
     });
 
+    it('does not quote identifiers with combining marks on postgres', () => {
+      expectPerDialect(() => unquotedQueryGenerator.quoteIdentifier('Cafe\u0301'), {
+        default: queryGenerator.quoteIdentifier('Cafe\u0301'),
+        postgres: 'Cafe\u0301',
+      });
+    });
+
     it('quotes any other identifier', () => {
       for (const identifier of [
         'id = 0 OR 1=1 --',

@@ -27,7 +27,7 @@ const POSTGRES_RESERVED_WORDS =
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['comment', 'uniqueKeys']);
 
-const PLAIN_IDENTIFIER_REGEX = /^[\p{L}_][\p{L}\p{N}_$]*$/u;
+const PLAIN_IDENTIFIER_REGEX = /^[\p{L}_][\p{L}\p{M}\p{N}_$]*$/u;
 
 export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   #internals;
