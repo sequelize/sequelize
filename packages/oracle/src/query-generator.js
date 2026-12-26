@@ -2,11 +2,6 @@
 
 'use strict';
 
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import includes from 'lodash/includes';
-import isPlainObject from 'lodash/isPlainObject';
-import toPath from 'lodash/toPath';
 import oracledb from 'oracledb';
 
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
@@ -17,13 +12,14 @@ import {
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
+import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
   EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { pojo } from '@sequelize/utils';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
@@ -299,7 +295,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
                 for (i = 0; i < currUnique.fields.length; i++) {
                   const field = currUnique.fields[i];
 
-                  if (includes(fields, field)) {
+                  if (fields.includes(field)) {
                     canContinue = false;
                   } else {
                     // We have at least one different column, even if we found the same columns previously, we let the constraint be created
@@ -345,7 +341,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         return elem.replaceAll('"', '');
       });
       sortedPrimaryKeys.sort();
-      each(options.uniqueKeys, (columns, indexName) => {
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
+
         const sortedColumnFields = [...columns.fields];
         sortedColumnFields.sort();
         // if primary keys === unique keys, then skip adding new constraint
@@ -355,16 +355,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             return value === sortedPrimaryKeys[index];
           });
         if (uniqueIsPrimary) {
-          return true;
-        }
-
-        // generate Constraint name, if no indexName is given
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
+          continue;
         }
 
         values.attributes += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     // we replace single quotes by two quotes in order for the execute statement to work
@@ -720,12 +715,12 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     // auto-increment field and the value given is null and fieldMappedAttributes[key]
     // is valid for the specific column else it is set to false
     for (const fieldValueHash of fieldValueHashes) {
-      forOwn(fieldValueHash, (value, key) => {
+      for (const [key, value] of Object.entries(fieldValueHash)) {
         allColumns[key] =
           fieldMappedAttributes[key] &&
           fieldMappedAttributes[key].autoIncrement === true &&
           value === null;
-      });
+      }
     }
 
     // Building the inbind parameter
@@ -1010,22 +1005,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   }
 
   jsonPathExtractionQuery(column, path) {
-    let paths = toPath(path);
     const quotedColumn = this.isIdentifierQuoted(column) ? column : this.quoteIdentifier(column);
 
-    paths = paths.map(subPath => {
-      return /\D/.test(subPath) ? this.addTicks(subPath, '"') : subPath;
-    });
-
-    const pathStr = this.escape(
-      ['$']
-        .concat(paths)
-        .join('.')
-        .replaceAll(/\.(\d+)(?:(?=\.)|$)/g, (__, digit) => `[${digit}]`),
-    );
-    const extractQuery = `json_value(${quotedColumn},${pathStr})`;
-
-    return extractQuery;
+    return `json_value(${quotedColumn},${this.escape(buildJsonPath(path))})`;
   }
 
   booleanValue(value) {
