@@ -6,6 +6,7 @@ import type {
   ListDatabasesQueryOptions,
   ListSchemasQueryOptions,
   ListTablesQueryOptions,
+  RemoveColumnQueryOptions,
   RemoveIndexQueryOptions,
   RenameTableQueryOptions,
   ShowConstraintsQueryOptions,
@@ -17,6 +18,7 @@ import { attributeTypeToSql } from '@sequelize/core/_non-semver-use-at-your-own-
 import type { EscapeOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
 import {
   CREATE_DATABASE_QUERY_SUPPORTABLE_OPTIONS,
+  REMOVE_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
   REMOVE_INDEX_QUERY_SUPPORTABLE_OPTIONS,
   TRUNCATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
   normalizeAttributeToSqlColumn,
@@ -185,6 +187,30 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
     );
 
     return `TRUNCATE TABLE ${this.quoteTable(tableName)}`;
+  }
+
+  removeColumnQuery(
+    tableName: TableOrModel,
+    columnName: string,
+    options?: RemoveColumnQueryOptions,
+    constraintNames: readonly string[] = [],
+  ): string {
+    rejectInvalidOptions(
+      'removeColumnQuery',
+      this.dialect,
+      REMOVE_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
+      this.dialect.supports.removeColumn,
+      options,
+    );
+
+    // A separate DROP CONSTRAINT would leave the column unprotected if DROP COLUMN fails.
+    const ifExists = options?.ifExists ? 'IF EXISTS ' : '';
+    const drops = constraintNames.map(
+      name => `CONSTRAINT ${ifExists}${this.quoteIdentifier(name)}`,
+    );
+    drops.push(`COLUMN ${ifExists}${this.quoteIdentifier(columnName)}`);
+
+    return `ALTER TABLE ${this.quoteTable(tableName)} DROP ${drops.join(', ')}`;
   }
 
   #getConstraintType(type: ConstraintType): string {

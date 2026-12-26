@@ -1,4 +1,4 @@
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import { getTestDialect, getTestDialectTeaser, sequelize } from '../support';
 
@@ -113,6 +113,90 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
       const table = await queryInterface.describeTable('tasks');
       expect(table).to.not.have.property('status');
     });
+
+    // The mssql override of removeColumn drops the constraints tied to the column together with the column.
+    if (dialectName === 'mssql') {
+      it('should only drop the CHECK constraints of the removed column', async () => {
+        await queryInterface.createTable('tasks', {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            autoIncrement: true,
+          },
+          priority: {
+            type: DataTypes.INTEGER,
+          },
+          size: {
+            type: DataTypes.INTEGER,
+          },
+        });
+
+        await queryInterface.addConstraint('tasks', {
+          type: 'CHECK',
+          name: 'tasks_priority_check',
+          fields: ['priority'],
+          where: { priority: { [Op.gte]: 1 } },
+        });
+        await queryInterface.addConstraint('tasks', {
+          type: 'CHECK',
+          name: 'tasks_size_check',
+          fields: ['size'],
+          where: { size: { [Op.gte]: 1 } },
+        });
+
+        await queryInterface.removeColumn('tasks', 'priority');
+
+        const table = await queryInterface.describeTable('tasks');
+        expect(table).to.not.have.property('priority');
+
+        const constraints = await queryInterface.showConstraints('tasks', {
+          constraintType: 'CHECK',
+        });
+        expect(constraints.map(constraint => constraint.constraintName)).to.deep.eq([
+          'tasks_size_check',
+        ]);
+      });
+
+      it('should keep the constraints of the column when the column cannot be removed', async () => {
+        await queryInterface.createTable('tasks', {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            autoIncrement: true,
+          },
+          ownerId: {
+            type: DataTypes.INTEGER,
+            defaultValue: 1,
+            references: {
+              table: 'users',
+              key: 'id',
+            },
+          },
+        });
+        await queryInterface.addConstraint('tasks', {
+          type: 'CHECK',
+          fields: ['ownerId'],
+          where: { ownerId: { [Op.gte]: 1 } },
+        });
+        // SQL Server refuses to drop a column that is part of an index.
+        await queryInterface.addIndex('tasks', ['ownerId']);
+
+        const constraints = await queryInterface.showConstraints('tasks', {
+          columnName: 'ownerId',
+        });
+        expect(constraints.map(constraint => constraint.constraintType)).to.have.members([
+          'CHECK',
+          'DEFAULT',
+          'FOREIGN KEY',
+        ]);
+
+        await expect(queryInterface.removeColumn('tasks', 'ownerId')).to.be.rejected;
+
+        expect(await queryInterface.showConstraints('tasks', { columnName: 'ownerId' })).to.deep.eq(
+          constraints,
+        );
+      });
+    }
 
     // From MSSQL documentation on ALTER COLUMN:
     //    The modified column cannot be any one of the following:
