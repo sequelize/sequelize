@@ -2821,7 +2821,7 @@ __metadata:
     "@types/sinon-chai": "npm:4.0.1"
     "@types/validator": "npm:^13.15.11"
     ansis: "npm:^4.6.0"
-    bnf-parser: "npm:^3.1.6"
+    bnf-parser: "npm:^4.1.3"
     chai: "npm:6.3.0"
     chai-as-promised: "npm:8.0.2"
     chai-datetime: "npm:1.8.1"
@@ -4681,6 +4681,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"binaryen@npm:^113.0.0":
+  version: 113.0.0
+  resolution: "binaryen@npm:113.0.0"
+  bin:
+    wasm-opt: bin/wasm-opt
+    wasm2js: bin/wasm2js
+  checksum: 10c0/1fcedaad2bb1eb1a837191f3a47be607cdf791aeb95fc85f5f77441225cbaf887488fd068d4f90e237fc5fb1ad57a30a3b1136d9d65e8577ef1318387c92f781
+  languageName: node
+  linkType: hard
+
 "bindings@npm:^1.5.0":
   version: 1.5.0
   resolution: "bindings@npm:1.5.0"
@@ -4730,10 +4740,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bnf-parser@npm:^3.1.6":
-  version: 3.1.6
-  resolution: "bnf-parser@npm:3.1.6"
-  checksum: 10c0/fb0ee9dcfc0840ad72e846a6a1bd3f11eb541526ad8b1867dbbac9b3ad141421c215a5cfc0fd3c9802da94a6aa43c1acb5cffa6c9a2bde5a0984347ee5934a76
+"bnf-parser@npm:^4.1.3":
+  version: 4.1.3
+  resolution: "bnf-parser@npm:4.1.3"
+  dependencies:
+    binaryen: "npm:^113.0.0"
+    chalk: "npm:^5.3.0"
+  bin:
+    bnf-compile: bin/cli.js
+  checksum: 10c0/226cc0a1337e4de8a81acbb46edff839f104b93c68a4303a42aa78f8d02342de6a2767399369b1cf902936984c288d595347170b6bc7b6dc622f667978631215
   languageName: node
   linkType: hard
 
@@ -5066,6 +5081,13 @@ __metadata:
   version: 6.0.1
   resolution: "chalk@npm:6.0.1"
   checksum: 10c0/4c58238fa874f531b5201bf99ebd374742be31f8e306c7783d930856aec305f2dea3e07531a8805b2a7ba92807296e39ced52e9f673703e0264d96e83998a429
+  languageName: node
+  linkType: hard
+
+"chalk@npm:^5.3.0":
+  version: 5.6.2
+  resolution: "chalk@npm:5.6.2"
+  checksum: 10c0/99a4b0f0e7991796b1e7e3f52dceb9137cae2a9dfc8fc0784a550dc4c558e15ab32ed70b14b21b52beb2679b4892b41a0aa44249bcb996f01e125d58477c6976
   languageName: node
   linkType: hard
 
