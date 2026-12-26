@@ -2440,6 +2440,92 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       );
     });
 
+    it('should not apply the root index hint to a wrapped optional include join', () => {
+      if (!sequelize.dialect.supports.indexHints) {
+        return;
+      }
+
+      const nestedSequelize = createSequelizeInstance();
+
+      interface NWrapComment extends Model<
+        InferAttributes<NWrapComment>,
+        InferCreationAttributes<NWrapComment>
+      > {
+        id: CreationOptional<number>;
+        postId: number | null;
+      }
+      const Comment = nestedSequelize.define<NWrapComment>(
+        'WrapComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      interface NWrapPost extends Model<
+        InferAttributes<NWrapPost>,
+        InferCreationAttributes<NWrapPost>
+      > {
+        id: CreationOptional<number>;
+      }
+      const Post = nestedSequelize.define<NWrapPost>(
+        'WrapPost',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+
+      interface NWrapFootnote extends Model<
+        InferAttributes<NWrapFootnote>,
+        InferCreationAttributes<NWrapFootnote>
+      > {
+        id: CreationOptional<number>;
+        postId: number | null;
+      }
+      const Footnote = nestedSequelize.define<NWrapFootnote>(
+        'WrapFootnote',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const validated = _validateIncludedElements({
+        model: Comment,
+        limit: 1,
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      expect(validated.include[0].subQuery).to.equal(true);
+      expect(validated.include[0].include[0].subQuery).to.equal(false);
+
+      const sql = nestedSequelize.queryGenerator.selectQuery(
+        Comment.table,
+        {
+          model: Comment,
+          attributes: ['id'],
+          limit: 1,
+          subQuery: true,
+          indexHints: [{ type: IndexHints.FORCE, values: ['idx_comment_post'] }],
+          include: validated.include,
+        },
+        Comment,
+      );
+
+      expect(sql.match(/FORCE INDEX/g)).to.have.length(1);
+      expect(sql).to.include('FORCE INDEX');
+    });
+
     it('should throw an error if an index hint if the type is not valid', () => {
       const { User } = vars;
 

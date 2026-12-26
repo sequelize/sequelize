@@ -1652,6 +1652,55 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const mainChildIncludes = [];
     const subChildIncludes = [];
     let requiredMismatch = false;
+
+    topLevelInfo.options.keysEscaped = true;
+
+    // Index hints should not be passed down to any include subqueries
+    if (topLevelInfo.options && topLevelInfo.options.indexHints) {
+      delete topLevelInfo.options.indexHints;
+    }
+
+    // An optional top-level include with a required nested include that is joined outside the subquery
+    // must keep the parent join inside the subquery for filtering, while the outer join must wrap the
+    // parent and child joins together so it does not filter out root rows.
+    const wrapOptionalRootInclude = Boolean(
+      include.subQuery &&
+      topLevelInfo.subQuery &&
+      include.required === false &&
+      !include.duplicating &&
+      !include.through &&
+      !include.parent?.association &&
+      Array.isArray(include.include) &&
+      include.include.some(
+        childInclude =>
+          !childInclude.separate &&
+          !childInclude._pseudo &&
+          childInclude.required === true &&
+          !childInclude.subQuery,
+      ),
+    );
+    if (wrapOptionalRootInclude) {
+      const subQueryJoin = this.generateSubQueryJoin(
+        include,
+        parentTableName,
+        topLevelInfo,
+        options,
+      );
+      const originalSubQuery = include.subQuery;
+      include.subQuery = false;
+      try {
+        const result = this.generateInclude(include, parentTableName, topLevelInfo, options);
+
+        return {
+          mainQuery: result.mainQuery,
+          subQuery: subQueryJoin + result.subQuery,
+          attributes: result.attributes,
+        };
+      } finally {
+        include.subQuery = originalSubQuery;
+      }
+    }
+
     const includeAs = {
       internalAs: include.as,
       externalAs: include.as,
@@ -1660,13 +1709,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       main: [],
       subQuery: [],
     };
-
-    topLevelInfo.options.keysEscaped = true;
-
-    // Index hints should not be passed down to any include subqueries
-    if (topLevelInfo.options && topLevelInfo.options.indexHints) {
-      delete topLevelInfo.options.indexHints;
-    }
 
     if (
       topLevelInfo.names.name !== parentTableName.externalAs &&
@@ -1869,6 +1911,62 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       subQuery: joinQueries.subQuery.join(''),
       attributes,
     };
+  }
+
+  generateSubQueryJoin(include, parentTableName, topLevelInfo, options) {
+    const includeAs = {
+      internalAs: include.as,
+      externalAs: include.as,
+    };
+
+    if (
+      topLevelInfo.names.name !== parentTableName.externalAs &&
+      topLevelInfo.names.as !== parentTableName.externalAs
+    ) {
+      includeAs.internalAs = `${parentTableName.internalAs}->${include.as}`;
+      includeAs.externalAs = `${parentTableName.externalAs}.${include.as}`;
+    }
+
+    let joinQuery;
+    if (include.through) {
+      joinQuery = this.generateThroughJoin(
+        include,
+        includeAs,
+        parentTableName.internalAs,
+        topLevelInfo,
+        { minifyAliases: options.minifyAliases },
+      );
+    } else {
+      this._generateSubQueryFilter(include, includeAs, topLevelInfo);
+      joinQuery = this.generateJoin(include, topLevelInfo, options);
+    }
+
+    const subChildIncludes = [];
+    let requiredMismatch = false;
+
+    if (include.include) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (childInclude.subQuery) {
+          subChildIncludes.push(
+            this.generateSubQueryJoin(childInclude, includeAs, topLevelInfo, options),
+          );
+        }
+
+        if (include.required === false && childInclude.required === true) {
+          requiredMismatch = true;
+        }
+      }
+    }
+
+    if (requiredMismatch && subChildIncludes.length > 0) {
+      return ` ${joinQuery.join} ( ${joinQuery.body}${subChildIncludes.join('')} ) ON ${joinQuery.condition}`;
+    }
+
+    return ` ${joinQuery.join} ${joinQuery.body} ON ${joinQuery.condition}${subChildIncludes.join('')}`;
   }
 
   _getMinifiedAlias(alias, tableName, options) {
