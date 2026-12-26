@@ -7,6 +7,7 @@ const chai = require('chai');
 const expect = chai.expect;
 const { DataTypes, Sequelize } = require('@sequelize/core');
 const Support = require('../../support');
+const { default: delay } = require('delay');
 
 const dialect = Support.getTestDialect();
 
@@ -57,6 +58,26 @@ if (dialect.startsWith('postgres')) {
           period: [new Date(2015, 0, 2), new Date(2015, 0, 5)],
         }),
       ).to.eventually.be.rejectedWith(Sequelize.ExclusionConstraintError);
+    });
+  });
+
+  describe('[POSTGRES Specific] UniqueConstraintError', () => {
+    it('lets findOrCreate find the row of a concurrent transaction if the value contains a comma', async function () {
+      const Tag = this.sequelize.define('Tag', {
+        label: { type: DataTypes.STRING, unique: true },
+      });
+      await Tag.sync({ force: true });
+
+      const transaction = await this.sequelize.startUnmanagedTransaction();
+      await Tag.create({ label: 'red, green (dark)' }, { transaction });
+
+      const [[tag, created]] = await Promise.all([
+        Tag.findOrCreate({ where: { label: 'red, green (dark)' } }),
+        delay(100).then(async () => transaction.commit()),
+      ]);
+
+      expect(tag.label).to.equal('red, green (dark)');
+      expect(created).to.equal(false);
     });
   });
 }
