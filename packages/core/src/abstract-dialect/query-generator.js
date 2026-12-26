@@ -1160,6 +1160,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       mainTable.as = mainTable.model.name;
     }
 
+    // Scopes and hooks can add includes, so this can only be checked here.
+    if (
+      options.rootAlias &&
+      (mainTable.as === options.rootAlias.from ||
+        this.#isJoinAlias(options.rootAlias.from, options.include))
+    ) {
+      options.rootAlias = undefined;
+    }
+
     if (options.minifyAliases) {
       options.includeAliases ||= new Map();
       options.reservedTableAliases ||= new Set(options.includeAliases.values());
@@ -1233,7 +1242,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           include,
           { externalAs: mainTable.as, internalAs: mainTable.as },
           topLevelInfo,
-          { replacements: options.replacements, minifyAliases: options.minifyAliases },
+          {
+            replacements: options.replacements,
+            minifyAliases: options.minifyAliases,
+            rootAlias: options.rootAlias,
+          },
         );
 
         subJoinQueries = subJoinQueries.concat(joinQueries.subQuery);
@@ -1592,6 +1605,24 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       model,
       undefined,
       options,
+    );
+  }
+
+  #isJoinAlias(alias, includes, parentAlias) {
+    return Boolean(
+      includes?.some(include => {
+        if (include.separate) {
+          return false;
+        }
+
+        const as = parentAlias ? `${parentAlias}->${include.as}` : include.as;
+
+        return (
+          as === alias ||
+          (include.through && `${as}->${include.through.as}` === alias) ||
+          this.#isJoinAlias(alias, include.include, as)
+        );
+      }),
     );
   }
 
@@ -2247,6 +2278,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         minifyAliases: topLevelInfo.options.minifyAliases,
         includeAliases: topLevelInfo.options.includeAliases,
         reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        rootAlias: topLevelInfo.options.rootAlias,
       });
     }
 
@@ -2258,6 +2290,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         minifyAliases: topLevelInfo.options.minifyAliases,
         includeAliases: topLevelInfo.options.includeAliases,
         reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        rootAlias: topLevelInfo.options.rootAlias,
       });
       if (joinWhere) {
         joinOn = joinWithLogicalOperator([joinOn, joinWhere], include.or ? Op.or : Op.and);
@@ -2651,6 +2684,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           aliasesByTable: topLevelInfo.options.aliasesByTable,
           includeAliases: topLevelInfo.options.includeAliases,
           reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          rootAlias: topLevelInfo.options.rootAlias,
         },
         topInclude.through.model,
       );
@@ -2688,6 +2722,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           aliasesByTable: topLevelInfo.options.aliasesByTable,
           includeAliases: topLevelInfo.options.includeAliases,
           reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          rootAlias: topLevelInfo.options.rootAlias,
         },
         topInclude.model,
       );

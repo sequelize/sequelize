@@ -6,7 +6,7 @@ import type {
   InferCreationAttributes,
   NonAttribute,
 } from '@sequelize/core';
-import { DataTypes, InstanceError, Model } from '@sequelize/core';
+import { DataTypes, InstanceError, Model, Op, sql } from '@sequelize/core';
 import { Attribute, BelongsTo, HasMany, NotNull, Table } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import { describe } from 'mocha';
@@ -362,6 +362,324 @@ describe('Model#reload', () => {
 
       expect(foo.bars).to.be.ok;
       expect(foo.bars![0].name).to.equal('bar');
+    });
+  });
+
+  context('instances loaded through an include', () => {
+    setResetMode('destroy');
+
+    const vars = beforeAll2(async () => {
+      class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+        declare id: CreationOptional<number>;
+
+        declare posts?: NonAttribute<Post[]>;
+      }
+
+      class Post extends Model<InferAttributes<Post>, InferCreationAttributes<Post>> {
+        declare id: CreationOptional<number>;
+
+        @Attribute(DataTypes.STRING)
+        declare city: string | null;
+
+        @BelongsTo(() => User, { foreignKey: 'userId', inverse: { as: 'posts', type: 'hasMany' } })
+        declare user?: NonAttribute<User>;
+
+        declare userId: number | null;
+
+        @BelongsTo(() => Venue, 'venueId')
+        declare venue?: NonAttribute<Venue | null>;
+
+        declare venueId: number | null;
+
+        @HasMany(() => Comment, 'postId')
+        declare comments?: NonAttribute<Comment[]>;
+      }
+
+      class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Comment>> {
+        declare id: CreationOptional<number>;
+
+        declare postId: number | null;
+      }
+
+      class Venue extends Model<InferAttributes<Venue>, InferCreationAttributes<Venue>> {
+        declare id: CreationOptional<number>;
+
+        @Attribute(DataTypes.STRING)
+        declare city: string | null;
+
+        @BelongsTo(() => User, 'ownerId')
+        declare owner?: NonAttribute<User | null>;
+
+        declare ownerId: number | null;
+      }
+
+      class Node extends Model<InferAttributes<Node>, InferCreationAttributes<Node>> {
+        declare id: CreationOptional<number>;
+
+        @HasMany(() => Node, { foreignKey: 'parentId', inverse: { as: 'parent' } })
+        declare children?: NonAttribute<Node[]>;
+
+        declare parent?: NonAttribute<Node | null>;
+
+        declare parentId: number | null;
+      }
+
+      sequelize.addModels([User, Post, Comment, Venue, Node]);
+      await sequelize.sync({ force: true });
+
+      return { User, Post, Comment, Venue, Node };
+    });
+
+    beforeEach(async () => {
+      const user = await vars.User.create();
+      const post = await vars.Post.create({ city: 'Utrecht', userId: user.id });
+      await vars.Comment.create({ postId: post.id });
+      await vars.Venue.create({ city: 'Utrecht' });
+    });
+
+    for (const [name, on] of [
+      ['sql.col', { city: sql.col('posts.city') }],
+      ['Op.col', { city: { [Op.col]: 'posts.city' } }],
+      ['sql.fn', { city: sql.fn('trim', sql.col('posts.city')) }],
+      ['an association path', { city: sql.attribute('$posts.city$') }],
+    ] as const) {
+      it(`resolves the include alias in a nested "on" using ${name}`, async () => {
+        const user = await vars.User.findOne({
+          include: [{ association: 'posts', include: [{ association: 'venue', on }] }],
+          rejectOnEmpty: true,
+        });
+        const post = user.posts![0];
+
+        await vars.Venue.update({ city: 'Gouda' }, { where: { city: 'Utrecht' } });
+        await vars.Post.update({ city: 'Gouda' }, { where: { id: post.id } });
+
+        // reloading twice ensures the alias is not lost by the first reload
+        await post.reload();
+        await post.reload({ order: [['city', 'ASC']] });
+
+        expect(post.city).to.equal('Gouda');
+        expect(post.venue?.city).to.equal('Gouda');
+      });
+    }
+
+    it('keeps the model name as the table alias, so references to it still work', async () => {
+      const user = await vars.User.findOne({
+        include: [{ association: 'posts', include: ['venue'] }],
+        rejectOnEmpty: true,
+      });
+      const post = user.posts![0];
+
+      await vars.Post.update({ city: 'Gouda' }, { where: { id: post.id } });
+      await post.reload({
+        attributes: ['id', 'venueId', [sql.col('Post.city'), 'city']],
+        order: [[sql.col('Post.city'), 'ASC']],
+      });
+
+      expect(post.city).to.equal('Gouda');
+    });
+
+    it('can reload with a required include filtered in a subquery', async () => {
+      const user = await vars.User.findOne({
+        include: [
+          {
+            association: 'posts',
+            include: [
+              { association: 'venue', on: { city: sql.col('posts.city') } },
+              { association: 'comments', required: true, subQuery: true },
+            ],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const post = user.posts![0];
+
+      await post.reload();
+
+      expect(post.venue?.city).to.equal('Utrecht');
+      expect(post.comments).to.have.length(1);
+    });
+
+    it('can reload when its own includes repeat the path it was loaded through', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+      const grandchild = await Node.create({ parentId: child.id });
+      const greatGrandchild = await Node.create({ parentId: grandchild.id });
+      await Node.create({ parentId: greatGrandchild.id });
+
+      const loaded = await Node.findByPk(root.id, {
+        include: [
+          {
+            association: 'children',
+            include: [
+              {
+                association: 'children',
+                include: [{ association: 'children', include: [{ association: 'children' }] }],
+              },
+            ],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const loadedGrandchild = loaded.children![0].children![0];
+
+      await loadedGrandchild.reload();
+
+      expect(loadedGrandchild.children![0].children).to.have.length(1);
+    });
+
+    it('resolves the full alias of an instance included more than one level deep', async () => {
+      const venue = await vars.Venue.findOne({ rejectOnEmpty: true });
+      await vars.Post.update({ venueId: venue.id }, { where: {} });
+
+      const user = await vars.User.findOne({
+        include: [
+          {
+            association: 'posts',
+            include: [
+              {
+                association: 'venue',
+                include: [
+                  {
+                    association: 'owner',
+                    on: { id: { [Op.ne]: sql.col('posts->venue.id') } },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const loadedVenue = user.posts![0].venue!;
+
+      await loadedVenue.reload();
+
+      expect(loadedVenue.city).to.equal('Utrecht');
+    });
+
+    it('can reload when a nested include has the same alias as the instance', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+      await Node.create({ parentId: child.id });
+
+      const loaded = await Node.findByPk(root.id, {
+        include: [{ association: 'children', include: [{ association: 'children' }] }],
+        rejectOnEmpty: true,
+      });
+      const loadedChild = loaded.children![0];
+
+      await loadedChild.reload();
+
+      expect(loadedChild.children).to.have.length(1);
+    });
+
+    // Oracle does not allow "AS" before a table alias
+    for (const [name, subQuery] of [
+      [
+        'a subquery',
+        () =>
+          sql`(SELECT MIN(${sql.col('posts.city')}) FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')})`,
+      ],
+      [
+        'a subquery composed of fragments',
+        (id: number) =>
+          sql`(${sql`SELECT MIN(${sql.identifier('city')})`} FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')} WHERE ${sql.col('posts.id')} <> ${id})`,
+      ],
+    ] as const) {
+      it(`does not rewrite references to a table named like the alias in ${name}`, async () => {
+        const user = await vars.User.findOne({ include: ['posts'], rejectOnEmpty: true });
+        const post = user.posts![0];
+
+        await vars.Post.create({ city: 'Gouda' });
+        await post.reload({ attributes: ['id', [subQuery(post.id), 'city']] });
+
+        // "Gouda" belongs to another post: only the subquery's own table can yield it
+        expect(post.city).to.equal('Gouda');
+      });
+    }
+
+    it('does not rewrite references to an include added while reloading', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+      const grandchild = await Node.create({ parentId: child.id });
+
+      const loaded = await Node.findByPk(grandchild.id, {
+        include: ['parent'],
+        rejectOnEmpty: true,
+      });
+      const loadedChild = loaded.parent!;
+
+      Node.hooks.addListener(
+        'beforeFind',
+        options => {
+          // joined under the same alias as the one the instance was loaded through
+          options.include = [{ association: 'parent' }];
+        },
+        'add-include',
+      );
+
+      try {
+        await loadedChild.reload({
+          attributes: ['id', [sql.col('parent.id'), 'parentId']],
+        });
+      } finally {
+        Node.hooks.removeListener('beforeFind', 'add-include');
+      }
+
+      expect(loadedChild.parentId).to.equal(root.id);
+    });
+
+    it('keeps the model name as the alias of a separate include', async () => {
+      const user = await vars.User.findOne({
+        include: [
+          {
+            association: 'posts',
+            separate: true,
+            include: [{ association: 'venue', on: { city: sql.col('Post.city') } }],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const post = user.posts![0];
+
+      await post.reload();
+
+      expect(post.venue?.city).to.equal('Utrecht');
+    });
+
+    it('does not pass the include alias on to separate includes', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create();
+      const child = await Node.create({ parentId: root.id });
+
+      const loaded = await Node.findByPk(child.id, {
+        include: [
+          {
+            association: 'parent',
+            include: [
+              {
+                association: 'children',
+                separate: true,
+                // "parent" is the include of the separate query here, not the reloaded instance
+                include: [{ association: 'parent', where: { id: sql.col('parent.id') } }],
+              },
+            ],
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      const parent = loaded.parent!;
+
+      await parent.reload();
+
+      expect(parent.children).to.have.length(1);
     });
   });
 });

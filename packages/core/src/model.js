@@ -139,6 +139,7 @@ const nonCascadingOptions = [
   'plain',
   'group',
   'having',
+  'rootAlias',
   'subQuery',
   'hasMultiAssociation',
 ];
@@ -3938,6 +3939,13 @@ Instead of specifying a Model, either:
       raw: options.raw,
       attributes: include.originalAttributes,
       comesFromDatabase: options.comesFromDatabase,
+      // The table alias of this include in the query, used by reload().
+      // A separate include is the root of its own query, so it does not have one.
+      includeAlias: include.separate
+        ? undefined
+        : this._options.includeAlias
+          ? `${this._options.includeAlias}->${include.as}`
+          : include.as,
     };
     let isEmpty;
 
@@ -4341,8 +4349,13 @@ Instead of specifying a Model, either:
    * @returns {Promise<Model>}
    */
   async reload(options) {
+    const { include, includeAlias } = this._options;
+
     options = defaults({ where: this.where() }, options, {
-      include: this._options.include || undefined,
+      include: include || undefined,
+      // The include options of an included instance may refer to it by its alias (e.g. in "on"),
+      // but it is the root of this query, so those references are resolved to the root table.
+      rootAlias: includeAlias ? { from: includeAlias, to: this.constructor.name } : undefined,
     });
 
     const reloaded = await this.constructor.findOne(options);
@@ -4353,7 +4366,7 @@ Instead of specifying a Model, either:
     }
 
     // update the internal options of the instance
-    this._options = reloaded._options;
+    this._options = { ...reloaded._options, includeAlias };
     // re-set instance values
     this.set(reloaded.dataValues, {
       raw: true,
