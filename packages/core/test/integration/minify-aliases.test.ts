@@ -77,8 +77,8 @@ describe('minifyAliases', () => {
 
     await User.bulkCreate([
       { id: 1, name: 'anna', age: 30, active: true, settings: { theme: 'dark' } },
-      { id: 2, name: 'bob', age: 30, active: true },
-      { id: 3, name: 'cleo', age: 41, active: false },
+      { id: 2, name: 'bob', age: 30, active: true, settings: { theme: 'light' } },
+      { id: 3, name: 'cleo', age: 41, active: false, settings: { theme: 'dark' } },
     ]);
     await Tag.bulkCreate([{ id: 1, label: 'parent', tone: 'one', ttwo: 'two' }]);
     await Tag.bulkCreate([{ id: 2, label: 'child', tone: 'one', ttwo: 'two', parentId: 1 }]);
