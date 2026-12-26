@@ -157,11 +157,16 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
   }
 
   commentTemplate(comment, table, column) {
-    const tableDetails = this.extractTableDetails(table);
-    const tableName = tableDetails.tableName;
-    const tableSchema = tableDetails.schema;
+    const { schema, tableName } = this.extractTableDetails(table);
+    const levels = `N'SCHEMA', ${this.escape(schema)}, N'TABLE', ${this.escape(tableName)}, N'COLUMN', ${this.escape(column)}`;
+    const property = "N'MS_Description'";
+    const args = `${property}, ${this.escape(comment)}, ${levels}`;
 
-    return ` EXEC sp_addextendedproperty @name = N'MS_Description', @value = ${this.escape(comment)}, @level0type = N'Schema', @level0name = ${this.escape(tableSchema)}, @level1type = N'Table', @level1name = ${this.quoteIdentifier(tableName)}, @level2type = N'Column', @level2name = ${this.quoteIdentifier(column)};`;
+    return (
+      ` IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(${property}, ${levels}))` +
+      ` EXEC sys.sp_updateextendedproperty ${args};` +
+      ` ELSE EXEC sys.sp_addextendedproperty ${args};`
+    );
   }
 
   changeColumnQuery(tableName, attributes) {
