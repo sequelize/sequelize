@@ -49,6 +49,7 @@ function mapBindParametersAndReplacements(
   let isCommentBlock = false;
   let stringIsBackslashEscapable = false;
   const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+  const endsCommentAtCarriageReturn = dialect.name === 'postgres' || dialect.name === 'mssql';
 
   for (let i = 0; i < sqlString.length; i++) {
     const char = sqlString[i];
@@ -99,7 +100,7 @@ function mapBindParametersAndReplacements(
     }
 
     if (isSingleLineComment) {
-      if (char === '\n' || (char === '\r' && dialect.name === 'postgres')) {
+      if (char === '\n' || (char === '\r' && endsCommentAtCarriageReturn)) {
         isSingleLineComment = false;
       }
 

@@ -19,6 +19,7 @@ const { list } = sqlTag;
 const dialect = sequelize.dialect;
 
 const supportsNamedParameters = ['sqlite3', 'mssql'].includes(dialect.name);
+const endsCommentAtCarriageReturn = ['postgres', 'mssql'].includes(dialect.name);
 
 describe('mapBindParameters', () => {
   it('parses named bind parameters', () => {
@@ -443,7 +444,7 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
-  if (dialect.name !== 'postgres') {
+  if (!endsCommentAtCarriageReturn) {
     it('does not end a -- comment at a carriage return', () => {
       const sql = `SELECT 1 -- \r, $id`;
 
@@ -454,7 +455,7 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];
@@ -874,7 +875,7 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
-  if (dialect.name !== 'postgres') {
+  if (!endsCommentAtCarriageReturn) {
     it('does not end a -- comment at a carriage return', () => {
       const sql = `SELECT 1 -- \r, :id`;
 
@@ -885,7 +886,7 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];
@@ -1209,7 +1210,7 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
     });
   }
 
-  if (dialect.name !== 'postgres') {
+  if (!endsCommentAtCarriageReturn) {
     it('does not end a -- comment at a carriage return', () => {
       const sql = `SELECT 1 -- \r, ?`;
 
@@ -1220,7 +1221,7 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];
