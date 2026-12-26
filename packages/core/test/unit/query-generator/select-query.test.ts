@@ -2385,6 +2385,33 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       expect(getGroup(false)).to.equal('age');
     });
 
+    it('orders by the column of an association when a minified alias has the same name', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define(
+        'Task',
+        { prio: DataTypes.INTEGER },
+        { timestamps: false },
+      );
+      const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
+      const association = Task.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+
+      for (const subQuery of [true, false]) {
+        const options = _validateIncludedElements({
+          model: Task,
+          attributes: ['id', 'userId', [fn('ABS', col('prio')), 'age']],
+          include: [{ association, attributes: [] }],
+          order: [[association, col('age'), 'ASC']],
+          limit: 2,
+          subQuery,
+          minifyAliases: true,
+        });
+        const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+        const quote = (name: string) => localSequelize.queryGenerator.quoteIdentifiers(name);
+
+        expect(sql).to.include(`ORDER BY ${quote('user.age')} ASC`);
+      }
+    });
+
     it('minifies references to selected aliases', () => {
       const { Project } = vars;
 

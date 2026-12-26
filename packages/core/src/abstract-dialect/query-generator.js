@@ -1041,9 +1041,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         sql += `${this.quoteIdentifier(parent.name)}.`;
       }
 
+      const itemOptions = i > 0 ? { ...options, getMinifiedColumnAlias: undefined } : options;
+
       // loop through everything past i and append to the sql
       for (const collectionItem of collection.slice(i)) {
-        sql += this.quote(collectionItem, parent, connector, options);
+        sql += this.quote(collectionItem, parent, connector, itemOptions);
       }
 
       return sql;
