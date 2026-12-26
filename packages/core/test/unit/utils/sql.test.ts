@@ -443,6 +443,30 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `-- "\r`, true],
+      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT 1 ${comment}${mapBindParameters(`, $id`, dialect).sql}`,
+        );
+      });
+    }
+  });
+
   it('does not consider the token to be a bind parameter if it is in string but a previous comment included a string delimiter', () => {
     const { sql } = mapBindParameters(
       `
@@ -843,6 +867,30 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `-- "\r`, true],
+      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(
+          `SELECT 1 ${comment}${injectReplacements(`, :id`, dialect, { id: 1 })}`,
+        );
+      });
+    }
+  });
+
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(
       `
@@ -1146,6 +1194,30 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
       });
     });
   }
+
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `-- "\r`, true],
+      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(
+          `SELECT 1 ${comment}${injectReplacements(`, ?`, dialect, [1])}`,
+        );
+      });
+    }
+  });
 
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(

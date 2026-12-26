@@ -48,6 +48,7 @@ function mapBindParametersAndReplacements(
   let isSingleLineComment = false;
   let isCommentBlock = false;
   let stringIsBackslashEscapable = false;
+  const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
 
   for (let i = 0; i < sqlString.length; i++) {
     const char = sqlString[i];
@@ -98,7 +99,7 @@ function mapBindParametersAndReplacements(
     }
 
     if (isSingleLineComment) {
-      if (char === '\n') {
+      if (char === '\n' || char === '\r') {
         isSingleLineComment = false;
       }
 
@@ -148,8 +149,13 @@ function mapBindParametersAndReplacements(
     if (
       char === '-' &&
       sqlString[i + 1] === '-' &&
-      (sqlString[i + 2] === ' ' || !requiresSpaceAfterCommentDashes(dialect))
+      (!isMySqlLike || isWhitespaceOrControlCharacter(sqlString[i + 2]))
     ) {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (char === '#' && isMySqlLike) {
       isSingleLineComment = true;
       continue;
     }
@@ -379,8 +385,8 @@ export function injectReplacements(
   return mapBindParametersAndReplacements(sqlString, dialect, replacements, undefined, opts);
 }
 
-function requiresSpaceAfterCommentDashes(dialect: AbstractDialect): boolean {
-  return dialect.name === 'mysql' || dialect.name === 'mariadb';
+function isWhitespaceOrControlCharacter(char: string | undefined): boolean {
+  return char !== undefined && char <= ' ';
 }
 
 function isBackslashEscaped(string: string, pos: number): boolean {
