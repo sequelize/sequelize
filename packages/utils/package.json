@@ -38,7 +38,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/utils",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/utils"
+  },
   "scripts": {
     "test": "concurrently \"npm:test-*\"",
     "build": "../../build-packages.mjs utils",

@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/mssql",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/mssql"
+  },
   "scripts": {
     "build": "../../build-packages.mjs mssql",
     "test": "concurrently \"npm:test-*\"",

@@ -61,7 +61,11 @@
       }
     }
   },
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/cli"
+  },
   "scripts": {
     "build": "rimraf lib && tsc --project tsconfig.build.json && oclif manifest",
     "postpack": "rimraf oclif.manifest.json",

@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/postgres",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/postgres"
+  },
   "scripts": {
     "build": "../../build-packages.mjs postgres",
     "test": "concurrently \"npm:test-*\"",

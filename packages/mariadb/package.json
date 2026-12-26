@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/mariadb",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/mariadb"
+  },
   "scripts": {
     "build": "../../build-packages.mjs mariadb",
     "test": "concurrently \"npm:test-*\"",

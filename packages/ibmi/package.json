@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/db2-ibmi",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/ibmi"
+  },
   "scripts": {
     "build": "../../build-packages.mjs ibmi",
     "test": "concurrently \"npm:test-*\"",
