@@ -1,5 +1,4 @@
 import * as _inflection from 'inflection';
-import lowerFirst from 'lodash/lowerFirst';
 import NodeUtil from 'node:util';
 import type { IndexOptions, TableName } from '../abstract-dialect/query-interface.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
@@ -14,6 +13,26 @@ export function useInflection(newInflection: Inflection) {
 }
 
 /* String utils */
+
+export function upperFirst(str: string): string {
+  if (!str) {
+    return '';
+  }
+
+  const [first] = str;
+
+  return first.toUpperCase() + str.slice(first.length);
+}
+
+export function lowerFirst(str: string): string {
+  if (!str) {
+    return '';
+  }
+
+  const [first] = str;
+
+  return first.toLowerCase() + str.slice(first.length);
+}
 
 export function camelize(str: string): string {
   return lowerFirst(str.trim()).replaceAll(/[-_\s]+(.)?/g, (match, c) => {

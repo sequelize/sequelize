@@ -10,10 +10,7 @@ import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-ow
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import isPlainObject from 'lodash/isPlainObject';
-import isString from 'lodash/isString';
+import { isPlainObject } from '@sequelize/utils';
 import { MsSqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 /* istanbul ignore next */
@@ -81,17 +78,17 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options?.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = generateIndexName(tableName, columns);
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? generateIndexName(tableName, columns)
+          : key;
 
         attributesClauseParts.push(
           `CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields
             .map(field => this.quoteIdentifier(field))
             .join(', ')})`,
         );
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -137,7 +134,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
     let commentStr = '';
 
-    if (dataType.comment && isString(dataType.comment)) {
+    if (dataType.comment && typeof dataType.comment === 'string') {
       commentStr = this.commentTemplate(dataType.comment, table, key);
       // attributeToSql will try to include `COMMENT 'Comment Text'` when it returns if the comment key
       // is present. This is needed for createTable statement where that part is extracted with regex.
@@ -157,11 +154,16 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
   }
 
   commentTemplate(comment, table, column) {
-    const tableDetails = this.extractTableDetails(table);
-    const tableName = tableDetails.tableName;
-    const tableSchema = tableDetails.schema;
+    const { schema, tableName } = this.extractTableDetails(table);
+    const levels = `N'SCHEMA', ${this.escape(schema)}, N'TABLE', ${this.escape(tableName)}, N'COLUMN', ${this.escape(column)}`;
+    const property = "N'MS_Description'";
+    const args = `${property}, ${this.escape(comment)}, ${levels}`;
 
-    return ` EXEC sp_addextendedproperty @name = N'MS_Description', @value = ${this.escape(comment)}, @level0type = N'Schema', @level0name = ${this.escape(tableSchema)}, @level1type = N'Table', @level1name = ${this.quoteIdentifier(tableName)}, @level2type = N'Column', @level2name = ${this.quoteIdentifier(column)};`;
+    return (
+      ` IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(${property}, ${levels}))` +
+      ` EXEC sys.sp_updateextendedproperty ${args};` +
+      ` ELSE EXEC sys.sp_addextendedproperty ${args};`
+    );
   }
 
   changeColumnQuery(tableName, attributes) {
@@ -246,19 +248,19 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       // normal case
-      forOwn(attrValueHash, (value, key) => {
+      for (const [key, value] of Object.entries(attrValueHash)) {
         if (value !== null && attributes[key] && attributes[key].autoIncrement) {
           needIdentityInsertWrapper = true;
         }
 
         if (!allAttributes.includes(key)) {
           if (value === null && attributes[key] && attributes[key].autoIncrement) {
-            return;
+            continue;
           }
 
           allAttributes.push(key);
         }
-      });
+      }
     }
 
     if (allAttributes.length > 0) {
@@ -319,7 +321,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
     const sourceTableAlias = this.quoteTable(`${tableName}_source`);
     const primaryKeysColumns = [];
     const identityColumns = [];
-    const uniqueColumns = [];
     const tableNameQuoted = this.quoteTable(tableName);
     let needIdentityInsertWrapper = false;
 
@@ -332,19 +333,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
       if (attribute.autoIncrement) {
         identityColumns.push(attribute.columnName);
-      }
-    }
-
-    // Add unique indexes defined by indexes option to uniqueAttrs
-    for (const index of model.getIndexes()) {
-      if (index.unique && index.fields) {
-        for (const field of index.fields) {
-          const columnName = typeof field === 'string' ? field : field.name || field.attribute;
-          // TODO: columnName can't be used to get an attribute from modelDefinition.attributes, this is a bug
-          if (!uniqueColumns.includes(columnName) && modelDefinition.attributes.has(columnName)) {
-            uniqueColumns.push(columnName);
-          }
-        }
       }
     }
 
@@ -414,6 +402,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       if (!joinCondition) {
+        const uniqueColumns = [...new Set(clauses.flatMap(clause => Object.keys(clause)))];
         joinCondition = getJoinSnippet(uniqueColumns).join(' AND ');
       }
     }

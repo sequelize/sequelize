@@ -1,5 +1,5 @@
 import { EMPTY_ARRAY } from '@sequelize/utils';
-import isEqual from 'lodash/isEqual';
+import { isDeepStrictEqual } from 'node:util';
 import { classToInvokable } from './utils/class-to-invokable.js';
 
 /**
@@ -86,7 +86,7 @@ class DEFERRED extends ConstraintChecking {
   }
 
   isEqual(other: unknown): boolean {
-    return other instanceof DEFERRED && isEqual(this.#constraints, other.#constraints);
+    return other instanceof DEFERRED && isDeepStrictEqual(this.#constraints, other.#constraints);
   }
 
   get constraints(): readonly string[] {
@@ -103,7 +103,7 @@ class IMMEDIATE extends ConstraintChecking {
   }
 
   isEqual(other: unknown): boolean {
-    return other instanceof IMMEDIATE && isEqual(this.#constraints, other.#constraints);
+    return other instanceof IMMEDIATE && isDeepStrictEqual(this.#constraints, other.#constraints);
   }
 
   get constraints(): readonly string[] {

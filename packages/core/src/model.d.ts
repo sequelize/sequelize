@@ -6,7 +6,7 @@ import type {
   StrictRequiredBy,
 } from '@sequelize/utils';
 import type { SetRequired } from 'type-fest';
-import type { UUIDVersion } from 'validator';
+import type { IsEmailOptions, IsURLOptions, UUIDVersion } from 'validator';
 import type { AbstractConnection } from './abstract-dialect/connection-manager.js';
 import type { DataType, NormalizedDataType } from './abstract-dialect/data-types.js';
 import type { IndexField, IndexOptions, TableName } from './abstract-dialect/query-interface';
@@ -164,6 +164,12 @@ export interface DropOptions extends Logging {
    * Also drop all objects depending on this table, such as views. Only works in postgres
    */
   cascade?: boolean;
+
+  /**
+   * The schema the table should be dropped from. Can only be used on models that do not already
+   * specify a schema, or that are using the default schema.
+   */
+  schema?: string;
 }
 
 /**
@@ -1511,12 +1517,12 @@ export interface ColumnValidateOptions {
   /**
    * checks for email format (foo@bar.com)
    */
-  isEmail?: boolean | { msg: string };
+  isEmail?: boolean | (IsEmailOptions & { msg?: never }) | { msg: string; args?: IsEmailOptions };
 
   /**
    * checks for url format (http://foo.com)
    */
-  isUrl?: boolean | { msg: string };
+  isUrl?: boolean | (IsURLOptions & { msg?: never }) | { msg: string; args?: IsURLOptions };
 
   /**
    * checks for IPv4 (129.89.23.1) or IPv6 format
@@ -2658,6 +2664,8 @@ export abstract class Model<
    * **Implementation details:**
    *
    * * MySQL - Implemented as a single query `INSERT values ON DUPLICATE KEY UPDATE values`
+   * * MariaDB - Returning the existing auto-increment primary key with `LAST_INSERT_ID` requires
+   *   `SELECT` on that column when it is omitted from the update list.
    * * PostgreSQL - Implemented as a temporary function with exception handling: INSERT EXCEPTION WHEN
    *   unique_constraint UPDATE
    * * SQLite - Implemented as two queries `INSERT; UPDATE`. This means that the update is executed regardless
