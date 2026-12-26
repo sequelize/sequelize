@@ -499,16 +499,16 @@ Use Sequelize#query if you wish to use replacements.`);
     } else {
       const models = this.models.getModelsTopoSortedByForeignKey();
       if (models == null) {
-        return this._syncModelsWithCyclicReferences(options);
-      }
+        await this._syncModelsWithCyclicReferences(options);
+      } else {
+        // reverse to start with the one model that does not depend on anything
+        models.reverse();
 
-      // reverse to start with the one model that does not depend on anything
-      models.reverse();
-
-      // Topologically sort by foreign key constraints to give us an appropriate
-      // creation order
-      for (const model of models) {
-        await model.sync(options);
+        // Topologically sort by foreign key constraints to give us an appropriate
+        // creation order
+        for (const model of models) {
+          await model.sync(options);
+        }
       }
     }
 
@@ -537,14 +537,29 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    // create all tables, but don't create foreign key constraints
+    // filled by Model.sync
+    const createdTables = new Map();
+    const syncOptions = { ...options, createdTables, withoutForeignKeyConstraints: true };
+    const existingModels = [];
+
+    // create the missing tables first, because altering an existing table can add a reference to them
     for (const model of this.models) {
-      await model.sync({ ...options, withoutForeignKeyConstraints: true });
+      const table = options.schema ? { ...model.table, schema: options.schema } : model.table;
+
+      if (!options.force && (await this.queryInterface.tableExists(table, options))) {
+        existingModels.push(model);
+      } else {
+        await model.sync(syncOptions);
+      }
     }
 
-    // add foreign key constraints
-    for (const model of this.models) {
-      await model.sync({ ...options, force: false, alter: true });
+    for (const model of existingModels) {
+      await model.sync(syncOptions);
+    }
+
+    // add the foreign key constraints of the new tables
+    for (const [model, created] of createdTables) {
+      await this.queryInterface._addForeignKeys(created.tableName, model, created.options);
     }
   }
 

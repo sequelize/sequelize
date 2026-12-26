@@ -1,6 +1,6 @@
 'use strict';
 
-import { map } from '@sequelize/utils';
+import { map, pojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults';
 import find from 'lodash/find';
 import intersection from 'lodash/intersection';
@@ -139,6 +139,73 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     const sql = this.queryGenerator.createTableQuery(tableName, attributes, options);
 
     return await this.sequelize.queryRaw(sql, options);
+  }
+
+  /**
+   * Tables in the default schema are created without a schema in their name, so the search path decides where they end up.
+   * {@link tableExists} only looks in the default schema.
+   *
+   * @param {object} tableName
+   * @param {object} [options] Query options
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async _tableExistsInSearchPath(tableName, options) {
+    const { dialect } = this.sequelize;
+    if (!dialect.supports.searchPath || tableName.schema !== dialect.getDefaultSchema()) {
+      return false;
+    }
+
+    const [row] = await this.sequelize.query('SELECT current_schema() AS "schema"', {
+      ...options,
+      type: QueryTypes.SELECT,
+    });
+
+    return this.tableExists({ ...tableName, schema: row.schema }, options);
+  }
+
+  /**
+   * Adds the foreign keys that were left out by the `withoutForeignKeyConstraints` option of {@link createTable}.
+   *
+   * @param {object} tableName The table that was created for the model
+   * @param {Model} model
+   * @param {object} [options] Query options
+   * @private
+   */
+  async _addForeignKeys(tableName, model, options) {
+    const isInOtherSchema = tableName.schema !== model.table.schema;
+    // changeColumnQuery drops the type of a foreign key, but cannot do that for every type (such as ENUM)
+    const type = this.sequelize.normalizeDataType(DataTypes.INTEGER);
+    const columns = pojo();
+    for (const [attributeName, attribute] of model.modelDefinition.physicalAttributes) {
+      if (attribute.references) {
+        const { columnName, Model, onDelete, onUpdate, references, unique } = isInOtherSchema
+          ? this.#internals.withReferencesSchema(attribute, tableName.schema)
+          : attribute;
+        columns[attributeName] = {
+          columnName,
+          Model,
+          onDelete,
+          onUpdate,
+          references,
+          type,
+          unique,
+        };
+      }
+    }
+
+    // All columns are passed together, because the referential actions of one can depend on the others
+    const definitions = this.queryGenerator.attributesToSql(columns, {
+      context: 'changeColumn',
+      tableOrModel: tableName,
+    });
+
+    for (const [columnName, definition] of Object.entries(definitions)) {
+      await this.sequelize.queryRaw(
+        this.queryGenerator.changeColumnQuery(tableName, { [columnName]: definition }),
+        options,
+      );
+    }
   }
 
   /**

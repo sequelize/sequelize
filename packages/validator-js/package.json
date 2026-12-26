@@ -46,7 +46,8 @@
     "access": "public"
   },
   "dependencies": {
-    "@sequelize/core": "workspace:*"
+    "@sequelize/core": "workspace:*",
+    "@types/validator": "^13.15.11"
   },
   "devDependencies": {
     "@sequelize/sqlite3": "workspace:*",

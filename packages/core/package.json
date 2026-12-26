@@ -85,6 +85,7 @@
     "lcov-result-merger": "6.0.0",
     "mocha": "12.0.3",
     "moment": "2.31.0",
+    "moment-timezone": "0.5.48",
     "nyc": "18.0.0",
     "p-map": "7.1.2",
     "p-props": "6.1.0",
@@ -92,7 +93,8 @@
     "p-timeout": "8.1.0",
     "rimraf": "6.1.5",
     "sinon": "22.1.0",
-    "sinon-chai": "4.0.1"
+    "sinon-chai": "4.0.1",
+    "tedious": "20.6.0"
   },
   "keywords": [
     "mysql",
