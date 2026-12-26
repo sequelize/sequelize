@@ -443,11 +443,18 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
+  if (dialect.name !== 'postgres') {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, $id`;
+
+      expect(mapBindParameters(sql, dialect).sql).to.equal(sql);
+    });
+  }
+
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `-- "\r`, true],
-      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];
@@ -867,11 +874,18 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
+  if (dialect.name !== 'postgres') {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, :id`;
+
+      expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(sql);
+    });
+  }
+
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `-- "\r`, true],
-      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];
@@ -1195,11 +1209,18 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
     });
   }
 
+  if (dialect.name !== 'postgres') {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, ?`;
+
+      expect(injectReplacements(sql, dialect, [1])).to.equal(sql);
+    });
+  }
+
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
-      ['ends a -- comment at a carriage return', `-- "\r`, true],
-      ['ends a -- comment without a trailing space at a carriage return', `--"\r`, !isMySqlLike],
+      ['ends a -- comment at a carriage return', `--"\r`, dialect.name === 'postgres'],
       ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
       ['considers # to start a comment', `#"\n`, isMySqlLike],
     ];

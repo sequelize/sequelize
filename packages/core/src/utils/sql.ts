@@ -99,7 +99,7 @@ function mapBindParametersAndReplacements(
     }
 
     if (isSingleLineComment) {
-      if (char === '\n' || char === '\r') {
+      if (char === '\n' || (char === '\r' && dialect.name === 'postgres')) {
         isSingleLineComment = false;
       }
 
