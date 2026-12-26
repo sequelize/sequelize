@@ -463,7 +463,7 @@ describe('QueryGenerator#updateQuery', () => {
   if (dialect.supports.returnValues) {
     describe('returning', () => {
       it('returns all columns with returning: true if there are no column definitions', () => {
-        const { query } = queryGenerator.updateQuery(
+        const { query, bind } = queryGenerator.updateQuery(
           'myTable',
           { bar: 2 },
           { name: 'foo' },
@@ -476,10 +476,11 @@ describe('QueryGenerator#updateQuery', () => {
           mssql:
             'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.* WHERE [name] = $sequelize_2',
         });
+        expect(bind).to.deep.eq({ sequelize_1: 2, sequelize_2: 'foo' });
       });
 
       it('supports an array of column names and col()', () => {
-        const { query } = queryGenerator.updateQuery(
+        const { query, bind } = queryGenerator.updateQuery(
           'myTable',
           { bar: 2 },
           { name: 'foo' },
@@ -492,6 +493,7 @@ describe('QueryGenerator#updateQuery', () => {
           mssql:
             'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.[id], INSERTED.[bar] WHERE [name] = $sequelize_2',
         });
+        expect(bind).to.deep.eq({ sequelize_1: 2, sequelize_2: 'foo' });
       });
 
       it('supports an array of literals', () => {
