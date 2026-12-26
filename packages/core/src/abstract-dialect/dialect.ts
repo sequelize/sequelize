@@ -247,6 +247,11 @@ export type DialectSupports = {
    */
   escapeStringConstants: boolean;
 
+  /**
+   * This dialect treats "//" as the start of a comment that runs to the end of the line.
+   */
+  doubleSlashComments: boolean;
+
   /** Whether this dialect supports changing the global timezone option */
   globalTimeZoneConfig: boolean;
   /** Whether this dialect provides a native way to generate UUID v1 values */
@@ -494,6 +499,7 @@ export abstract class AbstractDialect<
     tableHints: false,
     searchPath: false,
     escapeStringConstants: false,
+    doubleSlashComments: false,
     globalTimeZoneConfig: false,
     uuidV1Generation: false,
     uuidV4Generation: false,
