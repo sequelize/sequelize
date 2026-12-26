@@ -241,7 +241,7 @@ describe('mapBindParameters', () => {
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
 
-        'mysql mariadb': toHaveProperties({
+        'mysql mariadb snowflake': toHaveProperties({
           sql: toMatchSql(`SELECT * FROM users WHERE id = '\\' $id' OR id = ?`),
           bindOrder: ['id'],
         }),
@@ -264,7 +264,7 @@ SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
 
-        'mysql mariadb': toHaveProperties({
+        'mysql mariadb snowflake': toHaveProperties({
           sql: toMatchSql(`SELECT * FROM users WHERE id = '\\' $id' OR id = ?`),
           bindOrder: ['id'],
         }),
@@ -283,7 +283,7 @@ SELECT * FROM users WHERE id = '\\' $id' OR id = $id`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' $id' OR id = $id`),
 
-        'mysql mariadb': toHaveProperties({
+        'mysql mariadb snowflake': toHaveProperties({
           sql: toMatchSql(`SELECT * FROM users WHERE id = E'\\' $id' OR id = ?`),
           bindOrder: ['id'],
         }),
@@ -302,7 +302,7 @@ SELECT * FROM users WHERE id = E'\\' $id' OR id = $id`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = e'\\' $id' OR id = $id`),
 
-        'mysql mariadb': toHaveProperties({
+        'mysql mariadb snowflake': toHaveProperties({
           sql: toMatchSql(`SELECT * FROM users WHERE id = e'\\' $id' OR id = ?`),
           bindOrder: ['id'],
         }),
@@ -342,7 +342,7 @@ SELECT * FROM users WHERE id = e'\\' $id' OR id = $id`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
 
-        'mysql mariadb': toHaveProperties({
+        'mysql mariadb snowflake': toHaveProperties({
           sql: toMatchSql(`SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = ?`),
           bindOrder: ['id'],
         }),
@@ -654,7 +654,7 @@ describe('injectReplacements (named replacements)', () => {
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
 
-      'mysql mariadb': toMatchSql(`SELECT * FROM users WHERE id = '\\' :id' OR id = 1`),
+      'mysql mariadb snowflake': toMatchSql(`SELECT * FROM users WHERE id = '\\' :id' OR id = 1`),
     });
   });
 
@@ -674,7 +674,9 @@ SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
 
-      'mysql mariadb postgres': toMatchSql(`SELECT * FROM users WHERE id = '\\' :id' OR id = 1`),
+      'mysql mariadb postgres snowflake': toMatchSql(
+        `SELECT * FROM users WHERE id = '\\' :id' OR id = 1`,
+      ),
     });
   });
 
@@ -688,7 +690,9 @@ SELECT * FROM users WHERE id = '\\' :id' OR id = :id`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' :id' OR id = :id`),
 
-        'mysql mariadb postgres': toMatchSql(`SELECT * FROM users WHERE id = E'\\' :id' OR id = 1`),
+        'mysql mariadb postgres snowflake': toMatchSql(
+          `SELECT * FROM users WHERE id = E'\\' :id' OR id = 1`,
+        ),
       },
     );
   });
@@ -713,7 +717,7 @@ SELECT * FROM users WHERE id = E'\\' :id' OR id = :id`),
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
 
-      'mysql mariadb': `SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1`,
+      'mysql mariadb snowflake': `SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = 1`,
     });
   });
 
@@ -773,6 +777,61 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
         WHERE id = 1
       `,
     });
+  });
+
+  it('does not consider the token to be a replacement if it is in a "//" comment, in dialects that support them', () => {
+    const sql = injectReplacements(
+      `
+      SELECT * FROM users // WHERE id = :id
+      WHERE id = :id
+    `,
+      dialect,
+      { id: 1 },
+    );
+
+    expectsql(sql, {
+      default: `
+        SELECT * FROM users // WHERE id = 1
+        WHERE id = 1
+      `,
+      snowflake: `
+        SELECT * FROM users // WHERE id = :id
+        WHERE id = 1
+      `,
+    });
+  });
+
+  it('does not consider a string delimiter to start a string if it is in a "//" comment, in dialects that support them', () => {
+    const test = () => injectReplacements(`SELECT 1 // it's\n, :id`, dialect, { id: 1 });
+
+    expectPerDialect(test, {
+      // "//" does not start a comment in these dialects, so the quote starts a string
+      default: new Error(`The following SQL query includes an unterminated string literal:
+SELECT 1 // it's
+, :id`),
+
+      snowflake: toMatchSql(`SELECT 1 // it's\n, 1`),
+    });
+  });
+
+  it('does not consider the "//" of an unquoted URL to start a comment', () => {
+    const sql = injectReplacements(
+      `PUT file:///tmp/data//users.csv @stage PARALLEL = :parallel`,
+      dialect,
+      { parallel: 4 },
+    );
+
+    expectsql(sql, {
+      default: `PUT file:///tmp/data//users.csv @stage PARALLEL = 4`,
+    });
+  });
+
+  it('does not consider the end of a block comment to be the start of another comment', () => {
+    for (const expression of ['8 /* a *//2', '8 /* a */*2', '8 /* a *//* b */']) {
+      expect(injectReplacements(`SELECT ${expression}, :id`, dialect, { id: 1 })).to.equal(
+        `SELECT ${expression}, 1`,
+      );
+    }
   });
 
   it('does not interpret ::x as a replacement, as it is a cast', () => {
@@ -933,7 +992,7 @@ describe('injectReplacements (positional replacements)', () => {
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
 
-      'mysql mariadb': toMatchSql(`SELECT * FROM users WHERE id = '\\' ?' OR id = 1`),
+      'mysql mariadb snowflake': toMatchSql(`SELECT * FROM users WHERE id = '\\' ?' OR id = 1`),
     });
   });
 
@@ -953,7 +1012,9 @@ SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
 
-      'mysql mariadb postgres': toMatchSql(`SELECT * FROM users WHERE id = '\\' ?' OR id = 1`),
+      'mysql mariadb postgres snowflake': toMatchSql(
+        `SELECT * FROM users WHERE id = '\\' ?' OR id = 1`,
+      ),
     });
   });
 
@@ -964,7 +1025,9 @@ SELECT * FROM users WHERE id = '\\' ?' OR id = ?`),
         default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = E'\\' ?' OR id = ?`),
 
-        'mysql mariadb postgres': toMatchSql(`SELECT * FROM users WHERE id = E'\\' ?' OR id = 1`),
+        'mysql mariadb postgres snowflake': toMatchSql(
+          `SELECT * FROM users WHERE id = E'\\' ?' OR id = 1`,
+        ),
       },
     );
   });
@@ -985,7 +1048,7 @@ SELECT * FROM users WHERE id = E'\\' ?' OR id = ?`),
       default: new Error(`The following SQL query includes an unterminated string literal:
 SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
 
-      'mysql mariadb': `SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = 1`,
+      'mysql mariadb snowflake': `SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = 1`,
     });
   });
 

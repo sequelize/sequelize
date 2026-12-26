@@ -94,6 +94,20 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
+      const definition = this.model?.modelDefinition;
+      const key = definition?.autoIncrementAttributeName;
+      const insertId = data[this.getInsertIdField()];
+      if (
+        result &&
+        insertId &&
+        insertId !== '0' &&
+        definition?.primaryKeysAttributeNames.size === 1 &&
+        definition.primaryKeysAttributeNames.has(key) &&
+        String(result.getDataValue(key)) !== String(insertId)
+      ) {
+        result.set(key, insertId, { raw: true });
+      }
+
       return [result, data.affectedRows === 1];
     }
 
@@ -229,6 +243,13 @@ export class MariaDbQuery extends AbstractQuery {
         if (uniqueKey) {
           if (uniqueKey.msg) {
             message = uniqueKey.msg;
+          }
+
+          // The values of the key are joined with "-", which they can also contain themselves.
+          // What remains after the values of the other columns is the value of the last column.
+          const columnCount = uniqueKey.fields.length;
+          if (values.length > columnCount) {
+            values.push(values.splice(columnCount - 1).join('-'));
           }
 
           fields = zipObject(uniqueKey.fields, values);

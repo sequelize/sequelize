@@ -5,7 +5,10 @@ const Support = require('../../../support');
 const expectsql = Support.expectsql;
 const current = Support.sequelize;
 const { DataTypes, Op } = require('@sequelize/core');
+const { MsSqlDialect } = require('@sequelize/mssql');
 const { MsSqlQueryGenerator: QueryGenerator } = require('@sequelize/mssql');
+const { Sequelize } = require('@sequelize/core');
+const expect = require('chai').expect;
 
 if (current.dialect.name === 'mssql') {
   describe('[MSSQL Specific] QueryGenerator', () => {
@@ -120,14 +123,42 @@ if (current.dialect.name === 'mssql') {
           comment: 'This is a comment',
         }),
         {
-          mssql:
-            'ALTER TABLE [myTable] ADD [myColumn] VARCHAR(255) NULL; EXEC sp_addextendedproperty ' +
-            "@name = N'MS_Description', @value = N'This is a comment', " +
-            "@level0type = N'Schema', @level0name = N'dbo', " +
-            "@level1type = N'Table', @level1name = [myTable], " +
-            "@level2type = N'Column', @level2name = [myColumn];",
+          mssql: `ALTER TABLE [myTable] ADD [myColumn] VARCHAR(255) NULL;
+            IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+            EXEC sys.sp_updateextendedproperty N'MS_Description', N'This is a comment', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+            ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'This is a comment', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';`,
         },
       );
+    });
+
+    describe('useUnicodeStrings', () => {
+      it('defaults to true', () => {
+        expect(current.dialect.useUnicodeStrings).to.equal(true);
+      });
+
+      it('can be disabled through the dialect options', () => {
+        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
+
+        expect(sequelize.dialect.useUnicodeStrings).to.equal(false);
+      });
+
+      it('can be enabled through the dialect options', () => {
+        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: true });
+
+        expect(sequelize.dialect.useUnicodeStrings).to.equal(true);
+      });
+    });
+
+    describe('escapeString', () => {
+      it('escapes strings as Unicode literals by default', () => {
+        expect(current.dialect.escapeString("O'Reilly")).to.equal("N'O''Reilly'");
+      });
+
+      it('escapes strings as non-Unicode literals when useUnicodeStrings is disabled', () => {
+        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
+
+        expect(sequelize.dialect.escapeString("O'Reilly")).to.equal("'O''Reilly'");
+      });
     });
   });
 }

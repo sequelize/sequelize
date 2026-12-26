@@ -81,13 +81,7 @@ const builtInModifiers: Record<string, Class<DialectAwareFn>> = pojo({
   unquote: Unquote,
 });
 
-/**
- * Upper bound (inclusive) for JSON array indexes.
- *
- * Larger indexes are not usable in practice (postgres rejects them with "operator does not exist: jsonb -> bigint",
- * mysql rejects the path, mariadb silently wraps around at 2^32), and above Number.MAX_SAFE_INTEGER
- * the parsed value would silently lose precision.
- */
+/** Databases reject larger JSON array indexes, or silently wrap around. */
 export const MAX_JSON_ARRAY_INDEX = 2_147_483_647;
 
 /**
@@ -173,10 +167,6 @@ function createParseError(
   index: number,
   reason?: string,
 ): TypeError {
-  // The input is displayed escaped (as a JSON string), so that newlines and other control characters
-  // do not break the caret line. The caret position must be computed on the escaped prefix, which can be
-  // longer than the raw prefix when it contains characters that need escaping.
-  // `- 1` skips the closing quote added by JSON.stringify.
   const caretColumn = JSON.stringify(code.slice(0, index)).length - 1;
 
   return new TypeError(`Failed to parse syntax of ${kind}. Parse error at index ${index}${reason ? ` (${reason})` : ''}:
@@ -224,16 +214,13 @@ const attributeParser = (() => {
     keyAccess ::= %"." key ;
     # path segments accept dashes without needing to be quoted
     key ::= quotedString | ( "A"->"Z" | "a"->"z" | digit | "_" | "-" )+ ;
-    ## the empty key ("") is a valid JSON object key, so quoted strings may be empty
     quotedString ::= ...(%"\\"" (anyExceptQuoteOrBackslash | escapedCharacter)* %"\\"") ;
     escapedCharacter ::= %"\\\\" ( "\\"" | "\\\\" );
     anyExceptQuoteOrBackslash ::= !("\\"" | "\\\\");
     castOrModifiers ::= (...cast | ...modifier)+;
     cast ::= %"::" castOrModifierName ;
     modifier ::= %":" castOrModifierName ;
-    ## The cast type is inserted verbatim in the generated SQL, so this rule is what prevents SQL injection
-    ## through the attribute syntax. Do not widen it without adding a validation step.
-    ## Unlike attribute identifiers, a cast type or modifier name cannot start with a digit.
+    ## The cast type is not escaped in the generated SQL: widening this rule allows SQL injection.
     castOrModifierName ::= ( "A"->"Z" | "a"->"z" | "_" ) ( "A"->"Z" | "a"->"z" | digit | "_" )* ;
   `;
 
