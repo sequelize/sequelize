@@ -1,7 +1,8 @@
+import type { DataType, Sequelize, SyncOptions } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { createSequelizeInstance, sequelize } from '../../support';
 
 const dialect = sequelize.dialect;
 
@@ -45,6 +46,122 @@ describe('Model#sync', () => {
     }
 
     expect(stub.callCount).to.eq(0);
+  });
+});
+
+describe('Sequelize#sync', () => {
+  if (!dialect.supports.schemas) {
+    return;
+  }
+
+  async function syncAndGetForeignKeyQueries(instance: Sequelize, options?: SyncOptions) {
+    const stub = sinon.stub(instance, 'queryRaw').resolves([[], 0]);
+    // @ts-expect-error -- not typed
+    sinon.stub(instance.queryInterface, 'ensureEnums').resolves();
+    await instance.sync(options);
+
+    return stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .filter(query => query.includes('REFERENCES'));
+  }
+
+  async function getForeignKeyQueries(schemaOfHook?: string, options?: SyncOptions) {
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User');
+    const Team = cyclicSequelize.define('Team');
+    User.belongsTo(Team, { foreignKey: 'teamId' });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    if (schemaOfHook) {
+      for (const model of [User, Team]) {
+        model.hooks.addListener('beforeSync', syncOptions => {
+          syncOptions.schema = schemaOfHook;
+        });
+      }
+    }
+
+    return syncAndGetForeignKeyQueries(cyclicSequelize, options);
+  }
+
+  function expectForeignKeysInSchema(queries: string[], schema: string) {
+    const users = sequelize.queryGenerator.quoteTable({ tableName: 'Users', schema });
+    const teams = sequelize.queryGenerator.quoteTable({ tableName: 'Teams', schema });
+
+    expect(queries).to.have.length(2);
+    expect(queries[0]).to.include(`ALTER TABLE ${users} `).and.to.include(`REFERENCES ${teams} `);
+    expect(queries[1]).to.include(`ALTER TABLE ${teams} `).and.to.include(`REFERENCES ${users} `);
+  }
+
+  it('adds the foreign keys of cyclic models in the schema passed to sync', async () => {
+    expectForeignKeysInSchema(
+      await getForeignKeyQueries(undefined, { schema: 'tenant' }),
+      'tenant',
+    );
+  });
+
+  it('adds the foreign keys of cyclic models in the schema set by a beforeSync hook', async () => {
+    expectForeignKeysInSchema(await getForeignKeyQueries('tenant'), 'tenant');
+  });
+
+  it('keeps references of cyclic models to a table in another schema', async () => {
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User', {}, { schema: 'app' });
+    const Team = cyclicSequelize.define('Team');
+    User.belongsTo(Team, { foreignKey: 'teamId' });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    const queries = await syncAndGetForeignKeyQueries(cyclicSequelize);
+
+    expect(queries).to.have.length(2);
+    expect(queries.find(query => query.includes('teamId'))).to.include(
+      `REFERENCES ${sequelize.queryGenerator.quoteTable(Team)} `,
+    );
+    expect(queries.find(query => query.includes('ownerId'))).to.include(
+      `REFERENCES ${sequelize.queryGenerator.quoteTable(User)} `,
+    );
+  });
+
+  it('supports ENUM columns with a foreign key in cyclic models', async () => {
+    async function getRoleQueries(type: DataType) {
+      const cyclicSequelize = createSequelizeInstance();
+      const User = cyclicSequelize.define('User', {
+        role: { type, references: { table: 'Roles', key: 'name' } },
+      });
+      const Team = cyclicSequelize.define('Team');
+      User.belongsTo(Team, { foreignKey: 'teamId' });
+      Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+      const queries = await syncAndGetForeignKeyQueries(cyclicSequelize);
+
+      return queries.filter(query => query.includes('Roles'));
+    }
+
+    const queries = await getRoleQueries(DataTypes.ENUM('admin', 'member'));
+
+    expect(queries).to.have.length(1);
+    expect(queries).to.deep.eq(await getRoleQueries(DataTypes.STRING));
+  });
+
+  it('limits the referential actions of cyclic models in the order of the attributes', async () => {
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User');
+    const Team = cyclicSequelize.define('Team');
+    User.belongsTo(Team, {
+      as: 'first',
+      foreignKey: { name: 'firstId', columnName: '2', onDelete: 'CASCADE' },
+    });
+    User.belongsTo(Team, {
+      as: 'second',
+      foreignKey: { name: 'secondId', columnName: '1', onDelete: 'CASCADE' },
+    });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    const queries = await syncAndGetForeignKeyQueries(cyclicSequelize);
+    const column = sequelize.queryGenerator.quoteIdentifier('2');
+
+    expect(queries).to.have.length(3);
+    expect(queries.find(query => query.includes(`(${column})`))).to.include('ON DELETE CASCADE');
   });
 });
 
