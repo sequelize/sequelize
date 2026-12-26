@@ -17,10 +17,29 @@ import { isDeepStrictEqual } from 'node:util';
 
 const debug = logger.debugContext('sql:pg');
 
-function zipFields(columnList, valueList) {
-  const values = valueList.split(', ');
+/**
+ * Reads the columns and values out of a detail message like 'Key (a, b)=(1, 2) already exists.'
+ *
+ * @param {string} detail
+ */
+function parseKeyDetail(detail) {
+  // Values can contain ")" themselves, so the list ends at the last one, or where the
+  // conflicting key of an exclusion constraint error starts.
+  const match = detail.match(/Key \((.*?)\)=\((.*?)\)(?: conflicts with |[^)]*$)/s);
+  if (!match) {
+    return undefined;
+  }
 
-  return Object.fromEntries(columnList.split(', ').map((column, i) => [column, values[i]]));
+  const columns = match[1].replaceAll('"', '').split(', ');
+  const values = match[2].split(', ');
+
+  // Values can also contain ", " themselves.
+  // What remains after the values of the other columns is the value of the last column.
+  if (values.length > columns.length) {
+    values.push(values.splice(columns.length - 1).join(', '));
+  }
+
+  return Object.fromEntries(columns.map((column, i) => [column, values[i]]));
 }
 
 export class PostgresQuery extends AbstractQuery {
@@ -301,7 +320,6 @@ export class PostgresQuery extends AbstractQuery {
   }
 
   formatError(err) {
-    let match;
     let table;
     let index;
     let fields;
@@ -331,10 +349,9 @@ export class PostgresQuery extends AbstractQuery {
           cause: err,
         });
       case '23505':
-        // there are multiple different formats of error messages for this error code
-        // this regex should check at least two
-        if (errDetail && (match = errDetail.replaceAll('"', '').match(/Key \((.*?)\)=\((.*?)\)/))) {
-          fields = zipFields(match[1], match[2]);
+        fields = errDetail && parseKeyDetail(errDetail);
+
+        if (fields) {
           errors = [];
           message = 'Validation error';
 
@@ -373,12 +390,7 @@ export class PostgresQuery extends AbstractQuery {
         });
 
       case '23P01':
-        match = errDetail.match(/Key \((.*?)\)=\((.*?)\)/);
-
-        if (match) {
-          fields = zipFields(match[1], match[2]);
-        }
-
+        fields = parseKeyDetail(errDetail);
         message = 'Exclusion constraint error';
 
         return new ExclusionConstraintError({
