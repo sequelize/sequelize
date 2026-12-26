@@ -153,7 +153,31 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true },
     {
       default: 'INTEGER',
-      'mssql oracle': 'INTEGER NULL',
+      'mariadb mssql mysql oracle': 'INTEGER NULL',
+    },
+  );
+
+  testSql(
+    { type: 'TIMESTAMP', allowNull: true },
+    {
+      default: 'TIMESTAMP',
+      'mariadb mssql mysql oracle': 'TIMESTAMP NULL',
+    },
+  );
+
+  testSql(
+    { type: 'INTEGER', allowNull: true, primaryKey: true },
+    {
+      default: 'INTEGER PRIMARY KEY',
+      db2: 'INTEGER NOT NULL PRIMARY KEY',
+    },
+  );
+
+  testSql(
+    { type: 'INTEGER PRIMARY KEY', allowNull: true },
+    {
+      default: 'INTEGER PRIMARY KEY',
+      'mssql oracle': 'INTEGER PRIMARY KEY NULL',
     },
   );
 
@@ -171,7 +195,7 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true },
     {
       default: 'INTEGER',
-      'mssql oracle': 'INTEGER NULL',
+      'mariadb mssql mysql oracle': 'INTEGER NULL',
       db2: 'DATA TYPE INTEGER',
     },
     { context: 'changeColumn' },
@@ -928,6 +952,7 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true, comment: 'Test' },
     {
       default: "INTEGER COMMENT 'Test'",
+      'mariadb mysql': "INTEGER NULL COMMENT 'Test'",
       'sqlite3 ibmi': 'INTEGER',
       postgres: new Error('quoteIdentifier received a non-string identifier: undefined'),
       mssql: 'INTEGER NULL COMMENT Test',

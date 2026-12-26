@@ -158,6 +158,20 @@ if (dialect === 'mariadb') {
         },
       ],
 
+      renameColumnQuery: [
+        {
+          arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
+          expectation: 'ALTER TABLE `myTable` RENAME COLUMN `full_name` TO `display_name`;',
+          context: MariaDbQueryGenerator,
+        },
+        {
+          arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
+          expectation: 'ALTER TABLE `myTable` CHANGE `full_name` `display_name` VARCHAR(511);',
+          context: MariaDbQueryGenerator,
+          sequelizeOptions: { databaseVersion: '10.4.30' },
+        },
+      ],
+
       insertQuery: [
         {
           arguments: ['myTable', { name: 'foo' }],
