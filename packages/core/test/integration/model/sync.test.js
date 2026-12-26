@@ -42,11 +42,34 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       expect(await sequelize.queryInterface.tableExists('unique_texts')).to.equal(false);
     });
 
-    it('throws a clear error before adding unique indexes whose columns cannot be unique', async () => {
-      await sequelize.queryInterface.createTable('unique_texts', {
-        id: { type: DataTypes.INTEGER, primaryKey: true },
-        value: DataTypes.TEXT,
+    // Oracle cannot alter CLOB columns (ORA-22859), so "alter" fails on the TEXT column
+    // before it reaches the index validation.
+    if (dialect !== 'oracle') {
+      it('throws a clear error before adding unique indexes whose columns cannot be unique', async () => {
+        // Create the table without the unique index, so that "alter" reaches
+        // the index validation of Model.sync instead of the one of createTable.
+        await sequelize.queryInterface.createTable('unique_texts', {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+          value: DataTypes.TEXT,
+        });
+        const Item = sequelize.define(
+          'UniqueText',
+          { value: DataTypes.TEXT },
+          {
+            tableName: 'unique_texts',
+            timestamps: false,
+            indexes: [{ unique: true, fields: ['value'] }],
+          },
+        );
+
+        await expect(Item.sync({ alter: true })).to.be.rejectedWith(
+          Error,
+          `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
+        );
       });
+    }
+
+    it('throws a clear error when creating the table of a unique index whose column cannot be unique', async () => {
       const Item = sequelize.define(
         'UniqueText',
         { value: DataTypes.TEXT },
@@ -57,6 +80,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
         },
       );
 
+      // The table does not exist yet, so sync creates it and validates model.uniqueKeys.
       await expect(Item.sync()).to.be.rejectedWith(
         Error,
         `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
@@ -529,6 +553,51 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(out1).to.have.length(0);
 
     // alter to add the unique index
+    await User2.sync({ alter: true });
+
+    const out2 = await getNonPrimaryIndexes(User1);
+    expect(out2).to.have.length(1);
+    expect(out2[0].name).to.eq('users_email');
+    expect(getIndexFields(out2[0])).to.deep.eq(['email']);
+    expect(out2[0].unique).to.eq(false, 'index should not be unique');
+  });
+
+  // https://github.com/sequelize/sequelize/issues/15888
+  it('does not add missing indexes to existing tables when { alter: true } is not used', async () => {
+    const User1 = sequelize.define(
+      'User',
+      {
+        email: {
+          type: DataTypes.STRING,
+        },
+      },
+      { timestamps: false },
+    );
+
+    // create without the index
+    await User1.sync({ force: true });
+
+    // replace model (to emulate code changes)
+    const User2 = sequelize.define(
+      'User',
+      {
+        email: {
+          type: DataTypes.STRING,
+        },
+      },
+      {
+        timestamps: false,
+        indexes: [{ fields: ['email'] }],
+      },
+    );
+
+    // sync without alter does not add the missing index
+    await User2.sync();
+
+    const out1 = await getNonPrimaryIndexes(User1);
+    expect(out1).to.have.length(0);
+
+    // but alter does
     await User2.sync({ alter: true });
 
     const out2 = await getNonPrimaryIndexes(User1);

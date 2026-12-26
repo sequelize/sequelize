@@ -849,7 +849,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
   /**
    * Sync this Model to the DB, that is create the table.
-   * See {@link Sequelize#sync} for options
+   * If the table already exists, only its enums are updated: use the "alter" option of {@link Sequelize#sync}
+   * to also update its columns and indexes.
    *
    * @param {object} [options] sync options
    *
@@ -989,43 +990,46 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
-    const existingIndexes = await this.queryInterface.showIndex(tableName, options);
-    const missingIndexes = this.getIndexes()
-      .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
-      .sort((index1, index2) => {
-        if (this.sequelize.dialect.name === 'postgres') {
-          // move concurrent indexes to the bottom to avoid weird deadlocks
-          if (index1.concurrently === true) {
-            return 1;
+    // "createTable" does not create indexes, so they must still be added for new tables.
+    if (!tableExists || options.alter) {
+      const existingIndexes = await this.queryInterface.showIndex(tableName, options);
+      const missingIndexes = this.getIndexes()
+        .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
+        .sort((index1, index2) => {
+          if (this.sequelize.dialect.name === 'postgres') {
+            // move concurrent indexes to the bottom to avoid weird deadlocks
+            if (index1.concurrently === true) {
+              return 1;
+            }
+
+            if (index2.concurrently === true) {
+              return -1;
+            }
           }
 
-          if (index2.concurrently === true) {
-            return -1;
+          return 0;
+        });
+
+      for (const index of missingIndexes) {
+        if (!index.unique) {
+          continue;
+        }
+
+        for (const field of index.fields) {
+          const columnName = typeof field === 'string' ? field : field.name;
+          const attribute = modelDefinition.columns.get(columnName);
+          if (attribute) {
+            this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
+              prefixLength: typeof field === 'string' ? undefined : field.length,
+            });
           }
         }
-
-        return 0;
-      });
-
-    for (const index of missingIndexes) {
-      if (!index.unique) {
-        continue;
       }
 
-      for (const field of index.fields) {
-        const columnName = typeof field === 'string' ? field : field.name;
-        const attribute = modelDefinition.columns.get(columnName);
-        if (attribute) {
-          this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
-            prefixLength: typeof field === 'string' ? undefined : field.length,
-          });
-        }
+      for (const index of missingIndexes) {
+        // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
+        await this.queryInterface.addIndex(tableName, index, options);
       }
-    }
-
-    for (const index of missingIndexes) {
-      // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
-      await this.queryInterface.addIndex(tableName, index, options);
     }
 
     if (options.hooks) {

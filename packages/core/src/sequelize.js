@@ -464,7 +464,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @param {string} [options.schema='public'] The schema that the tables should be created in. This can be overridden for each table in sequelize.define
    * @param {string} [options.searchPath=DEFAULT] An optional parameter to specify the schema search_path (Postgres only)
    * @param {boolean} [options.hooks=true] If hooks is true then beforeSync, afterSync, beforeBulkSync, afterBulkSync hooks will be called
-   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model. Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not) requires this option, or a migration.
    * @param {boolean} [options.alter.drop=true] Prevents any drop statements while altering a table when set to `false`
    *
    * @returns {Promise}
