@@ -850,6 +850,18 @@ Caused by: "undefined" cannot be escaped`),
         );
 
         testSql(
+          { intAttr1: { [Op.any]: { [Op.values]: [fn('ABS', attribute('aliasedInt'))] } } },
+          { default: '[User].[intAttr1] = ANY (VALUES (ABS([User].[aliased_int])))' },
+          { mainAlias: 'User' },
+        );
+
+        testSql(
+          { intAttr1: { [Op.all]: sql`ARRAY[${attribute('aliasedInt')}]` } },
+          { default: '[User].[intAttr1] = ALL (ARRAY[[User].[aliased_int]])' },
+          { mainAlias: 'User' },
+        );
+
+        testSql(
           { intAttr1: { [Op.all]: [2, 3, 4] } },
           {
             default: '[intAttr1] = ALL (ARRAY[2,3,4])',
