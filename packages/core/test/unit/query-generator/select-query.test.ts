@@ -620,6 +620,64 @@ describe('QueryGenerator#selectQuery', () => {
       });
     });
 
+    it('keeps multiline literal conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: literal('a = 1\nOR b = 2'),
+                through: {
+                  attributes: [],
+                  where: literal('c = 3\n\tOR d = 4'),
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND (c = 3 OR d = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND (a = 1 OR b = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND (c = 3 OR d = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND (a = 1 OR b = 2);
+        `,
+      });
+    });
+
     it(`parses named replacements in belongsToMany includes' through tables`, () => {
       const { Project } = vars;
 
