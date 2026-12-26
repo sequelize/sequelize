@@ -28,6 +28,7 @@ import without from 'lodash/without';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types';
+import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import {
   Association,
   BelongsToAssociation,
@@ -40,6 +41,8 @@ import * as DataTypes from './data-types';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Col } from './expression-builders/col.js';
+import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
@@ -3302,6 +3305,41 @@ ${associationOwner._getAssociationDebugList()}`);
   static _injectScope(options) {
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
+
+    if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
+      const aliasPath = [options.as];
+      for (
+        let parent = options.parent;
+        parent?.parent && !parent.separate;
+        parent = parent.parent
+      ) {
+        aliasPath.unshift(parent.as);
+      }
+
+      const ownerAlias = aliasPath.join('->');
+      if (ownerAlias !== this.name) {
+        const visitIncludes = (scopeParent, parent) => {
+          for (const include of scopeParent.include ?? []) {
+            const override = parent?.include?.find(
+              ({ association }) => association === include.association,
+            );
+            const { model } = override ?? include;
+            if (isFetchedSeparately(override, include, model._scope)) {
+              continue;
+            }
+
+            if (include.on) {
+              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+            }
+
+            visitIncludes(include, override);
+          }
+        };
+
+        visitIncludes(scope, options);
+      }
+    }
+
     this._defaultsOptions(options, scope);
   }
 
@@ -4810,6 +4848,58 @@ function combineWheresWithAnd(whereA, whereB) {
   return {
     [Op.and]: [unpackedA, unpackedB].flat(),
   };
+}
+
+function isFetchedSeparately(...optionsByPriority) {
+  const limit = optionsByPriority.find(options => options?.limit !== undefined)?.limit;
+  const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
+
+  return separate === undefined ? Boolean(limit) : separate;
+}
+
+function remapOwnerColumns(value, modelName, ownerAlias) {
+  if (value instanceof Col) {
+    const isSingle = value.identifiers.length === 1;
+    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
+    if (first !== modelName || rest.length === 0) {
+      return value;
+    }
+
+    return new Col([ownerAlias, ...rest].join('.'));
+  }
+
+  if (value instanceof Where) {
+    const condition = value.where;
+    if (condition instanceof PojoWhere) {
+      return new Where(
+        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
+        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
+      );
+    }
+
+    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
+  }
+
+  if (isPlainObject(value)) {
+    const out = {};
+    for (const key of Reflect.ownKeys(value)) {
+      const item = value[key];
+      if (key === Op.col && typeof item === 'string') {
+        const [first, ...rest] = item.split('.');
+        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
+      } else {
+        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
+      }
+    }
+
+    return out;
+  }
+
+  return value;
 }
 
 /**
