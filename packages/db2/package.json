@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/db2",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/db2"
+  },
   "scripts": {
     "build": "../../build-packages.mjs db2",
     "test": "concurrently \"npm:test-*\"",

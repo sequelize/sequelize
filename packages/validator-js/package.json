@@ -10,7 +10,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git@github.com:sequelize/sequelize.git"
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/validator-js"
   },
   "bugs": {
     "url": "https://github.com/sequelize/sequelize/issues"
