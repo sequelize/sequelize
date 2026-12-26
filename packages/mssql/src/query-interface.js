@@ -1,6 +1,7 @@
 'use strict';
 
 import { Op, QueryTypes } from '@sequelize/core';
+import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import intersection from 'lodash/intersection';
@@ -64,7 +65,8 @@ export class MsSqlQueryInterface extends MsSqlQueryInterfaceTypescript {
     // Lets combine unique keys and indexes into one
     const uniqueColumnNames = Object.values(model.getIndexes())
       .filter(c => c.unique && c.fields.length > 0)
-      .map(c => c.fields);
+      .map(c => getIndexColumnNames(c))
+      .filter(columnNames => columnNames != null);
 
     const attributes = Object.keys(insertValues);
     for (const index of uniqueColumnNames) {

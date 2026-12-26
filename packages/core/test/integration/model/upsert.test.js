@@ -680,6 +680,33 @@ describe('Model', () => {
         expect(user.city).to.equal('New City');
       });
 
+      it('works when the composite index lists its fields as objects', async () => {
+        const User = sequelize.define(
+          'User',
+          {
+            name: DataTypes.STRING,
+            address: DataTypes.STRING,
+            city: DataTypes.STRING,
+          },
+          {
+            indexes: [
+              {
+                unique: true,
+                fields: [{ name: 'name' }, { name: 'address', order: 'DESC' }],
+              },
+            ],
+          },
+        );
+
+        await User.sync({ force: true });
+        await User.upsert({ name: 'user1', address: 'address', city: 'City' });
+        await User.upsert({ name: 'user1', address: 'address', city: 'New City' });
+
+        const users = await User.findAll();
+        expect(users.length).to.equal(1);
+        expect(users[0].city).to.equal('New City');
+      });
+
       if (dialectName === 'mssql') {
         it('Should throw foreignKey violation for MERGE statement as ForeignKeyConstraintError', async function () {
           const User = this.sequelize.define('User', {
@@ -1083,6 +1110,15 @@ describe('Model', () => {
 
             expect(newRow).to.not.eq(null);
             expect(newRow.name).to.eq('John');
+          });
+
+          it('should insert without conflictWhere', async () => {
+            const { User } = vars;
+
+            await User.upsert({ name: 'John', isUnique: false });
+            await User.upsert({ name: 'John', isUnique: false });
+
+            expect(await User.count()).to.eq(2);
           });
 
           it('should update with another unique user', async () => {

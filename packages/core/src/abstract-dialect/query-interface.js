@@ -9,6 +9,7 @@ import mapValues from 'lodash/mapValues';
 import uniq from 'lodash/uniq';
 import * as DataTypes from '../data-types';
 import { QueryTypes } from '../enums';
+import { getIndexColumnNames } from '../model-internals.js';
 import { cloneDeep, getObjectFromMap } from '../utils/object';
 import { assertNoReservedBind, combineBinds } from '../utils/sql';
 import { AbstractDataType } from './data-types';
@@ -476,8 +477,9 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       );
 
       const uniqueColumnNames = Object.values(model.getIndexes())
-        .filter(c => c.unique && c.fields.length > 0)
-        .map(c => c.fields);
+        .filter(c => c.unique && (!c.where || options.conflictWhere) && c.fields.length > 0)
+        .map(c => getIndexColumnNames(c))
+        .filter(columnNames => columnNames != null);
       // For fields in updateValues, try to find a constraint or unique index
       // that includes given field. Only first matching upsert key is used.
       for (const field of options.updateOnDuplicate) {
