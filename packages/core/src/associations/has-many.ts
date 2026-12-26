@@ -1,5 +1,6 @@
 import type { AllowIterable } from '@sequelize/utils';
 import { isAnyObject, isPlainObject } from '@sequelize/utils';
+import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
@@ -418,15 +419,23 @@ export class HasManyAssociation<
     const promises: Array<Promise<any>> = [];
     const obsoleteAssociations = oldAssociations.filter(old => {
       return !normalizedTargets.some(obj => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
+        return isDeepStrictEqual(
+          // @ts-expect-error -- TODO: what if the target has no primary key?
+          obj.get(this.target.primaryKeyAttribute),
+          // @ts-expect-error -- old is a raw result
+          old[this.target.primaryKeyAttribute],
+        );
       });
     });
 
     const unassociatedObjects = normalizedTargets.filter(obj => {
       return !oldAssociations.some(old => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
+        return isDeepStrictEqual(
+          // @ts-expect-error -- TODO: what if the target has no primary key?
+          obj.get(this.target.primaryKeyAttribute),
+          // @ts-expect-error -- old is a raw result
+          old[this.target.primaryKeyAttribute],
+        );
       });
     });
 

@@ -15,10 +15,15 @@ describe('Model#equals()', () => {
       declare title: string;
     }
 
+    class Token extends Model<InferAttributes<Token>, InferCreationAttributes<Token>> {
+      declare id: Buffer;
+    }
+
     User.init({ username: DataTypes.STRING }, { sequelize });
     Project.init({ title: DataTypes.STRING }, { sequelize });
+    Token.init({ id: { type: DataTypes.BLOB, primaryKey: true } }, { sequelize });
 
-    return { User, Project };
+    return { User, Project, Token };
   });
 
   it('returns true when comparing an instance to itself', () => {
@@ -36,6 +41,12 @@ describe('Model#equals()', () => {
     const user1 = vars.User.build({ id: 1, username: 'alice' });
     const user2 = vars.User.build({ id: 2, username: 'alice' });
     expect(user1.equals(user2)).to.be.false;
+  });
+
+  it('compares binary primary keys by their content', () => {
+    const token = vars.Token.build({ id: Buffer.from('a') });
+    expect(token.equals(vars.Token.build({ id: Buffer.from('a') }))).to.be.true;
+    expect(token.equals(vars.Token.build({ id: Buffer.from('b') }))).to.be.false;
   });
 
   it('returns false when comparing instances of different models, even with the same primary key', () => {
