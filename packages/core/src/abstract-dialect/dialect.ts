@@ -242,6 +242,12 @@ export type DialectSupports = {
   tableHints: boolean;
   searchPath: boolean;
   /**
+   * Whether Sequelize may send several queries on one connection at once.
+   * True when the driver accepts that, or when the dialect orders the queries on a connection itself.
+   * If false, Sequelize runs them one at a time.
+   */
+  concurrentQueriesPerConnection: boolean;
+  /**
    * This dialect supports E-prefixed strings, e.g. "E'foo'", which
    * enables the ability to use backslash escapes inside the string.
    */
@@ -498,6 +504,7 @@ export abstract class AbstractDialect<
     indexHints: false,
     tableHints: false,
     searchPath: false,
+    concurrentQueriesPerConnection: false,
     escapeStringConstants: false,
     doubleSlashComments: false,
     globalTimeZoneConfig: false,
