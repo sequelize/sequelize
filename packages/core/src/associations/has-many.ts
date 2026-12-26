@@ -1,6 +1,5 @@
 import type { AllowIterable } from '@sequelize/utils';
 import { isAnyObject, isPlainObject } from '@sequelize/utils';
-import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
@@ -20,6 +19,7 @@ import type {
   UpdateValues,
 } from '../model';
 import { Op } from '../operators';
+import { isSameKeyValue } from '../utils/check.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
 import { upperFirst } from '../utils/string.js';
@@ -419,7 +419,7 @@ export class HasManyAssociation<
     const promises: Array<Promise<any>> = [];
     const obsoleteAssociations = oldAssociations.filter(old => {
       return !normalizedTargets.some(obj => {
-        return isDeepStrictEqual(
+        return isSameKeyValue(
           // @ts-expect-error -- TODO: what if the target has no primary key?
           obj.get(this.target.primaryKeyAttribute),
           // @ts-expect-error -- old is a raw result
@@ -430,7 +430,7 @@ export class HasManyAssociation<
 
     const unassociatedObjects = normalizedTargets.filter(obj => {
       return !oldAssociations.some(old => {
-        return isDeepStrictEqual(
+        return isSameKeyValue(
           // @ts-expect-error -- TODO: what if the target has no primary key?
           obj.get(this.target.primaryKeyAttribute),
           // @ts-expect-error -- old is a raw result

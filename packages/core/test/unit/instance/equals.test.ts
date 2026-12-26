@@ -43,6 +43,12 @@ describe('Model#equals()', () => {
     expect(user1.equals(user2)).to.be.false;
   });
 
+  it('treats 0 and -0 as the same primary key', () => {
+    const user1 = vars.User.build({ id: 0, username: 'alice' });
+    const user2 = vars.User.build({ id: -0, username: 'alice' });
+    expect(user1.equals(user2)).to.be.true;
+  });
+
   it('compares binary primary keys by their content', () => {
     const token = vars.Token.build({ id: Buffer.from('a') });
     expect(token.equals(vars.Token.build({ id: Buffer.from('a') }))).to.be.true;

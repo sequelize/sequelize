@@ -57,6 +57,7 @@ import { ModelTypeScript } from './model-typescript';
 import { Op } from './operators';
 import { IsolationLevel } from './transaction';
 import { intersects } from './utils/array';
+import { isSameKeyValue } from './utils/check.js';
 import {
   noDoubleNestedGroup,
   noModelDropSchema,
@@ -4667,8 +4668,7 @@ Instead of specifying a Model, either:
     const modelDefinition = this.modelDefinition;
 
     return every(modelDefinition.primaryKeysAttributeNames, attribute => {
-      // the primary key can be a non-primitive value, such as a Buffer
-      return NodeUtil.isDeepStrictEqual(
+      return isSameKeyValue(
         this.get(attribute, { raw: true }),
         other.get(attribute, { raw: true }),
       );

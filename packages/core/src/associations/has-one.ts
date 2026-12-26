@@ -1,5 +1,4 @@
 import { isAnyObject } from '@sequelize/utils';
-import { isDeepStrictEqual } from 'node:util';
 import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
@@ -13,6 +12,7 @@ import type {
 } from '../model';
 import { Model } from '../model';
 import { Op } from '../operators';
+import { isSameKeyValue } from '../utils/check.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
 import { upperFirst } from '../utils/string.js';
@@ -296,15 +296,29 @@ This option is only available in BelongsTo associations.`);
     // calls the 'get' mixin
     const oldInstance: T | null = await this.get(sourceInstance, options);
 
+    let associatedInstance: T | null = null;
+    if (associatedInstanceOrPk instanceof this.target) {
+      associatedInstance = associatedInstanceOrPk;
+    } else if (associatedInstanceOrPk != null) {
+      const tmpInstance = Object.create(null);
+      // @ts-expect-error -- TODO: what if the target has no primary key?
+      tmpInstance[this.target.primaryKeyAttribute] = associatedInstanceOrPk;
+      associatedInstance = this.target.build(tmpInstance, {
+        isNewRecord: false,
+      });
+    }
+
     const alreadyAssociated =
-      !oldInstance || !associatedInstanceOrPk
+      !oldInstance || !associatedInstance
         ? false
         : associatedInstanceOrPk instanceof Model
           ? associatedInstanceOrPk.equals(oldInstance)
-          : isDeepStrictEqual(
+          : // compare with the built instance, as its primary key has been sanitized
+            isSameKeyValue(
               // @ts-expect-error -- TODO: what if the target has no primary key?
               oldInstance.get(this.target.primaryKeyAttribute),
-              associatedInstanceOrPk,
+              // @ts-expect-error -- TODO: what if the target has no primary key?
+              associatedInstance.get(this.target.primaryKeyAttribute),
             );
 
     if (alreadyAssociated) {
@@ -339,19 +353,7 @@ This option is only available in BelongsTo associations.`);
       }
     }
 
-    if (associatedInstanceOrPk) {
-      let associatedInstance: T;
-      if (associatedInstanceOrPk instanceof this.target) {
-        associatedInstance = associatedInstanceOrPk;
-      } else {
-        const tmpInstance = Object.create(null);
-        // @ts-expect-error -- TODO: what if the target has no primary key?
-        tmpInstance[this.target.primaryKeyAttribute] = associatedInstanceOrPk;
-        associatedInstance = this.target.build(tmpInstance, {
-          isNewRecord: false,
-        });
-      }
-
+    if (associatedInstance) {
       Object.assign(associatedInstance, this.scope);
       associatedInstance.set(this.foreignKey, sourceInstance.get(this.sourceKeyAttribute));
 

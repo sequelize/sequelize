@@ -1,4 +1,5 @@
 import { isAnyObject, isIterable } from '@sequelize/utils';
+import { isDeepStrictEqual } from 'node:util';
 import type { AbstractDialect } from '../abstract-dialect/dialect.js';
 
 /**
@@ -13,6 +14,17 @@ export function isErrorWithStringCode(val: unknown): val is Error & { code: stri
     // @ts-expect-error -- 'code' doesn't exist on Error, but it's dynamically added by Node
     typeof val.code === 'string'
   );
+}
+
+/**
+ * Compares two key values. Keys can be non-primitive values, such as a Buffer, which are compared by content.
+ *
+ * @param a
+ * @param b
+ */
+export function isSameKeyValue(a: unknown, b: unknown): boolean {
+  // isDeepStrictEqual alone would consider 0 and -0 to be different
+  return a === b || isDeepStrictEqual(a, b);
 }
 
 export function isDevEnv(): boolean {

@@ -26,6 +26,7 @@ import type {
 } from '../model';
 import { Op } from '../operators';
 import type { Sequelize } from '../sequelize';
+import { isSameKeyValue } from '../utils/check.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
 import { camelize, singularize, upperFirst } from '../utils/string.js';
@@ -686,7 +687,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const currentRow of currentThroughRows) {
       const newTarget = newInstances.find(obj => {
         // @ts-expect-error -- the findAll call is raw, no model here
-        return isDeepStrictEqual(currentRow[otherKey], obj.get(targetKey));
+        return isSameKeyValue(currentRow[otherKey], obj.get(targetKey));
       });
 
       if (!newTarget) {
@@ -779,7 +780,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const newInstance of newTargets) {
       const existingThroughRow = currentThroughRows.find(throughRow => {
         // @ts-expect-error -- throughRow[] instead of .get because throughRows are loaded using 'raw'
-        return isDeepStrictEqual(throughRow[otherKey], newInstance.get(targetKey));
+        return isSameKeyValue(throughRow[otherKey], newInstance.get(targetKey));
       });
 
       if (!existingThroughRow) {

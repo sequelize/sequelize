@@ -40,7 +40,7 @@ describe('associations between models with a binary primary key', () => {
 
   const vars = beforeAll2(async () => {
     class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Article>> {
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @PrimaryKey
       declare id: Buffer;
 
@@ -63,27 +63,27 @@ describe('associations between models with a binary primary key', () => {
     }
 
     class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @PrimaryKey
       declare id: Buffer;
     }
 
     class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Comment>> {
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @PrimaryKey
       declare id: Buffer;
 
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @NotNull
       declare articleId: Buffer;
     }
 
     class Summary extends Model<InferAttributes<Summary>, InferCreationAttributes<Summary>> {
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @PrimaryKey
       declare id: Buffer;
 
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @NotNull
       declare articleId: Buffer;
     }
@@ -143,6 +143,17 @@ describe('associations between models with a binary primary key', () => {
       expect(await Summary.count()).to.equal(1);
     });
 
+    it('does not destroy the target when setting the same primary key as a Uint8Array', async () => {
+      const { Article, Summary } = vars;
+      const article = await Article.create({ id: articleId });
+      await Summary.create({ id: targetId, articleId });
+
+      // @ts-expect-error -- the attribute is typed as Buffer, but BLOB accepts any Uint8Array
+      await article.setSummary(new Uint8Array(targetId));
+
+      expect(await Summary.count()).to.equal(1);
+    });
+
     it('does not destroy the target when setting the same instance again', async () => {
       const { Article, Summary } = vars;
       const article = await Article.create({ id: articleId });
@@ -152,5 +163,84 @@ describe('associations between models with a binary primary key', () => {
 
       expect(await Summary.count()).to.equal(1);
     });
+  });
+});
+
+describe('associations between models whose primary key is 0', () => {
+  setResetMode('destroy');
+
+  const vars = beforeAll2(async () => {
+    class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Article>> {
+      @Attribute(DataTypes.INTEGER)
+      @PrimaryKey
+      declare id: number;
+
+      @HasMany(() => Comment, 'articleId')
+      declare comments?: Comment[];
+
+      declare setComments: HasManySetAssociationsMixin<Comment, Comment['id']>;
+
+      @HasOne(() => Summary, 'articleId')
+      declare summary?: Summary;
+
+      declare setSummary: HasOneSetAssociationMixin<Summary, Summary['id']>;
+    }
+
+    class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Comment>> {
+      @Attribute(DataTypes.INTEGER)
+      @PrimaryKey
+      declare id: number;
+
+      @Attribute(DataTypes.INTEGER)
+      @NotNull
+      declare articleId: number;
+    }
+
+    class Summary extends Model<InferAttributes<Summary>, InferCreationAttributes<Summary>> {
+      @Attribute(DataTypes.INTEGER)
+      @PrimaryKey
+      declare id: number;
+
+      @Attribute(DataTypes.INTEGER)
+      @NotNull
+      declare articleId: number;
+    }
+
+    sequelize.addModels([Article, Comment, Summary]);
+    await sequelize.sync({ force: true });
+
+    return { Article, Comment, Summary };
+  });
+
+  it('does not destroy hasMany targets when setting -0', async () => {
+    const { Article, Comment } = vars;
+    const article = await Article.create({ id: 1 });
+    await Comment.create({ id: 0, articleId: 1 });
+
+    await article.setComments([-0]);
+
+    expect(await Comment.count()).to.equal(1);
+  });
+
+  it('does not destroy the hasOne target when setting the same primary key again', async () => {
+    const { Article, Summary } = vars;
+    const article = await Article.create({ id: 1 });
+    await Summary.create({ id: 0, articleId: 1 });
+
+    await article.setSummary(0);
+
+    expect(await Summary.count()).to.equal(1);
+  });
+
+  it('associates a hasOne target by its primary key', async () => {
+    const { Article, Summary } = vars;
+    await Article.bulkCreate([{ id: 1 }, { id: 2 }]);
+    const summary = await Summary.create({ id: 0, articleId: 1 });
+    const article2 = await Article.findByPk(2, { rejectOnEmpty: true });
+
+    await article2.setSummary(0);
+    await summary.reload();
+
+    expect(summary.articleId).to.equal(2);
   });
 });
