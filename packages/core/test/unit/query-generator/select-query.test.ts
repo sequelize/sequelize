@@ -314,6 +314,49 @@ describe('QueryGenerator#selectQuery', () => {
     });
   });
 
+  it('supports a table with a schema, without a model', () => {
+    expectsql(queryGenerator.selectQuery({ tableName: 'myTable', schema: 'mySchema' }), {
+      default: 'SELECT * FROM [mySchema].[myTable];',
+      sqlite3: 'SELECT * FROM `mySchema.myTable`;',
+    });
+  });
+
+  it('does not add HAVING if it is an empty object', () => {
+    expectsql(queryGenerator.selectQuery('myTable', { having: {} }), {
+      default: 'SELECT * FROM [myTable];',
+    });
+  });
+
+  it('adds HAVING inside the subquery, using the table alias', () => {
+    expectsql(
+      queryGenerator.selectQuery('myTable', {
+        subQuery: true,
+        // @ts-expect-error -- internal option, not part of the public types
+        tableAs: 'test',
+        having: { creationYear: { [Op.gt]: 2002 } },
+      }),
+      {
+        default:
+          'SELECT [test].* FROM (SELECT * FROM [myTable] AS [test] HAVING [test].[creationYear] > 2002) AS [test];',
+        oracle:
+          'SELECT "test".* FROM (SELECT * FROM "myTable" "test" HAVING "test"."creationYear" > 2002) "test";',
+      },
+    );
+  });
+
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('escapes strings in array values of attributes without a known type', () => {
+      expectsql(
+        queryGenerator.selectQuery('myTable', {
+          where: { aliases: { [Op.contains]: ["Queen's"] } },
+        }),
+        {
+          default: `SELECT * FROM [myTable] WHERE [myTable].[aliases] @> ARRAY['Queen''s']::VARCHAR(255)[];`,
+        },
+      );
+    });
+  }
+
   it('escapes WHERE clause correctly', () => {
     const { User } = vars;
 

@@ -1,5 +1,5 @@
 import type { TableName } from '@sequelize/core';
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, sql } from '@sequelize/core';
 import type { SqlExpectations } from '../../support';
 import { beforeAll2, expectsql, sequelize } from '../../support';
 
@@ -47,6 +47,49 @@ describe('QueryGenerator#selectQuery with "group"', () => {
         mssql: 'SELECT * FROM [Users] AS [User] GROUP BY [name];',
         snowflake: 'SELECT * FROM "Users" AS "User" GROUP BY "name";',
         oracle: `SELECT * FROM "Users" "User" GROUP BY "name";`,
+      },
+    );
+  });
+
+  it('supports a single column as a string', () => {
+    const { User } = vars;
+
+    expectSelect(
+      {
+        model: User,
+        group: 'name',
+      },
+      {
+        default: 'SELECT * FROM [Users] AS [User] GROUP BY [name];',
+        oracle: 'SELECT * FROM "Users" "User" GROUP BY "name";',
+      },
+    );
+  });
+
+  it('supports mixing functions and column names', () => {
+    const { User } = vars;
+
+    expectSelect(
+      {
+        model: User,
+        group: [sql.fn('YEAR', sql.col('createdAt')), 'title'],
+      },
+      {
+        default: 'SELECT * FROM [Users] AS [User] GROUP BY YEAR([createdAt]), [title];',
+        oracle: 'SELECT * FROM "Users" "User" GROUP BY YEAR("createdAt"), "title";',
+      },
+    );
+  });
+
+  it('supports GROUP BY without a model, and adds it before ORDER BY', () => {
+    expectSelect(
+      {
+        table: 'myTable',
+        group: ['name'],
+        order: [['id', 'DESC']],
+      },
+      {
+        default: 'SELECT * FROM [myTable] GROUP BY [name] ORDER BY [id] DESC;',
       },
     );
   });

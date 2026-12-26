@@ -8,156 +8,12 @@ const expect = chai.expect;
 const Support = require('../../../support');
 
 const dialect = Support.getTestDialect();
-const { Op } = require('@sequelize/core');
 const { MariaDbQueryGenerator } = require('@sequelize/mariadb');
 const { createSequelizeInstance } = require('../../../support');
 
 if (dialect === 'mariadb') {
   describe('[MARIADB Specific] QueryGenerator', () => {
     const suites = {
-      selectQuery: [
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM `myTable`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT `id`, `name` FROM `myTable`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM `myTable` WHERE `myTable`.`id` = 2;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: "SELECT * FROM `myTable` WHERE `myTable`.`name` = 'foo';",
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['id'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `id`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['id', 'DESC'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `id`, `DESC`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['myTable.id'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `myTable`.`id`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: [['myTable.id', 'DESC']] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `myTable`.`id` DESC;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` AS `myTable` ORDER BY `myTable`.`id` DESC;',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC'], ['name']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation:
-            'SELECT * FROM `myTable` AS `myTable` ORDER BY `myTable`.`id` DESC, `myTable`.`name`;',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'single string argument should be quoted',
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name`;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          title: 'functions work for group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt'))],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` GROUP BY YEAR(`createdAt`);',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'It is possible to mix sequelize.fn and string arguments to group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt')), 'title'],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` GROUP BY YEAR(`createdAt`), `title`;',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: ['myTable', { group: 'name', order: [['id', 'DESC']] }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name` ORDER BY `id` DESC;',
-          context: MariaDbQueryGenerator,
-        },
-        {
-          title: 'Empty having',
-          arguments: [
-            'myTable',
-            function () {
-              return {
-                having: {},
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable`;',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'Having in subquery',
-          arguments: [
-            'myTable',
-            function () {
-              return {
-                subQuery: true,
-                tableAs: 'test',
-                having: { creationYear: { [Op.gt]: 2002 } },
-              };
-            },
-          ],
-          expectation:
-            'SELECT `test`.* FROM (SELECT * FROM `myTable` AS `test` HAVING `test`.`creationYear` > 2002) AS `test`;',
-          context: MariaDbQueryGenerator,
-          needsSequelize: true,
-        },
-      ],
-
       renameColumnQuery: [
         {
           arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
@@ -169,90 +25,6 @@ if (dialect === 'mariadb') {
           expectation: 'ALTER TABLE `myTable` CHANGE `full_name` `display_name` VARCHAR(511);',
           context: MariaDbQueryGenerator,
           sequelizeOptions: { databaseVersion: '10.4.30' },
-        },
-      ],
-
-      insertQuery: [
-        {
-          arguments: ['myTable', { name: 'foo' }],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`name`) VALUES ($sequelize_1);',
-            bind: { sequelize_1: 'foo' },
-          },
-        },
-        {
-          arguments: ['myTable', { name: "foo';DROP TABLE myTable;" }],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`name`) VALUES ($sequelize_1);',
-            bind: { sequelize_1: "foo';DROP TABLE myTable;" },
-          },
-        },
-        {
-          arguments: ['myTable', { data: Buffer.from('Sequelize') }],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`data`) VALUES ($sequelize_1);',
-            bind: { sequelize_1: Buffer.from('Sequelize') },
-          },
-        },
-        {
-          arguments: ['myTable', { name: 'foo', foo: 1, nullValue: null }],
-          expectation: {
-            query:
-              'INSERT INTO `myTable` (`name`,`foo`,`nullValue`) VALUES ($sequelize_1,$sequelize_2,$sequelize_3);',
-            bind: { sequelize_1: 'foo', sequelize_2: 1, sequelize_3: null },
-          },
-        },
-        {
-          arguments: ['myTable', { name: 'foo', foo: 1, nullValue: null }],
-          expectation: {
-            query:
-              'INSERT INTO `myTable` (`name`,`foo`,`nullValue`) VALUES ($sequelize_1,$sequelize_2,$sequelize_3);',
-            bind: { sequelize_1: 'foo', sequelize_2: 1, sequelize_3: null },
-          },
-          context: { options: { omitNull: false } },
-        },
-        {
-          arguments: ['myTable', { name: 'foo', foo: 1, nullValue: null }],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`name`,`foo`) VALUES ($sequelize_1,$sequelize_2);',
-            bind: { sequelize_1: 'foo', sequelize_2: 1 },
-          },
-          context: { options: { omitNull: true } },
-        },
-        {
-          arguments: [
-            { schema: 'mySchema', tableName: 'myTable' },
-            { name: 'foo', foo: 1, nullValue: null },
-          ],
-          expectation: {
-            query:
-              'INSERT INTO `mySchema`.`myTable` (`name`,`foo`) VALUES ($sequelize_1,$sequelize_2);',
-            bind: { sequelize_1: 'foo', sequelize_2: 1 },
-          },
-          context: { options: { omitNull: true } },
-        },
-        {
-          arguments: ['myTable', { name: 'foo', foo: 1, nullValue: undefined }],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`name`,`foo`) VALUES ($sequelize_1,$sequelize_2);',
-            bind: { sequelize_1: 'foo', sequelize_2: 1 },
-          },
-          context: { options: { omitNull: true } },
-        },
-        {
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                foo: sequelize.fn('NOW'),
-              };
-            },
-          ],
-          expectation: {
-            query: 'INSERT INTO `myTable` (`foo`) VALUES (NOW());',
-            bind: {},
-          },
-          needsSequelize: true,
         },
       ],
 
@@ -358,103 +130,21 @@ if (dialect === 'mariadb') {
             "INSERT INTO `myTable` (`name`) VALUES ('foo'),('bar') ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);",
         },
       ],
-
-      updateQuery: [
-        {
-          arguments: ['myTable', { bar: 2 }, { name: 'foo' }],
-          expectation: {
-            query: 'UPDATE `myTable` SET `bar`=$sequelize_1 WHERE `name` = $sequelize_2',
-            bind: { sequelize_1: 2, sequelize_2: 'foo' },
-          },
-        },
-        {
-          arguments: ['myTable', { name: "foo';DROP TABLE myTable;" }, { name: 'foo' }],
-          expectation: {
-            query: 'UPDATE `myTable` SET `name`=$sequelize_1 WHERE `name` = $sequelize_2',
-            bind: { sequelize_1: "foo';DROP TABLE myTable;", sequelize_2: 'foo' },
-          },
-        },
-        {
-          arguments: ['myTable', { bar: 2, nullValue: null }, { name: 'foo' }],
-          expectation: {
-            query:
-              'UPDATE `myTable` SET `bar`=$sequelize_1,`nullValue`=$sequelize_2 WHERE `name` = $sequelize_3',
-            bind: { sequelize_1: 2, sequelize_2: null, sequelize_3: 'foo' },
-          },
-        },
-        {
-          arguments: ['myTable', { bar: 2, nullValue: null }, { name: 'foo' }],
-          expectation: {
-            query:
-              'UPDATE `myTable` SET `bar`=$sequelize_1,`nullValue`=$sequelize_2 WHERE `name` = $sequelize_3',
-            bind: { sequelize_1: 2, sequelize_2: null, sequelize_3: 'foo' },
-          },
-          context: { options: { omitNull: false } },
-        },
-        {
-          arguments: ['myTable', { bar: 2, nullValue: null }, { name: 'foo' }],
-          expectation: {
-            query: 'UPDATE `myTable` SET `bar`=$sequelize_1 WHERE `name` = $sequelize_2',
-            bind: { sequelize_1: 2, sequelize_2: 'foo' },
-          },
-          context: { options: { omitNull: true } },
-        },
-        {
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                bar: sequelize.fn('NOW'),
-              };
-            },
-            { name: 'foo' },
-          ],
-          expectation: {
-            query: 'UPDATE `myTable` SET `bar`=NOW() WHERE `name` = $sequelize_1',
-            bind: { sequelize_1: 'foo' },
-          },
-          needsSequelize: true,
-        },
-        {
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                bar: sequelize.col('foo'),
-              };
-            },
-            { name: 'foo' },
-          ],
-          expectation: {
-            query: 'UPDATE `myTable` SET `bar`=`foo` WHERE `name` = $sequelize_1',
-            bind: { sequelize_1: 'foo' },
-          },
-          needsSequelize: true,
-        },
-      ],
     };
 
     each(suites, (tests, suiteTitle) => {
       describe(suiteTitle, () => {
         for (const test of tests) {
           const query = test.expectation.query || test.expectation;
-          const title =
-            test.title ||
-            `MariaDB correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
+          const title = `MariaDB correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
           it(title, () => {
             const sequelize = createSequelizeInstance({
               ...test.sequelizeOptions,
               ...(test.context && test.context.options),
             });
 
-            if (test.needsSequelize) {
-              if (typeof test.arguments[1] === 'function') {
-                test.arguments[1] = test.arguments[1](sequelize);
-              }
-
-              if (typeof test.arguments[2] === 'function') {
-                test.arguments[2] = test.arguments[2](sequelize);
-              }
+            if (test.needsSequelize && typeof test.arguments[1] === 'function') {
+              test.arguments[1] = test.arguments[1](sequelize);
             }
 
             const queryGenerator = sequelize.dialect.queryGenerator;

@@ -1,5 +1,5 @@
 import type { TableName } from '@sequelize/core';
-import { DataTypes, Op } from '@sequelize/core';
+import { DataTypes, Op, col, fn } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import util from 'node:util';
 import type { SqlExpectations } from '../../support';
@@ -1596,6 +1596,105 @@ describe('QueryGenerator#selectQuery with quoteIdentifiers: false', () => {
         snowflake:
           'SELECT User.name, User.age, User."status.label" AS statuslabel, Posts.id AS "Posts.id", Posts.title AS "Posts.title", Posts."status.label" AS "Posts.statuslabel" FROM User AS User LEFT OUTER JOIN Post AS Posts ON User.id = Posts.user_id;',
         oracle: `SELECT "User".name, "User".age, "User"."status.label" AS statuslabel, Posts.id AS "Posts.id", Posts.title AS "Posts.title", Posts."status.label" AS "Posts.statuslabel" FROM "User" "User" LEFT OUTER JOIN Post Posts ON "User".id = Posts.user_id;`,
+      },
+    );
+  });
+
+  it('supports a table with a schema', () => {
+    expectsql(sql.selectQuery({ tableName: 'myTable', schema: 'mySchema' }), {
+      default: 'SELECT * FROM [mySchema].[myTable];',
+      sqlite3: 'SELECT * FROM `mySchema.myTable`;',
+      'postgres snowflake oracle': 'SELECT * FROM mySchema.myTable;',
+    });
+  });
+
+  it('supports "where"', () => {
+    expectsql(sql.selectQuery('myTable', { where: { id: 2, name: 'foo' } }), {
+      default: `SELECT * FROM [myTable] WHERE [myTable].[id] = 2 AND [myTable].[name] = 'foo';`,
+      mssql: `SELECT * FROM [myTable] WHERE [myTable].[id] = 2 AND [myTable].[name] = N'foo';`,
+      'postgres snowflake oracle': `SELECT * FROM myTable WHERE myTable.id = 2 AND myTable.name = 'foo';`,
+    });
+  });
+
+  it('supports "order" without a model', () => {
+    expectsql(
+      sql.selectQuery('myTable', {
+        order: ['id', ['id', 'DESC'], 'myTable.id', ['myTable.id', 'DESC']],
+      }),
+      {
+        default:
+          'SELECT * FROM [myTable] ORDER BY [id], [id] DESC, [myTable].[id], [myTable].[id] DESC;',
+        'postgres snowflake oracle':
+          'SELECT * FROM myTable ORDER BY id, id DESC, myTable.id, myTable.id DESC;',
+      },
+    );
+  });
+
+  it('supports "order" with a model', () => {
+    const MyModel = sequelize.define('myTable', {}, { freezeTableName: true });
+
+    expectsql(
+      sql.selectQuery('myTable', { model: MyModel, order: [['id', 'DESC'], ['name']] }, MyModel),
+      {
+        default:
+          'SELECT * FROM [myTable] AS [myTable] ORDER BY [myTable].[id] DESC, [myTable].[name];',
+        'postgres snowflake':
+          'SELECT * FROM myTable AS myTable ORDER BY myTable.id DESC, myTable.name;',
+        oracle: 'SELECT * FROM myTable myTable ORDER BY myTable.id DESC, myTable.name;',
+      },
+    );
+  });
+
+  it('treats a direction that is not part of an "order" array item as a column name', () => {
+    expectsql(sql.selectQuery('myTable', { order: ['id', 'DESC'] }), {
+      default: 'SELECT * FROM [myTable] ORDER BY [id], [DESC];',
+      'postgres oracle': 'SELECT * FROM myTable ORDER BY id, "DESC";',
+      snowflake: 'SELECT * FROM myTable ORDER BY id, DESC;',
+    });
+  });
+
+  it('supports an "order" string that contains a space', () => {
+    expectsql(sql.selectQuery('myTable', { order: ['id DESC'] }), {
+      default: 'SELECT * FROM [myTable] ORDER BY [id DESC];',
+      'postgres snowflake': 'SELECT * FROM myTable ORDER BY id DESC;',
+      oracle: 'SELECT * FROM myTable ORDER BY "id DESC";',
+    });
+  });
+
+  it('supports "group" as a string, together with "order"', () => {
+    expectsql(sql.selectQuery('myTable', { group: 'name', order: [['id', 'DESC']] }), {
+      default: 'SELECT * FROM [myTable] GROUP BY [name] ORDER BY [id] DESC;',
+      'postgres snowflake oracle': 'SELECT * FROM myTable GROUP BY name ORDER BY id DESC;',
+    });
+  });
+
+  it('supports "group" as an array of functions and column names', () => {
+    expectsql(
+      sql.selectQuery('myTable', {
+        group: [fn('YEAR', col('createdAt')), 'name', 'title'],
+      }),
+      {
+        default: 'SELECT * FROM [myTable] GROUP BY YEAR([createdAt]), [name], [title];',
+        'postgres snowflake oracle': 'SELECT * FROM myTable GROUP BY YEAR(createdAt), name, title;',
+      },
+    );
+  });
+
+  it('supports "having" in a subquery', () => {
+    expectsql(
+      sql.selectQuery('myTable', {
+        subQuery: true,
+        // @ts-expect-error -- internal option, not part of the public types
+        tableAs: 'test',
+        having: { creationYear: { [Op.gt]: 2002 } },
+      }),
+      {
+        default:
+          'SELECT [test].* FROM (SELECT * FROM [myTable] AS [test] HAVING [test].[creationYear] > 2002) AS [test];',
+        'postgres snowflake':
+          'SELECT test.* FROM (SELECT * FROM myTable AS test HAVING test.creationYear > 2002) AS test;',
+        oracle:
+          'SELECT test.* FROM (SELECT * FROM myTable test HAVING test.creationYear > 2002) test;',
       },
     );
   });
