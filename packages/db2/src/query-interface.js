@@ -83,12 +83,6 @@ export class Db2QueryInterface extends Db2QueryInterfaceTypeScript {
     });
   }
 
-  async changeColumn(tableName, attributeName, dataTypeOrOptions, options) {
-    return this.#retryAfterReorg(tableName, options, async () => {
-      return super.changeColumn(tableName, attributeName, dataTypeOrOptions, options);
-    });
-  }
-
   async addIndex(tableName, attributes, options, rawTablename) {
     const queryOptions = Array.isArray(attributes) ? options : attributes;
 

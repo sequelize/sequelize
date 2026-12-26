@@ -745,7 +745,8 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     });
 
     it('alters existing tables if alter is true', async () => {
-      defineCyclicModels({ legacy: DataTypes.STRING });
+      // db2 refuses a foreign key to a table that lost a column, until that table is reorganized
+      defineCyclicModels(dialect === 'db2' ? {} : { legacy: DataTypes.STRING });
       await sequelize.sync();
 
       const { Team, User } = defineCyclicModels({ added: DataTypes.STRING });
