@@ -11,8 +11,6 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import zipObject from 'lodash/zipObject';
 
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
@@ -94,6 +92,20 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
+      const definition = this.model?.modelDefinition;
+      const key = definition?.autoIncrementAttributeName;
+      const insertId = data[this.getInsertIdField()];
+      if (
+        result &&
+        insertId &&
+        insertId !== '0' &&
+        definition?.primaryKeysAttributeNames.size === 1 &&
+        definition.primaryKeysAttributeNames.has(key) &&
+        String(result.getDataValue(key)) !== String(insertId)
+      ) {
+        result.set(key, insertId, { raw: true });
+      }
+
       return [result, data.affectedRows === 1];
     }
 
@@ -241,13 +253,13 @@ export class MariaDbQuery extends AbstractQuery {
             values.push(values.splice(columnCount - 1).join('-'));
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -258,7 +270,7 @@ export class MariaDbQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
       }

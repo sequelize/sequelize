@@ -28,6 +28,7 @@ import without from 'lodash/without';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types';
+import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import {
   Association,
   BelongsToAssociation,
@@ -40,11 +41,15 @@ import * as DataTypes from './data-types';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Col } from './expression-builders/col.js';
+import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
   combineIncludes,
+  getIndexColumnNames,
   getModelPkWhere,
+  getTableNameWithSyncSchema,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals';
@@ -139,6 +144,8 @@ const nonCascadingOptions = [
   'plain',
   'group',
   'having',
+  'subQuery',
+  'hasMultiAssociation',
 ];
 
 /**
@@ -850,7 +857,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
   /**
    * Sync this Model to the DB, that is create the table.
-   * See {@link Sequelize#sync} for options
+   * If the table already exists, only its enums are updated: use the "alter" option of {@link Sequelize#sync}
+   * to also update its columns and indexes.
    *
    * @param {object} [options] sync options
    *
@@ -868,22 +876,7 @@ ${associationOwner._getAssociationDebugList()}`);
       await this.hooks.runAsync('beforeSync', options);
     }
 
-    const tableName = { ...this.table };
-    if (options.schema && options.schema !== tableName.schema) {
-      // Some users sync the same set of tables in different schemas for various reasons
-      // They then set `searchPath` when running a query to use different schemas.
-      // See https://github.com/sequelize/sequelize/pull/15274#discussion_r1020770364
-      // We only allow this if the tables are in the default schema, because we need to ensure that
-      // all tables are in the same schema to prevent collisions and `searchPath` only works if we don't specify the schema
-      // (which we don't for the default schema)
-      if (tableName.schema !== this.sequelize.dialect.getDefaultSchema()) {
-        throw new Error(
-          `The "schema" option in sync can only be used on models that do not already specify a schema, or that are using the default schema. Model ${this.name} already specifies schema ${tableName.schema}`,
-        );
-      }
-
-      tableName.schema = options.schema;
-    }
+    const tableName = getTableNameWithSyncSchema(this, options);
 
     delete options.schema;
 
@@ -990,43 +983,46 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
-    const existingIndexes = await this.queryInterface.showIndex(tableName, options);
-    const missingIndexes = this.getIndexes()
-      .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
-      .sort((index1, index2) => {
-        if (this.sequelize.dialect.name === 'postgres') {
-          // move concurrent indexes to the bottom to avoid weird deadlocks
-          if (index1.concurrently === true) {
-            return 1;
+    // "createTable" does not create indexes, so they must still be added for new tables.
+    if (!tableExists || options.alter) {
+      const existingIndexes = await this.queryInterface.showIndex(tableName, options);
+      const missingIndexes = this.getIndexes()
+        .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
+        .sort((index1, index2) => {
+          if (this.sequelize.dialect.name === 'postgres') {
+            // move concurrent indexes to the bottom to avoid weird deadlocks
+            if (index1.concurrently === true) {
+              return 1;
+            }
+
+            if (index2.concurrently === true) {
+              return -1;
+            }
           }
 
-          if (index2.concurrently === true) {
-            return -1;
+          return 0;
+        });
+
+      for (const index of missingIndexes) {
+        if (!index.unique) {
+          continue;
+        }
+
+        for (const field of index.fields) {
+          const columnName = typeof field === 'string' ? field : field.name;
+          const attribute = modelDefinition.columns.get(columnName);
+          if (attribute) {
+            this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
+              prefixLength: typeof field === 'string' ? undefined : field.length,
+            });
           }
         }
-
-        return 0;
-      });
-
-    for (const index of missingIndexes) {
-      if (!index.unique) {
-        continue;
       }
 
-      for (const field of index.fields) {
-        const columnName = typeof field === 'string' ? field : field.name;
-        const attribute = modelDefinition.columns.get(columnName);
-        if (attribute) {
-          this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
-            prefixLength: typeof field === 'string' ? undefined : field.length,
-          });
-        }
+      for (const index of missingIndexes) {
+        // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
+        await this.queryInterface.addIndex(tableName, index, options);
       }
-    }
-
-    for (const index of missingIndexes) {
-      // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
-      await this.queryInterface.addIndex(tableName, index, options);
     }
 
     if (options.hooks) {
@@ -1040,10 +1036,23 @@ ${associationOwner._getAssociationDebugList()}`);
    * Drop the table represented by this Model
    *
    * @param {object} [options] drop options
+   * @param {string} [options.schema] Drop the table from this schema instead of the model's own schema.
+   * Only usable on models that do not already specify a schema, or that are using the default schema.
    * @returns {Promise}
    */
   static async drop(options) {
-    return await this.queryInterface.dropTable(this, options);
+    options = { ...options };
+
+    // Apply the same schema override used by Model.sync, so a bulk
+    // Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
+    // does not target tables in the default schema (#18423).
+    const tableName = getTableNameWithSyncSchema(this, options);
+    delete options.schema;
+
+    return await this.queryInterface.dropTable(
+      tableName.schema === this.table.schema ? this : tableName,
+      options,
+    );
   }
 
   /**
@@ -2228,18 +2237,18 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const createdAtAttr = modelDefinition.timestampAttributeNames.createdAt;
     const updatedAtAttr = modelDefinition.timestampAttributeNames.updatedAt;
-    const hasPrimary = this.primaryKeyField in values || this.primaryKeyAttribute in values;
     const instance = this.build(values);
 
     options.model = this;
     options.instance = instance;
 
-    const changed = [...instance._changed];
-    const hasExplicitFields = Boolean(options.fields);
+    let changed = [...instance._changed];
+    let hasExplicitFields = Boolean(options.fields);
     if (!hasExplicitFields) {
       options.fields = changed;
     }
 
+    // Validate before running the hook, so `beforeUpsert` never receives invalid data.
     if (options.validate) {
       await instance.validate(options);
     }
@@ -2250,6 +2259,62 @@ ${associationOwner._getAssociationDebugList()}`);
         return modelDefinition.getColumnName(attrName);
       });
     }
+
+    if (options.hooks) {
+      // These are shallow copies: like for `save`, nested data must be replaced, not mutated.
+      const valuesBeforeHook = { ...values };
+      const dataValuesBeforeHook = { ...instance.dataValues };
+      const fieldsBeforeHook = options.fields;
+      const fieldNamesBeforeHook = [...options.fields];
+
+      await this.hooks.runAsync('beforeUpsert', values, options);
+
+      const hookChangedValues = pojo();
+      for (const key of getChangedKeys(values, valuesBeforeHook)) {
+        hookChangedValues[key] = values[key];
+        if (modelDefinition.primaryKeysAttributeNames.has(key)) {
+          delete instance.dataValues[key];
+        }
+      }
+
+      instance.set(hookChangedValues);
+      for (const key of Object.keys(hookChangedValues)) {
+        if (modelDefinition.attributes.has(key)) {
+          instance.changed(key, true);
+        }
+      }
+
+      // The hook can write invalid data, so validate again if it changed anything.
+      const hookChangedKeys = union(
+        Object.keys(hookChangedValues),
+        getChangedKeys(instance.dataValues, dataValuesBeforeHook),
+      );
+      if (options.validate && hookChangedKeys.length > 0) {
+        await instance.validate({
+          ...options,
+          fields: union(options.fields, hookChangedKeys),
+        });
+      }
+
+      changed = [...instance._changed];
+
+      // Follow the changed attributes only if `fields` is still the default list.
+      // A list passed by the caller, or changed by the hook, is left as is.
+      hasExplicitFields =
+        Boolean(options.fields) &&
+        (hasExplicitFields ||
+          options.fields !== fieldsBeforeHook ||
+          !isEqual(options.fields, fieldNamesBeforeHook));
+      if (!hasExplicitFields) {
+        options.fields = changed;
+      }
+    }
+
+    const hasPrimary =
+      this.primaryKeyField in values ||
+      this.primaryKeyAttribute in values ||
+      instance._changed.has(this.primaryKeyAttribute) ||
+      instance._changed.has(this.primaryKeyField);
 
     // Map field names
     const updatedDataValues = pick(instance.dataValues, changed);
@@ -2304,10 +2369,6 @@ ${associationOwner._getAssociationDebugList()}`);
     ) {
       delete insertValues[this.primaryKeyField];
       delete updateValues[this.primaryKeyField];
-    }
-
-    if (options.hooks) {
-      await this.hooks.runAsync('beforeUpsert', values, options);
     }
 
     const result = await this.queryInterface.upsert(
@@ -2559,8 +2620,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
             for (const i of model.getIndexes()) {
               if (i.unique && !i.where) {
-                // Don't infer partial indexes
-                upsertKeys.push(...i.fields);
+                // Don't infer partial indexes, nor indexes on expressions
+                upsertKeys.push(...(getIndexColumnNames(i) ?? []));
               }
             }
 
@@ -2621,7 +2682,8 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }
 
-      if (options.include && options.include.length > 0) {
+      // with individualHooks, `instance.save` already created the non-BelongsTo includes
+      if (!options.individualHooks && options.include && options.include.length > 0) {
         await Promise.all(
           options.include
             .filter(
@@ -3250,6 +3312,41 @@ ${associationOwner._getAssociationDebugList()}`);
   static _injectScope(options) {
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
+
+    if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
+      const aliasPath = [options.as];
+      for (
+        let parent = options.parent;
+        parent?.parent && !parent.separate;
+        parent = parent.parent
+      ) {
+        aliasPath.unshift(parent.as);
+      }
+
+      const ownerAlias = aliasPath.join('->');
+      if (ownerAlias !== this.name) {
+        const visitIncludes = (scopeParent, parent) => {
+          for (const include of scopeParent.include ?? []) {
+            const override = parent?.include?.find(
+              ({ association }) => association === include.association,
+            );
+            const { model } = override ?? include;
+            if (isFetchedSeparately(override, include, model._scope)) {
+              continue;
+            }
+
+            if (include.on) {
+              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+            }
+
+            visitIncludes(include, override);
+          }
+        };
+
+        visitIncludes(scope, options);
+      }
+    }
+
     this._defaultsOptions(options, scope);
   }
 
@@ -4758,4 +4855,67 @@ function combineWheresWithAnd(whereA, whereB) {
   return {
     [Op.and]: [unpackedA, unpackedB].flat(),
   };
+}
+
+function isFetchedSeparately(...optionsByPriority) {
+  const limit = optionsByPriority.find(options => options?.limit !== undefined)?.limit;
+  const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
+
+  return separate === undefined ? Boolean(limit) : separate;
+}
+
+function remapOwnerColumns(value, modelName, ownerAlias) {
+  if (value instanceof Col) {
+    const isSingle = value.identifiers.length === 1;
+    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
+    if (first !== modelName || rest.length === 0) {
+      return value;
+    }
+
+    return new Col([ownerAlias, ...rest].join('.'));
+  }
+
+  if (value instanceof Where) {
+    const condition = value.where;
+    if (condition instanceof PojoWhere) {
+      return new Where(
+        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
+        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
+      );
+    }
+
+    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
+  }
+
+  if (isPlainObject(value)) {
+    const out = {};
+    for (const key of Reflect.ownKeys(value)) {
+      const item = value[key];
+      if (key === Op.col && typeof item === 'string') {
+        const [first, ...rest] = item.split('.');
+        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
+      } else {
+        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
+      }
+    }
+
+    return out;
+  }
+
+  return value;
+}
+
+/**
+ * Returns the own keys whose values differ between two objects, compared by identity.
+ *
+ * @param {object} a
+ * @param {object} b
+ * @returns {string[]}
+ */
+function getChangedKeys(a, b) {
+  return union(Object.keys(a), Object.keys(b)).filter(key => a[key] !== b[key]);
 }
