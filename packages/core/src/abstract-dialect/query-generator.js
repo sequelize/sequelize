@@ -1653,8 +1653,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const subChildIncludes = [];
     let requiredMismatch = false;
 
-    // Index hints should not be passed down to any include subqueries, including the join this method
-    // generates before the include is wrapped below.
+    topLevelInfo.options.keysEscaped = true;
+
+    // Index hints should not be passed down to any include subqueries
     if (topLevelInfo.options && topLevelInfo.options.indexHints) {
       delete topLevelInfo.options.indexHints;
     }
@@ -1708,8 +1709,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       main: [],
       subQuery: [],
     };
-
-    topLevelInfo.options.keysEscaped = true;
 
     if (
       topLevelInfo.names.name !== parentTableName.externalAs &&
