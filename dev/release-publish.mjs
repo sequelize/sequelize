@@ -10,16 +10,23 @@ const dryRun = argv.some(arg => {
   return (name === '--dryRun' || name === '--dry-run') && value !== 'false';
 });
 
-const tagIndex = argv.findLastIndex(arg => arg === '--tag' || arg.startsWith('--tag='));
-const tag =
-  tagIndex === -1
-    ? undefined
-    : argv[tagIndex] === '--tag'
-      ? argv[tagIndex + 1]
-      : argv[tagIndex].slice('--tag='.length);
+function getLastOption(name) {
+  const index = argv.findLastIndex(arg => arg === name || arg.startsWith(`${name}=`));
+  if (index === -1) {
+    return null;
+  }
+
+  return argv[index] === name ? argv[index + 1] : argv[index].slice(name.length + 1);
+}
+
+const tag = getLastOption('--tag');
+const registry = getLastOption('--registry');
 
 const args = dryRun
   ? ['pack', '--dry-run']
   : ['npm', 'publish', '--tolerate-republish', ...(tag ? ['--tag', tag] : [])];
 
-execFileSync('yarn', args, { stdio: 'inherit' });
+execFileSync('yarn', args, {
+  stdio: 'inherit',
+  env: { ...process.env, ...(registry && { YARN_NPM_PUBLISH_REGISTRY: registry }) },
+});

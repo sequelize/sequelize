@@ -2,11 +2,11 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "targets": {
     "test-typings": {
-      "inputs": ["...", "{workspaceRoot}/packages/*/src/**/*"]
+      "inputs": ["...", "{workspaceRoot}/packages/*/{src/**/*,package.json}"]
     },
     "test-unit": {
       "dependsOn": ["build", { "target": "build", "projects": ["packages/*"] }],
-      "inputs": ["...", "{workspaceRoot}/packages/*/src/**/*"]
+      "inputs": ["...", "{workspaceRoot}/packages/*/{src/**/*,package.json}"]
     }
   }
 }
