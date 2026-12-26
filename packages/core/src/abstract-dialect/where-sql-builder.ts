@@ -16,9 +16,9 @@ import type { AbstractDialect, Expression, ModelDefinition, WhereOptions } from 
 import { Op } from '../operators';
 import type { ParsedJsonPropertyKey } from '../utils/attribute-syntax.js';
 import { parseAttributeSyntax, parseNestedJsonKeySyntax } from '../utils/attribute-syntax.js';
+import { castWhereAttributeValue } from '../utils/cast-where-attribute-value.js';
 import { noOpCol } from '../utils/deprecations.js';
 import { extractModelDefinition } from '../utils/model-utils.js';
-import { castWhereAttributeValue } from '../utils/cast-where-attribute-value.js';
 import { getComplexKeys, getOperators } from '../utils/where.js';
 import type { NormalizedDataType } from './data-types.js';
 import * as DataTypes from './data-types.js';
@@ -293,7 +293,7 @@ export class WhereSqlBuilder {
               whereSetterTarget.attributeName,
               right,
               operator,
-            ) as Expression;
+            );
           }
         }
 
@@ -1058,9 +1058,7 @@ export class WhereSqlBuilder {
   #getWhereSetterTarget(
     operand: Expression,
     modelDefinition: ModelDefinition,
-  ):
-    | { modelDefinition: ModelDefinition; attributeName: string }
-    | undefined {
+  ): { modelDefinition: ModelDefinition; attributeName: string } | undefined {
     if (operand instanceof Cast) {
       return this.#getWhereSetterTarget(operand.expression, modelDefinition);
     }

@@ -1,7 +1,7 @@
 import { isPlainObject } from '@sequelize/utils';
+import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import type { ModelDefinition } from '../model-definition.js';
 import { Op } from '../operators.js';
-import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 
 function isCastableWhereValue(value: unknown, operator?: symbol): boolean {
   if (value === null || value === undefined) {
@@ -53,6 +53,11 @@ function castSingleWhereAttributeValue(
 /**
  * Applies a model attribute's custom setter to a value taken from a `where` clause,
  * so the value is transformed the same way it would be when persisting the attribute.
+ *
+ * @param modelDefinition
+ * @param attributeName
+ * @param value
+ * @param operator
  */
 export function castWhereAttributeValue(
   modelDefinition: ModelDefinition,
