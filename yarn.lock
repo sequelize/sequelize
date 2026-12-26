@@ -2863,7 +2863,6 @@ __metadata:
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     odbc: "npm:^2.6.0"
   languageName: unknown
   linkType: soft
@@ -2879,7 +2878,6 @@ __metadata:
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
     ibm_db: "npm:^4.1.1"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -2895,7 +2893,6 @@ __metadata:
     "@types/semver": "npm:7.8.0"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mariadb: "npm:^3.5.6"
     mocha: "npm:12.0.3"
     semver: "npm:^7.8.6"
@@ -2973,7 +2970,6 @@ __metadata:
     "@types/sinon": "npm:22.0.2"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     sinon: "npm:22.1.0"
     tedious: "npm:^20.6.0"
@@ -2990,7 +2986,6 @@ __metadata:
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     mysql2: "npm:^3.27.0"
     wkx: "npm:^0.5.0"
@@ -3005,7 +3000,6 @@ __metadata:
     "@sequelize/utils": "workspace:*"
     "@types/oracledb": "npm:^26.1.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     oracledb: "npm:^26.1.0"
     semver: "npm:^7.8.6"
   languageName: unknown
@@ -3022,7 +3016,6 @@ __metadata:
     "@types/pg": "npm:^8.23.1"
     "@types/semver": "npm:7.8.0"
     chai: "npm:6.3.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     pg: "npm:^8.23.1"
     pg-hstore: "npm:^2.3.4"
@@ -3039,7 +3032,6 @@ __metadata:
   dependencies:
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
-    lodash: "npm:^4.18.1"
     snowflake-sdk: "npm:^3.5.0"
   languageName: unknown
   linkType: soft
@@ -3053,7 +3045,6 @@ __metadata:
     "@types/chai": "npm:5.2.3"
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     sqlite3: "npm:^6.0.1"
   languageName: unknown
@@ -3064,12 +3055,10 @@ __metadata:
   resolution: "@sequelize/utils@workspace:packages/utils"
   dependencies:
     "@types/chai": "npm:5.2.3"
-    "@types/lodash": "npm:^4.17.28"
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
     concurrently: "npm:10.1.0"
     expect-type: "npm:1.4.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -3085,7 +3074,6 @@ __metadata:
     "@types/validator": "npm:^13.15.11"
     chai: "npm:6.3.0"
     chai-as-promised: "npm:8.0.2"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -3581,7 +3569,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/lodash@npm:4.17.28, @types/lodash@npm:^4.17.28":
+"@types/lodash@npm:4.17.28":
   version: 4.17.28
   resolution: "@types/lodash@npm:4.17.28"
   checksum: 10c0/f1f4277e33628bb1cadb88dfff8086ce2ef89d4b8755a3f63319ccc34b8fed006c9b4aa0b9d5ebcde1eb687cc041f502dd62313512b8c5a5518a1a07a71c3d46

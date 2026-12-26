@@ -34,6 +34,27 @@ describe(getTestDialectTeaser('hasMany'), () => {
     Category.hasMany(Category, { as: 'childCategories', inverse: { as: 'parentCategory' } });
   });
 
+  it('capitalizes the first letter of the association name in the accessors', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    const { accessors } = User.hasMany(Task, { as: { plural: 'éclairs', singular: 'éclair' } });
+
+    expect(accessors.get).to.equal('getÉclairs');
+    expect(accessors.add).to.equal('addÉclair');
+  });
+
+  it('supports an association name without singular form', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    // @ts-expect-error -- "singular" is required by the typings
+    const { accessors } = User.hasMany(Task, { as: { plural: 'tasks' } });
+
+    expect(accessors.get).to.equal('getTasks');
+    expect(accessors.add).to.equal('add');
+  });
+
   it('allows customizing the inverse association name (long form)', () => {
     const User = sequelize.define('User');
     const Task = sequelize.define('Task');

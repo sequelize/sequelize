@@ -28,6 +28,7 @@ import without from 'lodash/without';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types';
+import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import {
   Association,
   BelongsToAssociation,
@@ -40,12 +41,15 @@ import * as DataTypes from './data-types';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Col } from './expression-builders/col.js';
+import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
+  getTableNameWithSyncSchema,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals';
@@ -871,22 +875,7 @@ ${associationOwner._getAssociationDebugList()}`);
       await this.hooks.runAsync('beforeSync', options);
     }
 
-    const tableName = { ...this.table };
-    if (options.schema && options.schema !== tableName.schema) {
-      // Some users sync the same set of tables in different schemas for various reasons
-      // They then set `searchPath` when running a query to use different schemas.
-      // See https://github.com/sequelize/sequelize/pull/15274#discussion_r1020770364
-      // We only allow this if the tables are in the default schema, because we need to ensure that
-      // all tables are in the same schema to prevent collisions and `searchPath` only works if we don't specify the schema
-      // (which we don't for the default schema)
-      if (tableName.schema !== this.sequelize.dialect.getDefaultSchema()) {
-        throw new Error(
-          `The "schema" option in sync can only be used on models that do not already specify a schema, or that are using the default schema. Model ${this.name} already specifies schema ${tableName.schema}`,
-        );
-      }
-
-      tableName.schema = options.schema;
-    }
+    const tableName = getTableNameWithSyncSchema(this, options);
 
     delete options.schema;
 
@@ -1046,10 +1035,23 @@ ${associationOwner._getAssociationDebugList()}`);
    * Drop the table represented by this Model
    *
    * @param {object} [options] drop options
+   * @param {string} [options.schema] Drop the table from this schema instead of the model's own schema.
+   * Only usable on models that do not already specify a schema, or that are using the default schema.
    * @returns {Promise}
    */
   static async drop(options) {
-    return await this.queryInterface.dropTable(this, options);
+    options = { ...options };
+
+    // Apply the same schema override used by Model.sync, so a bulk
+    // Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
+    // does not target tables in the default schema (#18423).
+    const tableName = getTableNameWithSyncSchema(this, options);
+    delete options.schema;
+
+    return await this.queryInterface.dropTable(
+      tableName.schema === this.table.schema ? this : tableName,
+      options,
+    );
   }
 
   /**
@@ -3302,6 +3304,41 @@ ${associationOwner._getAssociationDebugList()}`);
   static _injectScope(options) {
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
+
+    if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
+      const aliasPath = [options.as];
+      for (
+        let parent = options.parent;
+        parent?.parent && !parent.separate;
+        parent = parent.parent
+      ) {
+        aliasPath.unshift(parent.as);
+      }
+
+      const ownerAlias = aliasPath.join('->');
+      if (ownerAlias !== this.name) {
+        const visitIncludes = (scopeParent, parent) => {
+          for (const include of scopeParent.include ?? []) {
+            const override = parent?.include?.find(
+              ({ association }) => association === include.association,
+            );
+            const { model } = override ?? include;
+            if (isFetchedSeparately(override, include, model._scope)) {
+              continue;
+            }
+
+            if (include.on) {
+              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+            }
+
+            visitIncludes(include, override);
+          }
+        };
+
+        visitIncludes(scope, options);
+      }
+    }
+
     this._defaultsOptions(options, scope);
   }
 
@@ -4810,6 +4847,58 @@ function combineWheresWithAnd(whereA, whereB) {
   return {
     [Op.and]: [unpackedA, unpackedB].flat(),
   };
+}
+
+function isFetchedSeparately(...optionsByPriority) {
+  const limit = optionsByPriority.find(options => options?.limit !== undefined)?.limit;
+  const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
+
+  return separate === undefined ? Boolean(limit) : separate;
+}
+
+function remapOwnerColumns(value, modelName, ownerAlias) {
+  if (value instanceof Col) {
+    const isSingle = value.identifiers.length === 1;
+    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
+    if (first !== modelName || rest.length === 0) {
+      return value;
+    }
+
+    return new Col([ownerAlias, ...rest].join('.'));
+  }
+
+  if (value instanceof Where) {
+    const condition = value.where;
+    if (condition instanceof PojoWhere) {
+      return new Where(
+        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
+        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
+      );
+    }
+
+    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
+  }
+
+  if (isPlainObject(value)) {
+    const out = {};
+    for (const key of Reflect.ownKeys(value)) {
+      const item = value[key];
+      if (key === Op.col && typeof item === 'string') {
+        const [first, ...rest] = item.split('.');
+        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
+      } else {
+        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
+      }
+    }
+
+    return out;
+  }
+
+  return value;
 }
 
 /**

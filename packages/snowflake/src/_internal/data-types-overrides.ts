@@ -1,7 +1,6 @@
 import type { AbstractDialect } from '@sequelize/core';
 import type { AcceptedDate } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
-import maxBy from 'lodash/maxBy.js';
 
 export class DATE extends BaseTypes.DATE {
   toSql() {
@@ -24,7 +23,7 @@ export class UUID extends BaseTypes.UUID {
 
 export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {
   toSql() {
-    const minLength = maxBy(this.options.values, value => value.length)?.length ?? 0;
+    const minLength = Math.max(0, ...this.options.values.map(value => value.length));
 
     // db2 does not have an ENUM type, we use VARCHAR instead.
     return `VARCHAR(${Math.max(minLength, 255)})`;
