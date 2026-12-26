@@ -69,8 +69,7 @@
   "scripts": {
     "build": "rimraf lib && tsc --project tsconfig.build.json && oclif manifest",
     "postpack": "rimraf oclif.manifest.json",
-    "prepack": "yarn build && oclif manifest && oclif readme",
-    "prepare": "yarn build",
+    "prepack": "yarn build && oclif readme",
     "test": "concurrently \"npm:test-*\"",
     "test-unit": "mocha ./**/*.test.ts",
     "test-typings": "tsc --noEmit",
