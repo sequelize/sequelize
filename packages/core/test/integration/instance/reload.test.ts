@@ -577,16 +577,17 @@ describe('Model#reload', () => {
       expect(loadedChild.children).to.have.length(1);
     });
 
+    // Oracle does not allow "AS" before a table alias
     for (const [name, subQuery] of [
       [
         'a subquery',
         () =>
-          sql`(SELECT MIN(${sql.col('posts.city')}) FROM ${sql.identifier(vars.Post.table.tableName)} AS ${sql.identifier('posts')})`,
+          sql`(SELECT MIN(${sql.col('posts.city')}) FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')})`,
       ],
       [
         'a subquery composed of fragments',
         (id: number) =>
-          sql`(${sql.literal('SELECT MIN(city)')} FROM ${sql.identifier(vars.Post.table.tableName)} AS ${sql.identifier('posts')} WHERE ${sql.col('posts.id')} <> ${id})`,
+          sql`(${sql`SELECT MIN(${sql.identifier('city')})`} FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')} WHERE ${sql.col('posts.id')} <> ${id})`,
       ],
     ] as const) {
       it(`does not rewrite references to a table named like the alias in ${name}`, async () => {
