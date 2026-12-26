@@ -198,7 +198,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   normalizeAttribute(dataTypeOrOptions) {
     let attribute;
     if (Object.values(DataTypes).includes(dataTypeOrOptions)) {
-      attribute = { type: dataTypeOrOptions, allowNull: true };
+      attribute = { type: dataTypeOrOptions };
     } else {
       attribute = dataTypeOrOptions;
     }

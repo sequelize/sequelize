@@ -359,6 +359,20 @@ describe('QueryInterface', () => {
       });
     }
 
+    // TIMESTAMP is a synonym of ROWVERSION in SQL Server
+    if (dialectName !== 'mssql') {
+      it('allows inserting NULL in a nullable TIMESTAMP column', async function () {
+        await this.queryInterface.addColumn('users', 'verifiedAt', {
+          type: 'TIMESTAMP',
+          allowNull: true,
+        });
+        await this.queryInterface.insert(null, 'users', { verifiedAt: null });
+
+        const [user] = await this.queryInterface.select(null, 'users', {});
+        expect(user.verifiedAt).to.equal(null);
+      });
+    }
+
     // Db2 does not support enums in alter column
     if (dialectName !== 'db2') {
       it('should work with enums (1)', async function () {
