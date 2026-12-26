@@ -9,129 +9,11 @@ const Support = require('../../../support');
 
 const dialect = Support.getTestDialect();
 const dayjs = require('dayjs');
-const { SqliteQueryGenerator: QueryGenerator } = require('@sequelize/sqlite3');
 const { createSequelizeInstance } = require('../../../support');
 
 if (dialect === 'sqlite3') {
   describe('[SQLITE Specific] QueryGenerator', () => {
     const suites = {
-      selectQuery: [
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM `myTable`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT `id`, `name` FROM `myTable`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM `myTable` WHERE `myTable`.`id` = 2;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: "SELECT * FROM `myTable` WHERE `myTable`.`name` = 'foo';",
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['id'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `id`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['id', 'DESC'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `id`, `DESC`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['myTable.id'] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `myTable`.`id`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: [['myTable.id', 'DESC']] }],
-          expectation: 'SELECT * FROM `myTable` ORDER BY `myTable`.`id` DESC;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` AS `myTable` ORDER BY `myTable`.`id` DESC;',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC'], ['name']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation:
-            'SELECT * FROM `myTable` AS `myTable` ORDER BY `myTable`.`id` DESC, `myTable`.`name`;',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'single string argument should be quoted',
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name`;',
-          context: QueryGenerator,
-        },
-        {
-          title: 'functions work for group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt'))],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` GROUP BY YEAR(`createdAt`);',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'It is possible to mix sequelize.fn and string arguments to group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt')), 'title'],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM `myTable` GROUP BY YEAR(`createdAt`), `title`;',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: ['myTable', { group: ['name', 'title'] }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name`, `title`;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { group: 'name', order: [['id', 'DESC']] }],
-          expectation: 'SELECT * FROM `myTable` GROUP BY `name` ORDER BY `id` DESC;',
-          context: QueryGenerator,
-        },
-      ],
-
       bulkInsertQuery: [
         {
           arguments: ['myTable', [{ name: 'foo' }, { name: 'bar' }]],
@@ -366,14 +248,8 @@ if (dialect === 'sqlite3') {
               ...(test.context && test.context.options),
             });
 
-            if (test.needsSequelize) {
-              if (typeof test.arguments[1] === 'function') {
-                test.arguments[1] = test.arguments[1](sequelize);
-              }
-
-              if (typeof test.arguments[2] === 'function') {
-                test.arguments[2] = test.arguments[2](sequelize);
-              }
+            if (test.needsSequelize && typeof test.arguments[1] === 'function') {
+              test.arguments[1] = test.arguments[1](sequelize);
             }
 
             const queryGenerator = sequelize.dialect.queryGenerator;

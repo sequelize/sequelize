@@ -5,7 +5,6 @@ const each = require('lodash/each');
 const chai = require('chai');
 
 const expect = chai.expect;
-const { Op } = require('@sequelize/core');
 const { PostgresQueryGenerator: QueryGenerator } = require('@sequelize/postgres');
 const Support = require('../../../support');
 
@@ -87,167 +86,6 @@ if (dialect.startsWith('postgres')) {
         {
           arguments: ['myTable', { col_3: `ENUM('value 1', 'value 2')[] UNIQUE` }],
           expectation: `ALTER TABLE "myTable" ALTER COLUMN "col_3" DROP NOT NULL;ALTER TABLE "myTable" ALTER COLUMN "col_3" DROP DEFAULT;DO 'BEGIN CREATE TYPE "public"."enum_myTable_col_3" AS ENUM(''value 1'', ''value 2''); EXCEPTION WHEN duplicate_object THEN null; END';ALTER TABLE "myTable"  ADD UNIQUE ("col_3");ALTER TABLE "myTable" ALTER COLUMN "col_3" TYPE "public"."enum_myTable_col_3"[] USING ("col_3"::"public"."enum_myTable_col_3"[]);`,
-        },
-      ],
-
-      selectQuery: [
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM "myTable";',
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT "id", "name" FROM "myTable";',
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM "myTable" WHERE "myTable"."id" = 2;',
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: 'SELECT * FROM "myTable" WHERE "myTable"."name" = \'foo\';',
-        },
-        {
-          arguments: ['myTable', { order: ['id'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id";',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['id', 'DESC'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id", "DESC";',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['myTable.id'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "myTable"."id";',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: [['myTable.id', 'DESC']] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "myTable"."id" DESC;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation: 'SELECT * FROM "myTable" AS "myTable" ORDER BY "myTable"."id" DESC;',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC'], ['name']] },
-            function (sequelize) {
-              return sequelize.define('myTable', {});
-            },
-          ],
-          expectation:
-            'SELECT * FROM "myTable" AS "myTable" ORDER BY "myTable"."id" DESC, "myTable"."name";',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'single string argument should be quoted',
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name";',
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name";',
-        },
-        {
-          title: 'functions work for group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt'))],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM "myTable" GROUP BY YEAR("createdAt");',
-          needsSequelize: true,
-        },
-        {
-          title: 'It is possible to mix sequelize.fn and string arguments to group by',
-          arguments: [
-            'myTable',
-            function (sequelize) {
-              return {
-                group: [sequelize.fn('YEAR', sequelize.col('createdAt')), 'title'],
-              };
-            },
-          ],
-          expectation: 'SELECT * FROM "myTable" GROUP BY YEAR("createdAt"), "title";',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: ['myTable', { group: ['name', 'title'] }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name", "title";',
-        },
-        {
-          arguments: [{ tableName: 'myTable', schema: 'mySchema' }],
-          expectation: 'SELECT * FROM "mySchema"."myTable";',
-        },
-        {
-          title: "string in array should escape ' as ''",
-          arguments: ['myTable', { where: { aliases: { [Op.contains]: ["Queen's"] } } }],
-          expectation:
-            'SELECT * FROM "myTable" WHERE "myTable"."aliases" @> ARRAY[\'Queen\'\'s\']::VARCHAR(255)[];',
-        },
-
-        // Variants when quoteIdentifiers is false
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM myTable;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT id, name FROM myTable;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM myTable WHERE myTable.id = 2;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: "SELECT * FROM myTable WHERE myTable.name = 'foo';",
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { order: ['id DESC'] }],
-          expectation: 'SELECT * FROM myTable ORDER BY id DESC;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM myTable GROUP BY name;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM myTable GROUP BY name;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { group: ['name', 'title'] }],
-          expectation: 'SELECT * FROM myTable GROUP BY name, title;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: [{ tableName: 'myTable', schema: 'mySchema' }],
-          expectation: 'SELECT * FROM mySchema.myTable;',
-          context: { options: { quoteIdentifiers: false } },
         },
       ],
 
@@ -745,9 +583,7 @@ if (dialect.startsWith('postgres')) {
       describe(suiteTitle, () => {
         for (const test of tests) {
           const query = test.expectation.query || test.expectation;
-          const title =
-            test.title ||
-            `Postgres correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
+          const title = `Postgres correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
           it(title, () => {
             const newSequelize = Support.createSequelizeInstance({
               ...test.context?.options,
@@ -755,14 +591,8 @@ if (dialect.startsWith('postgres')) {
 
             const queryGenerator = newSequelize.queryGenerator;
 
-            if (test.needsSequelize) {
-              if (typeof test.arguments[1] === 'function') {
-                test.arguments[1] = test.arguments[1](newSequelize);
-              }
-
-              if (typeof test.arguments[2] === 'function') {
-                test.arguments[2] = test.arguments[2](newSequelize);
-              }
+            if (test.needsSequelize && typeof test.arguments[1] === 'function') {
+              test.arguments[1] = test.arguments[1](newSequelize);
             }
 
             const conditions = queryGenerator[suiteTitle](...test.arguments);

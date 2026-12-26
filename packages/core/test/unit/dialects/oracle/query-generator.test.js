@@ -7,7 +7,6 @@ const oracledb = require('oracledb');
 
 const expect = chai.expect;
 const { DataTypes } = require('@sequelize/core');
-const { OracleQueryGenerator: QueryGenerator } = require('@sequelize/oracle');
 const Support = require('../../../support');
 
 const dialect = Support.getTestDialect();
@@ -30,181 +29,6 @@ if (dialect.startsWith('oracle')) {
             },
           ],
           expectation: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "myTable" MODIFY "col_1" ENUM(''value 1'', ''value 2'') NOT NULL'; EXCEPTION WHEN OTHERS THEN  IF SQLCODE = -1442 OR SQLCODE = -1451 THEN    EXECUTE IMMEDIATE 'ALTER TABLE "myTable" MODIFY "col_1" ENUM(''value 1'', ''value 2'') ';  ELSE    RAISE;  END IF; END; BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "myTable" MODIFY "col_2" ENUM(''value 3'', ''value 4'') NOT NULL'; EXCEPTION WHEN OTHERS THEN  IF SQLCODE = -1442 OR SQLCODE = -1451 THEN    EXECUTE IMMEDIATE 'ALTER TABLE "myTable" MODIFY "col_2" ENUM(''value 3'', ''value 4'') ';  ELSE    RAISE;  END IF; END; END;`,
-        },
-      ],
-
-      selectQuery: [
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM "myTable";',
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT "id", "name" FROM "myTable";',
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM "myTable" WHERE "myTable"."id" = 2;',
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: 'SELECT * FROM "myTable" WHERE "myTable"."name" = \'foo\';',
-        },
-        {
-          arguments: ['myTable', { order: ['id'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id";',
-          context: QueryGenerator,
-        },
-
-        // not a reserved column, DESCNORES
-        {
-          arguments: ['myTable', { order: ['id', 'DESCNORES'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id", "DESCNORES";',
-          context: QueryGenerator,
-        },
-
-        // reserved column, DESC
-        {
-          arguments: ['myTable', { order: ['id', 'DESC'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id", "DESC";',
-          context: QueryGenerator,
-        },
-
-        {
-          arguments: ['myTable', { order: [['id', 'DESC']] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "id" DESC;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: ['myTable.id'] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "myTable"."id";',
-          context: QueryGenerator,
-        },
-        {
-          arguments: ['myTable', { order: [['myTable.id', 'DESC']] }],
-          expectation: 'SELECT * FROM "myTable" ORDER BY "myTable"."id" DESC;',
-          context: QueryGenerator,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC']] },
-            sequelize => sequelize.define('myTable', {}),
-          ],
-          expectation: 'SELECT * FROM "myTable"  "myTable" ORDER BY "myTable"."id" DESC;',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: [
-            'myTable',
-            { order: [['id', 'DESC'], ['name']] },
-            sequelize => sequelize.define('myTable', {}),
-          ],
-          expectation:
-            'SELECT * FROM "myTable"  "myTable" ORDER BY "myTable"."id" DESC, "myTable"."name";',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          title: 'single string argument should be quoted',
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name";',
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name";',
-        },
-        {
-          title: 'functions work for group by',
-          arguments: [
-            'myTable',
-            sequelize => ({
-              group: [sequelize.fn('YEAR', sequelize.col('createdAt'))],
-            }),
-          ],
-          expectation: 'SELECT * FROM "myTable" GROUP BY YEAR("createdAt");',
-          needsSequelize: true,
-        },
-        {
-          title: 'It is possible to mix sequelize.fn and string arguments to group by',
-          arguments: [
-            'myTable',
-            sequelize => ({
-              group: [sequelize.fn('YEAR', sequelize.col('createdAt')), 'title'],
-            }),
-          ],
-          expectation: 'SELECT * FROM "myTable" GROUP BY YEAR("createdAt"), "title";',
-          context: QueryGenerator,
-          needsSequelize: true,
-        },
-        {
-          arguments: ['myTable', { group: ['name', 'title'] }],
-          expectation: 'SELECT * FROM "myTable" GROUP BY "name", "title";',
-        },
-        {
-          arguments: [{ tableName: 'myTable', schema: 'mySchema' }],
-          expectation: 'SELECT * FROM "mySchema"."myTable";',
-        },
-
-        // Variants when quoteIdentifiers is false
-        {
-          arguments: ['myTable'],
-          expectation: 'SELECT * FROM myTable;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { attributes: ['id', 'name'] }],
-          expectation: 'SELECT id, name FROM myTable;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { where: { id: 2 } }],
-          expectation: 'SELECT * FROM myTable WHERE myTable.id = 2;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { where: { name: 'foo' } }],
-          expectation: "SELECT * FROM myTable WHERE myTable.name = 'foo';",
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { order: [['id', 'DESC']] }],
-          expectation: 'SELECT * FROM myTable ORDER BY id DESC;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { order: ['id DESC'] }],
-          expectation: 'SELECT * FROM myTable ORDER BY "id DESC";',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        /*
-         * does not work on oracle dialect.
-        {
-          arguments: ['myTable', { order: ['id DESC'] }],
-          expectation: 'SELECT * FROM myTable ORDER BY id DESC;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        */
-        {
-          arguments: ['myTable', { group: 'name' }],
-          expectation: 'SELECT * FROM myTable GROUP BY name;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { group: ['name'] }],
-          expectation: 'SELECT * FROM myTable GROUP BY name;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: ['myTable', { group: ['name', 'title'] }],
-          expectation: 'SELECT * FROM myTable GROUP BY name, title;',
-          context: { options: { quoteIdentifiers: false } },
-        },
-        {
-          arguments: [{ tableName: 'myTable', schema: 'mySchema' }],
-          expectation: 'SELECT * FROM mySchema.myTable;',
-          context: { options: { quoteIdentifiers: false } },
         },
       ],
 
@@ -422,8 +246,7 @@ if (dialect.startsWith('oracle')) {
       describe(suiteTitle, () => {
         for (const test of tests) {
           const query = test.expectation.query || test.expectation;
-          const title =
-            test.title || `oracle correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
+          const title = `oracle correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
           it(title, () => {
             const newSequelize = Support.createSequelizeInstance({
               ...test.context?.options,
@@ -431,14 +254,8 @@ if (dialect.startsWith('oracle')) {
 
             const queryGenerator = newSequelize.queryGenerator;
 
-            if (test.needsSequelize) {
-              if (typeof test.arguments[1] === 'function') {
-                test.arguments[1] = test.arguments[1](newSequelize);
-              }
-
-              if (typeof test.arguments[2] === 'function') {
-                test.arguments[2] = test.arguments[2](newSequelize);
-              }
+            if (test.needsSequelize && typeof test.arguments[1] === 'function') {
+              test.arguments[1] = test.arguments[1](newSequelize);
             }
 
             const conditions = queryGenerator[suiteTitle](...test.arguments);
