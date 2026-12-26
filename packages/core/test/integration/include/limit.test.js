@@ -426,6 +426,125 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(result.map(post => post.name)).to.deep.equal(['alpha', 'bravo']);
     });
 
+    it('supports optional many-to-one association with nested required association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 3,
+      });
+
+      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+    });
+
+    it('supports optional one-to-one association with nested required association', async function () {
+      const Parent = this.sequelize.define(
+        'HasOneParent',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const Child = this.sequelize.define(
+        'HasOneChild',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const Leaf = this.sequelize.define(
+        'HasOneLeaf',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      Parent.hasOne(Child, { as: 'child', foreignKey: 'parentId' });
+      Child.hasMany(Leaf, { as: 'leaves', foreignKey: 'childId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const parents = await Parent.bulkCreate(build('parent 1', 'parent 2', 'parent 3'));
+      const children = await Child.bulkCreate([
+        { name: 'child 1', parentId: parents[0].id },
+        { name: 'child 2', parentId: parents[1].id },
+      ]);
+      await Leaf.create({ name: 'leaf 1', childId: children[0].id });
+
+      const result = await Parent.findAll({
+        include: [
+          {
+            association: 'child',
+            required: false,
+            include: [
+              {
+                association: 'leaves',
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: ['id'],
+        limit: 3,
+      });
+
+      expect(result.map(parent => parent.name)).to.deep.equal(['parent 1', 'parent 2', 'parent 3']);
+      expect(result[1].child).to.equal(null);
+      expect(result[2].child).to.equal(null);
+    });
+
+    it('supports filtering on an optional many-to-one association with a nested required association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const result = await this.Comment.findOne({
+        where: { '$Post.name$': 'post 2' },
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(result.name).to.equal('c');
+    });
+
     it('supports 2 required many-to-many association', async function () {
       await this.sequelize.sync({ force: true });
 

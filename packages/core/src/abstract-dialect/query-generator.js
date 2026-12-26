@@ -1652,6 +1652,25 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const mainChildIncludes = [];
     const subChildIncludes = [];
     let requiredMismatch = false;
+    // An optional top-level include with a required nested include that is joined outside the subquery
+    // must keep the parent join inside the subquery for filtering, while the outer join must wrap the
+    // parent and child joins together so it does not filter out root rows.
+    const wrapOptionalRootInclude = Boolean(
+      include.subQuery &&
+      topLevelInfo.subQuery &&
+      include.required === false &&
+      !include.duplicating &&
+      !include.through &&
+      !include.parent?.association &&
+      Array.isArray(include.include) &&
+      include.include.some(
+        childInclude =>
+          !childInclude.separate &&
+          !childInclude._pseudo &&
+          childInclude.required === true &&
+          !childInclude.subQuery,
+      ),
+    );
     const includeAs = {
       internalAs: include.as,
       externalAs: include.as,
@@ -1737,7 +1756,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         return joinSQLFragments([prefix, 'AS', this.quoteIdentifier(alias, true)]);
       });
-      if (include.subQuery && topLevelInfo.subQuery) {
+      if (include.subQuery && topLevelInfo.subQuery && !wrapOptionalRootInclude) {
         for (const attr of includeAttributes) {
           attributes.subQuery.push(attr);
         }
@@ -1769,6 +1788,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     if (joinQuery.attributes.subQuery.length > 0) {
       attributes.subQuery = attributes.subQuery.concat(joinQuery.attributes.subQuery);
+    }
+
+    const originalSubQuery = include.subQuery;
+    if (wrapOptionalRootInclude) {
+      include.subQuery = false;
     }
 
     if (include.include) {
@@ -1815,7 +1839,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
-    if (include.subQuery && topLevelInfo.subQuery) {
+    include.subQuery = originalSubQuery;
+
+    if (wrapOptionalRootInclude) {
+      joinQueries.subQuery.push(` ${joinQuery.join} ${joinQuery.body} ON ${joinQuery.condition}`);
+      joinQueries.mainQuery.push(
+        ` ${joinQuery.join} ( ${joinQuery.body}${mainChildIncludes.join('')} ) ON ${joinQuery.condition}`,
+      );
+    } else if (include.subQuery && topLevelInfo.subQuery) {
       if (requiredMismatch && subChildIncludes.length > 0) {
         joinQueries.subQuery.push(
           ` ${joinQuery.join} ( ${joinQuery.body}${subChildIncludes.join('')} ) ON ${joinQuery.condition}`,
