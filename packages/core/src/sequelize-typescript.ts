@@ -978,17 +978,26 @@ Connection options can be used at the root of the option bag, in the "replicatio
 
     const isReusedTransaction = transaction === normalizedOptions.transaction;
 
+    const cls = this.#transactionCls;
+
+    // Only the callback runs with the transaction in the CLS store. The commit and rollback hooks
+    // run after the transaction is finished, so they must not inherit it: their queries would be
+    // sent to the finished transaction and rejected.
+    const runCallback = async () => {
+      return cls ? cls.run(transaction, async () => callback(transaction)) : callback(transaction);
+    };
+
     const wrappedCallback = async () => {
       // We did not create this transaction, so we're not responsible for managing it.
       if (isReusedTransaction) {
-        return callback(transaction);
+        return runCallback();
       }
 
       await transaction.prepareEnvironment();
 
       let result;
       try {
-        result = await callback(transaction);
+        result = await runCallback();
       } catch (error) {
         try {
           await transaction.rollback();
@@ -1004,12 +1013,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       return result;
     };
 
-    const cls = this.#transactionCls;
-    if (!cls) {
-      return wrappedCallback();
-    }
-
-    return cls.run(transaction, wrappedCallback);
+    return wrappedCallback();
   }
 
   /**
