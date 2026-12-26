@@ -4035,9 +4035,40 @@ Instead of specifying a Model, either:
       );
     }
 
-    // Validate
-    if (options.validate) {
+    // persist attributes changed by validation hooks
+    const validateAndCollectFields = async () => {
+      if (!options.defaultFields || this.isNewRecord) {
+        return this.validate(options);
+      }
+
+      const attributes = Array.from(modelDefinition.physicalAttributes.keys());
+      const valuesBefore = { ...this.dataValues };
+      const changedBefore = this.changed() || [];
       await this.validate(options);
+
+      const hookChanged = attributes.filter(
+        key =>
+          !options.fields.includes(key) &&
+          (!isEqual(this.dataValues[key], valuesBefore[key]) ||
+            (this.changed(key) && !changedBefore.includes(key))),
+      );
+
+      if (hookChanged.length > 0) {
+        options.fields = [...options.fields, ...hookChanged];
+        await this.validate({
+          ...options,
+          hooks: false,
+          skip: difference(Array.from(modelDefinition.attributes.keys()), hookChanged),
+        });
+      }
+
+      if (versionAttr && options.fields.length > 0 && !options.fields.includes(versionAttr)) {
+        options.fields.push(versionAttr);
+      }
+    };
+
+    if (options.validate) {
+      await validateAndCollectFields();
     }
 
     // Run before hook
@@ -4070,7 +4101,7 @@ Instead of specifying a Model, either:
         // Validate again
 
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
-        await this.validate(options);
+        await validateAndCollectFields();
         delete options.skip;
       }
     }
