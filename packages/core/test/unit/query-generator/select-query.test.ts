@@ -2357,6 +2357,34 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       });
     });
 
+    it('groups by a minified alias in a subquery when an outer include has a column with that name', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define(
+        'Task',
+        { prio: DataTypes.INTEGER },
+        { timestamps: false },
+      );
+      const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
+      Task.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+
+      const getGroup = (subQuery: boolean) => {
+        const options = _validateIncludedElements({
+          model: Task,
+          attributes: [[fn('ABS', col('prio')), 'age']],
+          include: [{ association: Task.associations.user, attributes: [] }],
+          group: ['age'],
+          subQuery,
+          minifyAliases: true,
+        });
+        const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+
+        return /GROUP BY .(\w+)/.exec(sql)?.[1];
+      };
+
+      expect(getGroup(true)).to.equal('_0');
+      expect(getGroup(false)).to.equal('age');
+    });
+
     it('minifies references to selected aliases', () => {
       const { Project } = vars;
 

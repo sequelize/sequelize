@@ -1435,8 +1435,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add GROUP BY to sub or main query
     if (options.group) {
       options.group = Array.isArray(options.group)
-        ? options.group.map(t => this.aliasGrouping(t, model, mainTable.as, options)).join(', ')
-        : this.aliasGrouping(options.group, model, mainTable.as, options);
+        ? options.group
+            .map(t => this.aliasGrouping(t, model, mainTable.as, options, subQuery))
+            .join(', ')
+        : this.aliasGrouping(options.group, model, mainTable.as, options, subQuery);
 
       if (subQuery && options.group) {
         subQueryItems.push(` GROUP BY ${options.group}`);
@@ -1448,7 +1450,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add HAVING to sub or main query
     if (Object.hasOwn(options, 'having')) {
       options.having = this.whereItemsQuery(options.having, {
-        ...this._withColumnAliasLookup(options, mainTable.as, model),
+        ...this._withColumnAliasLookup(options, mainTable.as, model, subQuery),
         model,
         mainAlias: mainTable.as || tableName,
       });
@@ -1571,10 +1573,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return `${query};`;
   }
 
-  aliasGrouping(field, model, tableName, options) {
+  aliasGrouping(field, model, tableName, options, subQuery) {
     const src = Array.isArray(field) ? field[0] : field;
 
-    const alias = this._hasColumn(src, model, options)
+    const alias = this._hasColumn(src, model, options, subQuery)
       ? null
       : this._getAliasForField(tableName, src, options);
 
@@ -1582,7 +1584,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       alias || src,
       model,
       undefined,
-      this._withColumnAliasLookup(options, tableName, model),
+      this._withColumnAliasLookup(options, tableName, model, subQuery),
     );
   }
 
@@ -1942,7 +1944,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return null;
   }
 
-  _withColumnAliasLookup(options, tableName, model) {
+  _withColumnAliasLookup(options, tableName, model, subQuery) {
     if (!options.minifyAliases || !options.aliasesByTable) {
       return options;
     }
@@ -1950,14 +1952,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return {
       ...options,
       getMinifiedColumnAlias: name => {
-        return this._hasColumn(name, model, options)
+        return this._hasColumn(name, model, options, subQuery)
           ? undefined
           : options.aliasesByTable[`${tableName}${name}`];
       },
     };
   }
 
-  _hasColumn(name, model, options) {
+  _hasColumn(name, model, options, subQuery) {
     const isColumnOf = target => Boolean(target?.modelDefinition?.columns.has(name));
 
     return (
@@ -1965,7 +1967,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       (options.include ?? []).some(
         include =>
           !include.separate &&
-          (this._hasColumn(name, include.model, include) || isColumnOf(include.through?.model)),
+          (!subQuery || include.subQuery) &&
+          (this._hasColumn(name, include.model, include, subQuery) ||
+            isColumnOf(include.through?.model)),
       )
     );
   }
@@ -2751,7 +2755,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const mainQueryOrder = [];
     const subQueryOrder = [];
     const mainTableAs = options.tableAs || model?.name;
-    const quoteOptions = this._withColumnAliasLookup(options, mainTableAs, model);
+    const quoteOptions = this._withColumnAliasLookup(options, mainTableAs, model, subQuery);
 
     if (Array.isArray(options.order)) {
       for (const rawOrder of options.order) {
