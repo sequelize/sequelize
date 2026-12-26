@@ -1,4 +1,4 @@
-import { DataTypes, Op } from '@sequelize/core';
+import { AggregateError, DataTypes, Op, UnknownConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import { getTestDialect, getTestDialectTeaser, sequelize } from '../support';
 
@@ -114,7 +114,6 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
       expect(table).to.not.have.property('status');
     });
 
-    // The mssql override of removeColumn drops the constraints tied to the column together with the column.
     if (dialectName === 'mssql') {
       it('should only drop the CHECK constraints of the removed column', async () => {
         await queryInterface.createTable('tasks', {
@@ -178,7 +177,6 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
           fields: ['ownerId'],
           where: { ownerId: { [Op.gte]: 1 } },
         });
-        // SQL Server refuses to drop a column that is part of an index.
         await queryInterface.addIndex('tasks', ['ownerId']);
 
         const constraints = await queryInterface.showConstraints('tasks', {
@@ -195,6 +193,44 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
         expect(await queryInterface.showConstraints('tasks', { columnName: 'ownerId' })).to.deep.eq(
           constraints,
         );
+      });
+
+      it('should report the constraint that prevents the column from being removed', async () => {
+        await queryInterface.createTable('tasks', {
+          id: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+          },
+        });
+        await queryInterface.addConstraint('tasks', {
+          type: 'CHECK',
+          name: 'tasks_id_check',
+          fields: ['id'],
+          where: { id: { [Op.gte]: 1 } },
+        });
+        await queryInterface.addConstraint('tasks', {
+          type: 'PRIMARY KEY',
+          name: 'tasks_id_pk',
+          fields: ['id'],
+        });
+        await queryInterface.createTable('subtasks', {
+          taskId: {
+            type: DataTypes.INTEGER,
+            references: {
+              table: 'tasks',
+              key: 'id',
+            },
+          },
+        });
+
+        const error = await expect(queryInterface.removeColumn('tasks', 'id')).to.be.rejectedWith(
+          AggregateError,
+        );
+        const constraintError = error.errors.find(
+          (err: Error) => err instanceof UnknownConstraintError,
+        );
+        expect(constraintError?.constraint).to.equal('tasks_id_pk');
+        expect(constraintError?.table).to.equal('tasks');
       });
     }
 

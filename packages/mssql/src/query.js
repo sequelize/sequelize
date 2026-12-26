@@ -363,13 +363,16 @@ export class MsSqlQuery extends AbstractQuery {
           /Could not (?:create|drop) constraint(?: or index)?\. See previous errors\./,
         );
         if (match && match.length > 0) {
-          let constraint = err.sql.match(/(?:constraint|index) \[(.+?)]/i);
+          const { message } = err.errors[index - 1];
+          let constraint =
+            message.match(/^The constraint '(.+)' is being referenced by table '/) ??
+            err.sql.match(/(?:constraint|index) \[(.+?)]/i);
           constraint = constraint ? constraint[1] : undefined;
           let table = err.sql.match(/table \[(.+?)]/i);
           table = table ? table[1] : undefined;
 
           firstError = new UnknownConstraintError({
-            message: err.errors[index - 1].message,
+            message,
             constraint,
             table,
             cause: err,

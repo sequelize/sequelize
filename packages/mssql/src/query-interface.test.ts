@@ -1,12 +1,10 @@
+import { Sequelize } from '@sequelize/core';
+import { MsSqlDialect } from '@sequelize/mssql';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
 
-describe('QueryInterface#removeColumn', () => {
-  if (sequelize.dialect.name !== 'mssql') {
-    return;
-  }
-
+describe('MsSqlQueryInterface#removeColumn', () => {
+  const sequelize = new Sequelize({ dialect: MsSqlDialect });
   const queryInterface = sequelize.queryInterface;
   const table = { schema: 'archive', tableName: 'tasks' };
 
@@ -38,7 +36,10 @@ describe('QueryInterface#removeColumn', () => {
       return [[], 0];
     });
 
-    await expect(queryInterface.removeColumn(table, 'status')).to.be.rejectedWith(error);
+    const rejection = await queryInterface
+      .removeColumn(table, 'status')
+      .catch((caughtError: unknown) => caughtError);
+    expect(rejection).to.equal(error);
     expect(queryRaw.getCalls().map(call => call.args[0])).to.deep.equal([
       'ALTER TABLE [archive].[tasks] DROP CONSTRAINT [CK]]status], CONSTRAINT [DF_status], COLUMN [status]',
     ]);

@@ -203,7 +203,6 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
       options,
     );
 
-    // A separate DROP CONSTRAINT would leave the column unprotected if DROP COLUMN fails.
     const ifExists = options?.ifExists ? 'IF EXISTS ' : '';
     const drops = constraintNames.map(
       name => `CONSTRAINT ${ifExists}${this.quoteIdentifier(name)}`,
