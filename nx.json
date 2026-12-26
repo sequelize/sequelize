@@ -55,10 +55,16 @@
       "workspaceChangelog": {
         "createRelease": "github",
         "file": false,
-        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs"
+        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs",
+        "renderOptions": {
+          "authors": false
+        }
       },
       "projectChangelogs": {
-        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs"
+        "renderer": "{workspaceRoot}/dev/changelog-renderer.mjs",
+        "renderOptions": {
+          "authors": false
+        }
       }
     },
     "git": {
