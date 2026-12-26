@@ -2639,11 +2639,10 @@ ${associationOwner._getAssociationDebugList()}`);
           fieldMappedAttributes,
         );
         if (Array.isArray(results)) {
-          const hasSkippedRecords =
-            options.ignoreDuplicates &&
-            model.sequelize.dialect.supports.returnValues &&
-            results.length < instances.length;
-          const rows = hasSkippedRecords ? alignRowsWithRecords(model, records, results) : results;
+          const rows =
+            options.ignoreDuplicates && results.length < instances.length
+              ? alignRowsWithRecords(model, records, results)
+              : results;
 
           for (const [i, result] of rows.entries()) {
             const instance = instances[i];

@@ -1,6 +1,18 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
 import NodeUtil from 'node:util';
-import { AbstractDataType, JSON as JsonDataType } from './abstract-dialect/data-types.js';
+import type { AbstractDataType } from './abstract-dialect/data-types.js';
+import {
+  BOOLEAN,
+  BaseIntegerDataType,
+  CHAR,
+  CITEXT,
+  DATE,
+  DATEONLY,
+  ENUM,
+  STRING,
+  TEXT,
+  UUID,
+} from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors';
@@ -368,48 +380,99 @@ export function ensureOptionsAreImmutable<T extends object>(options: T): T {
   return options;
 }
 
+function isReturnedUnchanged(type: unknown): boolean {
+  if (type instanceof DATE) {
+    return (type.options.precision ?? 3) >= 3;
+  }
+
+  return (
+    !(type instanceof CHAR) &&
+    [BOOLEAN, BaseIntegerDataType, CITEXT, DATEONLY, ENUM, STRING, TEXT, UUID].some(
+      unchangedType => type instanceof unchangedType,
+    )
+  );
+}
+
 export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: any[]): any[] {
   const { columns, primaryKeysAttributeNames } = model.modelDefinition;
-  const keys: string[][] = [
-    Array.from(primaryKeysAttributeNames, name => model.modelDefinition.getColumnName(name)),
+  const primaryKey = Array.from(primaryKeysAttributeNames, name =>
+    model.modelDefinition.getColumnName(name),
+  );
+  const isGenerated = (column: string) =>
+    primaryKey.includes(column) && records.every(record => record[column] == null);
+  const uniqueKeys = [
+    primaryKey,
     ...model
       .getIndexes()
-      .filter(index => index.unique && !index.where)
-      .map(index => getIndexColumnNames(index) ?? []),
-  ].filter(
+      .filter(index => index.unique)
+      .map(index => (index.where ? null : getIndexColumnNames(index)) ?? []),
+  ].filter(key => !key.some(isGenerated));
+  const comparableKeys = uniqueKeys.filter(
     key =>
       key.length > 0 &&
-      rows.every(row => key.every(column => Object.hasOwn(row, column))) &&
-      !key.some(column => columns.get(column)?.type instanceof JsonDataType),
+      key.every(
+        column =>
+          isReturnedUnchanged(columns.get(column)?.type) &&
+          rows.every(row => Object.hasOwn(row, column)) &&
+          records.every(({ [column]: value }) => {
+            if (value == null) {
+              return !primaryKey.includes(column);
+            }
+
+            return typeof value !== 'object' || value instanceof Date;
+          }),
+      ),
   );
+  const isUuidLowercased = model.sequelize.dialect.name === 'postgres';
 
   function getKeyTexts(values: any, isRow: boolean): Array<string | undefined> {
-    return keys.map((key, i) => {
+    return comparableKeys.map((key, i) => {
       const keyValues = key.map(column => {
-        const type = columns.get(column)?.type;
+        const type = columns.get(column)!.type as AbstractDataType<any>;
         const value =
-          isRow && values[column] != null && type instanceof AbstractDataType
+          isRow && values[column] != null
             ? type.parseDatabaseValue(values[column])
             : values[column];
+        if (value instanceof Date) {
+          return value.getTime();
+        }
 
-        return value instanceof Date ? value.getTime() : value;
+        return isUuidLowercased && type instanceof UUID ? value?.toLowerCase() : value;
       });
 
-      return keyValues.some(value => value == null || typeof value === 'object')
+      return keyValues.some(value => value == null)
         ? undefined
         : JSON.stringify([i, ...keyValues.map(String)]);
     });
   }
 
-  const keyTexts = records.map(record => getKeyTexts(record, false));
-  const hasCommonKey = keys.some((_, i) => keyTexts.every(texts => texts[i]));
-  const rowsByKey = new Map(rows.flatMap(row => getKeyTexts(row, true).map(text => [text, row])));
-  const matches = keyTexts.map(
-    texts => new Set(texts.filter(Boolean).map(text => rowsByKey.get(text))),
-  );
-  const isClear = hasCommonKey && matches.every(match => match.size === 1);
-  const unusedRows = new Set(rows);
-  const rowsByRecord = matches.map(([row]) => (unusedRows.delete(row) ? row : undefined));
+  const rowsByKeyText = new Map<string | undefined, any>();
+  for (const row of rows) {
+    for (const text of getKeyTexts(row, true)) {
+      rowsByKeyText.set(text, row);
+    }
+  }
 
-  return isClear && unusedRows.size === 0 ? rowsByRecord : rows;
+  const alignedRows: any[] = [];
+  const firstMatches = new Map<any, { i: number; isComplete: boolean }>();
+  for (const [i, record] of records.entries()) {
+    const keyTexts = getKeyTexts(record, false);
+    const matches = new Set(keyTexts.filter(Boolean).map(text => rowsByKeyText.get(text)));
+    const [row] = matches;
+    if (!row || matches.size > 1) {
+      continue;
+    }
+
+    const firstMatch = firstMatches.get(row);
+    if (!firstMatch) {
+      const isComplete = keyTexts.length === uniqueKeys.length && keyTexts.every(Boolean);
+      firstMatches.set(row, { i, isComplete });
+      alignedRows[i] = row;
+    } else if (!firstMatch.isComplete) {
+      // A key that was not compared can have skipped the first of these records.
+      alignedRows[firstMatch.i] = undefined;
+    }
+  }
+
+  return alignedRows;
 }

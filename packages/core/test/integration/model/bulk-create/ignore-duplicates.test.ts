@@ -6,7 +6,7 @@ import { beforeAll2, sequelize, setResetMode } from '../../support';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;
-  if (!returnValues || !(inserts.ignoreDuplicates || inserts.onConflictDoNothing)) {
+  if (!inserts.ignoreDuplicates && !inserts.onConflictDoNothing) {
     return;
   }
 
@@ -85,11 +85,51 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       declare start: Date;
     }
 
-    sequelize.addModels([User, Email, Phone, Tag, Weight, Booking]);
+    class Reading extends Model<InferAttributes<Reading>, InferCreationAttributes<Reading>> {
+      declare id: CreationOptional<number>;
+
+      @Attribute(DataTypes.UUID)
+      @Unique
+      declare sensor: CreationOptional<string | null>;
+
+      @Attribute(DataTypes.DATE(0))
+      @Unique
+      declare takenAt: CreationOptional<Date | null>;
+    }
+
+    sequelize.addModels([User, Email, Phone, Tag, Weight, Booking, Reading]);
     await sequelize.sync({ force: true });
 
-    return { Booking, Email, Phone, Tag, User, Weight };
+    return { Booking, Email, Phone, Reading, Tag, User, Weight };
   });
+
+  if (!returnValues) {
+    it('does not set generated primary keys if the database skipped a record', async () => {
+      const { User } = vars;
+      await User.create({ name: 'Bob' });
+
+      const users = await User.bulkCreate([{ name: 'Alice' }, { name: 'Bob' }, { name: 'Carol' }], {
+        ignoreDuplicates: true,
+      });
+
+      expect(await User.count()).to.equal(3);
+      expect(users.map(user => user.id)).to.deep.equal([null, null, null]);
+    });
+
+    it('sets generated primary keys if the database skipped no record', async () => {
+      const { User } = vars;
+
+      const users = await User.bulkCreate([{ name: 'Alice' }, { name: 'Bob' }], {
+        ignoreDuplicates: true,
+      });
+
+      const alice = await User.findOne({ where: { name: 'Alice' }, rejectOnEmpty: true });
+      const bob = await User.findOne({ where: { name: 'Bob' }, rejectOnEmpty: true });
+      expect(users.map(user => user.id)).to.deep.equal([alice.id, bob.id]);
+    });
+
+    return;
+  }
 
   it('only sets the generated primary key of the instances it inserted', async () => {
     const { User } = vars;
@@ -160,47 +200,137 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     ]);
   });
 
-  it('keeps the order of the rows if a unique value is an SQL expression', async () => {
+  it('does not set the primary key if no unique value was returned', async () => {
+    const { User } = vars;
+    await User.create({ name: 'Bob' });
+
+    const users = await User.bulkCreate([{ name: 'Bob' }, { name: 'Carol' }], {
+      ignoreDuplicates: true,
+      returning: ['id'],
+    });
+
+    expect(users.map(({ id }) => id)).to.deep.equal([null, null]);
+  });
+
+  it('only sets the primary key of the instances that have a unique value', async () => {
+    const { Weight } = vars;
+    await Weight.create({ name: 'a', value: null });
+
+    const weights = await Weight.bulkCreate(
+      [
+        { name: 'a', value: null },
+        { name: null, value: null },
+        { name: 'b', value: null },
+      ],
+      { ignoreDuplicates: true },
+    );
+
+    const b = await Weight.findOne({ where: { name: 'b' }, rejectOnEmpty: true });
+    expect(weights.map(({ id }) => id)).to.deep.equal([null, null, b.id]);
+  });
+
+  it('does not set the primary key if a unique value is an SQL expression', async () => {
     const { User } = vars;
 
     const users = await User.bulkCreate([{ name: sql`'Bob'` as any }, { name: 'Bob' }], {
       ignoreDuplicates: true,
     });
 
-    const bob = await User.findOne({ where: { name: 'Bob' }, rejectOnEmpty: true });
-    expect(users.map(({ id }) => id)).to.deep.equal([bob.id, null]);
+    expect(users.map(({ id }) => id)).to.deep.equal([null, null]);
   });
 
-  it('keeps the order of the rows if the database changes a unique value', async () => {
+  it('does not compare a primary key that the database can generate', async () => {
     const { Weight } = vars;
     const { id } = await Weight.create({ value: 1 });
 
-    const sameId = await Weight.bulkCreate([{ value: '.5' as any }, { id: id + 1, value: null }], {
+    const weights = await Weight.bulkCreate([{ value: 2 }, { id: id + 1, value: null }], {
       ignoreDuplicates: true,
     });
-    expect(sameId[0].id).to.equal(id + 1);
 
-    const sameValue = await Weight.bulkCreate([{ value: '.25' as any }, { value: 1 }], {
-      ignoreDuplicates: true,
-    });
-    const quarter = await Weight.findOne({ where: { value: 0.25 }, rejectOnEmpty: true });
-    expect(sameValue.map(weight => weight.id)).to.deep.equal([quarter.id, null]);
+    expect(weights.map(weight => [weight.id, weight.value])).to.deep.equal([
+      [null, 2],
+      [id + 1, null],
+    ]);
   });
 
-  it('keeps the order of the rows if only one unique value of an instance matches', async () => {
+  it('does not choose between two instances if a unique value cannot be compared', async () => {
     const { Weight } = vars;
+    await Weight.create({ name: 'a', value: 1 });
 
     const weights = await Weight.bulkCreate(
       [
-        { name: 'half', value: '.5' as any },
-        { name: 'half', value: null },
+        { name: 'b', value: 1 },
+        { name: 'b', value: 2 },
       ],
       { ignoreDuplicates: true },
     );
 
-    const half = await Weight.findOne({ where: { name: 'half' }, rejectOnEmpty: true });
-    expect(weights.map(({ id }) => id)).to.deep.equal([half.id, null]);
+    expect(weights.map(({ id }) => id)).to.deep.equal([null, null]);
   });
+
+  it('finds a UUID that the database returns in lowercase', async () => {
+    const { Reading } = vars;
+    const sensors = [
+      '4B2A1C1E-0F0E-4D8B-9D5C-1A2B3C4D5E01',
+      '4B2A1C1E-0F0E-4D8B-9D5C-1A2B3C4D5E02',
+    ];
+    await Reading.create({ sensor: sensors[0] });
+
+    const readings = await Reading.bulkCreate(
+      sensors.map(sensor => ({ sensor })),
+      { ignoreDuplicates: true },
+    );
+
+    const second = await Reading.findOne({ where: { sensor: sensors[1] }, rejectOnEmpty: true });
+    expect(readings.map(({ id }) => id)).to.deep.equal([null, second.id]);
+  });
+
+  if (sequelize.dialect.name === 'sqlite3') {
+    it('does not mix up UUIDs that are only different in case', async () => {
+      const { Reading } = vars;
+      const sensor = '4b2a1c1e-0f0e-4d8b-9d5c-1a2b3c4d5e01';
+      await Reading.create({ sensor: sensor.toUpperCase() });
+
+      const readings = await Reading.bulkCreate([{ sensor: sensor.toUpperCase() }, { sensor }], {
+        ignoreDuplicates: true,
+      });
+
+      const second = await Reading.findOne({ where: { sensor }, rejectOnEmpty: true });
+      expect(readings.map(({ id }) => id)).to.deep.equal([null, second.id]);
+    });
+  }
+
+  if (sequelize.dialect.name === 'postgres') {
+    it('does not compare dates that the database rounds', async () => {
+      const { Reading } = vars;
+
+      const readings = await Reading.bulkCreate(
+        [
+          { takenAt: new Date('2026-01-01T10:00:00.400Z') },
+          { takenAt: new Date('2026-01-01T10:00:00.000Z') },
+        ],
+        { ignoreDuplicates: true },
+      );
+
+      expect(await Reading.count()).to.equal(1);
+      expect(readings.map(({ id }) => id)).to.deep.equal([null, null]);
+    });
+
+    it('does not compare values that the database writes in a different form', async () => {
+      const Device = sequelize.define('Device', {
+        address: { type: DataTypes.MACADDR, unique: true },
+      });
+      await Device.sync({ force: true });
+
+      const devices = await Device.bulkCreate(
+        [{ address: '08-00-2b-01-02-03' }, { address: '08:00:2b:01:02:03' }],
+        { ignoreDuplicates: true },
+      );
+
+      expect(await Device.count()).to.equal(1);
+      expect(devices.map(device => device.get('id'))).to.deep.equal([null, null]);
+    });
+  }
 
   if (index.where) {
     it('does not use a unique index that has a where option', async () => {
@@ -237,6 +367,18 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
         second.get('id'),
         third.get('id'),
       ]);
+
+      const sameNumber = await Seat.bulkCreate(
+        [
+          { number: 4, row: 'a', taken: true },
+          { number: 5, row: 'b', taken: false },
+          { number: 4, row: 'c', taken: false },
+        ],
+        { ignoreDuplicates: true },
+      );
+
+      const fifth = await Seat.findOne({ where: { number: 5 }, rejectOnEmpty: true });
+      expect(sameNumber.map(seat => seat.get('id'))).to.deep.equal([null, fifth.get('id'), null]);
     });
   }
 
