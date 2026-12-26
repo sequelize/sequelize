@@ -8,8 +8,7 @@ function quoteJsonPathIdentifier(identifier: string): string {
     return identifier;
   }
 
-  // Escape backslashes and double quotes
-  return `"${identifier.replaceAll(/["\\]/g, s => `\\${s}`)}"`;
+  return JSON.stringify(identifier);
 }
 
 /**
