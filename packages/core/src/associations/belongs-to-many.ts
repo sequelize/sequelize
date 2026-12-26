@@ -686,7 +686,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const currentRow of currentThroughRows) {
       const newTarget = newInstances.find(obj => {
         // @ts-expect-error -- the findAll call is raw, no model here
-        return currentRow[otherKey] === obj.get(targetKey);
+        return isDeepStrictEqual(currentRow[otherKey], obj.get(targetKey));
       });
 
       if (!newTarget) {
@@ -779,7 +779,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const newInstance of newTargets) {
       const existingThroughRow = currentThroughRows.find(throughRow => {
         // @ts-expect-error -- throughRow[] instead of .get because throughRows are loaded using 'raw'
-        return throughRow[otherKey] === newInstance.get(targetKey);
+        return isDeepStrictEqual(throughRow[otherKey], newInstance.get(targetKey));
       });
 
       if (!existingThroughRow) {

@@ -4667,7 +4667,11 @@ Instead of specifying a Model, either:
     const modelDefinition = this.modelDefinition;
 
     return every(modelDefinition.primaryKeysAttributeNames, attribute => {
-      return this.get(attribute, { raw: true }) === other.get(attribute, { raw: true });
+      // the primary key can be a non-primitive value, such as a Buffer
+      return NodeUtil.isDeepStrictEqual(
+        this.get(attribute, { raw: true }),
+        other.get(attribute, { raw: true }),
+      );
     });
   }
 

@@ -1,4 +1,5 @@
 import { isAnyObject } from '@sequelize/utils';
+import { isDeepStrictEqual } from 'node:util';
 import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
@@ -300,8 +301,11 @@ This option is only available in BelongsTo associations.`);
         ? false
         : associatedInstanceOrPk instanceof Model
           ? associatedInstanceOrPk.equals(oldInstance)
-          : // @ts-expect-error -- TODO: what if the target has no primary key?
-            oldInstance.get(this.target.primaryKeyAttribute) === associatedInstanceOrPk;
+          : isDeepStrictEqual(
+              // @ts-expect-error -- TODO: what if the target has no primary key?
+              oldInstance.get(this.target.primaryKeyAttribute),
+              associatedInstanceOrPk,
+            );
 
     if (alreadyAssociated) {
       if (associatedInstanceOrPk instanceof Model) {
