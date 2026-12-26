@@ -211,8 +211,9 @@ describe('QueryGenerator#createTableQuery', () => {
           'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE, FOREIGN KEY (`myColumn`) REFERENCES "Bar" ("id") COMMENT Foo) ENGINE=InnoDB;',
         postgres: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE REFERENCES "Bar" ("id")); COMMENT ON COLUMN "myTable"."myColumn" IS 'Foo';`,
         mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE, FOREIGN KEY ([myColumn]) REFERENCES "Bar" ("id"));
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Foo', @level0type = N'Schema', @level0name = N'dbo',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [myColumn];`,
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';`,
         snowflake:
           'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE, FOREIGN KEY ("myColumn") REFERENCES "Bar" ("id") COMMENT Foo);',
         db2: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE, FOREIGN KEY ("myColumn") REFERENCES "Bar" ("id")); -- 'Foo', TableName = "myTable", ColumnName = "myColumn";`,
@@ -245,8 +246,9 @@ describe('QueryGenerator#createTableQuery', () => {
           'CREATE TABLE IF NOT EXISTS `mySchema`.`myTable` (`myColumn` DATE COMMENT Foo) ENGINE=InnoDB;',
         postgres: `CREATE TABLE IF NOT EXISTS "mySchema"."myTable" ("myColumn" DATE); COMMENT ON COLUMN "mySchema"."myTable"."myColumn" IS 'Foo';`,
         mssql: `IF OBJECT_ID(N'[mySchema].[myTable]', 'U') IS NULL CREATE TABLE [mySchema].[myTable] ([myColumn] DATE);
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Foo', @level0type = N'Schema', @level0name = N'mySchema',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [myColumn];`,
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'mySchema', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'mySchema', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'mySchema', N'TABLE', N'myTable', N'COLUMN', N'myColumn';`,
         sqlite3: 'CREATE TABLE IF NOT EXISTS `mySchema.myTable` (`myColumn` DATE COMMENT Foo);',
         db2: `CREATE TABLE IF NOT EXISTS "mySchema"."myTable" ("myColumn" DATE); -- 'Foo', TableName = "mySchema"."myTable", ColumnName = "myColumn";`,
         ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "mySchema"."myTable" ("myColumn" DATE COMMENT Foo); END`,
@@ -268,10 +270,12 @@ describe('QueryGenerator#createTableQuery', () => {
           'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE COMMENT Foo, `secondColumn` DATE COMMENT Foo Bar) ENGINE=InnoDB;',
         postgres: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE, "secondColumn" DATE); COMMENT ON COLUMN "myTable"."myColumn" IS 'Foo'; COMMENT ON COLUMN "myTable"."secondColumn" IS 'Foo Bar';`,
         mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE, [secondColumn] DATE);
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Foo', @level0type = N'Schema', @level0name = N'dbo',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [myColumn];
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Foo Bar', @level0type = N'Schema', @level0name = N'dbo',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [secondColumn];`,
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Foo', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'secondColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Foo Bar', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'secondColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Foo Bar', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'secondColumn';`,
         db2: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE, "secondColumn" DATE); -- 'Foo', TableName = "myTable", ColumnName = "myColumn"; -- 'Foo Bar', TableName = "myTable", ColumnName = "secondColumn";`,
         ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE COMMENT Foo, "secondColumn" DATE COMMENT Foo Bar); END`,
         oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE COMMENT Foo, "secondColumn" DATE COMMENT Foo Bar)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
@@ -289,8 +293,9 @@ describe('QueryGenerator#createTableQuery', () => {
           'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE COMMENT Foo COMMENT Bar) ENGINE=InnoDB;',
         postgres: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE); COMMENT ON COLUMN "myTable"."myColumn" IS 'Foo COMMENT Bar';`,
         mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE COMMENT Foo);
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Bar', @level0type = N'Schema', @level0name = N'dbo',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [myColumn];`,
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Bar', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Bar', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';`,
         db2: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE COMMENT Foo); -- 'Bar', TableName = "myTable", ColumnName = "myColumn";`,
         ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE COMMENT Foo COMMENT Bar); END`,
         oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE COMMENT Foo COMMENT Bar)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
@@ -308,8 +313,9 @@ describe('QueryGenerator#createTableQuery', () => {
           'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE COMMENT Foo, PRIMARY KEY (`myColumn`)) ENGINE=InnoDB;',
         postgres: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE); COMMENT ON COLUMN "myTable"."myColumn" IS 'Foo PRIMARY KEY';`,
         mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE);
-        EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Foo PRIMARY KEY', @level0type = N'Schema', @level0name = N'dbo',
-        @level1type = N'Table', @level1name = [myTable], @level2type = N'Column', @level2name = [myColumn];`,
+        IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn'))
+        EXEC sys.sp_updateextendedproperty N'MS_Description', N'Foo PRIMARY KEY', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';
+        ELSE EXEC sys.sp_addextendedproperty N'MS_Description', N'Foo PRIMARY KEY', N'SCHEMA', N'dbo', N'TABLE', N'myTable', N'COLUMN', N'myColumn';`,
         sqlite3: 'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE COMMENT Foo PRIMARY KEY);',
         db2: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE); -- 'Foo PRIMARY KEY', TableName = "myTable", ColumnName = "myColumn";`,
         ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE COMMENT Foo, PRIMARY KEY ("myColumn")); END`,
@@ -752,33 +758,40 @@ describe('QueryGenerator#createTableQuery', () => {
       );
     });
 
-    it('with a unique index on a field that is also unique', () => {
-      expectsql(
-        () =>
-          queryGenerator.createTableQuery(
-            'myTable',
-            { myColumn: 'DATE UNIQUE', otherColumn: 'DATE' },
-            // oracle converts unique indexes to unique keys
-            {
-              uniqueKeys: { otherIndex: { fields: ['otherColumn'] } },
-              indexes: [{ unique: true, fields: ['myColumn'], name: 'myIndex' }],
-            } as Parameters<typeof queryGenerator.createTableQuery>[2],
-          ),
-        {
-          default: buildInvalidOptionReceivedError('createTableQuery', dialectName, ['uniqueKeys']),
-          'mariadb mysql':
-            'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE UNIQUE, `otherColumn` DATE, UNIQUE `otherIndex` (`otherColumn`)) ENGINE=InnoDB;',
-          postgres:
-            'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"));',
-          mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE UNIQUE, [otherColumn] DATE, CONSTRAINT [otherIndex] UNIQUE ([otherColumn]));`,
-          snowflake:
-            'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, UNIQUE "otherIndex" ("otherColumn"));',
-          db2: 'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE NOT NULL, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"));',
-          ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn")); END`,
-          oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"), CONSTRAINT "myIndex" UNIQUE ("myColumn"))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
-        },
-      );
-    });
+    for (const [index, constraintName] of [
+      [{ fields: ['myColumn'], name: 'myIndex' }, 'myIndex'],
+      [{ fields: [{ name: 'myColumn' }] }, 'my_table_my_column_unique'],
+    ] as const) {
+      it(`with a unique index on a field that is also unique (${constraintName})`, () => {
+        expectsql(
+          () =>
+            queryGenerator.createTableQuery(
+              'myTable',
+              { myColumn: 'DATE UNIQUE', otherColumn: 'DATE' },
+              // oracle converts unique indexes to unique keys
+              {
+                uniqueKeys: { otherIndex: { fields: ['otherColumn'] } },
+                indexes: [{ unique: true, ...index }],
+              } as Parameters<typeof queryGenerator.createTableQuery>[2],
+            ),
+          {
+            default: buildInvalidOptionReceivedError('createTableQuery', dialectName, [
+              'uniqueKeys',
+            ]),
+            'mariadb mysql':
+              'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` DATE UNIQUE, `otherColumn` DATE, UNIQUE `otherIndex` (`otherColumn`)) ENGINE=InnoDB;',
+            postgres:
+              'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"));',
+            mssql: `IF OBJECT_ID(N'[myTable]', 'U') IS NULL CREATE TABLE [myTable] ([myColumn] DATE UNIQUE, [otherColumn] DATE, CONSTRAINT [otherIndex] UNIQUE ([otherColumn]));`,
+            snowflake:
+              'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, UNIQUE "otherIndex" ("otherColumn"));',
+            db2: 'CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE NOT NULL, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"));',
+            ibmi: `BEGIN DECLARE CONTINUE HANDLER FOR SQLSTATE VALUE '42710' BEGIN END; CREATE TABLE "myTable" ("myColumn" DATE UNIQUE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn")); END`,
+            oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "myTable" ("myColumn" DATE, "otherColumn" DATE, CONSTRAINT "otherIndex" UNIQUE ("otherColumn"), CONSTRAINT "${constraintName}" UNIQUE ("myColumn"))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
+          },
+        );
+      });
+    }
 
     it('with primary key fields', () => {
       expectsql(

@@ -36,7 +36,7 @@ import { Value } from './expression-builders/value';
 import { Where, where } from './expression-builders/where.js';
 import { importModels } from './import-models.js';
 import { Model } from './model';
-import { setTransactionFromCls } from './model-internals.js';
+import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
 import { ManualOnDelete } from './model-repository.types.js';
 import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
@@ -391,9 +391,12 @@ Use Sequelize#query if you wish to use replacements.`);
 
         return await query.run(sql, bindParameters);
       } finally {
-        await this.hooks.runAsync('afterQuery', options, query);
-        if (!options.transaction && !options.connection) {
-          this.pool.release(connection);
+        try {
+          await this.hooks.runAsync('afterQuery', options, query);
+        } finally {
+          if (!options.transaction && !options.connection) {
+            this.pool.release(connection);
+          }
         }
       }
     }, retryOptions);
@@ -461,7 +464,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @param {string} [options.schema='public'] The schema that the tables should be created in. This can be overridden for each table in sequelize.define
    * @param {string} [options.searchPath=DEFAULT] An optional parameter to specify the schema search_path (Postgres only)
    * @param {boolean} [options.hooks=true] If hooks is true then beforeSync, afterSync, beforeBulkSync, afterBulkSync hooks will be called
-   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model. Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not) requires this option, or a migration.
    * @param {boolean} [options.alter.drop=true] Prevents any drop statements while altering a table when set to `false`
    *
    * @returns {Promise}
@@ -570,6 +573,8 @@ Use Sequelize#query if you wish to use replacements.`);
    * @returns {Promise}
    */
   async drop(options) {
+    const tableNames = Array.from(this.models, model => getTableNameWithSyncSchema(model, options));
+
     // if 'cascade' is specified, we don't have to worry about cyclic dependencies.
     if (options && options.cascade) {
       for (const model of this.models) {
@@ -602,15 +607,20 @@ Use Sequelize#query if you wish to use replacements.`);
     }
 
     // has cyclic dependency: we first remove each foreign key, then delete each model.
-    for (const model of this.models) {
-      const foreignKeys = await this.queryInterface.showConstraints(model, {
+    // The foreign key lookup must target the same schema as the drop itself (#18423).
+    for (const tableName of tableNames) {
+      const foreignKeys = await this.queryInterface.showConstraints(tableName, {
         ...options,
         constraintType: 'FOREIGN KEY',
       });
 
       await Promise.all(
         foreignKeys.map(foreignKey => {
-          return this.queryInterface.removeConstraint(model, foreignKey.constraintName, options);
+          return this.queryInterface.removeConstraint(
+            tableName,
+            foreignKey.constraintName,
+            options,
+          );
         }),
       );
     }

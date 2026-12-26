@@ -177,6 +177,44 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
     });
   });
 
+  describe('transaction hooks', () => {
+    beforeEach(async () => {
+      await vars.User.truncate();
+    });
+
+    it('does not run afterCommit hooks in the context of the committed transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await vars.clsSequelize.transaction(async transaction => {
+        transaction.afterCommit(async () => {
+          transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+          await vars.User.create({ name: 'created in afterCommit' });
+        });
+      });
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
+    });
+
+    it('does not run afterRollback hooks in the context of the rolled back transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await expect(
+        vars.clsSequelize.transaction(async transaction => {
+          transaction.afterRollback(async () => {
+            transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+            await vars.User.create({ name: 'created in afterRollback' });
+          });
+
+          throw new Error('rollback requested');
+        }),
+      ).to.be.rejectedWith('rollback requested');
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
+    });
+  });
+
   it('promises returned by sequelize.query are correctly patched', async () => {
     const { dummyTable } = sequelize.dialect.supports.select;
 

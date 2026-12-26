@@ -4,6 +4,7 @@ import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-r
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import each from 'lodash/each';
 import isPlainObject from 'lodash/isPlainObject';
+import semver from 'semver';
 import { MariaDbQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
@@ -140,17 +141,27 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
+    // MariaDB < 10.5.2 does not have RENAME COLUMN
+    const databaseVersion = this.dialect.sequelize.getDatabaseVersionIfExist();
+    const supportsRenameColumn = databaseVersion == null || semver.gte(databaseVersion, '10.5.2');
+
     const attrString = [];
 
     for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+      if (supportsRenameColumn) {
+        attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
+      } else {
+        const definition = attributes[attrName];
+        attrString.push(
+          `${this.quoteIdentifier(attrBefore)} ${this.quoteIdentifier(attrName)} ${definition}`,
+        );
+      }
     }
 
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),
-      'CHANGE',
+      supportsRenameColumn ? 'RENAME COLUMN' : 'CHANGE',
       attrString.join(', '),
       ';',
     ]);

@@ -30,6 +30,40 @@ if (dialect.startsWith('postgres')) {
       });
     });
 
+    describe('createFunction()', () => {
+      it('wraps a plpgsql body in BEGIN ... END', function () {
+        const queryGenerator = new QueryGenerator(this.sequelize.dialect);
+
+        expect(
+          queryGenerator.createFunction(
+            'my_func',
+            [{ type: 'integer', name: 'x' }],
+            'integer',
+            'plpgsql',
+            'return x;',
+          ),
+        ).to.equal(
+          `CREATE FUNCTION my_func(x integer) RETURNS integer AS $func$  BEGIN return x; END; $func$ language 'plpgsql';`,
+        );
+      });
+
+      it('does not wrap a sql body in BEGIN ... END and emits the language in lowercase', function () {
+        const queryGenerator = new QueryGenerator(this.sequelize.dialect);
+
+        expect(
+          queryGenerator.createFunction(
+            'my_func',
+            [{ type: 'integer', name: 'x' }],
+            'integer',
+            'SQL',
+            'select x;',
+          ),
+        ).to.equal(
+          `CREATE FUNCTION my_func(x integer) RETURNS integer AS $func$  select x; $func$ language 'sql';`,
+        );
+      });
+    });
+
     const suites = {
       changeColumnQuery: [
         {
