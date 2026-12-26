@@ -96,6 +96,7 @@ function mapBindParametersAndReplacements(
     if (isCommentBlock) {
       if (char === '*' && sqlString[i + 1] === '/') {
         isCommentBlock = false;
+        i++;
       }
 
       continue;
@@ -129,6 +130,16 @@ function mapBindParametersAndReplacements(
     }
 
     if (char === '-' && sqlString.slice(i, i + 3) === '-- ') {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (
+      char === '/' &&
+      sqlString[i + 1] === '/' &&
+      dialect.supports.doubleSlashComments &&
+      !isPartOfUrl(sqlString, i)
+    ) {
       isSingleLineComment = true;
       continue;
     }
@@ -306,6 +317,23 @@ function escapeValueWithBackCompat(
 
 function canPrecedeNewToken(char: string | undefined): boolean {
   return char === undefined || /[\s([>,=]/.test(char);
+}
+
+/**
+ * In dialects where "//" starts a comment, it does not start one inside an unquoted URL,
+ * such as in the Snowflake statement `PUT file:///tmp/data.csv @stage`.
+ * This is the rule Snowflake's own statement splitter uses: no comment in a token that includes "://".
+ *
+ * @param sqlString
+ * @param slashIndex The index of the first slash of the "//"
+ */
+function isPartOfUrl(sqlString: string, slashIndex: number): boolean {
+  let tokenStart = slashIndex;
+  while (tokenStart > 0 && /\S/.test(sqlString[tokenStart - 1])) {
+    tokenStart--;
+  }
+
+  return sqlString.slice(tokenStart, slashIndex + 2).includes('://');
 }
 
 /**

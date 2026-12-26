@@ -83,9 +83,14 @@ export function cloneDeep<T>(obj: T, onlyPlain?: boolean): T {
       return elem;
     }
 
-    // Preserve special data-types like `fn` across clones. _.get() is used for checking up the prototype chain
+    // Preserve special data-types like `fn` across clones
     if (elem && typeof elem.clone === 'function') {
-      return elem.clone();
+      return elem.clone() ?? elem;
+    }
+
+    // Return other functions (such as model classes) by reference: lodash would turn a top-level function into a plain object
+    if (typeof elem === 'function') {
+      return elem;
     }
   });
 }
