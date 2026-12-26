@@ -87,15 +87,13 @@ export class MySqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
   }
 
   truncateTableQuery(tableName: TableOrModel, options?: TruncateTableQueryOptions) {
-    if (options) {
-      rejectInvalidOptions(
-        'truncateTableQuery',
-        this.dialect,
-        TRUNCATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'truncateTableQuery',
+      this.dialect,
+      TRUNCATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     return `TRUNCATE ${this.quoteTable(tableName)}`;
   }
@@ -149,15 +147,13 @@ export class MySqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
     indexNameOrAttributes: string | string[],
     options?: RemoveIndexQueryOptions,
   ) {
-    if (options) {
-      rejectInvalidOptions(
-        'removeIndexQuery',
-        this.dialect,
-        REMOVE_INDEX_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'removeIndexQuery',
+      this.dialect,
+      REMOVE_INDEX_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     let indexName: string;
     if (Array.isArray(indexNameOrAttributes)) {
@@ -202,10 +198,17 @@ export class MySqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
   attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
     const attribute = normalizeAttributeToSqlColumn(column);
 
-    let template = attributeTypeToSql(attribute.type);
+    const sqlType = attributeTypeToSql(attribute.type);
+    let template = sqlType;
 
     if (attribute.allowNull === false) {
       template += ' NOT NULL';
+    } else if (
+      attribute.allowNull === true &&
+      !attribute.primaryKey &&
+      !sqlType.includes('PRIMARY KEY')
+    ) {
+      template += ' NULL';
     }
 
     if (attribute.autoIncrement) {
@@ -223,6 +226,7 @@ export class MySqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
     }
 
     if (attribute.unique === true) {
+      this.#internals.assertTypeCanBeUnique(attribute.field, sqlType);
       template += ' UNIQUE';
     }
 

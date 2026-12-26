@@ -363,32 +363,38 @@ export class WhereSqlBuilder {
     rightDataType: NormalizedDataType | undefined,
     options: FormatWhereOptions,
   ): string {
-    const rightEscapeOptions = { ...options, type: rightDataType ?? leftDataType };
-    const leftEscapeOptions = { ...options, type: leftDataType ?? rightDataType };
+    const rightEscapeOptions = {
+      ...options,
+      type: this.#getEscapeType(right, rightDataType, leftDataType),
+    };
+    const leftEscapeOptions = {
+      ...options,
+      type: this.#getEscapeType(left, leftDataType, rightDataType),
+    };
 
-    let rightSql: string;
-    if (right instanceof Literal) {
-      rightSql = this.#queryGenerator.escape(right, rightEscapeOptions);
-    } else if (Array.isArray(right)) {
-      if (right.length === 0) {
-        // NOT IN () does not exist in SQL, so we need to return a condition that is:
-        // - always false if the operator is IN
-        // - always true if the operator is NOT IN
-        if (operator === Op.notIn) {
-          return '1 = 1';
-        }
-
-        rightSql = '(NULL)';
-      } else {
-        rightSql = this.#queryGenerator.escapeList(right, rightEscapeOptions);
-      }
-    } else {
+    if (!(right instanceof Literal) && !Array.isArray(right)) {
       throw new TypeError(
         'Operators Op.in and Op.notIn must be called with an array of values, or a literal',
       );
     }
 
+    // NOT IN () does not exist in SQL, so we need to return a condition that is:
+    // - always false if the operator is IN
+    // - always true if the operator is NOT IN
+    if (Array.isArray(right) && right.length === 0 && operator === Op.notIn) {
+      return '1 = 1';
+    }
+
     const leftSql = this.#queryGenerator.escape(left, leftEscapeOptions);
+
+    let rightSql: string;
+    if (right instanceof Literal) {
+      rightSql = this.#queryGenerator.escape(right, rightEscapeOptions);
+    } else if (right.length === 0) {
+      rightSql = '(NULL)';
+    } else {
+      rightSql = `(${this.#escapeEach(right, rightDataType, leftDataType, options).join(', ')})`;
+    }
 
     return `${leftSql} ${this.#operatorMap[operator]} ${rightSql}`;
   }
@@ -436,8 +442,14 @@ export class WhereSqlBuilder {
     rightDataType: NormalizedDataType | undefined,
     options: FormatWhereOptions,
   ): string {
-    const rightEscapeOptions = { ...options, type: rightDataType ?? leftDataType };
-    const leftEscapeOptions = { ...options, type: leftDataType ?? rightDataType };
+    const rightEscapeOptions = {
+      ...options,
+      type: this.#getEscapeType(right, rightDataType, leftDataType),
+    };
+    const leftEscapeOptions = {
+      ...options,
+      type: this.#getEscapeType(left, leftDataType, rightDataType),
+    };
 
     const leftSql = this.#queryGenerator.escape(left, leftEscapeOptions);
 
@@ -445,7 +457,8 @@ export class WhereSqlBuilder {
     if (right instanceof BaseSqlExpression) {
       rightSql = this.#queryGenerator.escape(right, rightEscapeOptions);
     } else if (Array.isArray(right) && right.length === 2) {
-      rightSql = `${this.#queryGenerator.escape(right[0], rightEscapeOptions)} AND ${this.#queryGenerator.escape(right[1], rightEscapeOptions)}`;
+      const [from, to] = this.#escapeEach(right, rightDataType, leftDataType, options);
+      rightSql = `${from} AND ${to}`;
     } else {
       throw new Error(
         'Operators Op.between and Op.notBetween must be used with an array of two values, or a literal.',
@@ -468,7 +481,12 @@ export class WhereSqlBuilder {
     // - RANGE<VALUE> Op.contains VALUE
     // - ARRAY<VALUE> Op.contains ARRAY<VALUE>
     // When the left operand is a range RANGE, we must be able to serialize the right operand as either a RANGE or a VALUE.
-    if (!rightDataType && leftDataType instanceof DataTypes.RANGE && !Array.isArray(right)) {
+    if (
+      !rightDataType &&
+      leftDataType instanceof DataTypes.RANGE &&
+      !Array.isArray(right) &&
+      !(right instanceof Literal)
+    ) {
       // This serializes the right operand as a VALUE
       return this.formatBinaryOperation(
         left,
@@ -683,7 +701,7 @@ export class WhereSqlBuilder {
       leftDataType,
       operator,
       new Literal(literalBuilder),
-      rightDataType,
+      this.#getEscapeType(right, rightDataType, leftDataType),
       options,
     );
   }
@@ -749,46 +767,56 @@ export class WhereSqlBuilder {
 
     const leftSql = this.#queryGenerator.escape(left, {
       ...options,
-      type: leftDataType ?? rightDataType,
+      type: this.#getEscapeType(left, leftDataType, rightDataType),
     });
     const rightSql =
-      this.#formatOpAnyAll(right, rightDataType ?? leftDataType) ||
+      this.#formatOpAnyAll(right, rightDataType, leftDataType) ||
       this.#queryGenerator.escape(right, {
         ...options,
-        type: rightDataType ?? leftDataType,
+        type: this.#getEscapeType(right, rightDataType, leftDataType),
       });
 
     return `${wrapAmbiguousWhere(left, leftSql)} ${this.#operatorMap[operator]} ${wrapAmbiguousWhere(right, rightSql)}`;
   }
 
-  #formatOpAnyAll(value: unknown, type: NormalizedDataType | undefined): string {
+  #formatOpAnyAll(
+    value: unknown,
+    valueDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+  ): string {
     if (!isPlainObject(value)) {
       return '';
     }
 
     if (Op.any in value) {
-      return `ANY (${this.#formatOpValues(value[Op.any], type)})`;
+      return `ANY (${this.#formatOpValues(value[Op.any], valueDataType, otherOperandDataType)})`;
     }
 
     if (Op.all in value) {
-      return `ALL (${this.#formatOpValues(value[Op.all], type)})`;
+      return `ALL (${this.#formatOpValues(value[Op.all], valueDataType, otherOperandDataType)})`;
     }
 
     return '';
   }
 
-  #formatOpValues(value: unknown, type: NormalizedDataType | undefined): string {
+  #formatOpValues(
+    value: unknown,
+    valueDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+  ): string {
     if (isPlainObject(value) && Op.values in value) {
-      const options = { type };
-
       const operand: unknown[] = Array.isArray(value[Op.values])
         ? (value[Op.values] as unknown[])
         : [value[Op.values]];
 
-      const valueSql = operand.map(v => `(${this.#queryGenerator.escape(v, options)})`).join(', ');
+      const valueSql = this.#escapeEach(operand, valueDataType, otherOperandDataType, EMPTY_OBJECT)
+        .map(v => `(${v})`)
+        .join(', ');
 
       return `VALUES ${valueSql}`;
     }
+
+    const type = this.#getEscapeType(value, valueDataType, otherOperandDataType);
 
     return this.#queryGenerator.escape(value, { type: type && new DataTypes.ARRAY(type) });
   }
@@ -826,7 +854,7 @@ export class WhereSqlBuilder {
       return handlePart(
         this.#wrapSimpleJsonPath(leftOperand, parentJsonPath),
         undefined,
-        whereValue as Expression,
+        whereValue,
       );
     }
 
@@ -951,6 +979,32 @@ export class WhereSqlBuilder {
     }
 
     return operand;
+  }
+
+  #getEscapeType(
+    operand: Expression,
+    operandDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+  ): NormalizedDataType | undefined {
+    if (operandDataType || operand instanceof Literal) {
+      return operandDataType;
+    }
+
+    return otherOperandDataType;
+  }
+
+  #escapeEach(
+    values: readonly unknown[],
+    valuesDataType: NormalizedDataType | undefined,
+    otherOperandDataType: NormalizedDataType | undefined,
+    options: FormatWhereOptions,
+  ): string[] {
+    return values.map(value =>
+      this.#queryGenerator.escape(value, {
+        ...options,
+        type: this.#getEscapeType(value, valuesDataType, otherOperandDataType),
+      }),
+    );
   }
 
   #getOperandType(

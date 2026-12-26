@@ -1,4 +1,4 @@
-import { isNotNullish } from '@sequelize/utils';
+import { isAnyObject, isNotNullish } from '@sequelize/utils';
 import isEmpty from 'lodash/isEmpty';
 import assert from 'node:assert';
 import type { ConstraintChecking } from '../deferrable';
@@ -6,7 +6,7 @@ import { Deferrable } from '../deferrable';
 import { QueryTypes } from '../enums';
 import { BaseError } from '../errors';
 import { setTransactionFromCls } from '../model-internals.js';
-import type { QueryRawOptions, QueryRawOptionsWithType, Sequelize } from '../sequelize';
+import type { QueryRawOptions, Sequelize } from '../sequelize';
 import { COMPLETES_TRANSACTION, Transaction } from '../transaction';
 import { isErrorWithStringCode } from '../utils/check.js';
 import {
@@ -50,6 +50,28 @@ import type {
   ShowConstraintsOptions,
   StartTransactionOptions,
 } from './query-interface.types';
+
+const BULK_DELETE_OPTIONS: Record<keyof QiBulkDeleteOptions, true> = {
+  [COMPLETES_TRANSACTION]: true,
+  benchmark: true,
+  bind: true,
+  connection: true,
+  fieldMap: true,
+  instance: true,
+  limit: true,
+  logQueryParameters: true,
+  logging: true,
+  mapToModel: true,
+  nest: true,
+  offset: true,
+  plain: true,
+  replacements: true,
+  retry: true,
+  supportsSearchPath: true,
+  transaction: true,
+  useMaster: true,
+  where: true,
+};
 
 export type WithoutForeignKeyChecksCallback<T> = (connection: AbstractConnection) => Promise<T>;
 
@@ -258,23 +280,28 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
       dropOptions.cascade = true;
     }
 
-    // Remove all the foreign keys first in a loop to avoid deadlocks and timeouts
-    for (const tableName of tableNames) {
-      // eslint-disable-next-line no-await-in-loop
-      const foreignKeys = await this.showConstraints(tableName, {
-        ...options,
-        constraintType: 'FOREIGN KEY',
-      });
-
-      if (this.sequelize.dialect.supports.dropTable.concurrentDropConstraints) {
+    // Remove all the foreign keys first in a loop to avoid deadlocks and timeouts.
+    // Not needed with "cascade", which already drops the foreign keys that reference the dropped table.
+    if (!dropOptions.cascade) {
+      for (const tableName of tableNames) {
         // eslint-disable-next-line no-await-in-loop
-        await Promise.all(
-          foreignKeys.map(async fk => this.removeConstraint(tableName, fk.constraintName, options)),
-        );
-      } else {
-        for (const fk of foreignKeys) {
+        const foreignKeys = await this.showConstraints(tableName, {
+          ...options,
+          constraintType: 'FOREIGN KEY',
+        });
+
+        if (this.sequelize.dialect.supports.dropTable.concurrentDropConstraints) {
           // eslint-disable-next-line no-await-in-loop
-          await this.removeConstraint(tableName, fk.constraintName, options);
+          await Promise.all(
+            foreignKeys.map(async fk =>
+              this.removeConstraint(tableName, fk.constraintName, options),
+            ),
+          );
+        } else {
+          for (const fk of foreignKeys) {
+            // eslint-disable-next-line no-await-in-loop
+            await this.removeConstraint(tableName, fk.constraintName, options);
+          }
         }
       }
     }
@@ -389,14 +416,8 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
       }
     }
 
-    const sql = this.queryGenerator.describeTableQuery(table);
-    const queryOptions: QueryRawOptionsWithType<QueryTypes.DESCRIBE> = {
-      ...options,
-      type: QueryTypes.DESCRIBE,
-    };
-
     try {
-      const data = await this.sequelize.queryRaw(sql, queryOptions);
+      const data = await this.#internalQueryInterface.describeTableRaw(table, options);
       /*
        * If no data is returned from the query, then the table name may be wrong.
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
@@ -597,12 +618,10 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
     tableName: TableOrModel,
     options?: ShowConstraintsOptions,
   ): Promise<ConstraintDescription[]> {
-    const sql = this.queryGenerator.showConstraintsQuery(tableName, options);
-    const rawConstraints = await this.sequelize.queryRaw(sql, {
-      ...options,
-      raw: true,
-      type: QueryTypes.SHOWCONSTRAINTS,
-    });
+    const rawConstraints = await this.#internalQueryInterface.showConstraintsRaw(
+      tableName,
+      options,
+    );
     const constraintMap = new Map<string, ConstraintDescription>();
     for (const {
       columnNames,
@@ -943,12 +962,31 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
   }
 
   /**
-   * Deletes records from a table
+   * Deletes records from a table.
+   * All records are deleted if the `where` option is not specified.
    *
    * @param tableOrModel
    * @param options
    */
   async bulkDelete(tableOrModel: TableOrModel, options?: QiBulkDeleteOptions): Promise<number> {
+    if (arguments.length > 2 || (options !== undefined && !isAnyObject(options))) {
+      throw new TypeError(
+        'QueryInterface#bulkDelete expects a table and an options object. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).',
+      );
+    }
+
+    if (options && !options.where) {
+      const unknownOptions = Reflect.ownKeys(options).filter(
+        key => !Object.hasOwn(BULK_DELETE_OPTIONS, key),
+      );
+
+      if (unknownOptions.length > 0) {
+        throw new TypeError(
+          `QueryInterface#bulkDelete received unknown options without a "where" option: ${unknownOptions.map(String).join(', ')}. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).`,
+        );
+      }
+    }
+
     const bulkDeleteOptions = { ...options };
     const sql = this.queryGenerator.bulkDeleteQuery(tableOrModel, bulkDeleteOptions);
     // unlike bind, replacements are handled by QueryGenerator, not QueryRaw

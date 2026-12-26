@@ -95,15 +95,13 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
   }
 
   addColumnQuery(table, key, dataType, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'addColumnQuery',
-        this.dialect,
-        ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'addColumnQuery',
+      this.dialect,
+      ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     const column = isPlainObject(dataType) ? dataType : { type: dataType };
 
@@ -154,14 +152,13 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
     const attrString = [];
 
     for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+      attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
     }
 
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),
-      'CHANGE',
+      'RENAME COLUMN',
       attrString.join(', '),
       ';',
     ]);
