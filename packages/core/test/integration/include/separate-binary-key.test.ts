@@ -27,7 +27,7 @@ describe('separate include on a binary key', () => {
 
   const vars = beforeAll2(async () => {
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @PrimaryKey
       declare id: Buffer;
 
@@ -46,7 +46,7 @@ describe('separate include on a binary key', () => {
       @NotNull
       declare title: string;
 
-      @Attribute(binaryKeyType)
+      @Attribute({ type: binaryKeyType })
       @NotNull
       declare userId: Buffer;
     }
