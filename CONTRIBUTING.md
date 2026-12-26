@@ -124,31 +124,32 @@ Once installed, run the `yarn build` command to build the project.
 
 #### 2.2 Running commands
 
-Sequelize is a monorepo and uses `lerna` to run scripts in each of the packages. The syntax for the commands is: `yarn lerna run` followed by the script name. For example:
+Sequelize is a monorepo and uses [Nx](https://nx.dev/) to run scripts in each of the packages. To run a script in every package that has it, use `yarn nx run-many -t` followed by the script name. For example:
 
 ```
-yarn lerna run test-unit
+yarn nx run-many -t test-unit
 ```
 
-By default, the `yarn lerna run` command will run the script in all packages which have a matching script. By appending `--scope=package_name` to the command (where `package_name` is the name of the package you want to run the script on) you can select a specific package to run the script on. For example:
+To run a script in a single package, use `yarn nx run` followed by the package name and the script name, separated by a colon. For example:
 
 ```
-yarn lerna run test-unit --scope=@sequelize/core
+yarn nx run @sequelize/core:test-unit
 ```
 
-Lerna caching is enabled and the following commands:
+Nx caching is enabled for the following commands:
 
 - `yarn build`
 - `yarn test-typings`
 - `yarn test-unit`
 
-Currently the caching is configured to watch the `src` folder and `package.json` and `tsconfig.json` files in each package for production changes and all files in each package for default changes.
+The output of these commands is loaded from the cache, instead of running the command again, until one of these changes:
 
-This means that running the `yarn build` command and not making changes to the production files (see above), the output of the commands loaded from cache rather than the command executing. When running `yarn test-typings` or `yarn test-unit`, any changes in the package folder will cause command to run rather than the results loaded from cache.
+- `yarn build`: the `src` folder, `package.json` or `tsconfig.json` of the package or its dependencies, `build-packages.mjs` or `tsconfig-preset.json`.
+- `yarn test-typings` and `yarn test-unit`: any file in the package, or the production files of its dependencies. For `@sequelize/core`, this includes the source of every package, because its tests use all dialects.
 
-If you run into any issues with the cache, running the command `yarn dlx nx reset` will reset the cache.
+If you run into any issues with the cache, running the command `yarn nx reset` will reset the cache.
 
-For more information about using `lerna` commands, use the [Lerna Documentation](https://lerna.js.org/docs/api-reference/commands).
+For more information about using `nx` commands, see the [Nx documentation](https://nx.dev/docs/reference/nx-commands).
 
 ### 3. Prepare local databases to run tests
 
@@ -189,20 +190,20 @@ You will have to manually install and configure each of database engines you wan
 Before starting any work, try to run the tests locally in order to be sure your setup is fine. Start by running the SQLite tests:
 
 ```
-yarn lerna run test-sqlite3
+yarn nx run @sequelize/core:test-sqlite3
 ```
 
 Then, if you want to run tests for another dialect, assuming you've set it up as written on section 3, run the corresponding command:
 
-- `yarn lerna run test-mysql`
-- `yarn lerna run test-mariadb`
-- `yarn lerna run test-postgres`
-- `yarn lerna run test-mssql`
-- `yarn lerna run test-db2`
+- `yarn nx run @sequelize/core:test-mysql`
+- `yarn nx run @sequelize/core:test-mariadb`
+- `yarn nx run @sequelize/core:test-postgres`
+- `yarn nx run @sequelize/core:test-mssql`
+- `yarn nx run @sequelize/core:test-db2`
 
 There are also the `test-unit-*` and `test-integration-*` sets of scripts (for example, `test-integration-postgres`).
 
-_Note:_ when running these test, you will need to run `yarn build` after you have made changes to the source code for these changes to affect the tests. The `yarn lerna run test-{dialect}` command does this for you.
+_Note:_ when running these test, you will need to run `yarn build` after you have made changes to the source code for these changes to affect the tests. The `yarn nx run @sequelize/core:test-{dialect}` command does this for you.
 
 #### 4.1. Running only some tests
 

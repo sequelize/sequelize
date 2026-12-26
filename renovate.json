@@ -32,8 +32,8 @@
       "matchPackageNames": ["@inquirer/*"]
     },
     {
-      "groupName": "lerna and nx",
-      "matchPackageNames": ["lerna", "nx"]
+      "groupName": "nx",
+      "matchPackageNames": ["nx", "@nx/*"]
     },
     {
       "groupName": "oclif",

@@ -103,43 +103,43 @@ jobs:
       - name: ESM / CJS export equivalence
         run: yarn test-unit-esm
       - name: Unit tests (validator.js)
-        run: yarn lerna run test-unit --scope=@sequelize/validator.js
+        run: yarn nx run @sequelize/validator.js:test-unit
       - name: Unit tests (utils)
-        run: yarn lerna run test-unit --scope=@sequelize/utils
+        run: yarn nx run @sequelize/utils:test-unit
       - name: Unit tests (core - mariadb)
-        run: yarn lerna run test-unit-mariadb --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mariadb
       - name: Unit tests (mariadb package)
-        run: yarn lerna run test-unit --scope=@sequelize/mariadb
+        run: yarn nx run @sequelize/mariadb:test-unit
       - name: Unit tests (core - mysql)
-        run: yarn lerna run test-unit-mysql --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mysql
       - name: Unit tests (mysql package)
-        run: yarn lerna run test-unit --scope=@sequelize/mysql
+        run: yarn nx run @sequelize/mysql:test-unit
       - name: Unit tests (core - postgres)
-        run: yarn lerna run test-unit-postgres --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-postgres
       - name: Unit tests (postgres package)
-        run: yarn lerna run test-unit --scope=@sequelize/postgres
+        run: yarn nx run @sequelize/postgres:test-unit
       - name: Unit tests (core - sqlite3)
-        run: yarn lerna run test-unit-sqlite3 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-sqlite3
       - name: Unit tests (sqlite3 package)
-        run: yarn lerna run test-unit --scope=@sequelize/sqlite3
+        run: yarn nx run @sequelize/sqlite3:test-unit
       - name: Unit tests (core - mssql)
-        run: yarn lerna run test-unit-mssql --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mssql
       - name: Unit tests (mssql package)
-        run: yarn lerna run test-unit --scope=@sequelize/mssql
+        run: yarn nx run @sequelize/mssql:test-unit
       - name: Unit tests (core - db2)
-        run: yarn lerna run test-unit-db2 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-db2
       - name: Unit tests (db2 package)
-        run: yarn lerna run test-unit --scope=@sequelize/db2
+        run: yarn nx run @sequelize/db2:test-unit
       - name: Unit tests (core - ibmi)
-        run: yarn lerna run test-unit-ibmi --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-ibmi
       - name: Unit tests (core - snowflake)
-        run: yarn lerna run test-unit-snowflake --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-snowflake
       - name: Unit tests (core - oracle)
-        run: yarn lerna run test-unit-oracle --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-oracle
       - name: Unit tests (oracle package)
-        run: yarn lerna run test-unit --scope=@sequelize/oracle
+        run: yarn nx run @sequelize/oracle:test-unit
       - name: Unit tests (cli)
-        run: yarn lerna run test-unit --scope=@sequelize/cli
+        run: yarn nx run @sequelize/cli:test-unit
       - name: SQLite SSCCE
         run: yarn sscce-sqlite3
   test-win:
@@ -163,13 +163,13 @@ jobs:
       - name: Build sequelize
         run: yarn build
       - name: Unit tests
-        run: yarn lerna run test-unit
+        run: yarn nx run-many -t test-unit
       - name: SSCCE
         run: yarn sscce-sqlite3
       - name: Integration tests (sqlite3)
-        run: yarn lerna run test-integration-sqlite3 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration-sqlite3
       - name: Smoke tests (sqlite3)
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
         env:
           DIALECT: sqlite3
   docs:
@@ -247,9 +247,9 @@ jobs:
       - name: Provide libxml2.so.2 for the Db2 driver
         run: ./dev/db2/provide-libxml2.sh
       - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
   test-postgres:
     strategy:
       fail-fast: false
@@ -306,9 +306,9 @@ jobs:
         if: matrix.native
       - run: yarn start-postgres-${{ matrix.postgres-version }}
       - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
   test-oldest-latest:
     strategy:
       fail-fast: false
@@ -345,9 +345,9 @@ jobs:
         run: ./dev/db2/provide-libxml2.sh
       - run: yarn start-${{ matrix.dialect }}-${{ matrix.database-version }}
       - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
   ci-result:
     # Renovate branches are tested by the "push" run. The other run must not report the same check name.
     name: ${{ github.event.pull_request.user.login == 'renovate[bot]' && 'CI result (see push run)' || 'CI result' }}
@@ -396,7 +396,7 @@ jobs:
           # We need the entire history to generate the changelog properly
           fetch-depth: 0
           # The credentials used for checkout are persisted
-          # Lerna will use the same credentials later for "git push".
+          # nx release will use the same credentials later for "git push".
           # This must be done using the Sequelize bot.
           token: '${{ steps.generate-token.outputs.token }}'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
