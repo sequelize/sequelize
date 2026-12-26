@@ -206,10 +206,17 @@ export class MariaDbQueryGeneratorTypeScript extends AbstractQueryGenerator {
   attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
     const attribute = normalizeAttributeToSqlColumn(column);
 
-    let template = attributeTypeToSql(attribute.type);
+    const sqlType = attributeTypeToSql(attribute.type);
+    let template = sqlType;
 
     if (attribute.allowNull === false) {
       template += ' NOT NULL';
+    } else if (
+      attribute.allowNull === true &&
+      !attribute.primaryKey &&
+      !sqlType.includes('PRIMARY KEY')
+    ) {
+      template += ' NULL';
     }
 
     if (attribute.autoIncrement) {

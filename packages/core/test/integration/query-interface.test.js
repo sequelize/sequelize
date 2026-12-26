@@ -1,12 +1,13 @@
 'use strict';
 
 const uniq = require('lodash/uniq');
+const semver = require('semver');
 
 const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes } = require('@sequelize/core');
+const { DataTypes, QueryTypes } = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -280,6 +281,69 @@ describe('QueryInterface', () => {
           this.queryInterface.renameColumn('_Users', 'email', 'pseudo'),
         ).to.be.rejectedWith("Table _Users doesn't have the column email");
       });
+
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
+        describe('column definition', () => {
+          beforeEach(function () {
+            if (
+              dialectName === 'mariadb' &&
+              semver.lt(this.sequelize.getDatabaseVersion(), '10.5.2')
+            ) {
+              this.skip();
+            }
+          });
+
+          it('preserves generated columns when renaming them', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `generated_users` (' +
+                '`first_name` VARCHAR(255), ' +
+                '`last_name` VARCHAR(255), ' +
+                "`full_name` VARCHAR(511) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED, " +
+                '`initials` VARCHAR(2) GENERATED ALWAYS AS (CONCAT(LEFT(`first_name`, 1), LEFT(`last_name`, 1))) VIRTUAL' +
+                ')',
+            );
+
+            try {
+              await this.queryInterface.renameColumn(
+                'generated_users',
+                'full_name',
+                'display_name',
+              );
+              await this.queryInterface.renameColumn('generated_users', 'initials', 'monogram');
+
+              const columns = await this.sequelize.queryRaw(
+                'SELECT COLUMN_NAME AS columnName, EXTRA AS extra, ' +
+                  'GENERATION_EXPRESSION AS generationExpression ' +
+                  'FROM INFORMATION_SCHEMA.COLUMNS ' +
+                  "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'generated_users' " +
+                  "AND COLUMN_NAME IN ('display_name', 'monogram') " +
+                  'ORDER BY COLUMN_NAME',
+                { type: QueryTypes.SELECT },
+              );
+
+              expect(columns).to.have.lengthOf(2);
+              const [displayName, monogram] = columns;
+              expect(displayName.extra).to.include('STORED GENERATED');
+              expect(displayName.generationExpression).to.not.be.empty;
+              expect(monogram.extra).to.include('VIRTUAL GENERATED');
+              expect(monogram.generationExpression).to.not.be.empty;
+            } finally {
+              await this.queryInterface.dropTable('generated_users');
+            }
+          });
+
+          it('renames a column with a CURRENT_TIMESTAMP default', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `_Users` (`username` VARCHAR(255), `registeredAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+            );
+            await this.queryInterface.renameColumn('_Users', 'registeredAt', 'joinedAt');
+            await this.queryInterface.insert(null, '_Users', { username: 'swen' });
+
+            const [user] = await this.queryInterface.select(null, '_Users', {});
+            expect(new Date(user.joinedAt).getFullYear()).to.be.greaterThan(2000);
+          });
+        });
+      }
     });
   }
 
@@ -356,6 +420,20 @@ describe('QueryInterface', () => {
           schema: 'archive',
         });
         expect(table).to.have.property('level_id');
+      });
+    }
+
+    // TIMESTAMP is a synonym of ROWVERSION in SQL Server
+    if (dialectName !== 'mssql') {
+      it('allows inserting NULL in a nullable TIMESTAMP column', async function () {
+        await this.queryInterface.addColumn('users', 'verifiedAt', {
+          type: 'TIMESTAMP',
+          allowNull: true,
+        });
+        await this.queryInterface.insert(null, 'users', { verifiedAt: null });
+
+        const [user] = await this.queryInterface.select(null, 'users', {});
+        expect(user.verifiedAt).to.equal(null);
       });
     }
 
