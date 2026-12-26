@@ -14,6 +14,7 @@ import each from 'lodash/each';
 import forOwn from 'lodash/forOwn';
 import isPlainObject from 'lodash/isPlainObject';
 import isString from 'lodash/isString';
+import uniq from 'lodash/uniq';
 import { MsSqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 /* istanbul ignore next */
@@ -157,11 +158,16 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
   }
 
   commentTemplate(comment, table, column) {
-    const tableDetails = this.extractTableDetails(table);
-    const tableName = tableDetails.tableName;
-    const tableSchema = tableDetails.schema;
+    const { schema, tableName } = this.extractTableDetails(table);
+    const levels = `N'SCHEMA', ${this.escape(schema)}, N'TABLE', ${this.escape(tableName)}, N'COLUMN', ${this.escape(column)}`;
+    const property = "N'MS_Description'";
+    const args = `${property}, ${this.escape(comment)}, ${levels}`;
 
-    return ` EXEC sp_addextendedproperty @name = N'MS_Description', @value = ${this.escape(comment)}, @level0type = N'Schema', @level0name = ${this.escape(tableSchema)}, @level1type = N'Table', @level1name = ${this.quoteIdentifier(tableName)}, @level2type = N'Column', @level2name = ${this.quoteIdentifier(column)};`;
+    return (
+      ` IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(${property}, ${levels}))` +
+      ` EXEC sys.sp_updateextendedproperty ${args};` +
+      ` ELSE EXEC sys.sp_addextendedproperty ${args};`
+    );
   }
 
   changeColumnQuery(tableName, attributes) {
@@ -319,7 +325,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
     const sourceTableAlias = this.quoteTable(`${tableName}_source`);
     const primaryKeysColumns = [];
     const identityColumns = [];
-    const uniqueColumns = [];
     const tableNameQuoted = this.quoteTable(tableName);
     let needIdentityInsertWrapper = false;
 
@@ -332,19 +337,6 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
       if (attribute.autoIncrement) {
         identityColumns.push(attribute.columnName);
-      }
-    }
-
-    // Add unique indexes defined by indexes option to uniqueAttrs
-    for (const index of model.getIndexes()) {
-      if (index.unique && index.fields) {
-        for (const field of index.fields) {
-          const columnName = typeof field === 'string' ? field : field.name || field.attribute;
-          // TODO: columnName can't be used to get an attribute from modelDefinition.attributes, this is a bug
-          if (!uniqueColumns.includes(columnName) && modelDefinition.attributes.has(columnName)) {
-            uniqueColumns.push(columnName);
-          }
-        }
       }
     }
 
@@ -414,6 +406,7 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
       }
 
       if (!joinCondition) {
+        const uniqueColumns = uniq(clauses.flatMap(clause => Object.keys(clause)));
         joinCondition = getJoinSnippet(uniqueColumns).join(' AND ');
       }
     }

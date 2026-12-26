@@ -17,6 +17,7 @@ import {
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { isPlainObject, pojo } from '@sequelize/utils';
 import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
 
@@ -275,7 +276,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
               return field;
             }
 
-            return field.attribute;
+            return field.attribute ?? field.name;
           });
 
           // Now we have to be sure that the constraint isn't already declared in uniqueKeys
@@ -309,7 +310,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             }
 
             if (canContinue) {
-              const indexName = 'name' in index ? index.name : '';
+              const indexName = index.name ?? generateIndexName(tableName, index);
               const constraintToAdd = {
                 name: indexName,
                 fields,

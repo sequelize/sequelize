@@ -325,7 +325,6 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
     const sourceTableAlias = this.quoteTable(`${tableName}_source`);
     const primaryKeysColumns = [];
     const identityColumns = [];
-    const uniqueAttrs = [];
     const tableNameQuoted = this.quoteTable(tableName);
 
     const modelDefinition = model.modelDefinition;
@@ -338,19 +337,6 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
 
       if (attribute.autoIncrement) {
         identityColumns.push(attribute.columnName);
-      }
-    }
-
-    // Add unique indexes defined by indexes option to uniqueAttrs
-    for (const index of model.getIndexes()) {
-      if (index.unique && index.fields) {
-        for (const field of index.fields) {
-          const fieldName = typeof field === 'string' ? field : field.name || field.attribute;
-          // TODO: "index.fields" are column names, not an attribute name. This is a bug.
-          if (!uniqueAttrs.includes(fieldName) && attributes.has(fieldName)) {
-            uniqueAttrs.push(fieldName);
-          }
-        }
       }
     }
 
@@ -413,7 +399,8 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
       }
 
       if (!joinCondition) {
-        joinCondition = getJoinSnippet(uniqueAttrs).join(' AND ');
+        const uniqueColumns = [...new Set(clauses.flatMap(clause => Object.keys(clause)))];
+        joinCondition = getJoinSnippet(uniqueColumns).join(' AND ');
       }
     }
 
