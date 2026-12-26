@@ -1,11 +1,14 @@
 {
   "$schema": "node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*"],
+    "default": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig-preset.json"],
     "prod": [
       "{projectRoot}/src/**/*",
       "{projectRoot}/package.json",
       "{projectRoot}/tsconfig.json",
+      "{projectRoot}/tsconfig.build.json",
+      "{workspaceRoot}/build-packages.mjs",
+      "{workspaceRoot}/tsconfig-preset.json",
       "!{projectRoot}/src/**/*.test.ts"
     ]
   },
@@ -23,7 +26,12 @@
     "test-unit": {
       "cache": true,
       "dependsOn": ["build"],
-      "inputs": ["default", "^prod"]
+      "inputs": [
+        "default",
+        "^prod",
+        "{workspaceRoot}/.mocharc.jsonc",
+        "{workspaceRoot}/test/register-esbuild.js"
+      ]
     },
     "nx-release-publish": {
       "executor": "nx:run-commands",

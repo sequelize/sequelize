@@ -142,9 +142,10 @@ Nx caching is enabled for the following commands:
 - `yarn test-typings`
 - `yarn test-unit`
 
-Currently the caching is configured to watch the `src` folder and `package.json` and `tsconfig.json` files in each package for production changes and all files in each package for default changes.
+The output of these commands is loaded from the cache, instead of running the command again, until one of these changes:
 
-This means that if you run the `yarn build` command without changing the production files (see above), the output of the command is loaded from the cache instead of running the command again. When running `yarn test-typings` or `yarn test-unit`, any change in the package folder will cause the command to run rather than the results being loaded from the cache.
+- `yarn build`: the `src` folder, `package.json` or `tsconfig.json` of the package or its dependencies, `build-packages.mjs` or `tsconfig-preset.json`.
+- `yarn test-typings` and `yarn test-unit`: any file in the package, or the production files of its dependencies. For `@sequelize/core`, this includes the source of every package, because its tests use all dialects.
 
 If you run into any issues with the cache, running the command `yarn nx reset` will reset the cache.
 

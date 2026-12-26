@@ -1,0 +1,12 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "test-typings": {
+      "inputs": ["...", "{workspaceRoot}/packages/*/src/**/*"]
+    },
+    "test-unit": {
+      "dependsOn": ["build", { "target": "build", "projects": ["packages/*"] }],
+      "inputs": ["...", "{workspaceRoot}/packages/*/src/**/*"]
+    }
+  }
+}
