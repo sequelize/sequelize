@@ -567,6 +567,8 @@ export class OracleQuery extends AbstractQuery {
   }
 
   formatError(err) {
+    err.sql = this.sql;
+
     let match;
     // ORA-00001: unique constraint (USER.XXXXXXX) violated
     match = err.message.match(/unique constraint ([\s\S]*) violated/);

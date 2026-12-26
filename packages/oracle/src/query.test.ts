@@ -127,3 +127,27 @@ describe('OracleQuery#formatError', () => {
     expect(error.cause).to.eq(driverError);
   });
 });
+
+describe('OracleQuery#run', () => {
+  it('adds the SQL of the query to the error', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');
+    const connection = {
+      async execute() {
+        throw driverError;
+      },
+    } as any;
+    const query = new OracleQuery(connection, sequelize, { plain: false, raw: false });
+
+    const error = await query.run('ALTER TABLE "users" DROP CONSTRAINT "unknown";').then(
+      () => null,
+      (error_: unknown) => error_,
+    );
+
+    expect(error).to.be.instanceOf(UnknownConstraintError);
+    expect(error).to.include({
+      sql: 'ALTER TABLE "users" DROP CONSTRAINT "unknown"',
+      cause: driverError,
+    });
+  });
+});
