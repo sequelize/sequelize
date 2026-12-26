@@ -1574,8 +1574,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   aliasGrouping(field, model, tableName, options) {
     const src = Array.isArray(field) ? field[0] : field;
 
-    const isColumn = model?.modelDefinition?.columns.has(src);
-    const alias = isColumn ? null : this._getAliasForField(tableName, src, options);
+    const alias = this._hasColumn(src, model, options)
+      ? null
+      : this._getAliasForField(tableName, src, options);
 
     return this.quote(
       alias || src,
@@ -1949,11 +1950,24 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return {
       ...options,
       getMinifiedColumnAlias: name => {
-        const isColumn = model?.modelDefinition?.columns.has(name);
-
-        return isColumn ? undefined : options.aliasesByTable[`${tableName}${name}`];
+        return this._hasColumn(name, model, options)
+          ? undefined
+          : options.aliasesByTable[`${tableName}${name}`];
       },
     };
+  }
+
+  _hasColumn(name, model, options) {
+    const isColumnOf = target => Boolean(target?.modelDefinition?.columns.has(name));
+
+    return (
+      isColumnOf(model) ||
+      (options.include ?? []).some(
+        include =>
+          !include.separate &&
+          (this._hasColumn(name, include.model, include) || isColumnOf(include.through?.model)),
+      )
+    );
   }
 
   _minifyOrderedAlias(expression, tableName, options) {

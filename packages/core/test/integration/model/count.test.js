@@ -377,8 +377,15 @@ describe('Model.count', () => {
         await User.create({ username: 'foo' }, { transaction: t });
         const count1 = await User.count();
         const count2 = await User.count({ transaction: t });
+        const count3 = await User.count({
+          attributes: ['username'],
+          group: ['username'],
+          countGroupedRows: true,
+          transaction: t,
+        });
         expect(count1).to.equal(0);
         expect(count2).to.equal(1);
+        expect(count3).to.equal(1);
         await t.rollback();
       });
     }

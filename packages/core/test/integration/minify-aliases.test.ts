@@ -224,6 +224,19 @@ describe('minifyAliases', () => {
         raw: true,
       },
     ],
+    'grouping by a column of an include when an alias has the same name': () => [
+      vars.Task,
+      {
+        attributes: [
+          [fn('MAX', col('prio')), 'age'],
+          [fn('COUNT', col('task_id')), 'count'],
+        ],
+        include: [{ association: 'user', attributes: [] }],
+        group: ['age'],
+        order: [[fn('COUNT', col('task_id')), 'ASC']],
+        raw: true,
+      },
+    ],
   };
 
   for (const [name, getQuery] of Object.entries(queries)) {

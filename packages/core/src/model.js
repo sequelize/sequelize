@@ -1745,7 +1745,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const queryCountAll = this.queryGenerator.generateCountAllQuery(query);
 
-      const result = await this.sequelize.query(queryCountAll);
+      const result = await this.sequelize.query(queryCountAll, {
+        transaction: options.transaction,
+        connection: options.connection,
+      });
 
       const count = Number(result[0][0].count || result[0][0].COUNT);
 
