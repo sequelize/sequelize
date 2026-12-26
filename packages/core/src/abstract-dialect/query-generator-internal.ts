@@ -350,7 +350,9 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
   }
 
   formatLiteral(piece: Literal, options?: EscapeOptions): string {
-    // A subquery can name its own tables, so the aliases it refers to are left as written.
+    // A subquery can name its own tables, so aliases are left as written in a literal that contains
+    // one. This includes references outside the subquery, as telling them apart would require
+    // parsing the SQL: build those outside the literal instead, e.g. with sql.where().
     const partOptions =
       options?.rootAlias && hasSelect(piece) ? { ...options, rootAlias: undefined } : options;
 
