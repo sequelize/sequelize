@@ -1424,6 +1424,13 @@ Sequelize.IndexHints = IndexHints;
 Sequelize.Transaction = Transaction;
 
 /**
+ * Row lock levels for use with the `lock` option in finder methods.
+ *
+ * @see {@link Transaction.LOCK}
+ */
+Sequelize.LOCK = Transaction.LOCK;
+
+/**
  * A reference to Sequelize constructor from sequelize. Useful for accessing DataTypes, Errors etc.
  *
  * @see {@link Sequelize}
