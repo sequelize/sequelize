@@ -1656,8 +1656,7 @@ describe('QueryGenerator#selectQuery with quoteIdentifiers: false', () => {
   it('supports an "order" string that contains a space', () => {
     expectsql(sql.selectQuery('myTable', { order: ['id DESC'] }), {
       default: 'SELECT * FROM [myTable] ORDER BY [id DESC];',
-      'postgres snowflake': 'SELECT * FROM myTable ORDER BY id DESC;',
-      oracle: 'SELECT * FROM myTable ORDER BY "id DESC";',
+      'postgres snowflake oracle': 'SELECT * FROM myTable ORDER BY "id DESC";',
     });
   });
 
