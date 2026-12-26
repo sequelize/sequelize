@@ -12,24 +12,26 @@ import { MsSqlQueryInterfaceTypescript } from './query-interface-typescript.inte
  */
 export class MsSqlQueryInterface extends MsSqlQueryInterfaceTypescript {
   /**
-   * A wrapper that fixes MSSQL's inability to remove columns from existing tables while a constraint depends on them.
-   * It drops the CHECK (which includes the one generated for ENUM columns), DEFAULT, FOREIGN KEY and PRIMARY KEY constraints
-   * that are tied to the column before dropping the column itself.
+   * Drops the column and its CHECK (including ENUM), DEFAULT, FOREIGN KEY and PRIMARY KEY
+   * constraints in a single ALTER TABLE so a failed drop preserves those constraints.
    *
    * @override
    */
   async removeColumn(tableName, columnName, options) {
     const allConstraints = await this.showConstraints(tableName, { ...options, columnName });
-    const constraints = allConstraints.filter(constraint =>
-      ['CHECK', 'DEFAULT', 'FOREIGN KEY', 'PRIMARY KEY'].includes(constraint.constraintType),
-    );
-    await Promise.all(
-      constraints.map(constraint =>
-        this.removeConstraint(tableName, constraint.constraintName, options),
-      ),
+    const constraintNames = allConstraints
+      .filter(constraint =>
+        ['CHECK', 'DEFAULT', 'FOREIGN KEY', 'PRIMARY KEY'].includes(constraint.constraintType),
+      )
+      .map(constraint => constraint.constraintName);
+    const sql = this.queryGenerator.removeColumnQuery(
+      tableName,
+      columnName,
+      options,
+      constraintNames,
     );
 
-    await super.removeColumn(tableName, columnName, options);
+    await this.sequelize.queryRaw(sql, { ...options, raw: true });
   }
 
   /**
