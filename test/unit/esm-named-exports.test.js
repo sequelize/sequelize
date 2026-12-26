@@ -14,6 +14,12 @@ describe('ESM module', () => {
     return;
   }
 
+  it('exports the row lock levels declared by the transaction module', async () => {
+    const { LOCK, Transaction } = await import('sequelize');
+
+    expect(LOCK).to.deep.equal(Transaction.LOCK);
+  });
+
   it('exposes the same named exports as the CJS module', async () => {
     // important: if you transpile this file, it's important
     //  that we still use both the native import() and the native require().

@@ -62,6 +62,7 @@ export const Model = Pkg.Model;
 
 // export * from './lib/transaction';
 export const Transaction = Pkg.Transaction;
+export const LOCK = Pkg.LOCK;
 
 // export * from './lib/associations/index';
 export const Association = Pkg.Association;
