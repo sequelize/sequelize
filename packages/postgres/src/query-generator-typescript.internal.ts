@@ -177,39 +177,55 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
   showConstraintsQuery(tableName: TableOrModel, options?: ShowConstraintsQueryOptions) {
     const table = this.extractTableDetails(tableName);
 
+    // This reads the system catalogs, because joining the information_schema views is slow on a large schema.
+    // It returns the rows those views returned: one per column of a constraint, one per pair of referencing
+    // and referenced columns of a foreign key, and NOT NULL constraints listed as CHECK constraints.
     // Postgres converts camelCased alias to lowercase unless quoted
     return joinSQLFragments([
-      'SELECT c.constraint_catalog AS "constraintCatalog",',
-      'c.constraint_schema AS "constraintSchema",',
-      'c.constraint_name AS "constraintName",',
+      'SELECT current_database() AS "constraintCatalog",',
+      'n.nspname AS "constraintSchema",',
+      'c.conname AS "constraintName",',
       'c.constraint_type AS "constraintType",',
-      'c.table_catalog AS "tableCatalog",',
-      'c.table_schema AS "tableSchema",',
-      'c.table_name AS "tableName",',
-      'kcu.column_name AS "columnNames",',
-      'ccu.table_schema AS "referencedTableSchema",',
-      'ccu.table_name AS "referencedTableName",',
-      'ccu.column_name AS "referencedColumnNames",',
-      'r.delete_rule AS "deleteAction",',
-      'r.update_rule AS "updateAction",',
-      'pg_get_expr(pgc.conbin, pgc.conrelid) AS "definition",',
-      'c.is_deferrable AS "isDeferrable",',
-      'c.initially_deferred AS "initiallyDeferred"',
-      'FROM INFORMATION_SCHEMA.table_constraints c',
-      'LEFT JOIN INFORMATION_SCHEMA.referential_constraints r ON c.constraint_catalog = r.constraint_catalog AND c.constraint_schema = r.constraint_schema AND c.constraint_name = r.constraint_name',
-      'LEFT JOIN INFORMATION_SCHEMA.key_column_usage kcu ON c.constraint_catalog = kcu.constraint_catalog AND c.constraint_schema = kcu.constraint_schema AND c.constraint_name = kcu.constraint_name',
-      'LEFT JOIN information_schema.constraint_column_usage AS ccu ON r.constraint_catalog = ccu.constraint_catalog AND r.constraint_schema = ccu.constraint_schema AND r.constraint_name = ccu.constraint_name',
-      'LEFT JOIN pg_constraint pgc ON c.constraint_name = pgc.conname AND c.table_schema = (SELECT nspname FROM pg_namespace WHERE oid = pgc.connamespace) AND c.table_name = pgc.conrelid::regclass::text',
-      `WHERE c.table_name = ${this.escape(table.tableName)}`,
-      `AND c.table_schema = ${this.escape(table.schema)}`,
-      options?.columnName ? `AND kcu.column_name = ${this.escape(options.columnName)}` : '',
-      options?.constraintName
-        ? `AND c.constraint_name = ${this.escape(options.constraintName)}`
-        : '',
+      'current_database() AS "tableCatalog",',
+      'n.nspname AS "tableSchema",',
+      't.relname AS "tableName",',
+      'ka.attname AS "columnNames",',
+      '(SELECT rn.nspname FROM pg_catalog.pg_class rt JOIN pg_catalog.pg_namespace rn ON rn.oid = rt.relnamespace WHERE rt.oid = c.confrelid) AS "referencedTableSchema",',
+      '(SELECT rt.relname FROM pg_catalog.pg_class rt WHERE rt.oid = c.confrelid) AS "referencedTableName",',
+      'ra.attname AS "referencedColumnNames",',
+      `CASE c.confdeltype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "deleteAction",`,
+      `CASE c.confupdtype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "updateAction",`,
+      'c.definition AS "definition",',
+      `CASE WHEN c.condeferrable THEN 'YES' ELSE 'NO' END AS "isDeferrable",`,
+      `CASE WHEN c.condeferred THEN 'YES' ELSE 'NO' END AS "initiallyDeferred"`,
+      'FROM pg_catalog.pg_class t',
+      'JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace',
+      'JOIN LATERAL (',
+      `SELECT conname, CASE contype WHEN 'f' THEN 'FOREIGN KEY' WHEN 'p' THEN 'PRIMARY KEY' WHEN 'u' THEN 'UNIQUE' ELSE 'CHECK' END AS constraint_type,`,
+      'conkey, confrelid, confkey, confdeltype, confupdtype, pg_get_expr(conbin, conrelid) AS definition, condeferrable, condeferred',
+      `FROM pg_catalog.pg_constraint WHERE conrelid = t.oid AND contype IN ('c', 'f', 'n', 'p', 'u')`,
+      // Postgres 18 stores NOT NULL constraints in pg_constraint. Earlier versions do not:
+      // their information_schema lists a generated CHECK constraint for each NOT NULL column.
+      'UNION ALL',
+      `SELECT (n.oid::text || '_' || t.oid::text || '_' || a.attnum::text || '_not_null')::name, 'CHECK',`,
+      'NULL, NULL, NULL, NULL, NULL, NULL, false, false',
+      'FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.oid AND a.attnum > 0 AND a.attnotnull AND NOT a.attisdropped',
+      `AND current_setting('server_version_num')::integer < 180000`,
+      ') c ON true',
+      `LEFT JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ordinal_position) ON c.constraint_type <> 'CHECK'`,
+      'LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = t.oid AND ka.attnum = k.attnum',
+      'LEFT JOIN pg_catalog.pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = ANY (c.confkey)',
+      `WHERE t.relname = ${this.escape(table.tableName)}`,
+      `AND n.nspname = ${this.escape(table.schema)}`,
+      `AND t.relkind IN ('r', 'p')`,
+      options?.columnName ? `AND ka.attname = ${this.escape(options.columnName)}` : '',
+      options?.constraintName ? `AND c.conname = ${this.escape(options.constraintName)}` : '',
       options?.constraintType
         ? `AND c.constraint_type = ${this.escape(options.constraintType)}`
         : '',
-      'ORDER BY c.constraint_name, kcu.ordinal_position, ccu.column_name',
+      // sql_identifier is the type of the information_schema columns. It sorts with the database collation
+      // in Postgres 11 and with the C collation in later versions, where it is the same as sorting the names.
+      'ORDER BY c.conname::information_schema.sql_identifier, k.ordinal_position, ra.attname::information_schema.sql_identifier',
     ]);
   }
 
