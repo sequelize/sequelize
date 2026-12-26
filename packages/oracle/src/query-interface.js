@@ -3,8 +3,6 @@
 import { AbstractQueryInterface, QueryTypes } from '@sequelize/core';
 import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import intersection from 'lodash/intersection.js';
-import uniq from 'lodash/uniq.js';
 import { OracleQueryInterfaceInternal } from './query-interface.internal.js';
 
 export class OracleQueryInterface extends AbstractQueryInterface {
@@ -52,12 +50,12 @@ export class OracleQueryInterface extends AbstractQueryInterface {
     // Always use PK, if no constraint available OR update data contains PK
     if (
       options.upsertKeys.length === 0 ||
-      intersection(options.updateOnDuplicate, primaryKeys).length
+      options.updateOnDuplicate.some(field => primaryKeys.includes(field))
     ) {
       options.upsertKeys = primaryKeys;
     }
 
-    options.upsertKeys = uniq(options.upsertKeys);
+    options.upsertKeys = [...new Set(options.upsertKeys)];
 
     let whereHasNull = false;
 

@@ -10,7 +10,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git@github.com:sequelize/sequelize.git"
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/validator-js"
   },
   "bugs": {
     "url": "https://github.com/sequelize/sequelize/issues"
@@ -45,8 +46,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@sequelize/core": "workspace:*",
-    "lodash": "^4.18.1"
+    "@sequelize/core": "workspace:*"
   },
   "devDependencies": {
     "@sequelize/sqlite3": "workspace:*",

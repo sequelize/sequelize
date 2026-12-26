@@ -1,5 +1,4 @@
 import { pojo } from '@sequelize/utils';
-import forIn from 'lodash/forIn';
 import assert from 'node:assert';
 import type { Attributes, Model, ModelStatic, NormalizedAttributeOptions, WhereOptions } from '..';
 
@@ -133,11 +132,12 @@ export function removeNullishValuesFromHash(
 
   const _hash = pojo<{ [key: string]: any }>();
 
-  forIn(hash, (val: any, key: string) => {
+  for (const key in hash) {
+    const val = hash[key];
     if (allowNull.includes(key) || key.endsWith('Id') || (val !== null && val !== undefined)) {
       _hash[key] = val;
     }
-  });
+  }
 
   result = _hash;
 

@@ -2412,7 +2412,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       : include.right && this.dialect.supports['RIGHT JOIN']
         ? 'RIGHT OUTER JOIN'
         : 'LEFT OUTER JOIN';
-    let joinBody;
     let joinCondition;
     const attributes = {
       main: [],
@@ -2548,12 +2547,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     // Generate a wrapped join so that the through table join can be dependent on the target join
-    joinBody = `( ${this.quoteTable(throughTable, getQuoteTableOptions(minifiedThroughAs, topLevelInfo.options, include))} INNER JOIN ${this.quoteTable(include.model.table, getQuoteTableOptions(minifiedIncludeAs, topLevelInfo.options, include))} ON ${targetJoinOn}`;
-    if (throughWhere) {
-      joinBody += ` AND ${throughWhere}`;
-    }
-
-    joinBody += ')';
+    const joinBody = `( ${this.quoteTable(throughTable, getQuoteTableOptions(minifiedThroughAs, topLevelInfo.options, include))} INNER JOIN ${this.quoteTable(include.model.table, getQuoteTableOptions(minifiedIncludeAs, topLevelInfo.options, include))} ON ${joinWithLogicalOperator([targetJoinOn, throughWhere], Op.and)})`;
     joinCondition = sourceJoinOn;
 
     if ((include.where || include.through.where) && include.where) {
@@ -2562,9 +2556,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         model: include.model,
         mainAlias: minifiedIncludeAs,
       });
-      if (targetWhere) {
-        joinCondition += ` AND ${targetWhere}`;
-      }
+      joinCondition = joinWithLogicalOperator([joinCondition, targetWhere], Op.and);
     }
 
     this._generateSubQueryFilter(include, includeAs, topLevelInfo);

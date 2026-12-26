@@ -1,5 +1,4 @@
-import { pojo } from '@sequelize/utils';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import type { AbstractDialect, BindCollector } from '../abstract-dialect/dialect.js';
 import type { EscapeOptions } from '../abstract-dialect/query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from '../abstract-dialect/query-generator.internal-types.js';
@@ -216,10 +215,7 @@ function mapBindParametersAndReplacements(
 
       // @ts-expect-error -- isPlainObject does not tell typescript that replacements is a plain object, not an array
       const replacementValue = replacements[replacementName];
-      if (
-        !Object.hasOwn(replacements as object, replacementName) ||
-        replacementValue === undefined
-      ) {
+      if (!Object.hasOwn(replacements, replacementName) || replacementValue === undefined) {
         throw new Error(
           `Named replacement ":${replacementName}" has no entry in the replacement map.`,
         );
