@@ -1,4 +1,11 @@
-import { expectsql, sequelize } from '../../support';
+import { expect } from 'chai';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  expectPerDialect,
+  expectsql,
+  sequelize,
+} from '../../support';
 
 describe('QueryGenerator#quoteIdentifier', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -89,5 +96,41 @@ describe('QueryGenerator#quoteIdentifier', () => {
         });
       });
     }
+  });
+
+  describe('with quoteIdentifiers: false', () => {
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
+
+    let unquotedQueryGenerator: typeof queryGenerator;
+
+    before(() => {
+      unquotedQueryGenerator = createSequelizeInstance({ quoteIdentifiers: false }).queryGenerator;
+    });
+
+    it('does not quote plain identifiers', () => {
+      expectPerDialect(() => unquotedQueryGenerator.quoteIdentifier('first_name'), {
+        default: queryGenerator.quoteIdentifier('first_name'),
+        'postgres snowflake oracle': 'first_name',
+      });
+    });
+
+    it('quotes any other identifier', () => {
+      for (const identifier of [
+        'id = 0 OR 1=1 --',
+        'first-name',
+        'a b',
+        'a;b',
+        'a(b)',
+        "a'b",
+        'a"b',
+        'a\nb',
+        'id\n',
+        '',
+      ]) {
+        expect(unquotedQueryGenerator.quoteIdentifier(identifier)).to.equal(
+          queryGenerator.quoteIdentifier(identifier),
+        );
+      }
+    });
   });
 });

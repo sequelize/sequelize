@@ -16,7 +16,14 @@ import { expect } from 'chai';
 import { expectTypeOf } from 'expect-type';
 import attempt from 'lodash/attempt';
 import util from 'node:util';
-import { createTester, expectsql, getTestDialectTeaser, sequelize } from '../../support';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  createTester,
+  expectsql,
+  getTestDialectTeaser,
+  sequelize,
+} from '../../support';
 
 const { literal, col, where, fn, cast, attribute } = sql;
 
@@ -4624,6 +4631,32 @@ Caused by: "undefined" cannot be escaped`),
           mssql: '[not"defined] = 1',
         },
       );
+
+      it('keeps repeated spaces in attribute names', () => {
+        expect(queryGen.whereItemsQuery({ 'a  b': 1 })).to.equal(
+          `${queryGen.quoteIdentifier('a  b')} = 1`,
+        );
+      });
+
+      describe('with quoteIdentifiers: false', () => {
+        allowDeprecationsInSuite(['SEQUELIZE0023']);
+
+        for (const whereObj of [
+          { 'id = 0 OR 1=1 --': 1 },
+          { '$a b.c d$': 1 },
+          where(attribute('id = 0 OR 1=1 --'), 1),
+        ]) {
+          it(`quotes the names in ${util.inspect(whereObj)}`, () => {
+            const unquotedQueryGen = createSequelizeInstance({
+              quoteIdentifiers: false,
+            }).queryGenerator;
+
+            expect(unquotedQueryGen.whereItemsQuery(whereObj)).to.equal(
+              queryGen.whereItemsQuery(whereObj),
+            );
+          });
+        }
+      });
 
       // reserved characters are still parsed as syntax
       testSpecialSql(
