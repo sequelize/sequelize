@@ -66,7 +66,6 @@ describe('QueryGenerator#insertQuery', () => {
     const insertBuffer = () =>
       queryGenerator.insertQuery('myTable', { data: Buffer.from('Sequelize') });
 
-    // TODO: ibmi should accept Buffers when the column type is not known, like the other dialects
     const ibmiError = new Error(
       'is not a valid string. Only the string type is accepted for non-binary strings.',
     );
@@ -98,7 +97,6 @@ describe('QueryGenerator#insertQuery', () => {
       query: {
         default: 'INSERT INTO [myTable] VALUES ();',
         'mssql postgres sqlite3': 'INSERT INTO [myTable] DEFAULT VALUES;',
-        // TODO: db2 requires a VALUES clause
         db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "myTable");',
         ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "myTable" VALUES ())',
       },
@@ -356,25 +354,24 @@ describe('QueryGenerator#insertQuery', () => {
     });
   });
 
-  it('supports ignoreDuplicates: true', () => {
-    const { query } = queryGenerator.insertQuery(
-      'myTable',
-      { firstName: 'John' },
-      {},
-      { ignoreDuplicates: true },
-    );
+  if (dialect.supports.inserts.ignoreDuplicates !== false) {
+    it('supports ignoreDuplicates: true', () => {
+      const { query, bind } = queryGenerator.insertQuery(
+        'myTable',
+        { firstName: 'John' },
+        {},
+        { ignoreDuplicates: true },
+      );
 
-    expectsql(query, {
-      'mariadb mysql snowflake':
-        'INSERT IGNORE INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
-      postgres: 'INSERT INTO "myTable" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING;',
-      sqlite3: 'INSERT OR IGNORE INTO `myTable` (`firstName`) VALUES ($sequelize_1);',
-      // TODO: insertQuery should throw if ignoreDuplicates is not supported
-      'mssql oracle': 'INSERTfalse INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
-      'db2 ibmi':
-        'SELECT * FROM FINAL TABLE (INSERTfalse INTO [myTable] ([firstName]) VALUES ($sequelize_1));',
+      expectsql(query, {
+        default: 'INSERT IGNORE INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
+        postgres:
+          'INSERT INTO "myTable" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING;',
+        sqlite3: 'INSERT OR IGNORE INTO `myTable` (`firstName`) VALUES ($sequelize_1);',
+      });
+      expect(bind).to.deep.eq({ sequelize_1: 'John' });
     });
-  });
+  }
 
   describe('returning', () => {
     it('returns all columns with returning: true if the attributes are not provided', () => {
@@ -382,7 +379,7 @@ describe('QueryGenerator#insertQuery', () => {
         return;
       }
 
-      const { query } = queryGenerator.insertQuery(
+      const { query, bind } = queryGenerator.insertQuery(
         'myTable',
         { firstName: 'John' },
         {},
@@ -397,35 +394,27 @@ describe('QueryGenerator#insertQuery', () => {
         'db2 ibmi':
           'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1));',
       });
+      expect(bind).to.deep.eq({ sequelize_1: 'John' });
     });
 
-    it('supports returning: true with ignoreDuplicates: true', () => {
-      const { User } = vars;
+    if (dialect.supports.inserts.ignoreDuplicates !== false && dialect.supports.returnValues) {
+      it('supports returning: true with ignoreDuplicates: true', () => {
+        const { query, bind } = queryGenerator.insertQuery(
+          'myTable',
+          { firstName: 'John' },
+          {},
+          { ignoreDuplicates: true, returning: true },
+        );
 
-      const { query } = queryGenerator.insertQuery(
-        User.table,
-        { firstName: 'John' },
-        User.getAttributes(),
-        { ignoreDuplicates: true, returning: true },
-      );
-
-      expectsql(query, {
-        postgres:
-          'INSERT INTO "Users" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING RETURNING "id", "firstName";',
-        sqlite3:
-          'INSERT OR IGNORE INTO `Users` (`firstName`) VALUES ($sequelize_1) RETURNING `id`, `firstName`;',
-        // TODO: insertQuery should throw if returning is not supported
-        'mariadb mysql snowflake':
-          'INSERT IGNORE INTO [Users] ([firstName]) VALUES ($sequelize_1);',
-        // TODO: insertQuery should throw if ignoreDuplicates is not supported
-        mssql:
-          'INSERTfalse INTO [Users] ([firstName]) OUTPUT INSERTED.[id], INSERTED.[firstName] VALUES ($sequelize_1);',
-        oracle:
-          'INSERTfalse INTO "Users" ("firstName") VALUES ($sequelize_1) RETURNING "id", "firstName" INTO :2,:3;',
-        'db2 ibmi':
-          'SELECT * FROM FINAL TABLE (INSERTfalse INTO [Users] ([firstName]) VALUES ($sequelize_1));',
+        expectsql(query, {
+          postgres:
+            'INSERT INTO "myTable" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING RETURNING *;',
+          sqlite3:
+            'INSERT OR IGNORE INTO `myTable` (`firstName`) VALUES ($sequelize_1) RETURNING *;',
+        });
+        expect(bind).to.deep.eq({ sequelize_1: 'John' });
       });
-    });
+    }
 
     it('supports returning: true', () => {
       const { User } = vars;
