@@ -460,72 +460,77 @@ describe('QueryGenerator#updateQuery', () => {
     });
   }
 
-  describe('returning', () => {
-    it('returns all columns with returning: true if there are no column definitions', () => {
-      const { query } = queryGenerator.updateQuery(
-        'myTable',
-        { bar: 2 },
-        { name: 'foo' },
-        { returning: true },
-      );
+  if (dialect.supports.returnValues) {
+    describe('returning', () => {
+      it('returns all columns with returning: true if there are no column definitions', () => {
+        const { query } = queryGenerator.updateQuery(
+          'myTable',
+          { bar: 2 },
+          { name: 'foo' },
+          { returning: true },
+        );
 
-      expectsql(query, {
-        default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
-        'postgres sqlite3':
-          'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING *',
-        mssql:
-          'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.* WHERE [name] = $sequelize_2',
-        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
-      });
-    });
-
-    it('supports an array of column names and col()', () => {
-      const { query } = queryGenerator.updateQuery(
-        'myTable',
-        { bar: 2 },
-        { name: 'foo' },
-        { returning: ['id', col('bar')] },
-      );
-
-      expectsql(query, {
-        default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
-        'postgres sqlite3':
-          'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING [id], [bar]',
-        mssql:
-          'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.[id], INSERTED.[bar] WHERE [name] = $sequelize_2',
-        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
-      });
-    });
-
-    it('supports an array of literals', () => {
-      expectsql(
-        () =>
-          queryGenerator.updateQuery(
-            'myTable',
-            { bar: 2 },
-            { name: 'foo' },
-            { returning: [literal('*')] },
-          ).query,
-        {
-          default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
-          'postgres sqlite3':
+        expectsql(query, {
+          default:
             'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING *',
-          mssql: new Error(
-            'literal() cannot be used in the "returning" option array in mssql. Use col(), or a string instead.',
-          ),
-          db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
-        },
-      );
+          mssql:
+            'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.* WHERE [name] = $sequelize_2',
+        });
+      });
+
+      it('supports an array of column names and col()', () => {
+        const { query } = queryGenerator.updateQuery(
+          'myTable',
+          { bar: 2 },
+          { name: 'foo' },
+          { returning: ['id', col('bar')] },
+        );
+
+        expectsql(query, {
+          default:
+            'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING [id], [bar]',
+          mssql:
+            'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.[id], INSERTED.[bar] WHERE [name] = $sequelize_2',
+        });
+      });
+
+      it('supports an array of literals', () => {
+        expectsql(
+          () =>
+            queryGenerator.updateQuery(
+              'myTable',
+              { bar: 2 },
+              { name: 'foo' },
+              { returning: ['id', literal('1 AS one')] },
+            ).query,
+          {
+            default:
+              'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING [id], 1 AS one',
+            mssql: new Error(
+              'literal() cannot be used in the "returning" option array in mssql. Use col(), or a string instead.',
+            ),
+          },
+        );
+      });
     });
-  });
+  }
 
   describe('with quoteIdentifiers: false', () => {
     allowDeprecationsInSuite(['SEQUELIZE0023']);
 
     it('leaves identifiers unquoted on the dialects that support it', () => {
-      const unquotedSequelize = createSequelizeInstance({ quoteIdentifiers: false });
+      const { queryGenerator: unquotedQueryGenerator } = createSequelizeInstance({
+        quoteIdentifiers: false,
+      });
 
-      const result = unquotedSequelize.queryGenerator.updateQuery(
+      expectsql(unquotedQueryGenerator.updateQuery('myTable', { bar: 2 }, { name: 'foo' }).query, {
+        default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+        'postgres snowflake oracle':
+          'UPDATE myTable SET bar=$sequelize_1 WHERE name = $sequelize_2',
+        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+      });
+
+      const result = unquotedQueryGenerator.updateQuery(
         { tableName: 'myTable', schema: 'mySchema' },
         { bar: 2, baz: col('foo') },
         { name: 'foo' },
