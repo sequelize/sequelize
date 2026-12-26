@@ -527,7 +527,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       ]);
 
       const result = await this.Comment.findOne({
-        where: { '$Post.name$': 'post 2' },
+        where: { '$post.name$': 'post 2' },
         include: [
           {
             model: this.Post,
@@ -543,6 +543,92 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       });
 
       expect(result.name).to.equal('c');
+    });
+
+    it('supports filtering and ordering by a required sibling association within an optional include', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [users, posts, comments, footnotes] = await Promise.all([
+        this.User.bulkCreate(build('alice', 'bob')),
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        users[0].addPost(posts[0]),
+        users[1].addPost(posts[1]),
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[0].addFootnote(footnotes[0]),
+      ]);
+
+      const include = [
+        {
+          association: 'post',
+          required: false,
+          include: [
+            { association: 'footnotes', required: true },
+            { association: 'user', required: true },
+          ],
+        },
+      ];
+
+      const filtered = await this.Comment.findAll({
+        where: { '$post.user.name$': 'alice' },
+        include,
+        order: ['name'],
+        limit: 3,
+      });
+
+      expect(filtered.map(comment => comment.name)).to.deep.equal(['b']);
+
+      const ordered = await this.Comment.findAll({
+        include,
+        order: [
+          ['post', 'user', 'name', 'ASC'],
+          ['name', 'ASC'],
+        ],
+        limit: 3,
+      });
+
+      expect(ordered.map(comment => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
+    });
+
+    it('supports optional include with required nested association when join key is not selected', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        attributes: ['name'],
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 3,
+      });
+
+      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
     });
 
     it('supports 2 required many-to-many association', async function () {

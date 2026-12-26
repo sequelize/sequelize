@@ -1671,6 +1671,28 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           !childInclude.subQuery,
       ),
     );
+    if (wrapOptionalRootInclude) {
+      const subQueryJoin = this.generateSubQueryJoin(
+        include,
+        parentTableName,
+        topLevelInfo,
+        options,
+      );
+      const originalSubQuery = include.subQuery;
+      include.subQuery = false;
+      try {
+        const result = this.generateInclude(include, parentTableName, topLevelInfo, options);
+
+        return {
+          mainQuery: result.mainQuery,
+          subQuery: subQueryJoin + result.subQuery,
+          attributes: result.attributes,
+        };
+      } finally {
+        include.subQuery = originalSubQuery;
+      }
+    }
+
     const includeAs = {
       internalAs: include.as,
       externalAs: include.as,
@@ -1756,7 +1778,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         return joinSQLFragments([prefix, 'AS', this.quoteIdentifier(alias, true)]);
       });
-      if (include.subQuery && topLevelInfo.subQuery && !wrapOptionalRootInclude) {
+      if (include.subQuery && topLevelInfo.subQuery) {
         for (const attr of includeAttributes) {
           attributes.subQuery.push(attr);
         }
@@ -1788,11 +1810,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     if (joinQuery.attributes.subQuery.length > 0) {
       attributes.subQuery = attributes.subQuery.concat(joinQuery.attributes.subQuery);
-    }
-
-    const originalSubQuery = include.subQuery;
-    if (wrapOptionalRootInclude) {
-      include.subQuery = false;
     }
 
     if (include.include) {
@@ -1839,14 +1856,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
-    include.subQuery = originalSubQuery;
-
-    if (wrapOptionalRootInclude) {
-      joinQueries.subQuery.push(` ${joinQuery.join} ${joinQuery.body} ON ${joinQuery.condition}`);
-      joinQueries.mainQuery.push(
-        ` ${joinQuery.join} ( ${joinQuery.body}${mainChildIncludes.join('')} ) ON ${joinQuery.condition}`,
-      );
-    } else if (include.subQuery && topLevelInfo.subQuery) {
+    if (include.subQuery && topLevelInfo.subQuery) {
       if (requiredMismatch && subChildIncludes.length > 0) {
         joinQueries.subQuery.push(
           ` ${joinQuery.join} ( ${joinQuery.body}${subChildIncludes.join('')} ) ON ${joinQuery.condition}`,
@@ -1900,6 +1910,62 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       subQuery: joinQueries.subQuery.join(''),
       attributes,
     };
+  }
+
+  generateSubQueryJoin(include, parentTableName, topLevelInfo, options) {
+    const includeAs = {
+      internalAs: include.as,
+      externalAs: include.as,
+    };
+
+    if (
+      topLevelInfo.names.name !== parentTableName.externalAs &&
+      topLevelInfo.names.as !== parentTableName.externalAs
+    ) {
+      includeAs.internalAs = `${parentTableName.internalAs}->${include.as}`;
+      includeAs.externalAs = `${parentTableName.externalAs}.${include.as}`;
+    }
+
+    let joinQuery;
+    if (include.through) {
+      joinQuery = this.generateThroughJoin(
+        include,
+        includeAs,
+        parentTableName.internalAs,
+        topLevelInfo,
+        { minifyAliases: options.minifyAliases },
+      );
+    } else {
+      this._generateSubQueryFilter(include, includeAs, topLevelInfo);
+      joinQuery = this.generateJoin(include, topLevelInfo, options);
+    }
+
+    const subChildIncludes = [];
+    let requiredMismatch = false;
+
+    if (include.include) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (childInclude.subQuery) {
+          subChildIncludes.push(
+            this.generateSubQueryJoin(childInclude, includeAs, topLevelInfo, options),
+          );
+        }
+
+        if (include.required === false && childInclude.required === true) {
+          requiredMismatch = true;
+        }
+      }
+    }
+
+    if (requiredMismatch && subChildIncludes.length > 0) {
+      return ` ${joinQuery.join} ( ${joinQuery.body}${subChildIncludes.join('')} ) ON ${joinQuery.condition}`;
+    }
+
+    return ` ${joinQuery.join} ${joinQuery.body} ON ${joinQuery.condition}${subChildIncludes.join('')}`;
   }
 
   _getMinifiedAlias(alias, tableName, options) {
