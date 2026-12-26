@@ -73,6 +73,7 @@ import {
 } from './transaction.js';
 import { getIntersection } from './utils/array.js';
 import { normalizeReplicationConfig } from './utils/connection-options.js';
+import { normalizeTimeZone } from './utils/dayjs.js';
 import * as Deprecations from './utils/deprecations.js';
 import { showAllToListSchemas } from './utils/deprecations.js';
 import { logger } from './utils/logger.js';
@@ -463,7 +464,7 @@ new Sequelize({
     // @ts-expect-error -- sanity check
     if (options.operatorsAliases) {
       throw new Error(
-        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/core-concepts/model-querying-basics/#deprecated-operator-aliases',
+        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/querying/operators/',
       );
     }
 
@@ -621,6 +622,9 @@ Connection options can be used at the root of the option bag, in the "replicatio
       defaultTimestampPrecision: 6,
       nullJsonStringification: 'json',
       ...persistedSequelizeOptions,
+      ...(persistedSequelizeOptions.timezone && {
+        timezone: normalizeTimeZone(persistedSequelizeOptions.timezone),
+      }),
       retry: {
         max: 5,
         match: ['SQLITE_BUSY: database is locked'],
@@ -974,17 +978,26 @@ Connection options can be used at the root of the option bag, in the "replicatio
 
     const isReusedTransaction = transaction === normalizedOptions.transaction;
 
+    const cls = this.#transactionCls;
+
+    // Only the callback runs with the transaction in the CLS store. The commit and rollback hooks
+    // run after the transaction is finished, so they must not inherit it: their queries would be
+    // sent to the finished transaction and rejected.
+    const runCallback = async () => {
+      return cls ? cls.run(transaction, async () => callback(transaction)) : callback(transaction);
+    };
+
     const wrappedCallback = async () => {
       // We did not create this transaction, so we're not responsible for managing it.
       if (isReusedTransaction) {
-        return callback(transaction);
+        return runCallback();
       }
 
       await transaction.prepareEnvironment();
 
       let result;
       try {
-        result = await callback(transaction);
+        result = await runCallback();
       } catch (error) {
         try {
           await transaction.rollback();
@@ -1000,12 +1013,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       return result;
     };
 
-    const cls = this.#transactionCls;
-    if (!cls) {
-      return wrappedCallback();
-    }
-
-    return cls.run(transaction, wrappedCallback);
+    return wrappedCallback();
   }
 
   /**

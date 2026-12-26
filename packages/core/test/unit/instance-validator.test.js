@@ -86,6 +86,144 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
     });
   });
 
+  describe('notNull violation message', () => {
+    async function getNotNullMessage(validate) {
+      const User = Support.sequelize.define('user', {
+        name: {
+          type: DataTypes.STRING,
+          allowNull: false,
+          validate,
+        },
+      });
+
+      const error = await expect(new InstanceValidator(User.build()).validate()).to.be.rejectedWith(
+        SequelizeValidationError,
+      );
+      expect(error.errors).to.have.length(1);
+      expect(error.errors[0].type).to.equal('notNull violation');
+
+      return error.errors[0].message;
+    }
+
+    it('uses the default message when validate has no notNull entry', async () => {
+      expect(await getNotNullMessage({ len: [1, 10] })).to.equal('user.name cannot be null');
+    });
+
+    it('uses the default message when notNull has no msg', async () => {
+      expect(await getNotNullMessage({ notNull: true })).to.equal('user.name cannot be null');
+    });
+
+    it('uses the custom notNull.msg', async () => {
+      expect(await getNotNullMessage({ notNull: { msg: 'Name is required' } })).to.equal(
+        'Name is required',
+      );
+    });
+
+    it('keeps an empty notNull.msg instead of falling back to the default message', async () => {
+      expect(await getNotNullMessage({ notNull: { msg: '' } })).to.equal('');
+    });
+  });
+
+  describe('fields option', () => {
+    beforeEach(function () {
+      this.Account = Support.sequelize.define('account', {
+        name: { type: DataTypes.STRING, allowNull: false },
+        email: { type: DataTypes.STRING, allowNull: false },
+        nickname: { type: DataTypes.STRING, allowNull: false },
+      });
+    });
+
+    it('skips every attribute that is not listed in fields, keeping attribute order', function () {
+      const instanceValidator = new InstanceValidator(this.Account.build(), {
+        fields: ['email', 'name', 'notAnAttribute'],
+      });
+
+      expect(instanceValidator.options.skip).to.deep.equal([
+        'id',
+        'nickname',
+        'createdAt',
+        'updatedAt',
+      ]);
+    });
+
+    it('does not compute skip when it is provided', function () {
+      const instanceValidator = new InstanceValidator(this.Account.build(), {
+        fields: ['email'],
+        skip: ['name'],
+      });
+
+      expect(instanceValidator.options.skip).to.deep.equal(['name']);
+    });
+
+    it('only reports errors for the attributes listed in fields', async function () {
+      const error = await expect(
+        new InstanceValidator(this.Account.build(), { fields: ['email'] }).validate(),
+      ).to.be.rejectedWith(SequelizeValidationError);
+
+      expect(error.errors.map(item => item.path)).to.deep.equal(['email']);
+    });
+  });
+
+  describe('attribute validators', () => {
+    it('validates attributes that have no validate option', async () => {
+      const User = Support.sequelize.define('user', {
+        name: { type: DataTypes.STRING },
+      });
+
+      await expect(new InstanceValidator(User.build({ name: 'abc' })).validate()).to.be.fulfilled;
+    });
+
+    it('runs every custom validator, in declaration order', async () => {
+      const User = Support.sequelize.define('user', {
+        name: {
+          type: DataTypes.STRING,
+          validate: {
+            first() {
+              throw new Error('first failed');
+            },
+            second() {
+              throw new Error('second failed');
+            },
+            last() {
+              throw new Error('last failed');
+            },
+          },
+        },
+      });
+
+      const error = await expect(
+        new InstanceValidator(User.build({ name: 'abc' })).validate(),
+      ).to.be.rejectedWith(SequelizeValidationError);
+
+      expect(error.errors.map(item => item.message)).to.deep.equal([
+        'first failed',
+        'second failed',
+        'last failed',
+      ]);
+    });
+
+    it('still runs custom validators after a skipped built-in one when the value is null', async () => {
+      const User = Support.sequelize.define('user', {
+        name: {
+          type: DataTypes.STRING,
+          allowNull: true,
+          validate: {
+            isInt: true,
+            custom() {
+              throw new Error('custom failed');
+            },
+          },
+        },
+      });
+
+      const error = await expect(
+        new InstanceValidator(User.build({ name: null })).validate(),
+      ).to.be.rejectedWith(SequelizeValidationError);
+
+      expect(error.errors.map(item => item.message)).to.deep.equal(['custom failed']);
+    });
+  });
+
   describe('_validateAndRunHooks', () => {
     beforeEach(function () {
       this.successfulInstanceValidator = new InstanceValidator(this.User.build());
