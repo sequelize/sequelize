@@ -2650,6 +2650,8 @@ export abstract class Model<
    * **Implementation details:**
    *
    * * MySQL - Implemented as a single query `INSERT values ON DUPLICATE KEY UPDATE values`
+   * * MariaDB - Returning the existing auto-increment primary key with `LAST_INSERT_ID` requires
+   *   `SELECT` on that column when it is omitted from the update list.
    * * PostgreSQL - Implemented as a temporary function with exception handling: INSERT EXCEPTION WHEN
    *   unique_constraint UPDATE
    * * SQLite - Implemented as two queries `INSERT; UPDATE`. This means that the update is executed regardless

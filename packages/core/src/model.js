@@ -44,6 +44,7 @@ import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
   combineIncludes,
+  getIndexColumnNames,
   getModelPkWhere,
   setTransactionFromCls,
   throwInvalidInclude,
@@ -138,6 +139,8 @@ const nonCascadingOptions = [
   'plain',
   'group',
   'having',
+  'subQuery',
+  'hasMultiAssociation',
 ];
 
 /**
@@ -849,7 +852,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
   /**
    * Sync this Model to the DB, that is create the table.
-   * See {@link Sequelize#sync} for options
+   * If the table already exists, only its enums are updated: use the "alter" option of {@link Sequelize#sync}
+   * to also update its columns and indexes.
    *
    * @param {object} [options] sync options
    *
@@ -989,43 +993,46 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
-    const existingIndexes = await this.queryInterface.showIndex(tableName, options);
-    const missingIndexes = this.getIndexes()
-      .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
-      .sort((index1, index2) => {
-        if (this.sequelize.dialect.name === 'postgres') {
-          // move concurrent indexes to the bottom to avoid weird deadlocks
-          if (index1.concurrently === true) {
-            return 1;
+    // "createTable" does not create indexes, so they must still be added for new tables.
+    if (!tableExists || options.alter) {
+      const existingIndexes = await this.queryInterface.showIndex(tableName, options);
+      const missingIndexes = this.getIndexes()
+        .filter(item1 => !existingIndexes.some(item2 => item1.name === item2.name))
+        .sort((index1, index2) => {
+          if (this.sequelize.dialect.name === 'postgres') {
+            // move concurrent indexes to the bottom to avoid weird deadlocks
+            if (index1.concurrently === true) {
+              return 1;
+            }
+
+            if (index2.concurrently === true) {
+              return -1;
+            }
           }
 
-          if (index2.concurrently === true) {
-            return -1;
+          return 0;
+        });
+
+      for (const index of missingIndexes) {
+        if (!index.unique) {
+          continue;
+        }
+
+        for (const field of index.fields) {
+          const columnName = typeof field === 'string' ? field : field.name;
+          const attribute = modelDefinition.columns.get(columnName);
+          if (attribute) {
+            this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
+              prefixLength: typeof field === 'string' ? undefined : field.length,
+            });
           }
         }
-
-        return 0;
-      });
-
-    for (const index of missingIndexes) {
-      if (!index.unique) {
-        continue;
       }
 
-      for (const field of index.fields) {
-        const columnName = typeof field === 'string' ? field : field.name;
-        const attribute = modelDefinition.columns.get(columnName);
-        if (attribute) {
-          this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type, {
-            prefixLength: typeof field === 'string' ? undefined : field.length,
-          });
-        }
+      for (const index of missingIndexes) {
+        // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
+        await this.queryInterface.addIndex(tableName, index, options);
       }
-    }
-
-    for (const index of missingIndexes) {
-      // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
-      await this.queryInterface.addIndex(tableName, index, options);
     }
 
     if (options.hooks) {
@@ -2220,18 +2227,18 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const createdAtAttr = modelDefinition.timestampAttributeNames.createdAt;
     const updatedAtAttr = modelDefinition.timestampAttributeNames.updatedAt;
-    const hasPrimary = this.primaryKeyField in values || this.primaryKeyAttribute in values;
     const instance = this.build(values);
 
     options.model = this;
     options.instance = instance;
 
-    const changed = [...instance._changed];
-    const hasExplicitFields = Boolean(options.fields);
+    let changed = [...instance._changed];
+    let hasExplicitFields = Boolean(options.fields);
     if (!hasExplicitFields) {
       options.fields = changed;
     }
 
+    // Validate before running the hook, so `beforeUpsert` never receives invalid data.
     if (options.validate) {
       await instance.validate(options);
     }
@@ -2242,6 +2249,62 @@ ${associationOwner._getAssociationDebugList()}`);
         return modelDefinition.getColumnName(attrName);
       });
     }
+
+    if (options.hooks) {
+      // These are shallow copies: like for `save`, nested data must be replaced, not mutated.
+      const valuesBeforeHook = { ...values };
+      const dataValuesBeforeHook = { ...instance.dataValues };
+      const fieldsBeforeHook = options.fields;
+      const fieldNamesBeforeHook = [...options.fields];
+
+      await this.hooks.runAsync('beforeUpsert', values, options);
+
+      const hookChangedValues = pojo();
+      for (const key of getChangedKeys(values, valuesBeforeHook)) {
+        hookChangedValues[key] = values[key];
+        if (modelDefinition.primaryKeysAttributeNames.has(key)) {
+          delete instance.dataValues[key];
+        }
+      }
+
+      instance.set(hookChangedValues);
+      for (const key of Object.keys(hookChangedValues)) {
+        if (modelDefinition.attributes.has(key)) {
+          instance.changed(key, true);
+        }
+      }
+
+      // The hook can write invalid data, so validate again if it changed anything.
+      const hookChangedKeys = union(
+        Object.keys(hookChangedValues),
+        getChangedKeys(instance.dataValues, dataValuesBeforeHook),
+      );
+      if (options.validate && hookChangedKeys.length > 0) {
+        await instance.validate({
+          ...options,
+          fields: union(options.fields, hookChangedKeys),
+        });
+      }
+
+      changed = [...instance._changed];
+
+      // Follow the changed attributes only if `fields` is still the default list.
+      // A list passed by the caller, or changed by the hook, is left as is.
+      hasExplicitFields =
+        Boolean(options.fields) &&
+        (hasExplicitFields ||
+          options.fields !== fieldsBeforeHook ||
+          !isEqual(options.fields, fieldNamesBeforeHook));
+      if (!hasExplicitFields) {
+        options.fields = changed;
+      }
+    }
+
+    const hasPrimary =
+      this.primaryKeyField in values ||
+      this.primaryKeyAttribute in values ||
+      instance._changed.has(this.primaryKeyAttribute) ||
+      instance._changed.has(this.primaryKeyField);
 
     // Map field names
     const updatedDataValues = pick(instance.dataValues, changed);
@@ -2296,10 +2359,6 @@ ${associationOwner._getAssociationDebugList()}`);
     ) {
       delete insertValues[this.primaryKeyField];
       delete updateValues[this.primaryKeyField];
-    }
-
-    if (options.hooks) {
-      await this.hooks.runAsync('beforeUpsert', values, options);
     }
 
     const result = await this.queryInterface.upsert(
@@ -2551,8 +2610,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
             for (const i of model.getIndexes()) {
               if (i.unique && !i.where) {
-                // Don't infer partial indexes
-                upsertKeys.push(...i.fields);
+                // Don't infer partial indexes, nor indexes on expressions
+                upsertKeys.push(...(getIndexColumnNames(i) ?? []));
               }
             }
 
@@ -2613,7 +2672,8 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }
 
-      if (options.include && options.include.length > 0) {
+      // with individualHooks, `instance.save` already created the non-BelongsTo includes
+      if (!options.individualHooks && options.include && options.include.length > 0) {
         await Promise.all(
           options.include
             .filter(
@@ -4750,4 +4810,15 @@ function combineWheresWithAnd(whereA, whereB) {
   return {
     [Op.and]: [unpackedA, unpackedB].flat(),
   };
+}
+
+/**
+ * Returns the own keys whose values differ between two objects, compared by identity.
+ *
+ * @param {object} a
+ * @param {object} b
+ * @returns {string[]}
+ */
+function getChangedKeys(a, b) {
+  return union(Object.keys(a), Object.keys(b)).filter(key => a[key] !== b[key]);
 }
