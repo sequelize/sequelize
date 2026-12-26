@@ -1676,9 +1676,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       includeAs.externalAs = `${parentTableName.externalAs}.${include.as}`;
     }
 
-    const quotedInternalAs = this.#internals.quoteTableAlias(
+    const minifiedInternalAs = this.#internals.getMinifiedTableAlias(
       includeAs.internalAs,
       topLevelInfo.options,
+    );
+    const quotedInternalAs = this.quoteIdentifier(
+      minifiedInternalAs,
+      minifiedInternalAs.startsWith('%'),
     );
 
     // includeIgnoreAttributes is used by aggregate functions
@@ -1686,6 +1690,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       include.model._expandAttributes(include);
       mapFinderOptions(include, include.model);
 
+      const attributeOptions = { ...options, model: include.model, mainAlias: minifiedInternalAs };
       const includeAttributes = include.attributes.map(attr => {
         let attrAs = attr;
         let verbatim = false;
@@ -1697,7 +1702,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
           attr = attr.map(attrPart => {
             return attrPart instanceof BaseSqlExpression
-              ? this.formatSqlExpression(attrPart, options)
+              ? this.formatSqlExpression(attrPart, attributeOptions)
               : attrPart;
           });
 
@@ -1707,7 +1712,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         if (attr instanceof Literal) {
           // We trust the user to rename the field correctly
-          return this.#internals.formatLiteral(attr, options);
+          return this.#internals.formatLiteral(attr, attributeOptions);
         }
 
         if (attr instanceof BaseSqlExpression) {
