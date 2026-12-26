@@ -20,6 +20,7 @@ import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   createTester,
+  expectPerDialect,
   expectsql,
   getTestDialectTeaser,
   sequelize,
@@ -4633,9 +4634,11 @@ Caused by: "undefined" cannot be escaped`),
       );
 
       it('keeps repeated spaces in attribute names', () => {
-        expect(queryGen.whereItemsQuery({ 'a  b': 1 })).to.equal(
-          `${queryGen.quoteIdentifier('a  b')} = 1`,
-        );
+        expectPerDialect(() => queryGen.whereItemsQuery({ 'a  b': 1 }), {
+          default: '"a  b" = 1',
+          'mysql mariadb sqlite3': '`a  b` = 1',
+          mssql: '[a  b] = 1',
+        });
       });
 
       describe('with quoteIdentifiers: false', () => {

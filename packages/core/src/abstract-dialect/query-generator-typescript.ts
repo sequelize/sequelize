@@ -1,6 +1,13 @@
 import type { RequiredBy } from '@sequelize/utils';
-import { EMPTY_OBJECT, isPlainObject, isString, join, map, pojo } from '@sequelize/utils';
-import isObject from 'lodash/isObject';
+import {
+  EMPTY_OBJECT,
+  isAnyObject,
+  isPlainObject,
+  isString,
+  join,
+  map,
+  pojo,
+} from '@sequelize/utils';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Class } from 'type-fest';
@@ -660,7 +667,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
 
     const tableName = this.extractTableDetails(param);
 
-    if (isObject(param) && ('as' in param || 'name' in param)) {
+    if (isAnyObject(param) && ('as' in param || 'name' in param)) {
       throw new Error(
         'parameters "as" and "name" are not allowed in the first parameter of quoteTable, pass them as the second parameter.',
       );

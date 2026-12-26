@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
-    "publish-all": "lerna publish --conventional-commits --no-private --yes --create-release github",
+    "version-all": "lerna version --conventional-commits --no-private --yes --create-release github",
+    "pack-all": "bash dev/pack-all.sh",
     "format": "npm run format:eslint && npm run format:prettier",
     "format:eslint": "eslint . --fix --report-unused-disable-directives",
     "format:prettier": "prettier --write .",

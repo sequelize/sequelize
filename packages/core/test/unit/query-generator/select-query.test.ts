@@ -314,6 +314,49 @@ describe('QueryGenerator#selectQuery', () => {
     });
   });
 
+  it('supports a table with a schema, without a model', () => {
+    expectsql(queryGenerator.selectQuery({ tableName: 'myTable', schema: 'mySchema' }), {
+      default: 'SELECT * FROM [mySchema].[myTable];',
+      sqlite3: 'SELECT * FROM `mySchema.myTable`;',
+    });
+  });
+
+  it('does not add HAVING if it is an empty object', () => {
+    expectsql(queryGenerator.selectQuery('myTable', { having: {} }), {
+      default: 'SELECT * FROM [myTable];',
+    });
+  });
+
+  it('adds HAVING inside the subquery, using the table alias', () => {
+    expectsql(
+      queryGenerator.selectQuery('myTable', {
+        subQuery: true,
+        // @ts-expect-error -- internal option, not part of the public types
+        tableAs: 'test',
+        having: { creationYear: { [Op.gt]: 2002 } },
+      }),
+      {
+        default:
+          'SELECT [test].* FROM (SELECT * FROM [myTable] AS [test] HAVING [test].[creationYear] > 2002) AS [test];',
+        oracle:
+          'SELECT "test".* FROM (SELECT * FROM "myTable" "test" HAVING "test"."creationYear" > 2002) "test";',
+      },
+    );
+  });
+
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('escapes strings in array values of attributes without a known type', () => {
+      expectsql(
+        queryGenerator.selectQuery('myTable', {
+          where: { aliases: { [Op.contains]: ["Queen's"] } },
+        }),
+        {
+          default: `SELECT * FROM [myTable] WHERE [myTable].[aliases] @> ARRAY['Queen''s']::VARCHAR(255)[];`,
+        },
+      );
+    });
+  }
+
   it('escapes WHERE clause correctly', () => {
     const { User } = vars;
 
@@ -558,6 +601,122 @@ describe('QueryGenerator#selectQuery', () => {
             ON 'on' AND 'where' 
           LEFT OUTER JOIN "Users" "projects->owner"
             ON "projects"."ownerId" = "projects->owner"."id";
+        `,
+      });
+    });
+
+    it('keeps Op.or conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: { [Op.or]: [{ id: 1 }, { id: 2 }] },
+                through: {
+                  attributes: [],
+                  where: { [Op.or]: [{ userId: 3 }, { projectId: 4 }] },
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND ([contributors->ProjectContributor].[userId] = 3 OR [contributors->ProjectContributor].[projectId] = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND ([contributors].[id] = 1 OR [contributors].[id] = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND ("contributors->ProjectContributor"."userId" = 3 OR "contributors->ProjectContributor"."projectId" = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND ("contributors"."id" = 1 OR "contributors"."id" = 2);
+        `,
+      });
+    });
+
+    it('keeps multiline literal conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: literal('a = 1\nOR b = 2'),
+                through: {
+                  attributes: [],
+                  where: literal('c = 3\n\tOR d = 4'),
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND (c = 3 OR d = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND (a = 1 OR b = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND (c = 3 OR d = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND (a = 1 OR b = 2);
         `,
       });
     });

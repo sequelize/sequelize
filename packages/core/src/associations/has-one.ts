@@ -1,5 +1,4 @@
-import isObject from 'lodash/isObject';
-import upperFirst from 'lodash/upperFirst';
+import { isAnyObject } from '@sequelize/utils';
 import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
@@ -15,6 +14,7 @@ import { Model } from '../model';
 import { Op } from '../operators';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
+import { upperFirst } from '../utils/string.js';
 import type { AssociationOptions, SingleAssociationAccessors } from './base';
 import { Association } from './base';
 import { BelongsToAssociation } from './belongs-to.js';
@@ -317,7 +317,7 @@ This option is only available in BelongsTo associations.`);
 
       if (options.destroyPrevious || !foreignKeyIsNullable) {
         await oldInstance.destroy({
-          ...(isObject(options.destroyPrevious) ? options.destroyPrevious : undefined),
+          ...(isAnyObject(options.destroyPrevious) ? options.destroyPrevious : undefined),
           logging: options.logging,
           benchmark: options.benchmark,
           transaction: options.transaction,

@@ -15,7 +15,8 @@ permissions:
 # pull_request_target would use the ref of the target branch, which would not be suitable
 concurrency:
   group: '${{ github.workflow_ref }}'
-  cancel-in-progress: true
+  # Manual runs can be a release that is waiting for approval
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 # Pull requests run a reduced matrix, with Node 26 as the primary version.
 # The merge queue and manual runs use the full matrix, so nothing is merged without it.
@@ -56,7 +57,7 @@ jobs:
         with:
           name: install-build-artifact-node-${{ matrix.node-version }}
           path: install-build-node-${{ matrix.node-version }}.tar
-          retention-days: 1
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 5 || 1 }}
   lint:
     name: Lint code
     runs-on: ubuntu-latest
@@ -373,13 +374,14 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
-  release:
-    name: Release
+  release-version:
+    name: Create release
     runs-on: ubuntu-latest
     needs: [docs, test-sqlite3, test-postgres, test-oldest-latest]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    env:
-      NPM_TOKEN: '${{ secrets.NPM_TOKEN }}'
+    environment: release
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Generate Sequelize Bot Token
         id: generate-token
@@ -409,18 +411,69 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "bot@sequelize.org"
-      - name: Set npm auth token
-        run: npm config set '//registry.npmjs.org/:_authToken' "${NPM_TOKEN}"
-      - run: yarn publish-all
+      - name: Check that all packages can be packed
+        run: yarn pack-all "$RUNNER_TEMP/check"
+      - name: Create the version commit, tag and GitHub release
+        id: version
+        run: |
+          yarn version-all
+          # Also set if this commit was already released, so that a new run can finish a release that failed halfway
+          echo "tag=$(git tag --points-at HEAD)" >> "$GITHUB_OUTPUT"
         env:
-          GITHUB_TOKEN: '${{ steps.generate-token.outputs.token }}'
           GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
-      - id: sequelize
-        uses: sdepold/github-action-get-latest-release@aa12fcb2943e8899cbcc29ff6f73409b32b48fa1 # master
+      - name: Pack the released version
+        if: steps.version.outputs.tag
+        run: yarn pack-all "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.tag
         with:
-          repository: sequelize/sequelize
+          name: release-packages
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 5
+  release-publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    needs: release-version
+    if: needs.release-version.outputs.tag
+    environment: release
+    # This job can publish to npm, so it must not run any code from the repository or its dependencies.
+    permissions:
+      id-token: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+      - name: Publish
+        id: publish
+        run: |
+          mapfile -t tarballs < order.txt
+          for tarball in "${tarballs[@]}"; do
+            package="$(tar -xOf "$tarball" package/package.json | jq -r '"\(.name)@\(.version)"')"
+            if [ -n "$(npm view "$package" version 2> /dev/null)" ]; then
+              echo "$package is already published"
+            else
+              npm publish "./$tarball" --tag latest
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+  release-notify:
+    name: Announce release
+    runs-on: ubuntu-latest
+    needs: [release-version, release-publish]
+    if: needs.release-publish.outputs.published
+    permissions:
+      contents: write
+    steps:
       - name: Notify channels
-        run: gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$RELEASE_ID"
+        run: |
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$release_id"
         env:
-          GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
-          RELEASE_ID: '${{ steps.sequelize.outputs.id }}'
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-version.outputs.tag }}
