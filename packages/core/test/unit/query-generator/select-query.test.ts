@@ -562,6 +562,64 @@ describe('QueryGenerator#selectQuery', () => {
       });
     });
 
+    it('keeps Op.or conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: { [Op.or]: [{ id: 1 }, { id: 2 }] },
+                through: {
+                  attributes: [],
+                  where: { [Op.or]: [{ userId: 3 }, { projectId: 4 }] },
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND ([contributors->ProjectContributor].[userId] = 3 OR [contributors->ProjectContributor].[projectId] = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND ([contributors].[id] = 1 OR [contributors].[id] = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND ("contributors->ProjectContributor"."userId" = 3 OR "contributors->ProjectContributor"."projectId" = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND ("contributors"."id" = 1 OR "contributors"."id" = 2);
+        `,
+      });
+    });
+
     it(`parses named replacements in belongsToMany includes' through tables`, () => {
       const { Project } = vars;
 
