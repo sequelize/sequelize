@@ -46,6 +46,7 @@
   },
   "dependencies": {
     "@sequelize/core": "workspace:*",
+    "@types/validator": "^13.15.11",
     "lodash": "^4.18.1"
   },
   "devDependencies": {
