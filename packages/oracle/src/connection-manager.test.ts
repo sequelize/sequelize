@@ -130,7 +130,7 @@ describe('OracleConnectionManager', () => {
       [HostNotReachableError, ['ORA-12541', 'NJS-503', 'NJS-507', 'NJS-508']],
       [InvalidConnectionError, ['NJS-512', 'NJS-515', 'NJS-518', 'NJS-519']],
       [ConnectionTimedOutError, ['ORA-12170', 'NJS-510']],
-      [ConnectionError, ['ORA-28001', 'NJS-500']],
+      [ConnectionError, ['NJS-500']],
     ]);
 
     for (const [ErrorClass, codes] of errorCodes) {

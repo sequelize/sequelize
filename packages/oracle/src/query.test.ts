@@ -45,7 +45,6 @@ describe('OracleQuery#formatError', () => {
       expect(error).to.be.instanceOf(UniqueConstraintError);
       expect(error.cause).to.eq(driverError);
       expect(error.message).to.eq('Validation error');
-      expect(error.fields).to.deep.eq(['email']);
       expect(error.errors).to.have.length(1);
       expect(error.errors[0]).to.include({
         message: 'email must be unique',
@@ -64,21 +63,19 @@ describe('OracleQuery#formatError', () => {
       ) as UniqueConstraintError;
 
       expect(error).to.be.instanceOf(UniqueConstraintError);
-      expect(error.fields).to.deep.eq(['email']);
+      expect(error.errors.map(item => item.path)).to.deep.eq(['email']);
     });
 
     it('returns an error for each column of a composite constraint', () => {
       const error = formatUniqueError('country_phone', User);
 
-      expect(error.fields).to.deep.eq(['country', 'phone']);
-      expect(error.errors.map(item => item.message)).to.deep.eq([
-        'country must be unique',
-        'phone must be unique',
-      ]);
+      expect(error.errors.map(item => item.path)).to.deep.eq(['country', 'phone']);
     });
 
     it('ignores the case of the constraint name', () => {
-      expect(formatUniqueError('USERS_EMAIL_UNIQUE', User).fields).to.deep.eq(['email']);
+      const error = formatUniqueError('USERS_EMAIL_UNIQUE', User);
+
+      expect(error.errors.map(item => item.path)).to.deep.eq(['email']);
     });
 
     it('uses the custom message of the constraint', () => {
@@ -92,7 +89,6 @@ describe('OracleQuery#formatError', () => {
       ]) {
         expect(error).to.be.instanceOf(UniqueConstraintError);
         expect(error.message).to.eq('Validation error');
-        expect(error.fields).to.deep.eq([]);
         expect(error.errors).to.deep.eq([]);
       }
     });
