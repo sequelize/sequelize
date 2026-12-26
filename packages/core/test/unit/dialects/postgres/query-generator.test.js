@@ -226,7 +226,7 @@ if (dialect.startsWith('postgres')) {
         },
         {
           arguments: ['myTable', { order: ['id DESC'] }],
-          expectation: 'SELECT * FROM myTable ORDER BY id DESC;',
+          expectation: 'SELECT * FROM myTable ORDER BY "id DESC";',
           context: { options: { quoteIdentifiers: false } },
         },
         {

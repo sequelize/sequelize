@@ -84,6 +84,50 @@ const builtInModifiers: Record<string, Class<DialectAwareFn>> = pojo({
 /** Databases reject larger JSON array indexes, or silently wrap around. */
 export const MAX_JSON_ARRAY_INDEX = 2_147_483_647;
 
+/**
+ * Characters that have a special meaning in the attribute syntax, so they cannot be used in attribute names.
+ * Must match the `identifier` rule of the parser.
+ */
+export const RESERVED_ATTRIBUTE_NAME_CHARACTERS: ReadonlySet<string> = new Set([
+  '$',
+  '.',
+  ':',
+  '[',
+  ']',
+]);
+
+const CONTROL_CHARACTERS_START = '\u0000';
+const CONTROL_CHARACTERS_END = '\u001F';
+const DELETE_CHARACTER = '\u007F';
+
+export function isReservedAttributeNameCharacter(char: string): boolean {
+  return (
+    RESERVED_ATTRIBUTE_NAME_CHARACTERS.has(char) ||
+    (char >= CONTROL_CHARACTERS_START && char <= CONTROL_CHARACTERS_END) ||
+    char === DELETE_CHARACTER
+  );
+}
+
+export function findReservedAttributeNameCharacter(attributeName: string): string | null {
+  for (const char of attributeName) {
+    if (isReservedAttributeNameCharacter(char)) {
+      return char;
+    }
+  }
+
+  return null;
+}
+
+export function describeReservedAttributeNameCharacter(char: string): string {
+  if (RESERVED_ATTRIBUTE_NAME_CHARACTERS.has(char)) {
+    return JSON.stringify(char);
+  }
+
+  const codePoint = char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+
+  return `U+${codePoint} (control character)`;
+}
+
 type SyntaxKind = 'attribute' | 'json path';
 
 function createParseError(
@@ -126,7 +170,8 @@ const attributeParser = (() => {
 
     # Internals
 
-    identifier ::= ( "A"->"Z" | "a"->"z" | digit | "_" )+ ;
+    ## Must match RESERVED_ATTRIBUTE_NAME_CHARACTERS
+    identifier ::= !( "$" | "." | ":" | "[" | "]" | "${CONTROL_CHARACTERS_START}"->"${CONTROL_CHARACTERS_END}" | "${DELETE_CHARACTER}" )+ ;
     digit ::= "0"->"9" ;
     number ::= ...digit+ ;
     association ::= %"$" identifier ("." identifier)* %"$" ;

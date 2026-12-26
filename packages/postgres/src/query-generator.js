@@ -27,6 +27,8 @@ const POSTGRES_RESERVED_WORDS =
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['comment', 'uniqueKeys']);
 
+const PLAIN_IDENTIFIER_REGEX = /^[\p{L}_][\p{L}\p{M}\p{N}_$]*$/u;
+
 export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   #internals;
 
@@ -536,8 +538,7 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
       optForceQuote === true ||
       // TODO [>7]: drop this.options.quoteIdentifiers. Always quote identifiers based on these rules
       optQuoteIdentifiers !== false ||
-      identifier.includes('.') ||
-      identifier.includes('->') ||
+      !PLAIN_IDENTIFIER_REGEX.test(identifier) ||
       POSTGRES_RESERVED_WORDS.includes(identifier.toLowerCase())
     ) {
       // In Postgres if tables or attributes are created double-quoted,
