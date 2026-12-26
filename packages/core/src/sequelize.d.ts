@@ -56,6 +56,14 @@ export interface SyncOptions extends Logging, Hookable {
   /**
    * If alter is true, each DAO will do ALTER TABLE ... CHANGE ...
    * Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   *
+   * Without this option or `force`, tables that already exist are left as they are, with two exceptions: the enums
+   * they use are updated (PostgreSQL), and {@link Sequelize#sync} always enables this option to add the foreign keys
+   * of models that reference each other in a cycle (all dialects except SQLite). In that case, columns that are
+   * no longer in the model are also removed.
+   *
+   * Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not)
+   * therefore requires this option, or a migration.
    */
   alter?: boolean | SyncAlterOptions;
 
@@ -446,16 +454,16 @@ export class Sequelize<
    * getters.
    *
    * For a list of possible data types, see
-   * https://sequelize.org/docs/v7/other-topics/other-data-types
+   * https://sequelize.org/docs/v7/models/data-types/
    *
    * For more about getters and setters, see
-   * https://sequelize.org/docs/v7/core-concepts/getters-setters-virtuals/
+   * https://sequelize.org/docs/v7/models/getters-setters-virtuals/
    *
    * For more about instance and class methods, see
-   * https://sequelize.org/docs/v7/core-concepts/model-basics/#taking-advantage-of-models-being-classes
+   * https://sequelize.org/docs/v7/models/defining-models/#model-methods
    *
    * For more about validation, see
-   * https://sequelize.org/docs/v7/core-concepts/validations-and-constraints/
+   * https://sequelize.org/docs/v7/models/validations-and-constraints/
    *
    * @param modelName  The name of the model. The model will be stored in `sequelize.models` under this name
    * @param attributes An object, where each attribute is a column of the table. Each column can be either a

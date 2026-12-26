@@ -16,7 +16,9 @@ export function useInflection(newInflection: Inflection) {
 /* String utils */
 
 export function camelize(str: string): string {
-  return lowerFirst(str.trim()).replaceAll(/[-_\s]+(.)?/g, (match, c) => c.toUpperCase());
+  return lowerFirst(str.trim()).replaceAll(/[-_\s]+(.)?/g, (match, c) => {
+    return c ? c.toUpperCase() : '';
+  });
 }
 
 export function underscoredIf(str: string, condition: boolean): string {

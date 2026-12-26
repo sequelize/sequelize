@@ -1,7 +1,9 @@
+import type { ModelStatic } from '@sequelize/core';
 import { DataTypes, literal } from '@sequelize/core';
 import { expect } from 'chai';
+import assert from 'node:assert';
 import sinon from 'sinon';
-import { beforeEach2, sequelize } from '../../support';
+import { beforeEach2, expectsql, sequelize } from '../../support';
 
 describe('Model.getInitialModel', () => {
   it('always returns the initial model', () => {
@@ -161,5 +163,102 @@ describe('Model variant hooks', () => {
     const user = ScopedUser.build({ projectId: 1 });
     // @ts-expect-error -- projectId is not declared on the model type
     expect(user.projectId).to.eq(1);
+  });
+});
+
+// Regression tests for https://github.com/sequelize/sequelize/issues/15860
+describe('Model variants of a model with ARRAY attributes', () => {
+  if (!sequelize.dialect.supports.dataTypes.ARRAY) {
+    return;
+  }
+
+  const vars = beforeEach2(() => {
+    const User = sequelize.define(
+      'User',
+      {
+        integers: DataTypes.ARRAY(DataTypes.INTEGER),
+        strings: DataTypes.ARRAY(DataTypes.STRING(20)),
+        nested: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.INTEGER)),
+        enums: DataTypes.ARRAY(DataTypes.ENUM('a', 'b')),
+      },
+      {
+        scopes: {
+          scope1: {
+            where: { integers: [1] },
+          },
+        },
+      },
+    );
+
+    return { User };
+  });
+
+  const arrayAttributeNames = ['integers', 'strings', 'nested', 'enums'];
+
+  function getArrayType(model: ModelStatic, attributeName: string) {
+    const type = model.modelDefinition.attributes.getOrThrow(attributeName).type;
+    assert(type instanceof DataTypes.ARRAY);
+
+    return type;
+  }
+
+  /**
+   * Returns the model that the ARRAY type of an attribute, and each DataType nested in it, are attached to.
+   *
+   * @param model
+   * @param attributeName
+   */
+  function getAttachedModels(model: ModelStatic, attributeName: string) {
+    const attachedModels = [];
+
+    let type: unknown = getArrayType(model, attributeName);
+    while (type instanceof DataTypes.ABSTRACT) {
+      assert(type.usageContext && 'model' in type.usageContext);
+      attachedModels.push(type.usageContext.model);
+
+      type = type instanceof DataTypes.ARRAY ? type.options.type : null;
+    }
+
+    return attachedModels;
+  }
+
+  const variantFactories: Record<string, (model: ModelStatic) => ModelStatic> = {
+    withScope: model => model.withScope('scope1'),
+    withoutScope: model => model.withoutScope(),
+    withSchema: model => model.withSchema('abc'),
+    'withSchema + withScope': model => model.withSchema('abc').withScope('scope1'),
+  };
+
+  for (const [name, createVariant] of Object.entries(variantFactories)) {
+    it(`attaches the ARRAY types of a ${name} variant to that variant`, () => {
+      const { User } = vars;
+
+      const Variant = createVariant(User);
+      expect(Variant).not.to.eq(User);
+
+      for (const attributeName of arrayAttributeNames) {
+        for (const attachedModel of getAttachedModels(Variant, attributeName)) {
+          expect(attachedModel).to.eq(Variant, attributeName);
+        }
+
+        // the initial model keeps its own types
+        for (const attachedModel of getAttachedModels(User, attributeName)) {
+          expect(attachedModel).to.eq(User, attributeName);
+        }
+      }
+    });
+  }
+
+  it('names the enum of an ARRAY(ENUM) attribute after the table of the variant', () => {
+    const { User } = vars;
+
+    const Variant = User.withSchema('abc');
+
+    expectsql(getArrayType(Variant, 'enums').toSql(), {
+      postgres: '"abc"."enum_Users_enums"[]',
+    });
+    expectsql(getArrayType(User, 'enums').toSql(), {
+      postgres: '"public"."enum_Users_enums"[]',
+    });
   });
 });
