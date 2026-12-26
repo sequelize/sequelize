@@ -1147,7 +1147,7 @@ describe('QueryGenerator#attributeToSql', () => {
       {
         default: "INTEGER COMMENT 'Test'",
         'sqlite3 ibmi': 'INTEGER',
-        postgres: new Error(`Cannot read properties of undefined (reading 'includes')`),
+        postgres: new Error(`Cannot read properties of undefined (reading 'toLowerCase')`),
         mssql: 'INTEGER NULL COMMENT Test',
         db2: 'INTEGER COMMENT Test',
         oracle: 'INTEGER NULL',
