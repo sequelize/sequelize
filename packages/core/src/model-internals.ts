@@ -1,5 +1,6 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
 import NodeUtil from 'node:util';
+import { AbstractDataType, JSON as JsonDataType } from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors';
@@ -365,4 +366,50 @@ export function ensureOptionsAreImmutable<T extends object>(options: T): T {
   }
 
   return options;
+}
+
+export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: any[]): any[] {
+  const { columns, primaryKeysAttributeNames } = model.modelDefinition;
+  const keys: string[][] = [
+    Array.from(primaryKeysAttributeNames, name => model.modelDefinition.getColumnName(name)),
+    ...model
+      .getIndexes()
+      .filter(index => index.unique && !index.where)
+      .map(index => getIndexColumnNames(index) ?? []),
+  ].filter(
+    key =>
+      key.length > 0 &&
+      rows.every(row => key.every(column => Object.hasOwn(row, column))) &&
+      !key.some(column => columns.get(column)?.type instanceof JsonDataType),
+  );
+
+  function getKeyTexts(values: any, isRow: boolean): Array<string | undefined> {
+    return keys.map((key, i) => {
+      const keyValues = key.map(column => {
+        const type = columns.get(column)?.type;
+        const value =
+          isRow && values[column] != null && type instanceof AbstractDataType
+            ? type.parseDatabaseValue(values[column])
+            : values[column];
+
+        return value instanceof Date ? value.getTime() : value;
+      });
+
+      return keyValues.some(value => value == null || typeof value === 'object')
+        ? undefined
+        : JSON.stringify([i, ...keyValues.map(String)]);
+    });
+  }
+
+  const keyTexts = records.map(record => getKeyTexts(record, false));
+  const hasCommonKey = keys.some((_, i) => keyTexts.every(texts => texts[i]));
+  const rowsByKey = new Map(rows.flatMap(row => getKeyTexts(row, true).map(text => [text, row])));
+  const matches = keyTexts.map(
+    texts => new Set(texts.filter(Boolean).map(text => rowsByKey.get(text))),
+  );
+  const isClear = hasCommonKey && matches.every(match => match.size === 1);
+  const unusedRows = new Set(rows);
+  const rowsByRecord = matches.map(([row]) => (unusedRows.delete(row) ? row : undefined));
+
+  return isClear && unusedRows.size === 0 ? rowsByRecord : rows;
 }
