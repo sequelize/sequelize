@@ -2435,10 +2435,22 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
 
       const minifies = maxTableAliasLength < longAlias.length;
       const [first, second] = minifies ? ['%0', '%1'] : aliases;
-      const quote = (name: string) => localSequelize.queryGenerator.quoteIdentifiers(name);
-
-      expect(sql).to.include(`ABS(${quote(`${first}.id`)})`);
-      expect(sql).to.include(`ABS(${quote(`${second}.id`)})`);
+      expectsql(sql, {
+        default: `
+          SELECT [Task].[id],
+            [${first}].[id] AS [_0], ABS([${first}].[id]) AS [_1],
+            [${second}].[id] AS [_2], ABS([${second}].[id]) AS [_3]
+          FROM [Tasks] AS [Task]
+          LEFT OUTER JOIN [Users] AS [${first}] ON [Task].[userId] = [${first}].[id]
+          LEFT OUTER JOIN [Users] AS [${second}] ON [Task].[userId] = [${second}].[id];`,
+        oracle: `
+          SELECT "Task"."id",
+            "${first}"."id" AS "_0", ABS("${first}"."id") AS "_1",
+            "${second}"."id" AS "_2", ABS("${second}"."id") AS "_3"
+          FROM "Tasks" "Task"
+          LEFT OUTER JOIN "Users" "${first}" ON "Task"."userId" = "${first}"."id"
+          LEFT OUTER JOIN "Users" "${second}" ON "Task"."userId" = "${second}"."id";`,
+      });
     });
 
     it('minifies references to selected aliases', () => {
