@@ -42,6 +42,7 @@ import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
+import { sql } from './expression-builders/sql.js';
 import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
@@ -3576,7 +3577,7 @@ Instead of specifying a Model, either:
   /**
    * Returns a Where Object that can be used to uniquely select this instance, using the instance's primary keys.
    *
-   * @param {boolean} [checkVersion=false] include version attribute in where hash
+   * @param {boolean} [checkVersion=false] include version attribute in where hash, if the instance has a version
    * @param {boolean} [nullIfImpossible=false] return null instead of throwing an error if the instance is missing its
    *   primary keys and therefore no Where object can be built.
    *
@@ -4228,6 +4229,7 @@ Instead of specifying a Model, either:
     }
 
     const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
+    const isVersionKnown = versionAttr && this.get(versionAttr, { raw: true }) != null;
     const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
     let query;
     let args;
@@ -4236,7 +4238,9 @@ Instead of specifying a Model, either:
     if (!this.isNewRecord) {
       where = this.where(true);
       if (versionAttr) {
-        values[versionColumnName] = Number.parseInt(values[versionColumnName], 10) + 1;
+        values[versionColumnName] = isVersionKnown
+          ? Number.parseInt(values[versionColumnName], 10) + 1
+          : sql`${sql.identifier(versionColumnName)} + 1`;
       }
 
       query = 'update';
@@ -4262,8 +4266,10 @@ Instead of specifying a Model, either:
           values,
           where,
         });
-      } else {
+      } else if (wasNewRecord || isVersionKnown) {
         result.dataValues[versionAttr] = values[versionColumnName];
+      } else {
+        delete values[versionColumnName];
       }
     }
 

@@ -261,7 +261,7 @@ export function getPrimaryKeyValueOrThrow(instance: Model, attributeName: string
  * Returns a Where Object that can be used to uniquely select this instance, using the instance's primary keys.
  *
  * @param instance The instance for which the where options should be built.
- * @param checkVersion include version attribute in where hash
+ * @param checkVersion include version attribute in where hash, if the instance has a version
  * @param nullIfImpossible return null instead of throwing an error if the instance is missing its
  *   primary keys and therefore no Where object can be built.
  */
@@ -297,7 +297,11 @@ export function getModelPkWhere<M extends Model>(
 
   const versionAttr = modelDefinition.versionAttributeName;
   if (checkVersion && versionAttr) {
-    where[versionAttr] = instance.get(versionAttr, { raw: true });
+    const version = instance.get(versionAttr, { raw: true });
+
+    if (version != null) {
+      where[versionAttr] = version;
+    }
   }
 
   return where;

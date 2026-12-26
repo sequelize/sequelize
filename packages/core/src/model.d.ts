@@ -2129,6 +2129,9 @@ export interface ModelOptions<M extends Model = Model> {
    * - If string: Uses the named attribute.
    * - If boolean: Uses `version`.
    *
+   * An instance whose version is unknown (for instance because the attribute was not selected) is saved
+   * without checking whether it is stale. Its version is still incremented in the database.
+   *
    * @default false
    */
   version?: boolean | string | undefined;
@@ -2956,7 +2959,7 @@ export abstract class Model<
   /**
    * Returns an object representing the query for this instance, use with `options.where`
    *
-   * @param checkVersion include version attribute in where hash
+   * @param checkVersion include version attribute in where hash, if the instance has a version
    */
   where(checkVersion?: boolean): WhereOptions;
 
