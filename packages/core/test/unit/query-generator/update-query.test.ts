@@ -1,6 +1,12 @@
-import { DataTypes, ParameterStyle, literal } from '@sequelize/core';
+import { DataTypes, ParameterStyle, col, fn, literal } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import {
+  allowDeprecationsInSuite,
+  beforeAll2,
+  createSequelizeInstance,
+  expectsql,
+  sequelize,
+} from '../../support';
 
 describe('QueryGenerator#updateQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -330,6 +336,213 @@ describe('QueryGenerator#updateQuery', () => {
       sequelize_1: null,
       sequelize_2: 'bar',
       sequelize_3: 2,
+    });
+  });
+
+  it('binds null values', () => {
+    expectsql(queryGenerator.updateQuery('myTable', { bar: 2, nullValue: null }, { name: 'foo' }), {
+      query: {
+        default:
+          'UPDATE [myTable] SET [bar]=$sequelize_1,[nullValue]=$sequelize_2 WHERE [name] = $sequelize_3',
+        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1,"nullValue"=$sequelize_2 WHERE "name" = $sequelize_3);',
+      },
+      bind: { default: { sequelize_1: 2, sequelize_2: null, sequelize_3: 'foo' } },
+    });
+  });
+
+  it('omits null and undefined values if the omitNull option of the Sequelize instance is true', () => {
+    const omitNullSequelize = createSequelizeInstance({ omitNull: true });
+
+    expectsql(
+      omitNullSequelize.queryGenerator.updateQuery(
+        'myTable',
+        { bar: 2, nullValue: null, undefinedValue: undefined },
+        { name: 'foo' },
+      ),
+      {
+        query: {
+          default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+          db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+        },
+        bind: { default: { sequelize_1: 2, sequelize_2: 'foo' } },
+      },
+    );
+  });
+
+  it('does not modify special characters in bound strings', () => {
+    expectsql(
+      queryGenerator.updateQuery(
+        'myTable',
+        { name: "foo';DROP TABLE myTable;" },
+        { name: "'foo'" },
+      ),
+      {
+        query: {
+          default: 'UPDATE [myTable] SET [name]=$sequelize_1 WHERE [name] = $sequelize_2',
+          db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "name"=$sequelize_1 WHERE "name" = $sequelize_2);',
+        },
+        bind: { default: { sequelize_1: "foo';DROP TABLE myTable;", sequelize_2: "'foo'" } },
+      },
+    );
+  });
+
+  it('supports sql functions and columns as values', () => {
+    expectsql(
+      queryGenerator.updateQuery('myTable', { bar: fn('NOW'), baz: col('foo') }, { name: 'foo' }),
+      {
+        query: {
+          default: 'UPDATE [myTable] SET [bar]=NOW(),[baz]=[foo] WHERE [name] = $sequelize_1',
+          db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=NOW(),"baz"="foo" WHERE "name" = $sequelize_1);',
+        },
+        bind: { default: { sequelize_1: 'foo' } },
+      },
+    );
+  });
+
+  it('supports a table with a schema', () => {
+    const result = queryGenerator.updateQuery(
+      { tableName: 'myTable', schema: 'mySchema' },
+      { bar: 2 },
+      { name: 'foo' },
+    );
+
+    expectsql(result, {
+      query: {
+        default: 'UPDATE [mySchema].[myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+        sqlite3: 'UPDATE `mySchema.myTable` SET `bar`=$sequelize_1 WHERE `name` = $sequelize_2',
+        db2: 'SELECT * FROM FINAL TABLE (UPDATE "mySchema"."myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+      },
+      bind: { default: { sequelize_1: 2, sequelize_2: 'foo' } },
+    });
+  });
+
+  it('supports a table with the default schema', () => {
+    const { query } = queryGenerator.updateQuery(
+      { tableName: 'myTable', schema: dialect.getDefaultSchema() },
+      { bar: 2 },
+      { name: 'foo' },
+    );
+
+    expectsql(query, {
+      default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+      db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+    });
+  });
+
+  it('supports a globally set schema', () => {
+    const schemaSequelize = createSequelizeInstance({ schema: 'mySchema' });
+
+    const { query } = schemaSequelize.queryGenerator.updateQuery(
+      'myTable',
+      { bar: 2 },
+      { name: 'foo' },
+    );
+
+    expectsql(query, {
+      default: 'UPDATE [mySchema].[myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+      sqlite3: 'UPDATE `mySchema.myTable` SET `bar`=$sequelize_1 WHERE `name` = $sequelize_2',
+      db2: 'SELECT * FROM FINAL TABLE (UPDATE "mySchema"."myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+    });
+  });
+
+  if (!dialect.supports.schemas) {
+    it('supports a table with a schema and a custom delimiter', () => {
+      const { query } = queryGenerator.updateQuery(
+        { tableName: 'myTable', schema: 'mySchema', delimiter: 'custom' },
+        { bar: 2 },
+        { name: 'foo' },
+      );
+
+      expectsql(query, {
+        sqlite3:
+          'UPDATE `mySchemacustommyTable` SET `bar`=$sequelize_1 WHERE `name` = $sequelize_2',
+      });
+    });
+  }
+
+  describe('returning', () => {
+    it('returns all columns with returning: true if there are no column definitions', () => {
+      const { query } = queryGenerator.updateQuery(
+        'myTable',
+        { bar: 2 },
+        { name: 'foo' },
+        { returning: true },
+      );
+
+      expectsql(query, {
+        default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+        'postgres sqlite3':
+          'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING *',
+        mssql:
+          'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.* WHERE [name] = $sequelize_2',
+        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+      });
+    });
+
+    it('supports an array of column names and col()', () => {
+      const { query } = queryGenerator.updateQuery(
+        'myTable',
+        { bar: 2 },
+        { name: 'foo' },
+        { returning: ['id', col('bar')] },
+      );
+
+      expectsql(query, {
+        default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+        'postgres sqlite3':
+          'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING [id], [bar]',
+        mssql:
+          'UPDATE [myTable] SET [bar]=$sequelize_1 OUTPUT INSERTED.[id], INSERTED.[bar] WHERE [name] = $sequelize_2',
+        db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+      });
+    });
+
+    it('supports an array of literals', () => {
+      expectsql(
+        () =>
+          queryGenerator.updateQuery(
+            'myTable',
+            { bar: 2 },
+            { name: 'foo' },
+            { returning: [literal('*')] },
+          ).query,
+        {
+          default: 'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2',
+          'postgres sqlite3':
+            'UPDATE [myTable] SET [bar]=$sequelize_1 WHERE [name] = $sequelize_2 RETURNING *',
+          mssql: new Error(
+            'literal() cannot be used in the "returning" option array in mssql. Use col(), or a string instead.',
+          ),
+          db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
+        },
+      );
+    });
+  });
+
+  describe('with quoteIdentifiers: false', () => {
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
+
+    it('leaves identifiers unquoted on the dialects that support it', () => {
+      const unquotedSequelize = createSequelizeInstance({ quoteIdentifiers: false });
+
+      const result = unquotedSequelize.queryGenerator.updateQuery(
+        { tableName: 'myTable', schema: 'mySchema' },
+        { bar: 2, baz: col('foo') },
+        { name: 'foo' },
+      );
+
+      expectsql(result, {
+        query: {
+          default:
+            'UPDATE [mySchema].[myTable] SET [bar]=$sequelize_1,[baz]=[foo] WHERE [name] = $sequelize_2',
+          sqlite3:
+            'UPDATE `mySchema.myTable` SET `bar`=$sequelize_1,`baz`=`foo` WHERE `name` = $sequelize_2',
+          'postgres snowflake oracle':
+            'UPDATE mySchema.myTable SET bar=$sequelize_1,baz=foo WHERE name = $sequelize_2',
+          db2: 'SELECT * FROM FINAL TABLE (UPDATE "mySchema"."myTable" SET "bar"=$sequelize_1,"baz"="foo" WHERE "name" = $sequelize_2);',
+        },
+        bind: { default: { sequelize_1: 2, sequelize_2: 'foo' } },
+      });
     });
   });
 });
