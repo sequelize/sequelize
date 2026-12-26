@@ -229,6 +229,7 @@ export class InstanceValidator {
         if (typeof test === 'object' && test !== null && test.msg) {
           test = {
             msg: test.msg,
+            args: test.args,
           };
         } else if (test === true) {
           test = {};
