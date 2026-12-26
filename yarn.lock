@@ -2918,7 +2918,7 @@ __metadata:
     eslint-plugin-jsdoc: "npm:65.8.7"
     eslint-plugin-mocha: "npm:12.0.2"
     fast-glob: "npm:3.3.3"
-    globals: "npm:17.15.0"
+    globals: "npm:17.15.1"
     husky: "npm:9.1.7"
     lerna: "npm:10.1.3"
     lint-staged: "npm:17.7.0"
@@ -7518,10 +7518,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"globals@npm:17.15.0, globals@npm:^17.0.0":
-  version: 17.15.0
-  resolution: "globals@npm:17.15.0"
-  checksum: 10c0/c1999d652518ee87f669ca409cfa136be56eba954a5a88be76c4612bd6aa482746c50a67389904da05e20ca00fe432233989c91fb7724fff3ac26ba4e06eb20e
+"globals@npm:17.15.1, globals@npm:^17.0.0":
+  version: 17.15.1
+  resolution: "globals@npm:17.15.1"
+  checksum: 10c0/6b2c5e6495cfb2fbf22c4e72d0f947a84085868caf06f7dc366f25882324482f1eecccc211a9d75e01d8e6831aae9462fd4e345ae51845d8cb5aa828fc39f753
   languageName: node
   linkType: hard
 
