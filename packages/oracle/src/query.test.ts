@@ -5,6 +5,7 @@ import {
   ForeignKeyConstraintError,
   Sequelize,
   UniqueConstraintError,
+  UnknownConstraintError,
 } from '@sequelize/core';
 import { OracleDialect, OracleQuery } from '@sequelize/oracle';
 import { expect } from 'chai';
@@ -106,6 +107,15 @@ describe('OracleQuery#formatError', () => {
       expect(error.cause).to.eq(driverError);
       expect(error.index).to.eq('tasks_user_id_fk');
     }
+  });
+
+  it('returns an UnknownConstraintError with the message and cause of the driver error', () => {
+    const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');
+    const error = formatError(driverError);
+
+    expect(error).to.be.instanceOf(UnknownConstraintError);
+    expect(error.message).to.eq(driverError.message);
+    expect(error.cause).to.eq(driverError);
   });
 
   it('returns a DatabaseError for other errors', () => {
