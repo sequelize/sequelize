@@ -408,6 +408,41 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const { sql } = mapBindParameters(
+        `
+      SELECT * FROM users --"$id'
+      WHERE id = $id
+    `,
+        dialect,
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --"$id'
+        WHERE id = ?
+      `,
+        postgres: `
+        SELECT * FROM users --"$id'
+        WHERE id = $1
+      `,
+        sqlite3: `
+        SELECT * FROM users --"$id'
+        WHERE id = $id
+      `,
+        mssql: `
+        SELECT * FROM users --"$id'
+        WHERE id = @id
+      `,
+        oracle: `
+        SELECT * FROM users --"$id'
+        WHERE id = :1
+      `,
+      });
+    });
+  }
+
   it('does not consider the token to be a bind parameter if it is in string but a previous comment included a string delimiter', () => {
     const { sql } = mapBindParameters(
       `
@@ -788,6 +823,26 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const sql = injectReplacements(
+        `
+      SELECT * FROM users --":id'
+      WHERE id = :id
+    `,
+        dialect,
+        { id: 1 },
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --":id'
+        WHERE id = 1
+      `,
+      });
+    });
+  }
+
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(
       `
@@ -1071,6 +1126,26 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
       default: `SELECT "what's ? " FROM users WHERE id = 1`,
     });
   });
+
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const sql = injectReplacements(
+        `
+      SELECT * FROM users --"?'
+      WHERE id = ?
+    `,
+        dialect,
+        [1],
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --"?'
+        WHERE id = 1
+      `,
+      });
+    });
+  }
 
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(

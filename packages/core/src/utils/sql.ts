@@ -145,7 +145,11 @@ function mapBindParametersAndReplacements(
       continue;
     }
 
-    if (char === '-' && sqlString.slice(i, i + 3) === '-- ') {
+    if (
+      char === '-' &&
+      sqlString[i + 1] === '-' &&
+      (sqlString[i + 2] === ' ' || !requiresSpaceAfterCommentDashes(dialect))
+    ) {
       isSingleLineComment = true;
       continue;
     }
@@ -373,6 +377,10 @@ export function injectReplacements(
   }
 
   return mapBindParametersAndReplacements(sqlString, dialect, replacements, undefined, opts);
+}
+
+function requiresSpaceAfterCommentDashes(dialect: AbstractDialect): boolean {
+  return dialect.name === 'mysql' || dialect.name === 'mariadb';
 }
 
 function isBackslashEscaped(string: string, pos: number): boolean {
