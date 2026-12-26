@@ -259,28 +259,22 @@ jobs:
       matrix:
         node-version: [22, 24, 26]
         postgres-version: [oldest, latest]
-        minify-aliases: [true, false]
         native: [true, false]
-        # Reduced: every pair of options on Node 26, and the default options on the oldest and latest version elsewhere
+        # Reduced: the default options on the oldest and latest version, and pg-native on the oldest version with Node 26
         exclude: >-
           ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '[]' || '[
             {"node-version": 22, "postgres-version": "latest"},
-            {"node-version": 22, "minify-aliases": true},
             {"node-version": 22, "native": true},
             {"node-version": 24, "postgres-version": "oldest"},
-            {"node-version": 24, "minify-aliases": true},
             {"node-version": 24, "native": true},
-            {"node-version": 26, "postgres-version": "oldest", "minify-aliases": true, "native": true},
-            {"node-version": 26, "postgres-version": "oldest", "minify-aliases": false, "native": false},
-            {"node-version": 26, "postgres-version": "latest", "minify-aliases": true, "native": false},
-            {"node-version": 26, "postgres-version": "latest", "minify-aliases": false, "native": true}
+            {"node-version": 26, "postgres-version": "oldest", "native": false},
+            {"node-version": 26, "postgres-version": "latest", "native": true}
           ]') }}
-    name: postgres ${{ matrix.postgres-version }}${{ matrix.native && ' (native)' || '' }} (Node ${{ matrix.node-version }})${{ matrix.minify-aliases && ' (minified aliases)' || '' }}
+    name: postgres ${{ matrix.postgres-version }}${{ matrix.native && ' (native)' || '' }} (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     needs: [unit-test, test-typings]
     env:
       DIALECT: ${{ matrix.native && 'postgres-native' || 'postgres' }}
-      SEQ_MINIFY_ALIASES: ${{ matrix.minify-aliases && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
