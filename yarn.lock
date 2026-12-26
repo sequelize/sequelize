@@ -3051,12 +3051,10 @@ __metadata:
   resolution: "@sequelize/utils@workspace:packages/utils"
   dependencies:
     "@types/chai": "npm:5.2.3"
-    "@types/lodash": "npm:^4.17.28"
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
     concurrently: "npm:10.1.0"
     expect-type: "npm:1.4.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -3071,7 +3069,6 @@ __metadata:
     "@types/chai-as-promised": "npm:8.0.2"
     chai: "npm:6.3.0"
     chai-as-promised: "npm:8.0.2"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
@@ -3567,7 +3564,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/lodash@npm:4.17.28, @types/lodash@npm:^4.17.28":
+"@types/lodash@npm:4.17.28":
   version: 4.17.28
   resolution: "@types/lodash@npm:4.17.28"
   checksum: 10c0/f1f4277e33628bb1cadb88dfff8086ce2ef89d4b8755a3f63319ccc34b8fed006c9b4aa0b9d5ebcde1eb687cc041f502dd62313512b8c5a5518a1a07a71c3d46
