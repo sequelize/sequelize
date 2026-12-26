@@ -13,19 +13,21 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import isEmpty from 'lodash/isEmpty';
-import isEqual from 'lodash/isEqual';
-import mapKeys from 'lodash/mapKeys';
-import zipObject from 'lodash/zipObject';
+import { isDeepStrictEqual } from 'node:util';
 
 const debug = logger.debugContext('sql:pg');
+
+function zipFields(columnList, valueList) {
+  const values = valueList.split(', ');
+
+  return Object.fromEntries(columnList.split(', ').map((column, i) => [column, values[i]]));
+}
 
 export class PostgresQuery extends AbstractQuery {
   async run(sql, parameters) {
     const { connection } = this;
 
-    if (!isEmpty(this.options.searchPath)) {
+    if (this.options.searchPath) {
       sql = this.sequelize.queryGenerator.setSearchPath(this.options.searchPath) + sql;
     }
 
@@ -120,9 +122,9 @@ export class PostgresQuery extends AbstractQuery {
         }
 
         // Map column index in table to column name
-        const columns = zipObject(
-          row.column_indexes,
-          this.sequelize.queryGenerator.fromArray(row.column_names),
+        const columnNames = this.sequelize.queryGenerator.fromArray(row.column_names);
+        const columns = Object.fromEntries(
+          row.column_indexes.map((columnIndex, i) => [columnIndex, columnNames[i]]),
         );
         delete row.column_indexes;
         delete row.column_names;
@@ -189,14 +191,9 @@ export class PostgresQuery extends AbstractQuery {
         }
 
         result = rows.map(row => {
-          return mapKeys(row, (value, key) => {
-            const targetAttr = attrsMap[key];
-            if (typeof targetAttr === 'string' && targetAttr !== key) {
-              return targetAttr;
-            }
-
-            return key;
-          });
+          return Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [attrsMap[key] ?? key, value]),
+          );
         });
       }
 
@@ -337,11 +334,11 @@ export class PostgresQuery extends AbstractQuery {
         // there are multiple different formats of error messages for this error code
         // this regex should check at least two
         if (errDetail && (match = errDetail.replaceAll('"', '').match(/Key \((.*?)\)=\((.*?)\)/))) {
-          fields = zipObject(match[1].split(', '), match[2].split(', '));
+          fields = zipFields(match[1], match[2]);
           errors = [];
           message = 'Validation error';
 
-          forOwn(fields, (value, field) => {
+          for (const [field, value] of Object.entries(fields)) {
             errors.push(
               new ValidationErrorItem(
                 this.getUniqueConstraintErrorMessage(field),
@@ -352,11 +349,15 @@ export class PostgresQuery extends AbstractQuery {
                 'not_unique',
               ),
             );
-          });
+          }
 
           if (this.model) {
             for (const index of this.model.getIndexes()) {
-              if (index.unique && isEqual(index.fields, Object.keys(fields)) && index.msg) {
+              if (
+                index.unique &&
+                isDeepStrictEqual(index.fields, Object.keys(fields)) &&
+                index.msg
+              ) {
                 message = index.msg;
                 break;
               }
@@ -375,7 +376,7 @@ export class PostgresQuery extends AbstractQuery {
         match = errDetail.match(/Key \((.*?)\)=\((.*?)\)/);
 
         if (match) {
-          fields = zipObject(match[1].split(', '), match[2].split(', '));
+          fields = zipFields(match[1], match[2]);
         }
 
         message = 'Exclusion constraint error';

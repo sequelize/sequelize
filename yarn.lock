@@ -2861,7 +2861,6 @@ __metadata:
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     odbc: "npm:^2.6.0"
   languageName: unknown
   linkType: soft
@@ -2891,7 +2890,6 @@ __metadata:
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mariadb: "npm:^3.5.6"
     mocha: "npm:12.0.3"
     semver: "npm:^7.8.6"
@@ -2969,7 +2967,6 @@ __metadata:
     "@types/sinon": "npm:22.0.2"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     sinon: "npm:22.1.0"
     tedious: "npm:^20.6.0"
@@ -2986,7 +2983,6 @@ __metadata:
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     mysql2: "npm:^3.27.0"
     wkx: "npm:^0.5.0"
@@ -3016,7 +3012,6 @@ __metadata:
     "@types/mocha": "npm:10.0.10"
     "@types/pg": "npm:^8.23.1"
     chai: "npm:6.3.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     pg: "npm:^8.23.1"
     pg-hstore: "npm:^2.3.4"
@@ -3033,7 +3028,6 @@ __metadata:
   dependencies:
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
-    lodash: "npm:^4.18.1"
     snowflake-sdk: "npm:^3.5.0"
   languageName: unknown
   linkType: soft
@@ -3047,7 +3041,6 @@ __metadata:
     "@types/chai": "npm:5.2.3"
     "@types/mocha": "npm:10.0.10"
     chai: "npm:6.3.0"
-    lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     sqlite3: "npm:^6.0.1"
   languageName: unknown

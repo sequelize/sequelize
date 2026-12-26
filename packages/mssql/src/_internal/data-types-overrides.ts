@@ -1,7 +1,6 @@
 import type { AbstractDialect } from '@sequelize/core';
 import { BaseError } from '@sequelize/core';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
-import maxBy from 'lodash/maxBy';
 import NodeUtil from 'node:util';
 
 function removeUnsupportedIntegerOptions(
@@ -231,7 +230,7 @@ export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {
   // TODO: add constraint
 
   toSql() {
-    const minLength = maxBy(this.options.values, value => value.length)?.length ?? 0;
+    const minLength = Math.max(0, ...this.options.values.map(value => value.length));
 
     // mssql does not have an ENUM type, we use NVARCHAR instead.
     // It is not possible to create an index on NVARCHAR(MAX), so we use 255 which should be plenty for everyone

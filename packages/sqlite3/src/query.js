@@ -11,9 +11,7 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
-import isEqual from 'lodash/isEqual';
-import isPlainObject from 'lodash/isPlainObject';
-import merge from 'lodash/merge';
+import { isDeepStrictEqual } from 'node:util';
 
 const debug = logger.debugContext('sql:sqlite3');
 
@@ -47,7 +45,7 @@ export class SqliteQuery extends AbstractQuery {
         ret[key] = _include.model;
 
         if (_include.include) {
-          merge(ret, this._collectModels(_include.include, key));
+          Object.assign(ret, this._collectModels(_include.include, key));
         }
       }
     }
@@ -174,7 +172,9 @@ export class SqliteQuery extends AbstractQuery {
         parameters = [];
       }
 
-      if (isPlainObject(parameters)) {
+      if (Array.isArray(parameters)) {
+        parameters = parameters.map(stringifyIfBigint);
+      } else {
         const newParameters = pojo();
 
         for (const key of Object.keys(parameters)) {
@@ -182,8 +182,6 @@ export class SqliteQuery extends AbstractQuery {
         }
 
         parameters = newParameters;
-      } else {
-        parameters = parameters.map(stringifyIfBigint);
       }
 
       let response;
@@ -287,7 +285,7 @@ export class SqliteQuery extends AbstractQuery {
 
         if (this.model) {
           for (const index of this.model.getIndexes()) {
-            if (index.unique && isEqual(index.fields, fields) && index.msg) {
+            if (index.unique && isDeepStrictEqual(index.fields, fields) && index.msg) {
               message = index.msg;
               break;
             }
