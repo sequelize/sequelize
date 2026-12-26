@@ -6,7 +6,7 @@ import type {
   StrictRequiredBy,
 } from '@sequelize/utils';
 import type { SetRequired } from 'type-fest';
-import type { UUIDVersion } from 'validator';
+import type { IsEmailOptions, IsURLOptions, UUIDVersion } from 'validator';
 import type { AbstractConnection } from './abstract-dialect/connection-manager.js';
 import type { DataType, NormalizedDataType } from './abstract-dialect/data-types.js';
 import type { IndexField, IndexOptions, TableName } from './abstract-dialect/query-interface';
@@ -50,6 +50,11 @@ export interface Logging {
    * Pass query execution time in milliseconds as second argument to logging function (options.logging).
    */
   benchmark?: boolean | undefined;
+
+  /**
+   * Log the bind parameters of the query, even if the `logQueryParameters` option of the Sequelize instance is disabled.
+   */
+  logQueryParameters?: boolean | undefined;
 }
 
 export interface Poolable {
@@ -104,7 +109,7 @@ export interface Filterable<TAttributes = any> {
   /**
    * The `WHERE` clause. Can be many things from a hash of attributes to raw SQL.
    *
-   * Visit {@link https://sequelize.org/docs/v7/core-concepts/model-querying-basics/} for more information.
+   * Visit {@link https://sequelize.org/docs/v7/category/querying/} for more information.
    */
   where?: WhereOptions<TAttributes>;
 }
@@ -283,7 +288,7 @@ type StaticValues<Type> =
  *
  * @template AttributeType - The JS type of the attribute the operator is operating on.
  *
- * See https://sequelize.org/docs/v7/core-concepts/model-querying-basics/#operators
+ * See https://sequelize.org/docs/v7/querying/operators/
  */
 // TODO: default to something more strict than `any` which lists serializable values
 export interface WhereOperators<AttributeType = any> {
@@ -1045,6 +1050,13 @@ export interface Silent {
 export interface CreateOptions<TAttributes = any>
   extends BuildOptions, Logging, Silent, Transactionable, Hookable, SearchPathable {
   /**
+   * A flag that defines if null values should be passed as values or not.
+   *
+   * Defaults to the `omitNull` option of the model, or of the Sequelize instance if the model doesn't set it.
+   */
+  omitNull?: boolean;
+
+  /**
    * If set, only columns matching those in fields will be saved
    */
   fields?: Array<keyof TAttributes>;
@@ -1105,7 +1117,17 @@ export interface FindOrBuildOptions<TAttributes = any, TCreationAttributes = TAt
 export interface UpsertOptions<TAttributes = any>
   extends Logging, Transactionable, SearchPathable, Hookable {
   /**
+   * A flag that defines if null values should be passed as values or not.
+   *
+   * Defaults to the `omitNull` option of the model, or of the Sequelize instance if the model doesn't set it.
+   */
+  omitNull?: boolean;
+
+  /**
    * The fields to insert / update. Defaults to all fields.
+   *
+   * By default, `createdAt` is only used when a row is inserted: on conflict, the existing row keeps its value.
+   * Include `createdAt` in this list to update it as well.
    *
    * If none of the specified fields are present on the provided `values` object,
    * an insert will still be attempted, but duplicate key conflicts will be ignored.
@@ -1266,6 +1288,13 @@ export interface RestoreOptions<TAttributes = any>
  */
 export interface UpdateOptions<TAttributes = any>
   extends Logging, Transactionable, Paranoid, Hookable {
+  /**
+   * A flag that defines if null values should be passed as values or not.
+   *
+   * Defaults to the `omitNull` option of the model, or of the Sequelize instance if the model doesn't set it.
+   */
+  omitNull?: boolean;
+
   /**
    * Options to describe the scope of the search.
    */
@@ -1430,7 +1459,7 @@ export interface SaveOptions<TAttributes = any>
   /**
    * A flag that defines if null values should be passed as values or not.
    *
-   * @default false
+   * Defaults to the `omitNull` option of the model, or of the Sequelize instance if the model doesn't set it.
    */
   omitNull?: boolean;
 
@@ -1474,12 +1503,12 @@ export interface ColumnValidateOptions {
   /**
    * checks for email format (foo@bar.com)
    */
-  isEmail?: boolean | { msg: string };
+  isEmail?: boolean | (IsEmailOptions & { msg?: never }) | { msg: string; args?: IsEmailOptions };
 
   /**
    * checks for url format (http://foo.com)
    */
-  isUrl?: boolean | { msg: string };
+  isUrl?: boolean | (IsURLOptions & { msg?: never }) | { msg: string; args?: IsURLOptions };
 
   /**
    * checks for IPv4 (129.89.23.1) or IPv6 format
@@ -1870,7 +1899,7 @@ export type ModelAttributes<M extends Model = Model, TAttributes = any> = {
  *
  * Used by {@link Sequelize.define}, {@link Model.init}, and the {@link @sequelize/core!decorators-legacy.Table} decorator.
  *
- * @see https://sequelize.org/docs/v7/core-concepts/model-basics/
+ * @see https://sequelize.org/docs/v7/models/defining-models/
  */
 export interface ModelOptions<M extends Model = Model> {
   /**
@@ -1891,8 +1920,9 @@ export interface ModelOptions<M extends Model = Model> {
 
   /**
    * Don't persist null values. This means that all columns with null values will not be saved.
+   * Can be overridden by the `omitNull` option of {@link Model#save}, {@link Model.create}, {@link Model.update} and {@link Model.upsert}.
    *
-   * @default false
+   * Defaults to the `omitNull` option of the Sequelize instance.
    */
   omitNull?: boolean | undefined;
 
@@ -2365,7 +2395,7 @@ export abstract class Model<
 
   /**
    * Search for multiple instances.
-   * See {@link https://sequelize.org/docs/v7/core-concepts/model-querying-basics/} for more information about querying.
+   * See {@link https://sequelize.org/docs/v7/category/querying/} for more information about querying.
    *
    * __Example of a simple search:__
    * ```js
@@ -2620,6 +2650,8 @@ export abstract class Model<
    * **Implementation details:**
    *
    * * MySQL - Implemented as a single query `INSERT values ON DUPLICATE KEY UPDATE values`
+   * * MariaDB - Returning the existing auto-increment primary key with `LAST_INSERT_ID` requires
+   *   `SELECT` on that column when it is omitted from the update list.
    * * PostgreSQL - Implemented as a temporary function with exception handling: INSERT EXCEPTION WHEN
    *   unique_constraint UPDATE
    * * SQLite - Implemented as two queries `INSERT; UPDATE`. This means that the update is executed regardless
@@ -2681,7 +2713,7 @@ export abstract class Model<
    * Restores multiple paranoid instances.
    * Only usable if {@link ModelOptions.paranoid} is true.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/paranoid/} to learn more about soft deletion / paranoid models.
+   * See {@link https://sequelize.org/docs/v7/models/paranoid/} to learn more about soft deletion / paranoid models.
    */
   static restore<M extends Model>(
     this: ModelStatic<M>,
@@ -2781,7 +2813,7 @@ export abstract class Model<
    * Creates a 1:1 association between this model (the source) and the provided target.
    * The foreign key is added on the target model.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -2807,7 +2839,7 @@ export abstract class Model<
    * Creates an association between this (the source) and the provided target.
    * The foreign key is added on the source Model.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -2833,7 +2865,7 @@ export abstract class Model<
    * Defines a 1:n association between two models.
    * The foreign key is added on the target model.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -2859,7 +2891,7 @@ export abstract class Model<
    * Create an N:M association with a join table. Defining `through` is required.
    * The foreign key is added on the through model.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/assocs/} to learn more about associations.
+   * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
    * ```javascript
@@ -2963,7 +2995,7 @@ export abstract class Model<
    * association while also making sure that the proper include options have been set (from .build() or
    * .findOne())
    *
-   * If called with a dot.seperated key on a JSON/JSONB attribute it will set the value nested and flag the
+   * If called with a dot.separated key on a JSON/JSONB attribute it will set the value nested and flag the
    * entire object as changed.
    */
   // TODO: 'key' accepts nested paths for JSON values (json.property)
@@ -3065,7 +3097,7 @@ export abstract class Model<
    * Restores the row corresponding to this instance.
    * Only available for paranoid models.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/paranoid/} to learn more about soft deletion / paranoid models.
+   * See {@link https://sequelize.org/docs/v7/models/paranoid/} to learn more about soft deletion / paranoid models.
    */
   restore(options?: InstanceRestoreOptions): Promise<void>;
 
@@ -3140,7 +3172,7 @@ export abstract class Model<
    * Returns true if this instance is "soft deleted".
    * Throws an error if {@link ModelOptions.paranoid} is not enabled.
    *
-   * See {@link https://sequelize.org/docs/v7/core-concepts/paranoid/} to learn more about soft deletion / paranoid models.
+   * See {@link https://sequelize.org/docs/v7/models/paranoid/} to learn more about soft deletion / paranoid models.
    */
   isSoftDeleted(): boolean;
 }

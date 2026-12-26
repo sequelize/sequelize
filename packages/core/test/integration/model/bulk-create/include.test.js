@@ -354,6 +354,53 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(persistedProducts[1].categories.length).to.equal(2);
       });
 
+      it('should bulkCreate data for HasMany relations only once with individualHooks', async function () {
+        const Product = this.sequelize.define('Product', {
+          title: DataTypes.STRING,
+        });
+        const Tag = this.sequelize.define('Tag', {
+          name: DataTypes.STRING,
+        });
+
+        Product.hasMany(Tag);
+
+        await this.sequelize.sync({ force: true });
+
+        await Product.bulkCreate(
+          [
+            { title: 'Chair', tags: [{ name: 'Alpha' }, { name: 'Beta' }] },
+            { title: 'Table', tags: [{ name: 'Gamma' }] },
+          ],
+          { include: [Tag], individualHooks: true },
+        );
+
+        expect(await Tag.count()).to.equal(3);
+      });
+
+      it('should bulkCreate data for BelongsToMany relations only once with individualHooks', async function () {
+        const User = this.sequelize.define('User', {
+          username: DataTypes.STRING,
+        });
+        const Task = this.sequelize.define('Task', {
+          title: DataTypes.STRING,
+        });
+
+        User.belongsToMany(Task, { through: 'user_task' });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.bulkCreate(
+          [
+            { username: 'John', tasks: [{ title: 'Get rich' }, { title: 'Die trying' }] },
+            { username: 'Jack', tasks: [{ title: 'Prepare sandwich' }] },
+          ],
+          { include: [Task], individualHooks: true },
+        );
+
+        expect(await Task.count()).to.equal(3);
+        expect(await this.sequelize.models.getOrThrow('user_task').count()).to.equal(3);
+      });
+
       it('should bulkCreate data for HasOne relations', async function () {
         const User = this.sequelize.define('User', {
           username: DataTypes.STRING,

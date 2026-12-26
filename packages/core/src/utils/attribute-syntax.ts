@@ -81,30 +81,12 @@ const builtInModifiers: Record<string, Class<DialectAwareFn>> = pojo({
   unquote: Unquote,
 });
 
-/**
- * Upper bound (inclusive) for JSON array indexes.
- *
- * Larger indexes are not usable in practice (postgres rejects them with "operator does not exist: jsonb -> bigint",
- * mysql rejects the path, mariadb silently wraps around at 2^32), and above Number.MAX_SAFE_INTEGER
- * the parsed value would silently lose precision.
- */
+/** Databases reject larger JSON array indexes, or silently wrap around. */
 export const MAX_JSON_ARRAY_INDEX = 2_147_483_647;
 
 /**
- * The characters that cannot be used in the name of a model attribute, because they have a special meaning
- * in the attribute syntax (the syntax of keys in WHERE POJOs and of {@link @sequelize/core!sql.attribute}):
- *
- * - `$` delimits associations (`$association.attribute$`),
- * - `.` accesses nested JSON keys (`json.key`),
- * - `:` introduces casts & modifiers (`attribute::cast`, `attribute:unquote`),
- * - `[` and `]` access array indexes (`json[0]`).
- *
- * Control characters (U+0000 to U+001F, and U+007F) are reserved too, see {@link isReservedAttributeNameCharacter}.
- *
- * This is the only restriction: any other character (dashes, spaces, quotes, non-ASCII characters...) is accepted,
- * because attribute names are always quoted in the generated SQL.
- *
- * The parser's `identifier` rule and {@link findReservedAttributeNameCharacter} must always agree.
+ * Characters that have a special meaning in the attribute syntax, so they cannot be used in attribute names.
+ * Must match the `identifier` rule of the parser.
  */
 export const RESERVED_ATTRIBUTE_NAME_CHARACTERS: ReadonlySet<string> = new Set([
   '$',
@@ -114,17 +96,10 @@ export const RESERVED_ATTRIBUTE_NAME_CHARACTERS: ReadonlySet<string> = new Set([
   ']',
 ]);
 
-// Control characters are expressed as a range in the grammar; the grammar operates on UTF-16 code units.
 const CONTROL_CHARACTERS_START = '\u0000';
 const CONTROL_CHARACTERS_END = '\u001F';
 const DELETE_CHARACTER = '\u007F';
 
-/**
- * Whether a single UTF-16 code unit is reserved in attribute names.
- * See {@link RESERVED_ATTRIBUTE_NAME_CHARACTERS}.
- *
- * @param char A single UTF-16 code unit.
- */
 export function isReservedAttributeNameCharacter(char: string): boolean {
   return (
     RESERVED_ATTRIBUTE_NAME_CHARACTERS.has(char) ||
@@ -133,12 +108,6 @@ export function isReservedAttributeNameCharacter(char: string): boolean {
   );
 }
 
-/**
- * Returns the first reserved character found in an attribute name, or null if the name does not contain any.
- * See {@link RESERVED_ATTRIBUTE_NAME_CHARACTERS}.
- *
- * @param attributeName The attribute name to check.
- */
 export function findReservedAttributeNameCharacter(attributeName: string): string | null {
   for (const char of attributeName) {
     if (isReservedAttributeNameCharacter(char)) {
@@ -149,12 +118,6 @@ export function findReservedAttributeNameCharacter(attributeName: string): strin
   return null;
 }
 
-/**
- * Formats a reserved character for use in an error message: printable characters are quoted,
- * control characters are displayed using their unicode code point.
- *
- * @param char The reserved character, as returned by {@link findReservedAttributeNameCharacter}.
- */
 export function describeReservedAttributeNameCharacter(char: string): string {
   if (RESERVED_ATTRIBUTE_NAME_CHARACTERS.has(char)) {
     return JSON.stringify(char);
@@ -173,10 +136,6 @@ function createParseError(
   index: number,
   reason?: string,
 ): TypeError {
-  // The input is displayed escaped (as a JSON string), so that newlines and other control characters
-  // do not break the caret line. The caret position must be computed on the escaped prefix, which can be
-  // longer than the raw prefix when it contains characters that need escaping.
-  // `- 1` skips the closing quote added by JSON.stringify.
   const caretColumn = JSON.stringify(code.slice(0, index)).length - 1;
 
   return new TypeError(`Failed to parse syntax of ${kind}. Parse error at index ${index}${reason ? ` (${reason})` : ''}:
@@ -211,10 +170,7 @@ const attributeParser = (() => {
 
     # Internals
 
-    ## An identifier (attribute or association name) is any non-empty sequence of characters
-    ## that are not reserved by this syntax (see RESERVED_ATTRIBUTE_NAME_CHARACTERS).
-    ## Identifiers are always quoted in the generated SQL, so they are not restricted any further.
-    ## The same set of characters is rejected in model attribute names by ModelDefinition.
+    ## Must match RESERVED_ATTRIBUTE_NAME_CHARACTERS
     identifier ::= !( "$" | "." | ":" | "[" | "]" | "${CONTROL_CHARACTERS_START}"->"${CONTROL_CHARACTERS_END}" | "${DELETE_CHARACTER}" )+ ;
     digit ::= "0"->"9" ;
     number ::= ...digit+ ;
@@ -224,16 +180,13 @@ const attributeParser = (() => {
     keyAccess ::= %"." key ;
     # path segments accept dashes without needing to be quoted
     key ::= quotedString | ( "A"->"Z" | "a"->"z" | digit | "_" | "-" )+ ;
-    ## the empty key ("") is a valid JSON object key, so quoted strings may be empty
     quotedString ::= ...(%"\\"" (anyExceptQuoteOrBackslash | escapedCharacter)* %"\\"") ;
     escapedCharacter ::= %"\\\\" ( "\\"" | "\\\\" );
     anyExceptQuoteOrBackslash ::= !("\\"" | "\\\\");
     castOrModifiers ::= (...cast | ...modifier)+;
     cast ::= %"::" castOrModifierName ;
     modifier ::= %":" castOrModifierName ;
-    ## The cast type is inserted verbatim in the generated SQL, so this rule is what prevents SQL injection
-    ## through the attribute syntax. Do not widen it without adding a validation step.
-    ## Unlike attribute identifiers, a cast type or modifier name cannot start with a digit.
+    ## The cast type is not escaped in the generated SQL: widening this rule allows SQL injection.
     castOrModifierName ::= ( "A"->"Z" | "a"->"z" | "_" ) ( "A"->"Z" | "a"->"z" | digit | "_" )* ;
   `;
 

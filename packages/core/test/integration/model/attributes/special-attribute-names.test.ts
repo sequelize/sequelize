@@ -3,15 +3,6 @@ import { DataTypes, Model, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeAll2, sequelize, setResetMode } from '../../support';
 
-/**
- * Attribute names accept any character that is not reserved by the attribute syntax
- * ($ . : [ ] and control characters), because they are always quoted in the generated SQL.
- * These tests verify that such attributes can be created, synced and queried against a real database.
- *
- * Not tested here: NUL (rejected by every database) and astral-plane characters such as emojis
- * (rejected by mariadb in identifiers). Values are kept ASCII because the default charset of some
- * database images (e.g. the oldest mariadb) cannot store non-latin values, which is unrelated to what is tested here.
- */
 describe('Model attributes with special characters in their name', () => {
   setResetMode('none');
 

@@ -30,7 +30,7 @@ import {
 } from './utils/attribute-syntax.js';
 import { fieldToColumn } from './utils/deprecations.js';
 import { toDefaultValue } from './utils/dialect.js';
-import { isModelStatic } from './utils/model-utils.js';
+import { getModelClass, isModelStatic } from './utils/model-utils.js';
 import { getAllOwnEntries, removeUndefined } from './utils/object.js';
 import { generateIndexName, pluralize, underscoredIf } from './utils/string.js';
 
@@ -178,6 +178,12 @@ export class ModelDefinition<M extends Model = Model> {
 
   // TODO: add generic type to ModelHooks (model, attributes)
   get hooks(): HookHandler<ModelHooks> {
+    // Model variants (created by withScope, withSchema, etc.) share the hooks of their initial model
+    const initialModel = this.model.getInitialModel();
+    if (initialModel !== this.model) {
+      return initialModel.modelDefinition.hooks;
+    }
+
     return staticModelHooks.getFor(this);
   }
 
@@ -240,10 +246,14 @@ See https://sequelize.org/docs/v6/core-concepts/getters-setters-virtuals/#deprec
     // Model Names must be singular!
     this.options.name.singular ??= this.options.modelName;
 
-    this.#sequelize.hooks.runSync('beforeDefine', attributesOptions, this.options);
+    // Model variants (withScope, withSchema, etc.) are not new models,
+    // and share the hooks of their initial model, which already includes these.
+    if (this.model.getInitialModel() === this.model) {
+      this.#sequelize.hooks.runSync('beforeDefine', attributesOptions, this.options);
 
-    if (this.options.hooks) {
-      this.hooks.addListeners(this.options.hooks);
+      if (this.options.hooks) {
+        this.hooks.addListeners(this.options.hooks);
+      }
     }
 
     if (!this.options.tableName) {
@@ -479,12 +489,6 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
         );
       }
 
-      // Attribute names are used as keys in WHERE POJOs (and in sql.attribute()), where some characters have
-      // a special meaning: "$" delimits associations ($association.attribute$), "." accesses nested JSON keys,
-      // ":" introduces casts & modifiers (::int, :unquote), "[" & "]" access array indexes.
-      // A name containing any of them could not be referenced unambiguously in a query, so they are rejected.
-      // Anything else (including dashes, spaces, quotes & non-ASCII characters) is accepted: the attribute name
-      // is always quoted in the generated SQL.
       const reservedCharacter = findReservedAttributeNameCharacter(attributeName);
       if (reservedCharacter !== null) {
         throw new Error(
@@ -679,8 +683,33 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
     }
 
     this.#refreshIndexes(attributeIndexes);
+    this.#refreshAttributeGettersAndSetters();
 
     this.hooks.runSync('afterDefinitionRefresh');
+  }
+
+  #refreshAttributeGettersAndSetters(): void {
+    const modelPrototype = getModelClass().prototype;
+
+    for (const attributeName of this.#attributes.keys()) {
+      if (attributeName in modelPrototype) {
+        this.#sequelize.log(
+          `Attribute ${attributeName} in model ${this.modelName} is shadowing a built-in property of the Model prototype. This is not recommended. Consider renaming your attribute.`,
+        );
+
+        continue;
+      }
+
+      Object.defineProperty(this.model.prototype, attributeName, {
+        configurable: true,
+        get(this: Model) {
+          return this.get(attributeName);
+        },
+        set(this: Model, value: unknown) {
+          this.set(attributeName, value);
+        },
+      });
+    }
   }
 
   #refreshIndexes(attributeIndexes: IndexOptions[]): void {

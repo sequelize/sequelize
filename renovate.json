@@ -1,13 +1,14 @@
 {
   "extends": [
     "config:recommended",
+    "helpers:pinGitHubActionDigests",
     ":maintainLockFilesWeekly",
     ":semanticCommitTypeAll(meta)",
     ":semanticCommitScopeDisabled"
   ],
   "automergeStrategy": "squash",
-  "automergeType": "branch",
-  "branchConcurrentLimit": 2,
+  "automergeType": "pr",
+  "branchConcurrentLimit": 3,
   "semanticCommitType": "meta",
   "ignorePaths": ["dev/**/oldest/docker-compose.yml"],
   "platformAutomerge": true,
@@ -15,9 +16,30 @@
     {
       "matchUpdateTypes": ["minor", "patch", "pin", "digest", "lockFileMaintenance"],
       "automerge": true
+    },
+    {
+      "groupName": "github actions",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "container"],
+      "automerge": false
+    },
+    {
+      "matchDatasources": ["npm"],
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "groupName": "inquirer",
+      "matchPackageNames": ["@inquirer/*"]
+    },
+    {
+      "groupName": "lerna and nx",
+      "matchPackageNames": ["lerna", "nx"]
+    },
+    {
+      "groupName": "oclif",
+      "matchPackageNames": ["oclif", "@oclif/*"]
     }
   ],
   "rangeStrategy": "bump",
-  "labels": ["no-autoupdate"],
   "postUpdateOptions": ["yarnDedupeHighest"]
 }

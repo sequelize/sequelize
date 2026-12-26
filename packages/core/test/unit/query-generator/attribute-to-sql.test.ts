@@ -153,7 +153,31 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true },
     {
       default: 'INTEGER',
-      'mssql oracle': 'INTEGER NULL',
+      'mariadb mssql mysql oracle': 'INTEGER NULL',
+    },
+  );
+
+  testSql(
+    { type: 'TIMESTAMP', allowNull: true },
+    {
+      default: 'TIMESTAMP',
+      'mariadb mssql mysql oracle': 'TIMESTAMP NULL',
+    },
+  );
+
+  testSql(
+    { type: 'INTEGER', allowNull: true, primaryKey: true },
+    {
+      default: 'INTEGER PRIMARY KEY',
+      db2: 'INTEGER NOT NULL PRIMARY KEY',
+    },
+  );
+
+  testSql(
+    { type: 'INTEGER PRIMARY KEY', allowNull: true },
+    {
+      default: 'INTEGER PRIMARY KEY',
+      'mssql oracle': 'INTEGER PRIMARY KEY NULL',
     },
   );
 
@@ -171,7 +195,7 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true },
     {
       default: 'INTEGER',
-      'mssql oracle': 'INTEGER NULL',
+      'mariadb mssql mysql oracle': 'INTEGER NULL',
       db2: 'DATA TYPE INTEGER',
     },
     { context: 'changeColumn' },
@@ -389,8 +413,219 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', unique: true },
     {
       default: 'INTEGER UNIQUE',
-      mssql: 'INTEGER NULL UNIQUE',
-      oracle: 'INTEGER NULL',
+      'mssql oracle': 'INTEGER NULL UNIQUE',
+    },
+  );
+
+  testSql(
+    {
+      type: sequelize.normalizeDataType(DataTypes.ENUM('value1', 'value2')),
+      field: 'foo',
+      unique: true,
+    },
+    {
+      default: "ENUM('value1', 'value2') UNIQUE",
+      'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('value1', 'value2')) UNIQUE`,
+      // TODO: mssql ignores "unique" on ENUM columns
+      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      sqlite3: 'TEXT UNIQUE',
+      snowflake: 'VARCHAR(255) UNIQUE',
+      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2')) UNIQUE`,
+    },
+  );
+
+  testSql(
+    { type: sequelize.normalizeDataType(DataTypes.BOOLEAN), field: 'foo', unique: true },
+    {
+      default: 'BOOLEAN UNIQUE',
+      'mariadb mysql': 'TINYINT(1) UNIQUE',
+      mssql: 'BIT NULL UNIQUE',
+      sqlite3: 'INTEGER UNIQUE',
+      ibmi: 'SMALLINT UNIQUE',
+      oracle: `CHAR(1) CHECK ("foo" IN('1', '0')) UNIQUE`,
+    },
+  );
+
+  testSql(
+    { type: sequelize.normalizeDataType(DataTypes.TEXT), field: 'foo', unique: true },
+    {
+      default: 'TEXT UNIQUE',
+      mysql: new Error(
+        'Column "foo" cannot be unique: mysql does not support unique constraints on TEXT columns.',
+      ),
+      mssql: new Error(
+        'Column "foo" cannot be unique: mssql does not support unique constraints on NVARCHAR(MAX) columns.',
+      ),
+      db2: new Error(
+        'Column "foo" cannot be unique: db2 does not support unique constraints on CLOB(2147483647) columns.',
+      ),
+      ibmi: new Error(
+        'Column "foo" cannot be unique: ibmi does not support unique constraints on CLOB(2147483647) columns.',
+      ),
+      oracle: new Error(
+        'Column "foo" cannot be unique: oracle does not support unique constraints on CLOB columns.',
+      ),
+    },
+  );
+
+  testSql(
+    { type: sequelize.normalizeDataType(DataTypes.TEXT('tiny')), field: 'foo', unique: true },
+    {
+      default: 'TEXT UNIQUE',
+      mariadb: 'TINYTEXT UNIQUE',
+      mysql: new Error(
+        'Column "foo" cannot be unique: mysql does not support unique constraints on TINYTEXT columns.',
+      ),
+      mssql: 'NVARCHAR(256) NULL UNIQUE',
+      'db2 ibmi': 'VARCHAR(256) UNIQUE',
+      oracle: new Error(
+        'Column "foo" cannot be unique: oracle does not support unique constraints on CLOB columns.',
+      ),
+    },
+  );
+
+  testSql(
+    { type: sequelize.normalizeDataType(DataTypes.BLOB), field: 'foo', unique: true },
+    {
+      default: 'BLOB UNIQUE',
+      postgres: 'BYTEA UNIQUE',
+      mysql: new Error(
+        'Column "foo" cannot be unique: mysql does not support unique constraints on BLOB columns.',
+      ),
+      mssql: new Error(
+        'Column "foo" cannot be unique: mssql does not support unique constraints on VARBINARY(MAX) columns.',
+      ),
+      db2: new Error(
+        'Column "foo" cannot be unique: db2 does not support unique constraints on BLOB(1M) columns.',
+      ),
+      ibmi: new Error(
+        'Column "foo" cannot be unique: ibmi does not support unique constraints on BLOB(1M) columns.',
+      ),
+      oracle: new Error(
+        'Column "foo" cannot be unique: oracle does not support unique constraints on BLOB columns.',
+      ),
+    },
+  );
+
+  testSql(
+    { type: 'XML', field: 'foo', unique: true },
+    {
+      default: 'XML UNIQUE',
+      oracle: 'XML NULL UNIQUE',
+      postgres: new Error(
+        'Column "foo" cannot be unique: postgres does not support unique constraints on XML columns.',
+      ),
+      mssql: new Error(
+        'Column "foo" cannot be unique: mssql does not support unique constraints on XML columns.',
+      ),
+      db2: new Error(
+        'Column "foo" cannot be unique: db2 does not support unique constraints on XML columns.',
+      ),
+    },
+  );
+
+  testSql(
+    { type: 'LONG VARCHAR', field: 'foo', unique: true },
+    {
+      default: 'LONG VARCHAR UNIQUE',
+      'mssql oracle': 'LONG VARCHAR NULL UNIQUE',
+      db2: new Error(
+        'Column "foo" cannot be unique: db2 does not support unique constraints on LONG VARCHAR columns.',
+      ),
+    },
+  );
+
+  testSql(
+    { type: 'POINT', field: 'foo', unique: true },
+    {
+      default: 'POINT UNIQUE',
+      'mssql oracle': 'POINT NULL UNIQUE',
+      postgres: new Error(
+        'Column "foo" cannot be unique: postgres does not support unique constraints on POINT columns.',
+      ),
+      mysql: new Error(
+        'Column "foo" cannot be unique: mysql does not support unique constraints on POINT columns.',
+      ),
+    },
+  );
+
+  if (sequelize.dialect.supports.dataTypes.GEOMETRY) {
+    testSql(
+      { type: sequelize.normalizeDataType(DataTypes.GEOMETRY), field: 'foo', unique: true },
+      {
+        'mariadb postgres': 'GEOMETRY UNIQUE',
+        mysql: new Error(
+          'Column "foo" cannot be unique: mysql does not support unique constraints on GEOMETRY columns.',
+        ),
+      },
+    );
+  }
+
+  testSql(
+    { type: sequelize.normalizeDataType(DataTypes.TEXT), unique: true },
+    {
+      default: 'TEXT UNIQUE',
+      mysql: new Error(
+        'The column cannot be unique: mysql does not support unique constraints on TEXT columns.',
+      ),
+      mssql: new Error(
+        'The column cannot be unique: mssql does not support unique constraints on NVARCHAR(MAX) columns.',
+      ),
+      db2: new Error(
+        'The column cannot be unique: db2 does not support unique constraints on CLOB(2147483647) columns.',
+      ),
+      ibmi: new Error(
+        'The column cannot be unique: ibmi does not support unique constraints on CLOB(2147483647) columns.',
+      ),
+      oracle: new Error(
+        'The column cannot be unique: oracle does not support unique constraints on CLOB columns.',
+      ),
+    },
+  );
+
+  if (sequelize.dialect.supports.dataTypes.ARRAY && sequelize.dialect.supports.dataTypes.JSON) {
+    testSql(
+      {
+        type: sequelize.normalizeDataType(DataTypes.ARRAY(DataTypes.JSON)),
+        field: 'foo',
+        unique: true,
+      },
+      {
+        postgres: new Error(
+          'Column "foo" cannot be unique: postgres does not support unique constraints on JSON[] columns.',
+        ),
+      },
+    );
+  }
+
+  if (sequelize.dialect.supports.dataTypes.JSON) {
+    testSql(
+      { type: sequelize.normalizeDataType(DataTypes.JSON), field: 'foo', unique: true },
+      {
+        mariadb: 'JSON UNIQUE',
+        sqlite3: 'TEXT UNIQUE',
+        postgres: new Error(
+          'Column "foo" cannot be unique: postgres does not support unique constraints on JSON columns.',
+        ),
+        mysql: new Error(
+          'Column "foo" cannot be unique: mysql does not support unique constraints on JSON columns.',
+        ),
+        mssql: new Error(
+          'Column "foo" cannot be unique: mssql does not support unique constraints on NVARCHAR(MAX) columns.',
+        ),
+        oracle: new Error(
+          'Column "foo" cannot be unique: oracle does not support unique constraints on BLOB columns.',
+        ),
+      },
+    );
+  }
+
+  testSql(
+    { type: 'INTEGER', primaryKey: true, unique: true },
+    {
+      default: 'INTEGER UNIQUE PRIMARY KEY',
+      db2: 'INTEGER NOT NULL UNIQUE PRIMARY KEY',
+      'ibmi oracle': 'INTEGER PRIMARY KEY',
     },
   );
 
@@ -717,6 +952,7 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: 'INTEGER', allowNull: true, comment: 'Test' },
     {
       default: "INTEGER COMMENT 'Test'",
+      'mariadb mysql': "INTEGER NULL COMMENT 'Test'",
       'sqlite3 ibmi': 'INTEGER',
       postgres: new Error('quoteIdentifier received a non-string identifier: undefined'),
       mssql: 'INTEGER NULL COMMENT Test',

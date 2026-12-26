@@ -11,6 +11,7 @@ import {
 } from '@sequelize/core';
 import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
+import { isError } from '@sequelize/utils';
 import type { ClientConfig } from 'pg';
 import * as Pg from 'pg';
 import type { TypeParser as PgTypeParser } from 'pg-types';
@@ -244,11 +245,20 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
       }
     }
 
-    if (query) {
-      await connection.query(query);
-    }
+    try {
+      if (query) {
+        await connection.query(query);
+      }
 
-    await this.#refreshOidMap(connection);
+      await this.#refreshOidMap(connection);
+    } catch (error) {
+      // e.g. an invalid time zone. Report it like the other dialects' setup failures.
+      if (!isError(error)) {
+        throw error;
+      }
+
+      throw new ConnectionError(error);
+    }
   }
 
   async disconnect(connection: PostgresConnection): Promise<void> {
@@ -291,7 +301,7 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
     if (connection instanceof Sequelize) {
       results = (await connection.query(sql)).pop();
     } else {
-      results = await connection.query(sql);
+      results = await connection.query({ text: sql, rowMode: 'array' });
     }
 
     // When searchPath is prepended then two statements are executed and the result is
@@ -305,41 +315,53 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
     oidMap.clear();
 
     for (const row of results.rows) {
+      const [typeName, , oid, arrayOid, rangeName, rangeOid, rangeArrayOid] = Array.isArray(row)
+        ? row
+        : [
+            row.typname,
+            row.typtype,
+            row.oid,
+            row.typarray,
+            row.rngtypname,
+            row.rngtypid,
+            row.rngtyparray,
+          ];
+
       // Mapping base types and their arrays
       // Array types are declared twice, once as part of the same row as the base type, once as their own row.
-      if (!oidMap.has(row.oid)) {
-        oidMap.set(row.oid, {
-          oid: row.oid,
-          typeName: row.typname,
+      if (!oidMap.has(oid)) {
+        oidMap.set(oid, {
+          oid,
+          typeName,
           type: 'base',
         });
       }
 
-      if (row.typarray) {
-        oidMap.set(row.typarray, {
-          oid: row.typarray,
-          typeName: row.typname,
+      if (arrayOid) {
+        oidMap.set(arrayOid, {
+          oid: arrayOid,
+          typeName,
           type: 'array',
-          baseOid: row.oid,
+          baseOid: oid,
         });
       }
 
-      if (row.rngtypid) {
-        oidMap.set(row.rngtypid, {
-          oid: row.rngtypid,
-          typeName: row.rngtypname,
+      if (rangeOid) {
+        oidMap.set(rangeOid, {
+          oid: rangeOid,
+          typeName: rangeName,
           type: 'range',
-          baseOid: row.oid,
+          baseOid: oid,
         });
       }
 
-      if (row.rngtyparray) {
-        oidMap.set(row.rngtyparray, {
-          oid: row.rngtyparray,
-          typeName: row.rngtypname,
+      if (rangeArrayOid) {
+        oidMap.set(rangeArrayOid, {
+          oid: rangeArrayOid,
+          typeName: rangeName,
           type: 'range-array',
-          baseOid: row.oid,
-          rangeOid: row.rngtypid,
+          baseOid: oid,
+          rangeOid,
         });
       }
     }

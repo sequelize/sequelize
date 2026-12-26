@@ -1,4 +1,4 @@
-import { UmzugContext } from '@sequelize/cli';
+import type { UmzugContext } from '@sequelize/cli';
 
 export async function up({ sequelize }: UmzugContext): Promise<void> {
   /**
@@ -17,6 +17,6 @@ export async function down({ sequelize }: UmzugContext): Promise<void> {
    * Add commands to revert seed here.
    *
    * Example:
-   * await sequelize.queryInterface.bulkDelete('People', null, {});
+   * await sequelize.queryInterface.bulkDelete('People');
    */
 }
