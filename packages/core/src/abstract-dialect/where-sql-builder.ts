@@ -18,6 +18,7 @@ import type { ParsedJsonPropertyKey } from '../utils/attribute-syntax.js';
 import { parseAttributeSyntax, parseNestedJsonKeySyntax } from '../utils/attribute-syntax.js';
 import { noOpCol } from '../utils/deprecations.js';
 import { extractModelDefinition } from '../utils/model-utils.js';
+import { castWhereAttributeValue } from '../utils/cast-where-attribute-value.js';
 import { getComplexKeys, getOperators } from '../utils/where.js';
 import type { NormalizedDataType } from './data-types.js';
 import * as DataTypes from './data-types.js';
@@ -284,6 +285,18 @@ export class WhereSqlBuilder {
       pojoWhere.whereValue,
       operandIsJsonColumn,
       (left: Expression, operator: symbol | undefined, right: Expression) => {
+        if (modelDefinition) {
+          const whereSetterTarget = this.#getWhereSetterTarget(left, modelDefinition);
+          if (whereSetterTarget) {
+            right = castWhereAttributeValue(
+              whereSetterTarget.modelDefinition,
+              whereSetterTarget.attributeName,
+              right,
+              operator,
+            ) as Expression;
+          }
+        }
+
         // "left" could have been wrapped in a JSON path. If we still don't know its data type, it's very likely a JSON column
         // if the user used a JSON path in the where clause.
         if (leftDataType == null && left instanceof JsonPath) {
@@ -1037,6 +1050,44 @@ export class WhereSqlBuilder {
 
     if (operand instanceof Attribute) {
       return modelDefinition.attributes.get(operand.attributeName)?.type;
+    }
+
+    return undefined;
+  }
+
+  #getWhereSetterTarget(
+    operand: Expression,
+    modelDefinition: ModelDefinition,
+  ):
+    | { modelDefinition: ModelDefinition; attributeName: string }
+    | undefined {
+    if (operand instanceof Cast) {
+      return this.#getWhereSetterTarget(operand.expression, modelDefinition);
+    }
+
+    if (operand instanceof JsonPath) {
+      if (operand.path.length > 0) {
+        return undefined;
+      }
+
+      return this.#getWhereSetterTarget(operand.expression, modelDefinition);
+    }
+
+    if (operand instanceof AssociationPath) {
+      const association = modelDefinition.getAssociation(operand.associationPath);
+
+      if (!association) {
+        return undefined;
+      }
+
+      return {
+        modelDefinition: association.target.modelDefinition,
+        attributeName: operand.attributeName,
+      };
+    }
+
+    if (operand instanceof Attribute) {
+      return { modelDefinition, attributeName: operand.attributeName };
     }
 
     return undefined;
