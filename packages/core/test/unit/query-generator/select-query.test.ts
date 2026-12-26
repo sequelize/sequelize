@@ -2410,6 +2410,28 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       });
     });
 
+    it('does not minify qualified columns that have the same name as a selected alias', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('ABS', col('duration')), 'Project.duration']],
+          order: [col('Project.duration'), sqlTag.identifier('Project.duration')],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT ABS([duration]) AS [_0] FROM [Projects] AS [Project] ORDER BY [Project].[duration], [_0];',
+        oracle:
+          'SELECT ABS("duration") AS "_0" FROM "Projects" "Project" ORDER BY "Project"."duration", "_0";',
+      });
+    });
+
     if (maxTableAliasLength < Number.MAX_SAFE_INTEGER) {
       it('does not minify a table alias at the dialect limit', () => {
         const sql = selectWithAliasOfLength(maxTableAliasLength);

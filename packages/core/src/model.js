@@ -1739,7 +1739,9 @@ ${associationOwner._getAssociationDebugList()}`);
     if (options.group && options.countGroupedRows) {
       options.minifyAliases ??= this.sequelize.options.minifyAliases;
 
-      const query = removeTrailingSemicolon(this.queryGenerator.selectQuery(this.table, options));
+      const query = removeTrailingSemicolon(
+        this.queryGenerator.selectQuery(this.table, options, this),
+      );
 
       const queryCountAll = this.queryGenerator.generateCountAllQuery(query);
 

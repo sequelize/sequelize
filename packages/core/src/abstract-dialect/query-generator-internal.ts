@@ -435,9 +435,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
           ? piece.values
           : EMPTY_ARRAY;
 
-    return identifiers.length === 1 && typeof identifiers[0] === 'string'
-      ? identifiers[0]
-      : undefined;
+    const [name] = identifiers;
+    const isQualified = piece instanceof Col && typeof name === 'string' && name.includes('.');
+
+    return identifiers.length === 1 && typeof name === 'string' && !isQualified ? name : undefined;
   }
 
   formatIdentifier(piece: Identifier, options?: ColumnAliasOptions): string {

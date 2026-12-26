@@ -3,7 +3,7 @@
 const chai = require('chai');
 
 const expect = chai.expect;
-const { DataTypes, Op } = require('@sequelize/core');
+const { col, DataTypes, fn, Op } = require('@sequelize/core');
 const Support = require('../support');
 const sinon = require('sinon');
 
@@ -352,6 +352,15 @@ describe('Model.count', () => {
       });
 
       expect(count).to.be.eql(3);
+
+      const filteredCount = await this.User.count({
+        attributes: ['age'],
+        where: { age: { [Op.gt]: 10 } },
+        group: ['age'],
+        countGroupedRows: true,
+      });
+
+      expect(filteredCount).to.equal(2);
     });
   });
 
@@ -436,6 +445,16 @@ describe('Model.count', () => {
         { team: 'a', count: 2 },
         { team: 'b', count: 1 },
       ]);
+    });
+
+    it('counts grouped rows by the column when an alias has the same name', async function () {
+      const count = await this.User.count({
+        attributes: [[fn('SIGN', col('id')), 'id']],
+        group: ['id'],
+        countGroupedRows: true,
+      });
+
+      expect(count).to.equal(3);
     });
   });
 });
