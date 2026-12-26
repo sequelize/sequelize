@@ -2836,6 +2836,7 @@ __metadata:
     lodash: "npm:^4.18.1"
     mocha: "npm:12.0.3"
     moment: "npm:2.31.0"
+    moment-timezone: "npm:0.5.48"
     nyc: "npm:18.0.0"
     p-map: "npm:7.1.2"
     p-props: "npm:6.1.0"
@@ -2847,6 +2848,7 @@ __metadata:
     sequelize-pool: "npm:^8.0.1"
     sinon: "npm:22.1.0"
     sinon-chai: "npm:4.0.1"
+    tedious: "npm:20.6.0"
     toposort-class: "npm:^1.0.1"
     type-fest: "npm:^5.10.0"
     uuid: "npm:^14.0.3"
@@ -2888,6 +2890,7 @@ __metadata:
     "@sequelize/utils": "workspace:*"
     "@types/chai": "npm:5.2.3"
     "@types/mocha": "npm:10.0.10"
+    "@types/semver": "npm:7.8.0"
     chai: "npm:6.3.0"
     dayjs: "npm:^1.11.23"
     mariadb: "npm:^3.5.6"
@@ -3011,6 +3014,7 @@ __metadata:
     "@types/chai": "npm:5.2.3"
     "@types/mocha": "npm:10.0.10"
     "@types/pg": "npm:^8.23.1"
+    "@types/semver": "npm:7.8.0"
     chai: "npm:6.3.0"
     mocha: "npm:12.0.3"
     pg: "npm:^8.23.1"
@@ -3067,6 +3071,7 @@ __metadata:
     "@sequelize/sqlite3": "workspace:*"
     "@types/chai": "npm:5.2.3"
     "@types/chai-as-promised": "npm:8.0.2"
+    "@types/validator": "npm:^13.15.11"
     chai: "npm:6.3.0"
     chai-as-promised: "npm:8.0.2"
     mocha: "npm:12.0.3"
@@ -10033,7 +10038,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"moment-timezone@npm:^0.5.15":
+"moment-timezone@npm:0.5.48, moment-timezone@npm:^0.5.15":
   version: 0.5.48
   resolution: "moment-timezone@npm:0.5.48"
   dependencies:
@@ -13048,7 +13053,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tedious@npm:^20.6.0":
+"tedious@npm:20.6.0, tedious@npm:^20.6.0":
   version: 20.6.0
   resolution: "tedious@npm:20.6.0"
   dependencies:
