@@ -2412,6 +2412,47 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       }
     });
 
+    it('uses the minified table alias in expressions of included attributes', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define('Task', {}, { timestamps: false });
+      const User = localSequelize.define('User', {}, { timestamps: false });
+      const longAlias = 'a'.repeat(257);
+      const aliases = [`${longAlias}1`, `${longAlias}2`];
+
+      const include = aliases.map(as => ({
+        association: Task.belongsTo(User, { as, foreignKey: 'userId' }),
+        attributes: [[fn('ABS', sqlTag.attribute(`$${as}.id$`)), 'copy']] as any,
+      }));
+
+      const options = _validateIncludedElements({
+        model: Task,
+        attributes: ['id'],
+        include,
+        minifyAliases: true,
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+
+      const minifies = maxTableAliasLength < longAlias.length;
+      const [first, second] = minifies ? ['%0', '%1'] : aliases;
+      expectsql(sql, {
+        default: `
+          SELECT [Task].[id],
+            [${first}].[id] AS [_0], ABS([${first}].[id]) AS [_1],
+            [${second}].[id] AS [_2], ABS([${second}].[id]) AS [_3]
+          FROM [Tasks] AS [Task]
+          LEFT OUTER JOIN [Users] AS [${first}] ON [Task].[userId] = [${first}].[id]
+          LEFT OUTER JOIN [Users] AS [${second}] ON [Task].[userId] = [${second}].[id];`,
+        oracle: `
+          SELECT "Task"."id",
+            "${first}"."id" AS "_0", ABS("${first}"."id") AS "_1",
+            "${second}"."id" AS "_2", ABS("${second}"."id") AS "_3"
+          FROM "Tasks" "Task"
+          LEFT OUTER JOIN "Users" "${first}" ON "Task"."userId" = "${first}"."id"
+          LEFT OUTER JOIN "Users" "${second}" ON "Task"."userId" = "${second}"."id";`,
+      });
+    });
+
     it('minifies references to selected aliases', () => {
       const { Project } = vars;
 

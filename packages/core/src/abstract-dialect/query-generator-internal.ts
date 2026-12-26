@@ -15,15 +15,14 @@ import { extractModelDefinition } from '../utils/model-utils.js';
 import { injectReplacements } from '../utils/sql.js';
 import { attributeTypeToSql } from './data-types-utils.js';
 import type { AbstractDialect } from './dialect.js';
+import type { MinifiedAliases } from './minified-aliases.js';
 import type { EscapeOptions } from './query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from './query-generator.internal-types.js';
 import type { GetConstraintSnippetQueryOptions, TableOrModel } from './query-generator.types.js';
 import { WhereSqlBuilder, wrapAmbiguousWhere } from './where-sql-builder.js';
 
 interface TableAliasOptions extends EscapeOptions {
-  minifyAliases?: boolean;
-  includeAliases?: Map<string, string>;
-  reservedTableAliases?: Set<string>;
+  minifiedAliases?: MinifiedAliases;
 }
 
 interface ColumnAliasOptions extends EscapeOptions {
@@ -285,51 +284,8 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
     return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
   }
 
-  getTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases || !options.includeAliases) {
-      return alias;
-    }
-
-    return (
-      options.includeAliases.get(alias) ||
-      options.includeAliases.get(alias.replaceAll('.', '->')) ||
-      alias
-    );
-  }
-
-  getMinifiedTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases) {
-      return alias;
-    }
-
-    options.includeAliases ||= new Map();
-    options.reservedTableAliases ||= new Set(options.includeAliases.values());
-
-    const minifiedAlias = this.getTableAlias(alias, options);
-
-    if (minifiedAlias !== alias) {
-      return minifiedAlias;
-    }
-
-    if (Buffer.byteLength(alias, 'utf8') <= this.dialect.supports.maxTableAliasLength) {
-      return alias;
-    }
-
-    let newAlias;
-    let aliasIndex = options.includeAliases.size;
-
-    do {
-      newAlias = `%${aliasIndex++}`;
-    } while (options.reservedTableAliases.has(newAlias));
-
-    options.includeAliases.set(alias, newAlias);
-    options.reservedTableAliases.add(newAlias);
-
-    return newAlias;
-  }
-
   quoteTableAlias(alias: string, options?: TableAliasOptions): string {
-    const minifiedAlias = this.getMinifiedTableAlias(alias, options);
+    const minifiedAlias = options?.minifiedAliases?.addTable(alias) ?? alias;
 
     return this.queryGenerator.quoteIdentifier(minifiedAlias, minifiedAlias.startsWith('%'));
   }
