@@ -545,6 +545,8 @@ export class OracleQuery extends AbstractQuery {
   }
 
   formatError(err) {
+    err.sql = this.sql;
+
     let match;
     // ORA-00001: unique constraint (USER.XXXXXXX) violated
     match = err.message.match(/unique constraint ([\s\S]*) violated/);
@@ -611,9 +613,8 @@ export class OracleQuery extends AbstractQuery {
     }
 
     // ORA-02443: Cannot drop constraint  - nonexistent constraint
-    match = err.message.match(/ORA-02443/);
-    if (match && match.length > 0) {
-      return new UnknownConstraintError(match[1]);
+    if (err.message.includes('ORA-02443')) {
+      return new UnknownConstraintError({ cause: err });
     }
 
     return new DatabaseError(err);

@@ -5,6 +5,7 @@ import {
   ForeignKeyConstraintError,
   Sequelize,
   UniqueConstraintError,
+  UnknownConstraintError,
 } from '@sequelize/core';
 import { OracleDialect, OracleQuery } from '@sequelize/oracle';
 import { expect } from 'chai';
@@ -108,6 +109,15 @@ describe('OracleQuery#formatError', () => {
     }
   });
 
+  it('returns an UnknownConstraintError with the message and cause of the driver error', () => {
+    const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');
+    const error = formatError(driverError);
+
+    expect(error).to.be.instanceOf(UnknownConstraintError);
+    expect(error.message).to.eq(driverError.message);
+    expect(error.cause).to.eq(driverError);
+  });
+
   it('returns a DatabaseError for other errors', () => {
     const driverError = new Error('ORA-00942: table or view does not exist');
     const error = formatError(driverError);
@@ -115,5 +125,29 @@ describe('OracleQuery#formatError', () => {
     expect(error).to.have.property('constructor', DatabaseError);
     expect(error.message).to.eq(driverError.message);
     expect(error.cause).to.eq(driverError);
+  });
+});
+
+describe('OracleQuery#run', () => {
+  it('adds the SQL of the query to the error', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');
+    const connection = {
+      async execute() {
+        throw driverError;
+      },
+    } as any;
+    const query = new OracleQuery(connection, sequelize, { plain: false, raw: false });
+
+    const error = await query.run('ALTER TABLE "users" DROP CONSTRAINT "unknown";').then(
+      () => null,
+      (error_: unknown) => error_,
+    );
+
+    expect(error).to.be.instanceOf(UnknownConstraintError);
+    expect(error).to.include({
+      sql: 'ALTER TABLE "users" DROP CONSTRAINT "unknown"',
+      cause: driverError,
+    });
   });
 });
