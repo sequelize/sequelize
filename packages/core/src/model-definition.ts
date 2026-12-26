@@ -489,12 +489,6 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
         );
       }
 
-      // Attribute names are used as keys in WHERE POJOs (and in sql.attribute()), where some characters have
-      // a special meaning: "$" delimits associations ($association.attribute$), "." accesses nested JSON keys,
-      // ":" introduces casts & modifiers (::int, :unquote), "[" & "]" access array indexes.
-      // A name containing any of them could not be referenced unambiguously in a query, so they are rejected.
-      // Anything else (including dashes, spaces, quotes & non-ASCII characters) is accepted: the attribute name
-      // is always quoted in the generated SQL.
       const reservedCharacter = findReservedAttributeNameCharacter(attributeName);
       if (reservedCharacter !== null) {
         throw new Error(
