@@ -1646,6 +1646,12 @@ describe('DataTypes', () => {
       await testSimpleInOut(vars.User, 'attr', Buffer.from('abc'), Buffer.from([97, 98, 99]));
     });
 
+    it('preserves bytes that are not valid text', async () => {
+      const bytes = [0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff];
+
+      await testSimpleInOut(vars.User, 'attr', Buffer.from(bytes), Buffer.from(bytes));
+    });
+
     it('accepts ArrayBuffers & Uint8Arrays', async () => {
       // Uint8Arrays
       await testSimpleInOut(
