@@ -14,8 +14,6 @@
  * });
  * // Output is ['db2Module']
  * ```
- *
- * @param input
  */
 export function getSynchronizedTypeKeys<Interface>(
   input: Record<Extract<keyof Interface, string>, undefined>,
