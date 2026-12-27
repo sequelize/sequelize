@@ -1,4 +1,5 @@
 import type {
+  BelongsToManyAddAssociationMixin,
   CreationOptional,
   HasManyAddAssociationMixin,
   HasManyRemoveAssociationMixin,
@@ -10,6 +11,7 @@ import { DataTypes, Model, OptimisticLockError } from '@sequelize/core';
 import {
   Attribute,
   BeforeUpdate,
+  BelongsToMany,
   HasMany,
   NotNull,
   Table,
@@ -53,10 +55,40 @@ describe('Optimistic locking with Model.update', () => {
       declare removeAccount: HasManyRemoveAssociationMixin<Account, number>;
     }
 
-    sequelize.addModels([Account, Owner]);
+    @Table({ version: true })
+    class Membership extends Model<
+      InferAttributes<Membership>,
+      InferCreationAttributes<Membership>
+    > {
+      declare version: CreationOptional<number>;
+      declare userId: number;
+      declare groupId: number;
+
+      @Attribute(DataTypes.STRING)
+      declare role: string | null;
+    }
+
+    class Group extends Model<InferAttributes<Group>, InferCreationAttributes<Group>> {
+      declare id: CreationOptional<number>;
+    }
+
+    class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+      declare id: CreationOptional<number>;
+
+      @BelongsToMany(() => Group, {
+        through: () => Membership,
+        foreignKey: 'userId',
+        otherKey: 'groupId',
+      })
+      declare groups?: Group[];
+
+      declare addGroup: BelongsToManyAddAssociationMixin<Group, number>;
+    }
+
+    sequelize.addModels([Account, Owner, Membership, Group, User]);
     await sequelize.sync({ force: true });
 
-    return { Account, Owner };
+    return { Account, Owner, Membership, Group, User };
   });
 
   it('increments the version of every updated row', async () => {
@@ -122,6 +154,41 @@ describe('Optimistic locking with Model.update', () => {
     expect(instances[0].lockVersion).to.equal(2);
   });
 
+  it('uses the version of the values if individual hooks are used and the version did not change', async () => {
+    const { Account } = vars;
+    const account = await Account.create({ number: 1 });
+
+    await Account.update(
+      { number: 2, lockVersion: 0 },
+      { where: { id: account.id }, individualHooks: true },
+    );
+
+    await account.reload();
+    expect([account.number, account.lockVersion]).to.deep.equal([2, 0]);
+  });
+
+  it('does not give the new version to instances that were not updated', async () => {
+    const { Account } = vars;
+    const account = await Account.create({ number: 1 });
+
+    // the row is saved by someone else after it was loaded for the individual hooks
+    const removeHook = Account.hooks.addListener('beforeUpdate', async () => {
+      removeHook();
+      await Account.update({ number: 10 }, { where: { id: account.id } });
+    });
+
+    const [affectedRows, instances] = (await Account.update(
+      { number: 2 },
+      { where: { id: account.id, lockVersion: 0 }, individualHooks: true },
+    )) as unknown as [number, Array<InstanceType<typeof Account>>];
+
+    expect(affectedRows).to.equal(0);
+    expect(instances[0].lockVersion).to.equal(0);
+    await expect(instances[0].update({ number: 3 })).to.be.rejectedWith(OptimisticLockError);
+    await account.reload();
+    expect(account.number).to.equal(10);
+  });
+
   it('increments the version once when individual hooks change the rows differently', async () => {
     const { Account } = vars;
     const { id: ownerId } = await vars.Owner.create();
@@ -164,5 +231,18 @@ describe('Optimistic locking with Model.update', () => {
 
     await account.reload();
     expect([account.number, account.ownerId]).to.deep.equal([4, owner.id]);
+  });
+
+  it('does not make the through instances of BelongsToMany associations stale', async () => {
+    const { Group, Membership, User } = vars;
+    const [user, group] = await Promise.all([User.create(), Group.create()]);
+    await user.addGroup(group, { through: { role: 'member' } });
+    const membership = await Membership.findOne({ rejectOnEmpty: true });
+
+    await user.addGroup(group, { through: { role: 'editor' } });
+    await membership.update({ role: 'admin' });
+
+    await membership.reload();
+    expect([membership.role, membership.version]).to.deep.equal(['admin', 1]);
   });
 });

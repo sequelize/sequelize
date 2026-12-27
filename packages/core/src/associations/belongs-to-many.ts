@@ -24,6 +24,7 @@ import type {
   Transactionable,
   UpdateOptions,
 } from '../model';
+import { SKIP_VERSION_INCREMENT } from '../model-internals.js';
 import { Op } from '../operators';
 import type { Sequelize } from '../sequelize';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
@@ -837,6 +838,8 @@ Add your own primary key to the through model, on different attributes than the 
         this.through.model.update(attributes, {
           ...options,
           where,
+          // @ts-expect-error -- internal option
+          [SKIP_VERSION_INCREMENT]: true,
         }),
       );
     }

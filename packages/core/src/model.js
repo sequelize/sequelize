@@ -3238,6 +3238,8 @@ ${associationOwner._getAssociationDebugList()}`);
       const mustIncrementVersion =
         versionAttributeName != null &&
         !options[SKIP_VERSION_INCREMENT] &&
+        // "valuesUse" does not include the version if individual hooks are used and the version did not change
+        !Object.hasOwn(values, versionAttributeName) &&
         !Object.hasOwn(valuesUse, versionAttributeName);
 
       valuesUse = mapValueFieldNames(valuesUse, options.fields, this);
@@ -3263,7 +3265,9 @@ ${associationOwner._getAssociationDebugList()}`);
       } else {
         result = [affectedRows];
 
-        if (mustIncrementVersion && instances) {
+        // If some of the instances were not updated, we don't know which ones.
+        // They keep their version, so that saving an outdated instance is rejected instead of overwriting the row.
+        if (mustIncrementVersion && instances?.length === affectedRows) {
           for (const instance of instances) {
             const version = instance.get(versionAttributeName, { raw: true });
             if (version !== undefined) {
