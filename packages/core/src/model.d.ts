@@ -2129,6 +2129,8 @@ export interface ModelOptions<M extends Model = Model> {
    * - If string: Uses the named attribute.
    * - If boolean: Uses `version`.
    *
+   * {@link Model.update} also increments the version of the rows it updates, unless the values include a version.
+   *
    * @default false
    */
   version?: boolean | string | undefined;

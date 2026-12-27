@@ -18,6 +18,7 @@ import type {
   Transactionable,
   UpdateValues,
 } from '../model';
+import { SKIP_VERSION_INCREMENT } from '../model-internals.js';
 import { Op } from '../operators';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
@@ -457,6 +458,8 @@ export class HasManyAssociation<
         this.target.withoutScope().update(update, {
           ...options,
           where: updateWhere,
+          // @ts-expect-error -- internal option
+          [SKIP_VERSION_INCREMENT]: true,
         }),
       );
     }
@@ -496,7 +499,12 @@ export class HasManyAssociation<
       }),
     };
 
-    await this.target.withoutScope().update(update, { ...options, where });
+    await this.target.withoutScope().update(update, {
+      ...options,
+      where,
+      // @ts-expect-error -- internal option
+      [SKIP_VERSION_INCREMENT]: true,
+    });
   }
 
   /**
@@ -557,7 +565,12 @@ export class HasManyAssociation<
         [this.foreignKey]: null,
       } as UpdateValues<T>;
 
-      await this.target.withoutScope().update(update, { ...options, where });
+      await this.target.withoutScope().update(update, {
+        ...options,
+        where,
+        // @ts-expect-error -- internal option
+        [SKIP_VERSION_INCREMENT]: true,
+      });
     }
   }
 
