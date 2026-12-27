@@ -1,12 +1,118 @@
 'use strict';
 
 const { expect } = require('chai');
-const { DataTypes, Deferrable, Model } = require('@sequelize/core');
-const { getTestDialect, getTestDialectTeaser, sequelize } = require('../support');
+const { DataTypes, Deferrable, Model, UniqueConstraintError } = require('@sequelize/core');
+const isEqual = require('lodash/isEqual');
+const sinon = require('sinon');
+const {
+  createSingleTestSequelizeInstance,
+  getTestDialect,
+  getTestDialectTeaser,
+  sequelize,
+} = require('../support');
 
 const dialect = getTestDialect();
 
 describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
+  if (dialect === 'mssql') {
+    it('updates existing column comments and adds missing ones on alter', async () => {
+      const Item = sequelize.define('Item', {
+        name: { type: DataTypes.STRING, comment: 'Original name' },
+        code: DataTypes.STRING,
+      });
+      await Item.sync();
+
+      Item.modelDefinition.rawAttributes.name.comment = 'Updated name';
+      Item.modelDefinition.rawAttributes.code.comment = 'Item code';
+      Item.modelDefinition.refreshAttributes();
+      await Item.sync({ alter: true });
+
+      const columns = await sequelize.queryInterface.describeTable(Item.table);
+      expect(columns.name.comment).to.equal('Updated name');
+      expect(columns.code.comment).to.equal('Item code');
+    });
+  }
+
+  if (['mysql', 'mssql', 'db2', 'ibmi', 'oracle'].includes(dialect)) {
+    it('throws a clear error for unique attributes whose type cannot be unique', async () => {
+      const Item = sequelize.define(
+        'UniqueText',
+        { value: { type: DataTypes.TEXT, unique: true } },
+        { tableName: 'unique_texts', timestamps: false },
+      );
+
+      await expect(Item.sync({ force: true })).to.be.rejectedWith(
+        Error,
+        `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
+      );
+      expect(await sequelize.queryInterface.tableExists('unique_texts')).to.equal(false);
+    });
+
+    // Oracle cannot alter CLOB columns (ORA-22859), so "alter" fails on the TEXT column
+    // before it reaches the index validation.
+    if (dialect !== 'oracle') {
+      it('throws a clear error before adding unique indexes whose columns cannot be unique', async () => {
+        // Create the table without the unique index, so that "alter" reaches
+        // the index validation of Model.sync instead of the one of createTable.
+        await sequelize.queryInterface.createTable('unique_texts', {
+          id: { type: DataTypes.INTEGER, primaryKey: true },
+          value: DataTypes.TEXT,
+        });
+        const Item = sequelize.define(
+          'UniqueText',
+          { value: DataTypes.TEXT },
+          {
+            tableName: 'unique_texts',
+            timestamps: false,
+            indexes: [{ unique: true, fields: ['value'] }],
+          },
+        );
+
+        await expect(Item.sync({ alter: true })).to.be.rejectedWith(
+          Error,
+          `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
+        );
+      });
+    }
+
+    it('throws a clear error when creating the table of a unique index whose column cannot be unique', async () => {
+      const Item = sequelize.define(
+        'UniqueText',
+        { value: DataTypes.TEXT },
+        {
+          tableName: 'unique_texts',
+          timestamps: false,
+          indexes: [{ unique: true, fields: ['value'] }],
+        },
+      );
+
+      // The table does not exist yet, so sync creates it and validates model.uniqueKeys.
+      await expect(Item.sync()).to.be.rejectedWith(
+        Error,
+        `Column "value" cannot be unique: ${dialect} does not support unique constraints on`,
+      );
+    });
+  }
+
+  if (['mysql', 'mariadb'].includes(dialect)) {
+    it('adds unique prefix indexes on TEXT columns', async () => {
+      const Item = sequelize.define(
+        'UniqueText',
+        { value: DataTypes.TEXT },
+        {
+          tableName: 'unique_texts',
+          timestamps: false,
+          indexes: [{ unique: true, fields: [{ name: 'value', length: 10 }] }],
+        },
+      );
+
+      await Item.sync({ force: true });
+
+      const indexes = await sequelize.queryInterface.showIndex('unique_texts');
+      expect(indexes.filter(index => index.unique && !index.primary)).to.have.length(1);
+    });
+  }
+
   it('removes a column if it exists in the databases schema but not the model', async () => {
     const User = sequelize.define('testSync', {
       name: DataTypes.STRING,
@@ -186,6 +292,38 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       syncResults,
       '"alter" should not create new indexes if they already exist.',
     );
+  });
+
+  // https://github.com/sequelize/sequelize/issues/17978
+  it('does not add duplicate unique keys when { alter: true } is used repeatedly', async () => {
+    const User = sequelize.define(
+      'User',
+      {
+        name: {
+          type: DataTypes.STRING(30),
+          allowNull: false,
+          unique: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    await User.sync({ force: true });
+    await User.sync({ alter: true });
+    await User.sync({ alter: true });
+
+    const uniqueIndexes = (await getNonPrimaryIndexes(User)).filter(
+      index => index.unique && isEqual(getIndexFields(index), ['name']),
+    );
+    expect(uniqueIndexes).to.have.length(1);
+
+    const uniqueConstraints = (
+      await sequelize.queryInterface.showConstraints(User, { constraintType: 'UNIQUE' })
+    ).filter(constraint => isEqual(constraint.columnNames, ['name']));
+    expect(uniqueConstraints).to.have.length.at.most(1);
+
+    await User.create({ name: 'a' });
+    await expect(User.create({ name: 'a' })).to.be.rejectedWith(UniqueConstraintError);
   });
 
   it('creates one unique index per unique:true columns, and per entry in options.indexes', async () => {
@@ -430,6 +568,51 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(out2[0].unique).to.eq(false, 'index should not be unique');
   });
 
+  // https://github.com/sequelize/sequelize/issues/15888
+  it('does not add missing indexes to existing tables when { alter: true } is not used', async () => {
+    const User1 = sequelize.define(
+      'User',
+      {
+        email: {
+          type: DataTypes.STRING,
+        },
+      },
+      { timestamps: false },
+    );
+
+    // create without the index
+    await User1.sync({ force: true });
+
+    // replace model (to emulate code changes)
+    const User2 = sequelize.define(
+      'User',
+      {
+        email: {
+          type: DataTypes.STRING,
+        },
+      },
+      {
+        timestamps: false,
+        indexes: [{ fields: ['email'] }],
+      },
+    );
+
+    // sync without alter does not add the missing index
+    await User2.sync();
+
+    const out1 = await getNonPrimaryIndexes(User1);
+    expect(out1).to.have.length(0);
+
+    // but alter does
+    await User2.sync({ alter: true });
+
+    const out2 = await getNonPrimaryIndexes(User1);
+    expect(out2).to.have.length(1);
+    expect(out2[0].name).to.eq('users_email');
+    expect(getIndexFields(out2[0])).to.deep.eq(['email']);
+    expect(out2[0].unique).to.eq(false, 'index should not be unique');
+  });
+
   it('adds missing unique columns to existing tables', async () => {
     const User1 = sequelize.define('User', {}, { timestamps: false });
 
@@ -600,6 +783,189 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(bFks[0].referencedTableName).to.eq('As');
     expect(bFks[0].referencedColumnNames).to.deep.eq(['id']);
     expect(bFks[0].columnNames).to.deep.eq(['aId']);
+  });
+
+  describe('with cyclic associations', () => {
+    // mssql refuses cyclic references unless ON DELETE and ON UPDATE is set to NO ACTION
+    const noAction = dialect === 'mssql' ? { onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } : null;
+
+    function defineCyclicModels(attributes) {
+      const User = sequelize.define('User', { ...attributes }, { timestamps: false });
+      const Team = sequelize.define('Team', {}, { timestamps: false });
+
+      User.belongsTo(Team, { as: 'mainTeam', foreignKey: { name: 'mainTeamId', ...noAction } });
+      Team.belongsTo(User, { as: 'owner', foreignKey: { name: 'ownerId', ...noAction } });
+
+      return { User, Team };
+    }
+
+    async function getForeignKeyColumns(model) {
+      const constraints = await sequelize.queryInterface.showConstraints(model, {
+        constraintType: 'FOREIGN KEY',
+      });
+
+      return constraints.flatMap(constraint => constraint.columnNames).sort();
+    }
+
+    it('keeps columns that are not in the model if alter is not set', async () => {
+      const { User: OldUser } = defineCyclicModels({ legacy: DataTypes.STRING });
+      await sequelize.sync();
+      await OldUser.create({ legacy: 'value' });
+
+      const { Team, User } = defineCyclicModels();
+      await sequelize.sync();
+
+      expect(await sequelize.queryInterface.describeTable(User)).to.have.property('legacy');
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('respects the drop option of alter', async () => {
+      defineCyclicModels({ legacy: DataTypes.STRING });
+      await sequelize.sync();
+
+      const { User } = defineCyclicModels({ added: DataTypes.STRING });
+      await sequelize.sync({ alter: { drop: false } });
+
+      const columns = await sequelize.queryInterface.describeTable(User);
+      expect(columns).to.have.property('legacy');
+      expect(columns).to.have.property('added');
+    });
+
+    it('alters existing tables if alter is true', async () => {
+      // db2 refuses a foreign key to a table that lost a column, until that table is reorganized
+      defineCyclicModels(dialect === 'db2' ? {} : { legacy: DataTypes.STRING });
+      await sequelize.sync();
+
+      const { Team, User } = defineCyclicModels({ added: DataTypes.STRING });
+      await sequelize.sync({ alter: true });
+
+      const columns = await sequelize.queryInterface.describeTable(User);
+      expect(columns).not.to.have.property('legacy');
+      expect(columns).to.have.property('added');
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('can add a column that references a new table', async () => {
+      sequelize.define('User', {}, { timestamps: false });
+      await sequelize.sync();
+
+      const { Team, User } = defineCyclicModels();
+      await sequelize.sync({ alter: true });
+
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId']);
+      expect(await getForeignKeyColumns(Team)).to.deep.eq(['ownerId']);
+    });
+
+    it('adds foreign keys to primary key columns', async () => {
+      const { Team, User } = defineCyclicModels();
+      const Membership = sequelize.define('Membership', {}, { timestamps: false });
+      User.belongsToMany(Team, {
+        through: Membership,
+        foreignKey: 'userId',
+        otherKey: 'teamId',
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Membership)).to.deep.eq(['teamId', 'userId']);
+    });
+
+    it('supports a many-to-many association of a model with itself', async () => {
+      const { User } = defineCyclicModels();
+      const Friendship = sequelize.define('Friendship', {}, { timestamps: false });
+      User.belongsToMany(User, {
+        as: 'friends',
+        inverse: { as: 'friendOf' },
+        through: Friendship,
+        foreignKey: 'userId',
+        otherKey: 'friendId',
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Friendship)).to.deep.eq(['friendId', 'userId']);
+    });
+
+    it('ignores the other options of columns with a foreign key', async () => {
+      const { Team } = defineCyclicModels();
+      const Settings = sequelize.define(
+        'Settings',
+        {
+          name: { type: DataTypes.STRING, primaryKey: true },
+          teamId: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            defaultValue: 1,
+            columnName: 'team_id',
+            references: { model: Team, key: 'id' },
+            ...noAction,
+          },
+          virtualTeamId: {
+            type: DataTypes.VIRTUAL,
+            references: { model: Team, key: 'id' },
+          },
+        },
+        { timestamps: false },
+      );
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(Settings)).to.deep.eq(['team_id']);
+    });
+
+    it('supports a cascading foreign key to the same table', async () => {
+      const { User } = defineCyclicModels();
+      User.belongsTo(User, {
+        as: 'manager',
+        foreignKey: { name: 'managerId', onDelete: 'CASCADE' },
+      });
+
+      await sequelize.sync();
+
+      expect(await getForeignKeyColumns(User)).to.deep.eq(['mainTeamId', 'managerId']);
+    });
+
+    if (sequelize.dialect.supports.searchPath) {
+      it('does not add foreign keys again if the search path contains the tables', async () => {
+        await sequelize.createSchema('tenant');
+        const tenantSequelize = createSingleTestSequelizeInstance({ prependSearchPath: true });
+        const User = tenantSequelize.define('User', {}, { timestamps: false });
+        const Team = tenantSequelize.define('Team', {}, { timestamps: false });
+        User.belongsTo(Team, { as: 'mainTeam', foreignKey: 'mainTeamId' });
+        Team.belongsTo(User, { as: 'owner', foreignKey: 'ownerId' });
+
+        await tenantSequelize.sync({ searchPath: 'tenant' });
+        await tenantSequelize.sync({ searchPath: 'tenant' });
+
+        const table = { tableName: User.table.tableName, schema: 'tenant' };
+        expect(await getForeignKeyColumns(table)).to.deep.eq(['mainTeamId']);
+      });
+    }
+
+    it('runs each sync hook once and returns the instance', async () => {
+      const { User } = defineCyclicModels();
+      const hooks = {
+        beforeSync: sinon.spy(),
+        afterSync: sinon.spy(),
+        afterBulkSync: sinon.spy(),
+      };
+
+      User.hooks.addListener('beforeSync', hooks.beforeSync);
+      User.hooks.addListener('afterSync', hooks.afterSync);
+      const removeListener = sequelize.hooks.addListener('afterBulkSync', hooks.afterBulkSync);
+
+      try {
+        expect(await sequelize.sync()).to.eq(sequelize);
+      } finally {
+        removeListener();
+      }
+
+      expect(hooks.beforeSync).to.have.been.calledOnce;
+      expect(hooks.afterSync).to.have.been.calledOnce;
+      expect(hooks.afterBulkSync).to.have.been.calledOnce;
+    });
   });
 
   // TODO: sqlite3's foreign_key_list pragma does not return the DEFERRABLE status of the column

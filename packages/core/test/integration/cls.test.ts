@@ -67,7 +67,7 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
         await vars.clsSequelize.transaction(async () => {
           const transactionB = vars.clsSequelize.getCurrentClsTransaction();
 
-          expect(transactionA === transactionB).to.equal(true, 'transactions should be the same');
+          expect(transactionB).to.equal(transactionA, 'transactions should be the same');
         });
       });
     });
@@ -174,6 +174,44 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
         expect(await vars.User.findAll({ transaction: null })).to.have.length(0);
         expect(await vars.User.findAll({})).to.have.length(1);
       });
+    });
+  });
+
+  describe('transaction hooks', () => {
+    beforeEach(async () => {
+      await vars.User.truncate();
+    });
+
+    it('does not run afterCommit hooks in the context of the committed transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await vars.clsSequelize.transaction(async transaction => {
+        transaction.afterCommit(async () => {
+          transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+          await vars.User.create({ name: 'created in afterCommit' });
+        });
+      });
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
+    });
+
+    it('does not run afterRollback hooks in the context of the rolled back transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await expect(
+        vars.clsSequelize.transaction(async transaction => {
+          transaction.afterRollback(async () => {
+            transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+            await vars.User.create({ name: 'created in afterRollback' });
+          });
+
+          throw new Error('rollback requested');
+        }),
+      ).to.be.rejectedWith('rollback requested');
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
     });
   });
 
