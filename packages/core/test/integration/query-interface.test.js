@@ -288,6 +288,100 @@ describe('QueryInterface', () => {
         ).to.be.rejectedWith("Table _Users doesn't have the column email");
       });
 
+      if (dialectName === 'sqlite3') {
+        describe('with a referencing table', () => {
+          beforeEach(async function () {
+            await this.queryInterface.createTable('parents', {
+              id: { type: DataTypes.INTEGER, primaryKey: true },
+              label: DataTypes.STRING,
+            });
+            await this.queryInterface.createTable('children', {
+              parentId: {
+                type: DataTypes.INTEGER,
+                references: { table: 'parents', key: 'id' },
+                onDelete: 'CASCADE',
+              },
+            });
+            await this.queryInterface.bulkInsert('parents', [{ id: 1, label: 'one' }]);
+            await this.queryInterface.bulkInsert('children', [{ parentId: 1 }]);
+          });
+
+          it('preserves child rows and still cascades actual deletes', async function () {
+            const children = () =>
+              this.sequelize.queryRaw('SELECT parentId FROM children', { type: QueryTypes.SELECT });
+
+            await this.queryInterface.renameColumn('parents', 'label', 'name');
+
+            expect(await children()).to.deep.equal([{ parentId: 1 }]);
+            await this.sequelize.queryRaw('DELETE FROM parents WHERE id = 1');
+            expect(await children()).to.deep.equal([]);
+          });
+
+          it('keeps the foreign key visible after renaming both ends', async function () {
+            await this.queryInterface.renameColumn('parents', 'id', 'new id (1)');
+            await this.queryInterface.renameColumn('children', 'parentId', 'newParentId');
+
+            const [primaryKey] = await this.queryInterface.showConstraints('parents', {
+              constraintType: 'PRIMARY KEY',
+            });
+            expect(primaryKey.columnNames).to.deep.equal(['new id (1)']);
+            const child = await this.queryInterface.describeTable('children');
+            expect(child.newParentId.references).to.deep.equal({
+              table: 'parents',
+              key: 'new id (1)',
+            });
+            expect(child.newParentId.onDelete).to.equal('CASCADE');
+          });
+
+          it('preserves named references with ON DELETE SET NULL in a transaction', async function () {
+            await this.queryInterface.createTable('reviews', { item: DataTypes.INTEGER });
+            await this.queryInterface.addConstraint('reviews', {
+              name: 'reviews_parent',
+              type: 'FOREIGN KEY',
+              fields: ['item'],
+              references: { table: 'parents', field: 'id' },
+              onDelete: 'SET NULL',
+            });
+            await this.queryInterface.bulkInsert('reviews', [{ item: 1 }]);
+
+            await this.sequelize.transaction(async transaction => {
+              await this.queryInterface.renameColumn('parents', 'id', 'new id', { transaction });
+            });
+
+            const [reference] = await this.queryInterface.showConstraints('reviews');
+            expect(reference.referencedColumnNames).to.deep.equal(['new id']);
+            expect(
+              await this.sequelize.queryRaw('SELECT item FROM reviews', {
+                type: QueryTypes.SELECT,
+              }),
+            ).to.deep.equal([{ item: 1 }]);
+          });
+
+          it('rejects unsafe table rebuilds on SQLite before 3.25', async function () {
+            const version = this.sequelize.getDatabaseVersion();
+            this.sequelize.setDatabaseVersion('3.24.0');
+            try {
+              await expect(
+                this.queryInterface.renameColumn('parents', 'label', 'name'),
+              ).to.be.rejectedWith('ON DELETE CASCADE');
+
+              expect(
+                await this.sequelize.queryRaw('SELECT parentId FROM children', {
+                  type: QueryTypes.SELECT,
+                }),
+              ).to.deep.equal([{ parentId: 1 }]);
+
+              await this.queryInterface.renameColumn('children', 'parentId', 'renamed');
+              expect(await this.queryInterface.describeTable('children')).to.have.property(
+                'renamed',
+              );
+            } finally {
+              this.sequelize.setDatabaseVersion(version);
+            }
+          });
+        });
+      }
+
       if (['postgres', 'sqlite3'].includes(dialectName)) {
         describe('with a partial unique index', () => {
           beforeEach(async function () {

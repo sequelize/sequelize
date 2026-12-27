@@ -25,9 +25,23 @@ import {
   noSchemaParameter,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
+import semver from 'semver';
 import type { SqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
+
+// SQLite writes renamed column names back into sqlite_master using double quotes.
+function unquoteColumnName(name: string): string {
+  const quote = name[0];
+
+  return name.slice(1, -1).replaceAll(quote + quote, quote);
+}
+
+function parseColumnNames(list: string): string[] {
+  return Array.from(list.matchAll(/`(?:[^`]|``)+`|"(?:[^"]|"")+"/g), match =>
+    unquoteColumnName(match[0]),
+  );
+}
 
 export class SqliteQueryInterface<
   Dialect extends SqliteDialect = SqliteDialect,
@@ -285,7 +299,13 @@ export class SqliteQueryInterface<
       }
 
       for (const attribute of attributes) {
-        const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
+        const matchColumn = /^(`(?:[^`]|``)+`|"(?:[^"]|"")+") (.+)/.exec(attribute);
+        if (!matchColumn) {
+          continue;
+        }
+
+        const column = unquoteColumnName(matchColumn[1]);
+        const type = matchColumn[2];
         if (/\bPRIMARY KEY\b/.test(type)) {
           data.push({
             constraintSchema: '',
@@ -298,8 +318,8 @@ export class SqliteQueryInterface<
         } else if (/\bREFERENCES\b/.test(type)) {
           const deleteAction = type.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
           const updateAction = type.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
-          const [, referencedTableName, referencedColumnNames] =
-            type.match(/REFERENCES `(\S+)` \(`(\S+)`\)/) || [];
+          const [, referencedTableName, rawReferencedColumnNames] =
+            type.match(/REFERENCES `(\S+)` \((.+)\)/) || [];
 
           data.push({
             constraintSchema: '',
@@ -310,7 +330,7 @@ export class SqliteQueryInterface<
             columnNames: [column],
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
-            referencedColumnNames: [referencedColumnNames],
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames ?? ''),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
@@ -342,25 +362,19 @@ export class SqliteQueryInterface<
         const [, constraintName, constraintType, definition] =
           constraint.match(/CONSTRAINT (?:`|'|")(\S+)(?:`|'|") (\w+(?: \w+)?) (.+)/) || [];
         if (/\bPRIMARY KEY\b/.test(constraint)) {
-          const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
-
           data.push({
             constraintSchema: '',
             constraintName,
             constraintType: 'PRIMARY KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: columnsMatch.map(col => col[1]),
+            columnNames: parseColumnNames(definition),
           });
         } else if (/\bREFERENCES\b/.test(constraint)) {
           const deleteAction = definition.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
           const updateAction = definition.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, rawColumnNames, referencedTableName, rawReferencedColumnNames] =
-            definition.match(
-              /\(([^\s,]+(?:,\s?[^\s,]+)*)\) REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/,
-            ) || [];
-          const columnsMatch = [...rawColumnNames.matchAll(/`(\S+)`/g)];
-          const referencedColumnNames = [...rawReferencedColumnNames.matchAll(/`(\S+)`/g)];
+            definition.match(/\((.+)\) REFERENCES `(\S+)` \((.+)\)/) || [];
 
           data.push({
             constraintSchema: '',
@@ -368,23 +382,21 @@ export class SqliteQueryInterface<
             constraintType: 'FOREIGN KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: columnsMatch.map(col => col[1]),
+            columnNames: parseColumnNames(rawColumnNames),
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
-            referencedColumnNames: referencedColumnNames.map(col => col[1]),
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
         } else if (['CHECK', 'DEFAULT', 'UNIQUE'].includes(constraintType)) {
-          const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
-
           data.push({
             constraintSchema: '',
             constraintName,
             constraintType: constraintType as ConstraintType,
             tableSchema: '',
             tableName: constraintTableName,
-            ...(constraintType !== 'CHECK' && { columnNames: columnsMatch.map(col => col[1]) }),
+            ...(constraintType !== 'CHECK' && { columnNames: parseColumnNames(definition) }),
             ...(constraintType !== 'UNIQUE' && { definition }),
           });
         }
@@ -392,9 +404,8 @@ export class SqliteQueryInterface<
 
       for (const key of keys) {
         const [, constraintType, rawColumnNames] =
-          key.match(/(\w+(?: \w+)?)\s?\(([^\s,]+(?:,\s?[^\s,]+)*)\)/) || [];
-        const columnsMatch = [...rawColumnNames.matchAll(/`(\S+)`/g)];
-        const columnNames = columnsMatch.map(col => col[1]);
+          key.match(/(\w+(?: \w+)?)\s?\((.+?)\)(?: REFERENCES |$)/) || [];
+        const columnNames = parseColumnNames(rawColumnNames);
 
         if (constraintType === 'PRIMARY KEY') {
           data.push({
@@ -409,8 +420,7 @@ export class SqliteQueryInterface<
           const deleteAction = key.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
           const updateAction = key.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, referencedTableName, rawReferencedColumnNames] =
-            key.match(/REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/) || [];
-          const referencedColumnNames = [...rawReferencedColumnNames.matchAll(/`(\S+)`/g)];
+            key.match(/REFERENCES `(\S+)` \((.+)\)/) || [];
 
           data.push({
             constraintSchema: '',
@@ -421,7 +431,7 @@ export class SqliteQueryInterface<
             columnNames,
             referencedTableSchema: '',
             referencedTableName,
-            referencedColumnNames: referencedColumnNames.map(col => col[1]),
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
@@ -525,9 +535,8 @@ export class SqliteQueryInterface<
   }
 
   /**
-   * A wrapper that fixes SQLite's inability to rename columns from existing tables.
-   * It will create a backup of the table, drop the table afterwards and create a
-   * new table with the same name but with a renamed version of the respective column.
+   * Use native RENAME COLUMN where available. Dropping and recreating a parent
+   * table can trigger ON DELETE actions on referencing tables.
    *
    * @param tableName
    * @param attrNameBefore
@@ -541,6 +550,14 @@ export class SqliteQueryInterface<
     options?: QueryRawOptions,
   ): Promise<void> {
     const fields = await this.assertTableHasColumn(tableName, attrNameBefore, options);
+
+    const databaseVersion = this.sequelize.getDatabaseVersionIfExist();
+    if (databaseVersion == null || semver.gte(databaseVersion, '3.25.0')) {
+      const sql = this.queryGenerator.renameColumnQuery(tableName, attrNameBefore, attrNameAfter);
+      await this.sequelize.queryRaw(sql, { ...options, raw: true });
+
+      return;
+    }
 
     fields[attrNameAfter] = { ...fields[attrNameBefore] };
     delete fields[attrNameBefore];
@@ -561,20 +578,13 @@ export class SqliteQueryInterface<
       try {
         const indexes = await this.showIndex(tableName, queryOptions);
         if (indexes.some(isPartialIndex)) {
-          // Let SQLite rename the column in the SQL of the indexes, then undo the rename
-          await this.sequelize.queryRaw(
-            `ALTER TABLE ${this.queryGenerator.quoteTable(tableName)} RENAME COLUMN ${this.queryGenerator.quoteIdentifier(attrNameBefore)} TO ${this.queryGenerator.quoteIdentifier(attrNameAfter)}`,
-            rawQueryOptions,
+          // Rewriting a partial index predicate also requires native RENAME COLUMN.
+          throw new Error(
+            'Renaming a column with a partial index requires SQLite 3.25.0 or newer.',
           );
-          const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
-            tableName,
-            queryOptions,
-          );
-          await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
-
-          sql.push(...partialIndexSql.values());
         }
 
+        await this.#assertSafeColumnRebuild(tableName, rawQueryOptions);
         await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
       } catch (error) {
         await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
@@ -596,6 +606,37 @@ export class SqliteQueryInterface<
         { nestMode: TransactionNestMode.separate },
         async transaction => recreateTable({ ...options, transaction }),
       );
+    }
+  }
+
+  // SQLite < 3.25 cannot rename columns natively. Check inside the savepoint, since
+  // PRAGMA foreign_keys = OFF has no effect in an existing transaction.
+  async #assertSafeColumnRebuild(tableName: TableOrModel, options: QueryRawOptions): Promise<void> {
+    const [settings] = await this.sequelize.queryRaw<{ foreign_keys: number }>(
+      'PRAGMA foreign_keys',
+      { ...options, type: QueryTypes.SELECT },
+    );
+    if (!settings?.foreign_keys) {
+      return;
+    }
+
+    const parent = this.queryGenerator.quoteTable(tableName).toLowerCase();
+    for (const table of await this.listTables(options)) {
+      // eslint-disable-next-line no-await-in-loop
+      const references = await this.sequelize.queryRaw<{ table: string; on_delete: string }>(
+        `PRAGMA foreign_key_list(${this.queryGenerator.quoteTable(table)})`,
+        { ...options, type: QueryTypes.SELECT },
+      );
+      for (const reference of references) {
+        if (
+          this.queryGenerator.quoteIdentifier(reference.table).toLowerCase() === parent &&
+          ['CASCADE', 'SET NULL', 'SET DEFAULT'].includes(reference.on_delete)
+        ) {
+          throw new Error(
+            `Renaming a column would trigger ON DELETE ${reference.on_delete} on ${this.queryGenerator.quoteTable(table)}. Use SQLite 3.25.0 or newer.`,
+          );
+        }
+      }
     }
   }
 }

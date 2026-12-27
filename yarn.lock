@@ -3803,8 +3803,10 @@ __metadata:
     "@sequelize/utils": "workspace:*"
     "@types/chai": "npm:5.2.3"
     "@types/mocha": "npm:10.0.10"
+    "@types/semver": "npm:7.8.0"
     chai: "npm:6.3.0"
     mocha: "npm:12.0.3"
+    semver: "npm:^7.8.6"
     sqlite3: "npm:^6.0.1"
   languageName: unknown
   linkType: soft
