@@ -17,6 +17,14 @@ export class Project extends Model<InferAttributes<Project>, InferCreationAttrib
   declare id: CreationOptional<number>;
 }
 
+export class Role extends Model<InferAttributes<Role>, InferCreationAttributes<Role>> {
+  declare id: CreationOptional<number>;
+}
+
+export class UserRole extends Model<InferAttributes<UserRole>, InferCreationAttributes<UserRole>> {
+  declare id: CreationOptional<number>;
+}
+
 export class Task extends Model<InferAttributes<Task>, InferCreationAttributes<Task>> {
   declare id: CreationOptional<number>;
 
@@ -43,6 +51,6 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare tasks?: NonAttribute<Task[]>;
 }
 
-sequelize.addModels([Profile, Project, Task, User]);
+sequelize.addModels([Profile, Project, Role, Task, User, UserRole]);
 
 export { sequelize } from '../../support';

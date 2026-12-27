@@ -47,6 +47,9 @@ To add or change an example:
 
 3. Run `yarn format:examples` to copy the code. Don't edit the copy in the JSDoc.
 
+CI fails if an example in the JSDoc of a TypeScript file isn't copied from a file.
+Other code blocks, such as SQL, stay in the JSDoc.
+
 ## Website
 
 The whole documentation is rendered using [Docusaurus](https://docusaurus.io/) and continuously deployed to https://sequelize.org. See the [website repository](https://github.com/sequelize/website) for more information.
