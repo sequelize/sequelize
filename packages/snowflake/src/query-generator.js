@@ -9,8 +9,7 @@ import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-ow
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
 import { SnowflakeQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 /**
@@ -26,17 +25,17 @@ const SNOWFLAKE_RESERVED_WORDS =
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['comment', 'uniqueKeys']);
 
+const PLAIN_IDENTIFIER_REGEX = /^[a-z_][\w$]*$/i;
+
 export class SnowflakeQueryGenerator extends SnowflakeQueryGeneratorTypeScript {
   createTableQuery(tableName, attributes, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'createTableQuery',
-        this.dialect,
-        CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
-        CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'createTableQuery',
+      this.dialect,
+      CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
+      CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
+      options,
+    );
 
     options = {
       charset: null,
@@ -87,13 +86,13 @@ export class SnowflakeQueryGenerator extends SnowflakeQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
 
         attributesClause += `, UNIQUE ${this.quoteIdentifier(indexName)} (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -118,15 +117,13 @@ export class SnowflakeQueryGenerator extends SnowflakeQueryGeneratorTypeScript {
   }
 
   addColumnQuery(table, key, dataType, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'addColumnQuery',
-        this.dialect,
-        ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'addColumnQuery',
+      this.dialect,
+      ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     const column = isPlainObject(dataType) ? dataType : { type: dataType };
 
@@ -269,8 +266,7 @@ export class SnowflakeQueryGenerator extends SnowflakeQueryGeneratorTypeScript {
       optForceQuote === true ||
       // TODO [>7]: drop this.options.quoteIdentifiers. Always quote identifiers.
       optQuoteIdentifiers !== false ||
-      identifier.includes('.') ||
-      identifier.includes('->') ||
+      !PLAIN_IDENTIFIER_REGEX.test(identifier) ||
       SNOWFLAKE_RESERVED_WORDS.includes(identifier.toLowerCase())
     ) {
       // In Snowflake if tables or attributes are created double-quoted,

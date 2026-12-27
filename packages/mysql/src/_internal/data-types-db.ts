@@ -59,9 +59,7 @@ export function registerMySqlDbDataTypeParsers(dialect: MySqlDialect) {
       return null;
     }
 
-    // MySQL's internal geometry format is the SRID (4-byte little-endian integer) followed by the WKB representation.
-    // The WKB always uses longitude-latitude order, even for geographic SRSs.
-    // See "Internal Geometry Storage Format" in https://dev.mysql.com/doc/refman/8.4/en/gis-data-formats.html
+    // The first 4 bytes are the SRID, the rest is WKB
     const srid = buffer.readUInt32LE(0);
     const geometry = wkx.Geometry.parse(buffer.subarray(4));
     if (srid !== 0) {

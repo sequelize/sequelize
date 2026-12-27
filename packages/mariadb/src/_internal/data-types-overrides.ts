@@ -83,12 +83,10 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
   }
 
   #toSqlFunctionCall(value: GeoJson, toSqlParam: (param: string | number) => string): string {
-    const { wkt, srid } = geoJsonToWkt(value, this.options.srid);
+    const srid = getSrid(value, this.options.srid);
+    const wkt = toSqlParam(wkx.Geometry.parseGeoJSON(value).toWkt());
 
-    // Unlike MySQL, MariaDB does not swap the axes of geographic SRSs: WKT is always parsed as X Y (longitude latitude)
-    return srid
-      ? `ST_GeomFromText(${toSqlParam(wkt)}, ${toSqlParam(srid)})`
-      : `ST_GeomFromText(${toSqlParam(wkt)})`;
+    return srid ? `ST_GeomFromText(${wkt}, ${toSqlParam(srid)})` : `ST_GeomFromText(${wkt})`;
   }
 
   toSql() {
@@ -102,27 +100,18 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
   }
 }
 
-function geoJsonToWkt(
-  value: GeoJson,
-  columnSrid: number | undefined,
-): { wkt: string; srid: number | undefined } {
-  const geometry = wkx.Geometry.parseGeoJSON(value);
-
-  // wkx defaults the SRID to 4326 if the GeoJSON does not specify a named crs,
-  // in which case we want to use the SRID of the column instead.
-  if (value.crs?.type !== 'name' || !value.crs.properties?.name) {
-    return { wkt: geometry.toWkt(), srid: columnSrid };
+function getSrid(value: GeoJson, columnSrid: number | undefined): number | undefined {
+  const crsName = value.crs?.type === 'name' ? value.crs.properties?.name : undefined;
+  if (!crsName) {
+    return columnSrid;
   }
 
-  // wkx only parses the digits at the start of the SRID, so we validate the whole name ourselves
-  const sridMatch = /^(?:EPSG:|urn:ogc:def:crs:EPSG::)(\d+)$/.exec(value.crs.properties.name);
-  if (!sridMatch) {
-    throw new Error(`Invalid SRID in GeoJSON crs: ${value.crs.properties.name}`);
+  const match = /^(?:EPSG:|urn:ogc:def:crs:EPSG::)(\d+)$/.exec(crsName);
+  if (!match) {
+    throw new Error(`Invalid SRID in GeoJSON crs: ${crsName}`);
   }
 
-  const srid = Number(sridMatch[1]);
-
-  return { wkt: geometry.toWkt(), srid };
+  return Number(match[1]);
 }
 
 export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {

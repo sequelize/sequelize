@@ -1,4 +1,4 @@
-import type { AbstractDialect, GeoJson, Rangable } from '@sequelize/core';
+import type { AbstractDialect, Rangable } from '@sequelize/core';
 import { attributeTypeToSql } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import type {
   AbstractDataType,
@@ -8,7 +8,6 @@ import type {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import { inspect, isBigInt, isNumber, isString } from '@sequelize/utils';
-import identity from 'lodash/identity.js';
 import assert from 'node:assert';
 import wkx from 'wkx';
 import { PostgresQueryGenerator } from '../query-generator';
@@ -259,7 +258,7 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
   }
 
   escape(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
-    return escapeGeoJson(this._getDialect(), value);
+    return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
   }
 
   toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
@@ -267,7 +266,7 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOMETRY>, options: BindParamOptions) {
-    return geoJsonToBindParamSql(value, options);
+    return `ST_GeomFromGeoJSON(${options.bindParam(value)})`;
   }
 }
 
@@ -287,28 +286,16 @@ export class GEOGRAPHY extends BaseTypes.GEOGRAPHY {
   }
 
   escape(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>): string {
-    return escapeGeoJson(this._getDialect(), value);
+    return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
   }
 
-  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>): string {
+  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>) {
     return this.escape(value);
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>, options: BindParamOptions) {
-    return geoJsonToBindParamSql(value, options);
+    return `ST_GeomFromGeoJSON(${options.bindParam(value)})`;
   }
-}
-
-// ST_GeomFromGeoJSON reads the SRID from the crs field of the GeoJSON (defaulting to 4326),
-// and its result is implicitly cast to geography when used with GEOGRAPHY values.
-// escape (used when the value is inlined in the query, e.g. by bulkCreate and where)
-// and getBindParamSql must produce the same function call.
-function escapeGeoJson(dialect: AbstractDialect, value: GeoJson): string {
-  return `ST_GeomFromGeoJSON(${dialect.escapeString(JSON.stringify(value))})`;
-}
-
-function geoJsonToBindParamSql(value: GeoJson, options: BindParamOptions): string {
-  return `ST_GeomFromGeoJSON(${options.bindParam(value)})`;
 }
 
 export class HSTORE extends BaseTypes.HSTORE {
@@ -321,7 +308,7 @@ export class HSTORE extends BaseTypes.HSTORE {
   }
 }
 
-const defaultRangeParser = buildRangeParser(identity);
+const defaultRangeParser = buildRangeParser(value => value);
 
 export class RANGE<
   T extends BaseTypes.BaseNumberDataType | DATE | DATEONLY = INTEGER,

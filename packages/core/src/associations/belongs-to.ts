@@ -1,7 +1,5 @@
-import isEqual from 'lodash/isEqual';
-import isObject from 'lodash/isObject.js';
-import upperFirst from 'lodash/upperFirst';
-import assert from 'node:assert';
+import { isAnyObject } from '@sequelize/utils';
+import { isDeepStrictEqual } from 'node:util';
 import { cloneDataType } from '../abstract-dialect/data-types-utils.js';
 import { AssociationError } from '../errors/index.js';
 import type {
@@ -20,7 +18,7 @@ import { Op } from '../operators';
 import { getColumnName } from '../utils/format.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
-import { camelize } from '../utils/string.js';
+import { camelize, upperFirst } from '../utils/string.js';
 import type { AssociationOptions, SingleAssociationAccessors } from './base';
 import { Association } from './base';
 import { HasManyAssociation } from './has-many.js';
@@ -136,10 +134,7 @@ export class BelongsToAssociation<
 
     let foreignKey: string | undefined;
     let foreignKeyAttributeOptions;
-    if (isObject(this.options?.foreignKey)) {
-      // lodash has poor typings
-      assert(typeof this.options?.foreignKey === 'object');
-
+    if (isAnyObject(this.options?.foreignKey)) {
       foreignKeyAttributeOptions = this.options.foreignKey;
       foreignKey = this.options.foreignKey.name || this.options.foreignKey.fieldName;
     } else if (this.options?.foreignKey) {
@@ -182,7 +177,7 @@ export class BelongsToAssociation<
 
       const newReference: AttributeReferencesOptions = {};
       if (existingReferencedTable) {
-        if (!isEqual(existingReferencedTable, newReferencedTable)) {
+        if (!isDeepStrictEqual(existingReferencedTable, newReferencedTable)) {
           throw new Error(
             `Foreign key ${this.foreignKey} on ${this.source.name} already references ${queryGenerator.quoteTable(existingReferencedTable)}, but this association needs to make it reference ${queryGenerator.quoteTable(newReferencedTable)} instead.`,
           );

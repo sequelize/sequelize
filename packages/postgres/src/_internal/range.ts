@@ -1,5 +1,5 @@
 import type { InputRangePart, Rangable, Range, RangePart } from '@sequelize/core';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
 import NodeUtil from 'node:util';
 
 function stringifyRangeBound<T extends {}>(
@@ -97,7 +97,7 @@ export function parseRange<T>(value: string, parser: ParseValue<T>): Range<T> {
 }
 
 export function isInputRangePart<T>(val: unknown): val is InputRangePart<T> {
-  return isPlainObject(val) && Object.hasOwn(val as object, 'value');
+  return isPlainObject(val) && Object.hasOwn(val, 'value');
 }
 
 export function buildRangeParser(

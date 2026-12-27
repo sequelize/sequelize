@@ -1,6 +1,5 @@
 import type { AllowIterable, Nullish, PartialBy } from '@sequelize/utils';
-import { isIterable } from '@sequelize/utils';
-import isObject from 'lodash/isObject.js';
+import { isAnyObject, isIterable } from '@sequelize/utils';
 import type { AttributeNames, AttributeOptions, Hookable, Model, ModelStatic } from '../model';
 import { cloneDeep } from '../utils/object.js';
 import type { NormalizeBaseAssociationOptions } from './helpers';
@@ -219,7 +218,7 @@ export abstract class MultiAssociation<
       return [];
     }
 
-    if (!isIterable(input) || !isObject(input)) {
+    if (!isIterable(input) || !isAnyObject(input)) {
       return [input];
     }
 

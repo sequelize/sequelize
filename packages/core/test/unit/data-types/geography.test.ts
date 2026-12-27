@@ -16,8 +16,8 @@ describe('GEOGRAPHY', () => {
   });
 });
 
-describe('GEOGRAPHY values (postgres)', () => {
-  if (dialectName !== 'postgres') {
+describe('GEOGRAPHY values', () => {
+  if (!sequelize.dialect.supports.dataTypes.GEOGRAPHY) {
     return;
   }
 
