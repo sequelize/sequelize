@@ -1,5 +1,4 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
-import isEqual from 'lodash/isEqual';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -485,7 +484,7 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
 
   const areEqual = (record: any, otherRecord: any) =>
     [...columns.keys()].every(column =>
-      isEqual(record[column] ?? null, otherRecord[column] ?? null),
+      NodeUtil.isDeepStrictEqual(record[column] ?? null, otherRecord[column] ?? null),
     );
   const alignedRows: any[] = [];
   for (const [row, matches] of matchesByRow) {
