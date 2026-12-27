@@ -54,7 +54,7 @@ export function registerMariaDbDbDataTypeParsers(dialect: MariaDbDialect) {
       return null;
     }
 
-    // MariaDB's internal geometry format is the SRID (4-byte little-endian integer) followed by the WKB representation.
+    // The first 4 bytes are the SRID, the rest is WKB
     const srid = buffer.readUInt32LE(0);
     const geometry = wkx.Geometry.parse(buffer.subarray(4));
     if (srid !== 0) {
