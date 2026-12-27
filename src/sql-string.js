@@ -119,11 +119,14 @@ function escape(val, timeZone, dialect, format) {
           throw new Error(`Invalid format string for TO_TIMESTAMP_TZ. Expected format: ${expectedFormat}`);
         }
       
-        // Validate the date value using Moment.js with the expected format
-        const formattedDate = moment(dateValue).format('YYYY-MM-DD HH:mm:ss.SSS Z');
+        // Validate the date value using Moment.js with the expected format.
+        // The value is parsed strictly and its own UTC offset is kept, so the result does not depend on the
+        // time zone of the process, which may differ from the offset the value was formatted with.
+        const dateFormat = 'YYYY-MM-DD HH:mm:ss.SSS Z';
+        const parsedDate = moment.parseZone(dateValue, dateFormat, true);
       
-        // If the formatted date doesn't match the input date value, throw an error
-        if (formattedDate !== dateValue) {
+        // If the date is invalid or the formatted date doesn't match the input date value, throw an error
+        if (!parsedDate.isValid() || parsedDate.format(dateFormat) !== dateValue) {
           throw new Error("Invalid date value for TO_TIMESTAMP_TZ. Expected format: 'YYYY-MM-DD HH:mm:ss.SSS Z'");
         }
       } else if (functionName === 'TO_DATE') {
