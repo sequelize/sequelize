@@ -738,6 +738,186 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(result[2].post).to.equal(null);
     });
 
+    it('supports nested required includes below an optional include', async function () {
+      const Leaf = this.sequelize.define(
+        'NestedLeaf',
+        { name: { type: DataTypes.STRING, primaryKey: true } },
+        { timestamps: false },
+      );
+      this.Footnote.hasMany(Leaf, { as: 'leaves', foreignKey: 'footnoteName' });
+
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('c1', 'c2')),
+        this.Footnote.bulkCreate(build('f1', 'f2', 'f3')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[0]),
+        posts[1].addComment(comments[1]),
+        posts[0].addFootnote(footnotes[0]),
+        posts[0].addFootnote(footnotes[1]),
+        posts[1].addFootnote(footnotes[2]),
+        Leaf.create({ name: 'l1', footnoteName: footnotes[0].name }),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            association: 'post',
+            required: false,
+            include: [
+              {
+                association: 'footnotes',
+                required: true,
+                include: [
+                  {
+                    association: 'leaves',
+                    required: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(result.map(comment => comment.name)).to.deep.equal(['c1', 'c2']);
+      expect(result[0].post.footnotes.map(footnote => footnote.name)).to.deep.equal(['f1']);
+      expect(result[1].post).to.equal(null);
+    });
+
+    it('expands replacements and honors custom on in required nested include conditions', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const withReplacement = await this.Comment.findAll({
+        replacements: { one: 1 },
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+                where: literal('1 = :one'),
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(withReplacement.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withReplacement[2].post.name).to.equal('post 2');
+
+      const withFalseOn = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+                on: literal('1 = 0'),
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(withFalseOn.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withFalseOn.every(comment => comment.post === null)).to.equal(true);
+    });
+
+    it('uses the belongsTo targetKey for a required nested belongsTo include', async function () {
+      const User = this.sequelize.define(
+        'TargetKeyUser',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          code: { type: DataTypes.STRING, unique: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Post = this.sequelize.define(
+        'TargetKeyPost',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          userCode: DataTypes.STRING,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Footnote = this.sequelize.define(
+        'TargetKeyFootnote',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Comment = this.sequelize.define(
+        'TargetKeyComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+
+      Post.belongsTo(User, { as: 'user', foreignKey: 'userCode', targetKey: 'code' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create({ code: 'user-code', name: 'user' });
+      const post = await Post.create({ userCode: user.code, name: 'post' });
+      const comment = await Comment.create({ postId: post.id, name: 'comment' });
+      await Footnote.create({ postId: post.id, name: 'footnote' });
+
+      const result = await Comment.findOne({
+        where: { id: comment.id },
+        include: [
+          {
+            association: 'post',
+            required: false,
+            include: [
+              { association: 'footnotes', required: true },
+              { association: 'user', required: true, subQuery: false },
+            ],
+          },
+        ],
+        limit: 5,
+      });
+
+      expect(result.post.name).to.equal('post');
+      expect(result.post.user.name).to.equal('user');
+    });
+
     it('supports right join on an optional association with a nested required association', async function () {
       await this.sequelize.sync({ force: true });
 

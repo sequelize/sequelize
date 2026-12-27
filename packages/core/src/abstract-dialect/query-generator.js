@@ -1754,6 +1754,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         includeAs,
         parentTableName.internalAs,
         topLevelInfo,
+        options,
       );
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -2234,7 +2235,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     if (
       topLevelInfo.subQuery &&
-      include.subQuery &&
+      (include.subQuery || hasOptionalSubQueryAncestor) &&
       (include.required === false || hasOptionalSubQueryAncestor) &&
       Array.isArray(include.include)
     ) {
@@ -2252,6 +2253,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           asRight,
           quotedAsRight,
           topLevelInfo,
+          options,
         );
         joinOn = joinWithLogicalOperator([joinOn, requiredCondition], Op.and);
       }
@@ -2263,13 +2265,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       hasOptionalSubQueryAncestor &&
       !hasRightJoinSubQueryAncestor;
 
-    const join = useLeftJoin
-      ? 'LEFT OUTER JOIN'
-      : include.required
-        ? 'INNER JOIN'
-        : include.right && this.dialect.supports['RIGHT JOIN']
-          ? 'RIGHT OUTER JOIN'
-          : 'LEFT OUTER JOIN';
+    let join;
+    if (include.required && !useLeftJoin) {
+      join = 'INNER JOIN';
+    } else if (!include.required && include.right && this.dialect.supports['RIGHT JOIN']) {
+      join = 'RIGHT OUTER JOIN';
+    } else {
+      join = 'LEFT OUTER JOIN';
+    }
 
     return {
       join,
@@ -2285,9 +2288,16 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     };
   }
 
-  _generateIncludeExistsCondition(childInclude, parentInternalAs, quotedParentAs, topLevelInfo) {
+  _generateIncludeExistsCondition(
+    childInclude,
+    parentInternalAs,
+    quotedParentAs,
+    topLevelInfo,
+    options,
+  ) {
     const association = childInclude.association;
     const { minifiedAliases } = topLevelInfo.options;
+    const replacements = options?.replacements ?? topLevelInfo.options.replacements;
     const childInternalAs = `${parentInternalAs}->${childInclude.as}`;
     const minifiedChildAs = minifiedAliases?.addTable(childInternalAs) ?? childInternalAs;
     const quotedChildAs = this.quoteIdentifier(minifiedChildAs, minifiedChildAs.startsWith('%'));
@@ -2326,6 +2336,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           includeIgnoreAttributes: false,
           limit: 1,
           subQuery: false,
+          replacements,
           minifiedAliases,
         },
         through.model,
@@ -2335,14 +2346,30 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const sourceField = isBelongsTo
         ? association.identifierField
         : association.sourceKeyField || association.source.primaryKeyField;
-      const targetField = isBelongsTo
-        ? association.sourceKeyField || childInclude.model.primaryKeyField
-        : association.identifierField;
+      const targetField = isBelongsTo ? association.targetKeyField : association.identifierField;
 
-      const join = [
-        `${quotedChildAs}.${this.quoteIdentifier(targetField)}`,
-        `${quotedParentAs}.${this.quoteIdentifier(sourceField)}`,
-      ].join(' = ');
+      const joinConditionOptions = {
+        mainAlias: minifiedChildAs,
+        model: childInclude.model,
+        replacements,
+        minifiedAliases,
+      };
+      let joinCondition = childInclude.on
+        ? this.whereItemsQuery(childInclude.on, joinConditionOptions)
+        : [
+            `${quotedChildAs}.${this.quoteIdentifier(targetField)}`,
+            `${quotedParentAs}.${this.quoteIdentifier(sourceField)}`,
+          ].join(' = ');
+
+      if (childInclude.where) {
+        const childWhere = this.whereItemsQuery(childInclude.where, joinConditionOptions);
+        if (childWhere) {
+          joinCondition = joinWithLogicalOperator(
+            [joinCondition, childWhere],
+            childInclude.or ? Op.or : Op.and,
+          );
+        }
+      }
 
       query = this.selectQuery(
         childInclude.model.table,
@@ -2353,13 +2380,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             include: requiredChildren,
           }).include,
           model: childInclude.model,
-          where: {
-            [Op.and]: [childInclude.where, new Literal(join)],
-          },
+          where: new Literal(joinCondition),
           tableAs: minifiedChildAs,
           includeIgnoreAttributes: false,
           limit: 1,
           subQuery: false,
+          replacements,
           minifiedAliases,
         },
         childInclude.model,
@@ -2445,7 +2471,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return { outputFragment, returnFields, returnTypes, returningFragment, tmpTable };
   }
 
-  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
+  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo, options) {
     const isRootParent =
       !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
     const { minifiedAliases } = topLevelInfo.options;
@@ -2504,13 +2530,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       hasOptionalSubQueryAncestor &&
       !hasRightJoinSubQueryAncestor;
 
-    const joinType = useLeftJoin
-      ? 'LEFT OUTER JOIN'
-      : include.required
-        ? 'INNER JOIN'
-        : include.right && this.dialect.supports['RIGHT JOIN']
-          ? 'RIGHT OUTER JOIN'
-          : 'LEFT OUTER JOIN';
+    let joinType;
+    if (include.required && !useLeftJoin) {
+      joinType = 'INNER JOIN';
+    } else if (!include.required && include.right && this.dialect.supports['RIGHT JOIN']) {
+      joinType = 'RIGHT OUTER JOIN';
+    } else {
+      joinType = 'LEFT OUTER JOIN';
+    }
+
     let joinCondition;
     const attributes = {
       main: [],
@@ -2621,6 +2649,32 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         mainAlias: minifiedIncludeAs,
       });
       joinCondition = joinWithLogicalOperator([joinCondition, targetWhere], Op.and);
+    }
+
+    if (
+      topLevelInfo.subQuery &&
+      (include.subQuery || hasOptionalSubQueryAncestor) &&
+      (include.required === false || hasOptionalSubQueryAncestor) &&
+      Array.isArray(include.include)
+    ) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (!childInclude.required || childInclude.subQuery) {
+          continue;
+        }
+
+        const requiredCondition = this._generateIncludeExistsCondition(
+          childInclude,
+          includeAs.internalAs,
+          quotedIncludeAs,
+          topLevelInfo,
+          options,
+        );
+        joinCondition = joinWithLogicalOperator([joinCondition, requiredCondition], Op.and);
+      }
     }
 
     this._generateSubQueryFilter(include, includeAs, topLevelInfo);
