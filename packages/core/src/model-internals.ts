@@ -326,6 +326,13 @@ export function assertHasWhereOptions(options: Filterable | undefined): void {
 }
 
 /**
+ * Internal option set by Model.sync on the options it passes to QueryInterface#createTable,
+ * containing the schema passed to sync. Foreign keys that reference a table moved to that schema are moved too,
+ * even if the table that owns them stays in its schema.
+ */
+export const SYNC_SCHEMA = Symbol('syncSchema');
+
+/**
  * Whether the model's initial definition explicitly specified a schema.
  * This is used to tell apart a model that did not specify any schema from a model that explicitly specified the default schema,
  * as both resolve to the same schema.

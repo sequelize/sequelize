@@ -1,4 +1,4 @@
-import type { DataType, Sequelize, SyncOptions } from '@sequelize/core';
+import type { DataType, Sequelize, SyncOptions, TableNameWithSchema } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -248,7 +248,59 @@ describe('Sequelize#sync', () => {
     );
   });
 
-  it('keeps references of cyclic models to a model that explicitly declares the default schema', async function () {
+  async function syncAndGetCreateTableQuery(instance: Sequelize, table: TableNameWithSchema) {
+    const stub = sinon.stub(instance, 'queryRaw').resolves([[], 0]);
+    // @ts-expect-error -- not typed
+    sinon.stub(instance.queryInterface, 'ensureEnums').resolves();
+    await instance.sync({ schema: 'tenant' });
+
+    return stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .find(
+        query =>
+          query.includes('CREATE TABLE') &&
+          query.includes(instance.queryGenerator.quoteTable(table)),
+      );
+  }
+
+  it('moves references of a model that explicitly declares the default schema to moved models', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
+    const defaultSchema = dialect.getDefaultSchema();
+    const instance = createSequelizeInstance();
+    const User = instance.define('User');
+    const Team = instance.define('Team', {}, { schema: defaultSchema });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    const createTeamsQuery = await syncAndGetCreateTableQuery(instance, Team.table);
+
+    expect(createTeamsQuery).to.include(
+      `REFERENCES ${instance.queryGenerator.quoteTable({ tableName: 'Users', schema: 'tenant' })} `,
+    );
+  });
+
+  it('moves references to the target of an association that shares its table with a model that explicitly declares the default schema', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
+    const defaultSchema = dialect.getDefaultSchema();
+    const instance = createSequelizeInstance();
+    const Role = instance.define('Role', {}, { tableName: 'Roles' });
+    instance.define('SharedRole', {}, { tableName: 'Roles', schema: defaultSchema });
+    const User = instance.define('User');
+    User.belongsTo(Role, { foreignKey: 'roleId' });
+
+    const createUsersQuery = await syncAndGetCreateTableQuery(instance, {
+      tableName: 'Users',
+      schema: 'tenant',
+    });
+
+    expect(createUsersQuery).to.include(
+      `REFERENCES ${instance.queryGenerator.quoteTable({ tableName: 'Roles', schema: 'tenant' })} `,
+    );
+  });
+
+  it('resolves the references of cyclic models when one explicitly declares the default schema', async function () {
     skipIfDefaultSchemaIsImplicit(this);
 
     const defaultSchema = dialect.getDefaultSchema();
@@ -269,6 +321,9 @@ describe('Sequelize#sync', () => {
     expect(queries.find(query => query.includes('teamId')))
       .to.include(`ALTER TABLE ${users} `)
       .and.to.include(`REFERENCES ${teams} `);
+    expect(queries.find(query => query.includes('ownerId')))
+      .to.include(`ALTER TABLE ${teams} `)
+      .and.to.include(`REFERENCES ${users} `);
   });
 
   it('checks whether the tables of cyclic models exist in the schema that sync will use', async function () {

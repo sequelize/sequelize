@@ -1,7 +1,8 @@
 import assert from 'node:assert';
+import { BelongsToAssociation } from '../associations/belongs-to.js';
 import { QueryTypes } from '../enums.js';
 import { hasExplicitSchema } from '../model-internals.js';
-import type { AttributeOptions, NormalizedAttributeOptions } from '../model.js';
+import type { AttributeOptions, ModelStatic, NormalizedAttributeOptions } from '../model.js';
 import type { QueryRawOptions, Sequelize } from '../sequelize.js';
 import type { AbstractDialect } from './dialect.js';
 import type { AbstractQueryGenerator } from './query-generator.js';
@@ -53,10 +54,14 @@ export class AbstractQueryInterfaceInternal {
    *
    * @param attribute
    * @param schema
+   * @param source The model that owns the attribute, used to find the model that the reference targets.
+   * @param source.model
+   * @param source.attributeName
    */
   withReferencesSchema(
     attribute: NormalizedAttributeOptions,
     schema: string,
+    source?: { model: ModelStatic | undefined; attributeName: string },
   ): NormalizedAttributeOptions {
     if (!attribute.references) {
       return attribute;
@@ -67,19 +72,41 @@ export class AbstractQueryInterfaceInternal {
       return attribute;
     }
 
-    for (const model of this.#sequelize.models) {
-      if (
-        hasExplicitSchema(model) &&
-        this.#queryGenerator.isSameTable(model.table, referencedTable)
-      ) {
-        return attribute;
-      }
+    if (this.#referencesModelWithExplicitSchema(referencedTable, source)) {
+      return attribute;
     }
 
     return {
       ...attribute,
       references: { ...attribute.references, table: { ...referencedTable, schema } },
     };
+  }
+
+  #referencesModelWithExplicitSchema(
+    referencedTable: TableNameWithSchema,
+    source: { model: ModelStatic | undefined; attributeName: string } | undefined,
+  ): boolean {
+    // Prefer the target of the association that created the foreign key,
+    // as several models can share the same table.
+    const association = source?.model
+      ? Object.values(source.model.associations).find(
+          candidate =>
+            candidate instanceof BelongsToAssociation &&
+            candidate.foreignKey === source.attributeName &&
+            this.#queryGenerator.isSameTable(candidate.target.table, referencedTable),
+        )
+      : undefined;
+
+    if (association) {
+      return hasExplicitSchema(association.target);
+    }
+
+    // Otherwise, only keep the reference if every model that uses the table explicitly specifies its schema.
+    const models = [...this.#sequelize.models].filter(model =>
+      this.#queryGenerator.isSameTable(model.table, referencedTable),
+    );
+
+    return models.length > 0 && models.every(model => hasExplicitSchema(model));
   }
 
   async showIndexRaw(tableName: TableOrModel, options?: QueryRawOptions): Promise<unknown> {
