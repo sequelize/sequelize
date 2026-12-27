@@ -360,7 +360,7 @@ describe('QueryInterface#{add,show,removeConstraint}', () => {
         expect(constraints).to.have.length(1);
         expect(constraints[0]).to.deep.equal({
           ...(sequelize.dialect.supports.multiDatabases && { constraintCatalog: 'sequelize_test' }),
-          ...(['oracle'].includes(dialect) && { columnNames: ['age'] }),
+          ...(['mssql', 'oracle'].includes(dialect) && { columnNames: ['age'] }),
           constraintSchema: defaultSchema,
           constraintName: 'custom_constraint_name',
           constraintType: 'CHECK',

@@ -1,9 +1,8 @@
 import { EMPTY_OBJECT, freezeDeep, getImmutablePojo, isFunction, isString } from '@sequelize/utils';
-import cloneDeep from 'lodash/cloneDeep';
-import merge from 'lodash/merge';
 import type { Class } from 'type-fest';
 import type { Sequelize } from '../sequelize.js';
 import { logger } from '../utils/logger.js';
+import { cloneDeep, merge } from '../utils/object.js';
 import type { DeepPartial } from '../utils/types.js';
 import type { AbstractConnectionManager } from './connection-manager.js';
 import type { AbstractDataType } from './data-types.js';
@@ -106,6 +105,11 @@ export type DialectSupports = {
   isolationLevels: boolean;
   connectionTransactionMethods: boolean;
   settingIsolationLevelDuringTransaction: boolean;
+  /**
+   * Whether REPEATABLE READ transactions fail immediately when they insert a unique value
+   * that another open transaction already inserted, instead of waiting for that transaction.
+   */
+  repeatableReadFailsOnConcurrentInsert: boolean;
   startTransaction: {
     useBegin: boolean;
     readOnly: boolean;
@@ -119,6 +123,8 @@ export type DialectSupports = {
       | string /* dialect specific words for INSERT IGNORE or DO NOTHING */;
     /** whether dialect supports ON DUPLICATE KEY UPDATE */
     updateOnDuplicate: boolean | string;
+    /** Whether an unchanged duplicate needs LAST_INSERT_ID to return its generated key. */
+    requiresLastInsertIdOnDuplicate: boolean;
     /** dialect specific words for ON CONFLICT DO NOTHING */
     onConflictDoNothing: string;
     /** whether dialect supports ON CONFLICT WHERE */
@@ -239,6 +245,11 @@ export type DialectSupports = {
    * enables the ability to use backslash escapes inside the string.
    */
   escapeStringConstants: boolean;
+
+  /**
+   * This dialect treats "//" as the start of a comment that runs to the end of the line.
+   */
+  doubleSlashComments: boolean;
 
   /** Whether this dialect supports changing the global timezone option */
   globalTimeZoneConfig: boolean;
@@ -368,6 +379,7 @@ export abstract class AbstractDialect<
     isolationLevels: true,
     connectionTransactionMethods: false,
     settingIsolationLevelDuringTransaction: true,
+    repeatableReadFailsOnConcurrentInsert: false,
     startTransaction: {
       useBegin: false,
       readOnly: false,
@@ -378,6 +390,7 @@ export abstract class AbstractDialect<
     inserts: {
       ignoreDuplicates: '',
       updateOnDuplicate: false,
+      requiresLastInsertIdOnDuplicate: false,
       onConflictDoNothing: '',
       onConflictWhere: false,
       conflictFields: false,
@@ -485,6 +498,7 @@ export abstract class AbstractDialect<
     tableHints: false,
     searchPath: false,
     escapeStringConstants: false,
+    doubleSlashComments: false,
     globalTimeZoneConfig: false,
     uuidV1Generation: false,
     uuidV4Generation: false,
@@ -530,7 +544,7 @@ export abstract class AbstractDialect<
   });
 
   protected static extendSupport(supportsOverwrite: DeepPartial<DialectSupports>): DialectSupports {
-    return merge(cloneDeep(this.supports) ?? {}, supportsOverwrite);
+    return merge(cloneDeep(this.supports), supportsOverwrite) as DialectSupports;
   }
 
   readonly sequelize: Sequelize<this>;

@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/mysql",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/mysql"
+  },
   "scripts": {
     "build": "../../build-packages.mjs mysql",
     "test": "concurrently \"npm:test-*\"",
@@ -40,14 +44,13 @@
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
     "dayjs": "^1.11.23",
-    "lodash": "^4.18.1",
-    "mysql2": "^3.24.4",
+    "mysql2": "^3.27.0",
     "wkx": "^0.5.0"
   },
   "devDependencies": {
-    "@types/chai": "4.3.20",
+    "@types/chai": "5.2.3",
     "@types/mocha": "10.0.10",
-    "chai": "4.5.0",
-    "mocha": "11.8.0"
+    "chai": "6.3.0",
+    "mocha": "12.0.3"
   }
 }

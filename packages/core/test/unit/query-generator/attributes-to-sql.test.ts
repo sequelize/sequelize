@@ -242,7 +242,7 @@ describe('QueryGenerator#attributesToSql', () => {
         },
         mssql: { a: 'INTEGER NULL UNIQUE REFERENCES [Bar] ([id]) ON DELETE CASCADE' },
         db2: { a: 'INTEGER UNIQUE REFERENCES "Bar" ("id")' },
-        oracle: { a: 'INTEGER NULL REFERENCES "Bar" ("id") ON DELETE CASCADE' },
+        oracle: { a: 'INTEGER NULL UNIQUE REFERENCES "Bar" ("id") ON DELETE CASCADE' },
       },
     );
   });
@@ -270,7 +270,7 @@ describe('QueryGenerator#attributesToSql', () => {
         ),
       {
         default: { id: 'INTEGER' },
-        'mssql oracle': { id: 'INTEGER NULL' },
+        'mariadb mssql mysql oracle': { id: 'INTEGER NULL' },
         db2: { id: 'DATA TYPE INTEGER' },
       },
     );

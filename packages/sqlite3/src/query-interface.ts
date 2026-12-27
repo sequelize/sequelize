@@ -16,6 +16,7 @@ import {
   AbstractQueryInterface,
   BaseError,
   QueryTypes,
+  TransactionNestMode,
   UnknownConstraintError,
 } from '@sequelize/core';
 import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
@@ -24,9 +25,8 @@ import {
   noSchemaParameter,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import isEmpty from 'lodash/isEmpty';
 import type { SqliteDialect } from './dialect.js';
-import { SqliteQueryInterfaceInternal } from './query-interface.internal.js';
+import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
 export class SqliteQueryInterface<
@@ -79,16 +79,16 @@ export class SqliteQueryInterface<
 
     const sql = this.queryGenerator.describeTableQuery(table);
     try {
-      const data = (await this.sequelize.queryRaw(sql, {
+      const data: SqliteColumnsDescription = await this.sequelize.queryRaw(sql, {
         ...options,
         type: QueryTypes.DESCRIBE,
-      })) as SqliteColumnsDescription;
+      });
       /*
        * If no data is returned from the query, then the table name may be wrong.
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
        * it will not throw an error like built-ins do (e.g. DESCRIBE on MySql).
        */
-      if (isEmpty(data)) {
+      if (Object.keys(data).length === 0) {
         throw new Error(
           `No description found for table ${table.tableName}${table.schema ? ` in schema ${table.schema}` : ''}. Check the table name and schema; remember, they _are_ case sensitive.`,
         );
@@ -103,6 +103,11 @@ export class SqliteQueryInterface<
 
       const indexes = await this.showIndex(tableName, options);
       for (const index of indexes) {
+        // A partial unique index only applies to the rows matching its WHERE clause
+        if (isPartialIndex(index)) {
+          continue;
+        }
+
         for (const field of index.fields) {
           if (index.unique !== undefined) {
             data[field.attribute].unique = index.unique;
@@ -495,6 +500,11 @@ export class SqliteQueryInterface<
     options?: QueryRawOptions,
   ): Promise<void> {
     const columns = await this.describeTable(tableName, options);
+    if (!Object.hasOwn(columns, columnName)) {
+      const table = this.queryGenerator.extractTableDetails(tableName);
+      throw new Error(`Table ${table.tableName} doesn't have the column ${columnName}`);
+    }
+
     for (const column of Object.values(columns)) {
       // This is handled by copying indexes over,
       // we don't use "unique" because it creates an index with a name
@@ -502,7 +512,14 @@ export class SqliteQueryInterface<
       delete column.unique;
     }
 
-    Object.assign(columns[columnName], this.sequelize.normalizeAttribute(dataTypeOrOptions));
+    const { unique, ...attribute } = this.sequelize.normalizeAttribute(dataTypeOrOptions);
+    const addUniqueKey = await this.#internalQueryInterface.needsUniqueKey(
+      tableName,
+      columnName,
+      unique,
+      options,
+    );
+    Object.assign(columns[columnName], attribute, addUniqueKey && { unique: true });
 
     await this.#internalQueryInterface.alterTableInternal(tableName, columns, options);
   }
@@ -534,6 +551,51 @@ export class SqliteQueryInterface<
       attrNameAfter,
       fields,
     );
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+
+    const savepoint = this.queryGenerator.quoteIdentifier('sequelize_rename_column');
+
+    const recreateTable = async (queryOptions?: QueryRawOptions) => {
+      const rawQueryOptions = { ...queryOptions, raw: true };
+
+      await this.sequelize.queryRaw(`SAVEPOINT ${savepoint}`, rawQueryOptions);
+      try {
+        const indexes = await this.showIndex(tableName, queryOptions);
+        if (indexes.some(isPartialIndex)) {
+          // Let SQLite rename the column in the SQL of the indexes, then undo the rename
+          await this.sequelize.queryRaw(
+            `ALTER TABLE ${this.queryGenerator.quoteTable(tableName)} RENAME COLUMN ${this.queryGenerator.quoteIdentifier(attrNameBefore)} TO ${this.queryGenerator.quoteIdentifier(attrNameAfter)}`,
+            rawQueryOptions,
+          );
+          const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
+            tableName,
+            queryOptions,
+          );
+          await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+          sql.push(...partialIndexSql.values());
+        }
+
+        await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
+      } catch (error) {
+        await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+        throw error;
+      } finally {
+        await this.sequelize.queryRaw(`RELEASE ${savepoint}`, rawQueryOptions);
+      }
+    };
+
+    if (
+      options?.connection ||
+      options?.transaction ||
+      (options?.transaction === undefined && this.sequelize.getCurrentClsTransaction())
+    ) {
+      await recreateTable(options);
+    } else {
+      await this.sequelize.transaction(
+        { nestMode: TransactionNestMode.separate },
+        async transaction => recreateTable({ ...options, transaction }),
+      );
+    }
   }
 }

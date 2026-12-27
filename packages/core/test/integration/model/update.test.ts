@@ -9,6 +9,7 @@ import {
   expectsql,
   sequelize,
   setResetMode,
+  useFakeTimers,
 } from '../support';
 
 const expect = chai.expect;
@@ -20,7 +21,7 @@ describe('Model.update', () => {
     setResetMode('destroy');
 
     const vars = beforeAll2(async () => {
-      const clock = sinon.useFakeTimers();
+      const clock = useFakeTimers();
 
       class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
         declare id: CreationOptional<number>;
@@ -150,6 +151,26 @@ describe('Model.update', () => {
           },
         );
         expect((await User.findByPk(user.id, { rejectOnEmpty: true })).email).to.equal('new email');
+      } finally {
+        unhook();
+      }
+    });
+
+    it('saves the attributes that beforeUpdate changes to a different value for each row', async () => {
+      const { User } = vars;
+
+      const unhook = User.hooks.addListener('beforeUpdate', instance => {
+        instance.set('email', `${instance.get('username')}-${instance.get('id')}`);
+      });
+
+      try {
+        const users = await User.bulkCreate([{ username: 'Peter' }, { username: 'Paul' }]);
+        await User.update({ username: 'John' }, { where: {}, individualHooks: true });
+
+        const updatedUsers = await User.findAll();
+        expect(updatedUsers.map(user => user.email)).to.have.members(
+          users.map(user => `John-${user.id}`),
+        );
       } finally {
         unhook();
       }

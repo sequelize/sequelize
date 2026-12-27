@@ -5,7 +5,7 @@ const chai = require('chai');
 const expect = chai.expect;
 const sinon = require('sinon');
 const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+const { DataTypes, sql } = require('@sequelize/core');
 
 const current = Support.sequelize;
 
@@ -511,6 +511,196 @@ if (current.dialect.supports.groupedLimit) {
         expect(results[0].user.tasks.length).to.equal(1);
         expect(results[0].user.tasks[0].user.id).to.equal(2);
         expect(results[0].user.tasks[0].user.company.id).to.equal(3);
+      });
+
+      it('should run a separate include with where and limit next to a duplicating include under findByPk', async function () {
+        const Company = this.sequelize.define('Company', {});
+        const User = this.sequelize.define('User', {});
+        const Project = this.sequelize.define('Project', {});
+        const Task = this.sequelize.define('Task', { done: DataTypes.BOOLEAN });
+
+        Company.hasMany(User, { as: 'users' });
+        User.hasMany(Project, { as: 'projects' });
+        User.hasMany(Task, { as: 'tasks' });
+
+        await this.sequelize.sync({ force: true });
+        await Company.create({ id: 1 });
+        await User.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+        ]);
+        await Project.bulkCreate([{ userId: 1 }, { userId: 2 }]);
+        await Task.bulkCreate([
+          { userId: 1, done: true },
+          { userId: 1, done: true },
+          { userId: 1, done: true },
+          { userId: 2, done: true },
+          { userId: 2, done: false },
+        ]);
+
+        const company = await Company.findByPk(1, {
+          include: [
+            {
+              association: 'users',
+              include: [
+                'projects',
+                { association: 'tasks', separate: true, where: { done: true }, limit: 2 },
+              ],
+            },
+          ],
+        });
+
+        const tasksByUser = Object.fromEntries(
+          company.users.map(user => [user.id, user.tasks.map(task => task.done)]),
+        );
+        expect(tasksByUser).to.deep.equal({ 1: [true, true], 2: [true] });
+      });
+
+      it('should order a limited separate include by an attribute that is not selected', async function () {
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', { position: DataTypes.INTEGER });
+
+        User.hasMany(Task, { as: 'tasks' });
+
+        await this.sequelize.sync({ force: true });
+        await User.create({ id: 1 });
+        await Task.bulkCreate([
+          { id: 1, userId: 1, position: 3 },
+          { id: 2, userId: 1, position: 2 },
+          { id: 3, userId: 1, position: 1 },
+        ]);
+
+        const user = await User.findByPk(1, {
+          include: [
+            {
+              association: 'tasks',
+              separate: true,
+              attributes: ['id', 'userId'],
+              order: [['position', 'ASC']],
+              limit: 2,
+            },
+          ],
+        });
+
+        expect(user.tasks.map(task => task.id)).to.deep.equal([3, 2]);
+      });
+
+      it('should apply the limit of a separate include to its rows, not to the rows of its own includes', async function () {
+        const Company = this.sequelize.define('Company', {});
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+
+        Company.hasMany(User, { as: 'users' });
+        User.hasMany(Task, { as: 'tasks' });
+
+        await this.sequelize.sync({ force: true });
+        await Company.create({ id: 1 });
+        await User.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+        ]);
+        await Task.bulkCreate([{ userId: 1 }, { userId: 1 }, { userId: 1 }, { userId: 2 }]);
+
+        const company = await Company.findByPk(1, {
+          include: [
+            {
+              association: 'users',
+              separate: true,
+              limit: 2,
+              order: [['id', 'ASC']],
+              include: ['tasks'],
+            },
+          ],
+        });
+
+        expect(company.users.map(user => [user.id, user.tasks.length])).to.deep.equal([
+          [1, 3],
+          [2, 1],
+        ]);
+      });
+
+      it('should apply the limit of a separate include after filtering on its required nested includes', async function () {
+        const Company = this.sequelize.define('Company', {});
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+        const Step = this.sequelize.define('Step', {});
+
+        Company.hasMany(User, { as: 'users' });
+        User.hasMany(Task, { as: 'tasks' });
+        Task.hasMany(Step, { as: 'steps' });
+
+        await this.sequelize.sync({ force: true });
+        await Company.create({ id: 1 });
+        await User.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+          { id: 3, companyId: 1 },
+        ]);
+        await Task.bulkCreate([
+          { id: 1, userId: 2 },
+          { id: 2, userId: 2 },
+          { id: 3, userId: 3 },
+          { id: 4, userId: 3 },
+        ]);
+        await Step.bulkCreate([{ taskId: 3 }, { taskId: 3 }, { taskId: 4 }]);
+
+        const findUsers = async nestedInclude => {
+          const company = await Company.findByPk(1, {
+            include: [
+              {
+                association: 'users',
+                separate: true,
+                limit: 2,
+                order: [['id', 'ASC']],
+                include: [nestedInclude],
+              },
+            ],
+          });
+
+          return company.users.map(user => [user.id, user.tasks.length]);
+        };
+
+        expect(await findUsers({ association: 'tasks', required: true })).to.deep.equal([
+          [2, 2],
+          [3, 2],
+        ]);
+        expect(
+          await findUsers({
+            association: 'tasks',
+            required: true,
+            include: [{ association: 'steps', required: true }],
+          }),
+        ).to.deep.equal([[3, 2]]);
+      });
+
+      it('does not modify values that look like the placeholder used for grouped limits', async function () {
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+        User.Tasks = User.hasMany(Task, { as: 'tasks' });
+
+        await this.sequelize.sync({ force: true });
+        await User.bulkCreate([{ id: 1 }, { id: 2 }]);
+        await Task.bulkCreate([{ userId: 1 }, { userId: 1 }, { userId: 1 }, { userId: 2 }]);
+
+        const placeholderLookalike = '"$PLACEHOLDER$" = true';
+        const users = await User.findAll({
+          include: [
+            {
+              association: User.Tasks,
+              separate: true,
+              limit: 2,
+              attributes: ['id', 'userId', [sql`${placeholderLookalike}`, 'marker']],
+            },
+          ],
+          order: [['id', 'ASC']],
+        });
+
+        expect(users.map(user => user.tasks.length)).to.deep.equal([2, 1]);
+        for (const user of users) {
+          for (const task of user.tasks) {
+            expect(task.get('marker')).to.equal(placeholderLookalike);
+          }
+        }
       });
     });
   });

@@ -10,12 +10,7 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { nameIndex } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { pojo } from '@sequelize/utils';
-import extend from 'lodash/extend';
-import isPlainObject from 'lodash/isPlainObject';
-import mapKeys from 'lodash/mapKeys';
-import mapValues from 'lodash/mapValues';
-import reduce from 'lodash/reduce';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import oracledb from 'oracledb';
 
 const debug = logger.debugContext('sql:oracle');
@@ -23,15 +18,13 @@ const debug = logger.debugContext('sql:oracle');
 export class OracleQuery extends AbstractQuery {
   constructor(connection, sequelize, options) {
     super(connection, sequelize, options);
-    this.options = extend(
-      {
-        // eslint-disable-next-line no-console
-        logging: console.log,
-        plain: false,
-        raw: false,
-      },
-      options || {},
-    );
+    this.options = {
+      // eslint-disable-next-line no-console
+      logging: console.log,
+      plain: false,
+      raw: false,
+      ...options,
+    };
 
     this.checkLoggingOption();
     this.outFormat = options.outFormat || oracledb.OBJECT;
@@ -131,7 +124,6 @@ export class OracleQuery extends AbstractQuery {
         // Building the bindDef for in and out binds
         this._convertBindAttributes('inbindAttributes');
         bindDef.push(...Object.values(this.options.inbindAttributes));
-        // eslint-disable-next-line unicorn/no-array-push-push
         bindDef.push(...outParameters);
         this.bindParameters = parameters;
       } else {
@@ -313,19 +305,10 @@ export class OracleQuery extends AbstractQuery {
    * @private
    */
   _getAttributeMap(attrsMap, rawAttributes) {
-    attrsMap = Object.assign(
-      attrsMap,
-      reduce(
-        rawAttributes,
-        (mp, _, key) => {
-          const catalogKey = this.sequelize.queryInterface.queryGenerator.getCatalogName(key);
-          mp[catalogKey] = key;
-
-          return mp;
-        },
-        {},
-      ),
-    );
+    for (const key of Object.keys(rawAttributes)) {
+      const catalogKey = this.sequelize.queryInterface.queryGenerator.getCatalogName(key);
+      attrsMap[catalogKey] = key;
+    }
   }
 
   /**
@@ -338,29 +321,20 @@ export class OracleQuery extends AbstractQuery {
    */
   _processRows(rows) {
     let result = rows;
-    let attrsMap = {};
+    const attrsMap = {};
 
     // When quoteIdentifiers is false we need to map the DB column names
     // To the one in attribute list
     if (this.sequelize.options.quoteIdentifiers === false) {
       // Building the attribute map from this.options.attributes
       // Needed in case of an aggregate function
-      attrsMap = reduce(
-        this.options.attributes,
-        (mp, v) => {
-          // Aggregate function is of form
-          // Fn {fn: 'min', min}, so we have the name in index one of the object
-          if (typeof v === 'object') {
-            v = v[1];
-          }
-
-          const catalogv = this.sequelize.queryInterface.queryGenerator.getCatalogName(v);
-          mp[catalogv] = v;
-
-          return mp;
-        },
-        {},
-      );
+      for (const attribute of this.options.attributes ?? []) {
+        // Aggregate function is of form
+        // Fn {fn: 'min', min}, so we have the name in index one of the object
+        const name = typeof attribute === 'object' ? attribute[1] : attribute;
+        const catalogName = this.sequelize.queryInterface.queryGenerator.getCatalogName(name);
+        attrsMap[catalogName] = name;
+      }
 
       // Building the attribute map by matching the column names received
       // from DB and the one in model.rawAttributes
@@ -371,14 +345,13 @@ export class OracleQuery extends AbstractQuery {
 
       // Modify the keys into the format that sequelize expects
       result = rows.map(row => {
-        return mapKeys(row, (value, key) => {
-          const targetAttr = attrsMap[key];
-          if (typeof targetAttr === 'string' && targetAttr !== key) {
-            return targetAttr;
-          }
+        return Object.fromEntries(
+          Object.entries(row).map(([key, value]) => {
+            const targetAttr = attrsMap[key];
 
-          return key;
-        });
+            return [typeof targetAttr === 'string' ? targetAttr : key, value];
+          }),
+        );
       });
     }
 
@@ -386,7 +359,10 @@ export class OracleQuery extends AbstractQuery {
     if (this.model) {
       const modelDefinition = this.model.modelDefinition;
       result = result.map(row => {
-        return mapValues(row, (value, key) => {
+        const parsedRow = { ...row };
+        for (const columnAlias of Object.keys(row)) {
+          const key = this.options.aliasesMapping?.get(columnAlias) ?? columnAlias;
+          let value = row[columnAlias];
           if (modelDefinition.rawAttributes[key] && modelDefinition.rawAttributes[key].type) {
             let typeid = modelDefinition.rawAttributes[key].type.toLocaleString();
             if (modelDefinition.rawAttributes[key].type.getDataTypeId() === 'JSON') {
@@ -409,8 +385,10 @@ export class OracleQuery extends AbstractQuery {
             }
           }
 
-          return value;
-        });
+          parsedRow[columnAlias] = value;
+        }
+
+        return parsedRow;
       });
     }
 
@@ -568,6 +546,8 @@ export class OracleQuery extends AbstractQuery {
   }
 
   formatError(err) {
+    err.sql = this.sql;
+
     let match;
     // ORA-00001: unique constraint (USER.XXXXXXX) violated
     match = err.message.match(/unique constraint ([\s\S]*) violated/);
@@ -634,9 +614,8 @@ export class OracleQuery extends AbstractQuery {
     }
 
     // ORA-02443: Cannot drop constraint  - nonexistent constraint
-    match = err.message.match(/ORA-02443/);
-    if (match && match.length > 0) {
-      return new UnknownConstraintError(match[1]);
+    if (err.message.includes('ORA-02443')) {
+      return new UnknownConstraintError({ cause: err });
     }
 
     return new DatabaseError(err);

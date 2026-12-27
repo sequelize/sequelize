@@ -285,7 +285,9 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         where: {},
       });
 
-      await user.getGroups();
+      const groups = await user.getGroups();
+      expect(groups).to.have.length(1);
+      expect(groups[0].id_group).to.equal(group.id_group);
     });
 
     it('supports primary key attributes with different field and attribute names', async function () {
@@ -1585,7 +1587,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
 
     // article.hasLabels returns false for db2 despite article has label
-    // Problably due to binary id. Hence, disabling it for db2 dialect
+    // Probably due to binary id. Hence, disabling it for db2 dialect
     if (dialect !== 'db2') {
       it('answers true for labels that have been assigned', async function () {
         const [article, label] = await Promise.all([
@@ -1659,6 +1661,18 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
 
     it('should count all associations', async function () {
       expect(await this.user.countTasks({})).to.equal(2);
+    });
+
+    it('supports minifyAliases', async function () {
+      expect(await this.user.countTasks({ minifyAliases: true })).to.equal(2);
+
+      const tasks = await this.user.getTasks({
+        order: [['title', 'ASC']],
+        minifyAliases: true,
+      });
+
+      expect(tasks.map(task => task.title)).to.deep.equal(['Die trying', 'Get rich']);
+      expect(tasks[0].userTask.userId).to.equal(this.user.id);
     });
 
     it('should count filtered associations', async function () {
@@ -2115,8 +2129,8 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         ]);
 
         await task.addUser(user, { through: { status: 'pending' } }); // Create without transaction, so the old value is
-        // accesible from outside the transaction
-        await task.addUser(user, { transaction: t, through: { status: 'completed' } }); // Add an already exisiting user in
+        // accessible from outside the transaction
+        await task.addUser(user, { transaction: t, through: { status: 'completed' } }); // Add an already existing user in
         // a transaction, updating a value
         // in the join table
 
@@ -2315,19 +2329,27 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
 
     it('runs on add', async function () {
-      await expect(this.project.addParticipant(this.employee, { through: { role: '' } })).to.be
-        .rejected;
+      const error = await expect(
+        this.project.addParticipant(this.employee, { through: { role: '' } }),
+      ).to.be.rejectedWith(Sequelize.AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
 
     it('runs on set', async function () {
-      await expect(this.project.setParticipants([this.employee], { through: { role: '' } })).to.be
-        .rejected;
+      const error = await expect(
+        this.project.setParticipants([this.employee], { through: { role: '' } }),
+      ).to.be.rejectedWith(Sequelize.AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
 
     it('runs on create', async function () {
-      await expect(
+      const error = await expect(
         this.project.createParticipant({ name: 'employee 2' }, { through: { role: '' } }),
-      ).to.be.rejected;
+      ).to.be.rejectedWith(Sequelize.AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
   });
 
@@ -3255,6 +3277,10 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         await p1.setUsers([u1]);
 
         await p1.setOwners([u2]);
+
+        const [users, owners] = await Promise.all([p1.getUsers(), p1.getOwners()]);
+        expect(users.map(user => user.name)).to.deep.equal(['u1']);
+        expect(owners.map(owner => owner.name)).to.deep.equal(['u2']);
       });
     });
   });

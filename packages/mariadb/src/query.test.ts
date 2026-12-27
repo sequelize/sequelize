@@ -116,6 +116,27 @@ describe('MariaDbQuery#handleJsonSelectQuery', () => {
     expect(handle([{ id: 1, data: '{"a":1}' }], [])[0].data).to.deep.equal({ a: 1 });
   });
 
+  it('finds columns by their minified alias', () => {
+    const rows = [{ _0: '{"a":1}', _1: '"a string that is itself valid json"' }];
+    const query = new MariaDbQuery({}, sequelize, {
+      model: User,
+      plain: false,
+      raw: false,
+      aliasesMapping: new Map([
+        ['_0', 'data'],
+        ['_1', 'payload'],
+      ]),
+    });
+
+    query.handleJsonSelectQuery(
+      Object.assign(rows, {
+        meta: [metaColumn({ name: '_0' }), metaColumn({ name: '_1', json: true })],
+      }),
+    );
+
+    expect(rows[0]).to.deep.equal({ _0: { a: 1 }, _1: '"a string that is itself valid json"' });
+  });
+
   it('ignores queries that are not tied to a model', () => {
     const rows = [{ data: '{"a":1}' }];
     const query = new MariaDbQuery({}, sequelize, { plain: false, raw: false });

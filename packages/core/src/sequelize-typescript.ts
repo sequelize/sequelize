@@ -43,6 +43,7 @@ import type { AcquireConnectionOptions } from './abstract-dialect/replication-po
 import { ReplicationPool } from './abstract-dialect/replication-pool.js';
 import { initDecoratedAssociations } from './decorators/legacy/associations.js';
 import { initDecoratedModel } from './decorators/shared/model.js';
+import { ConnectionError } from './errors/connection-error.js';
 import { ConnectionAcquireTimeoutError } from './errors/connection/connection-acquire-timeout-error.js';
 import {
   legacyBuildAddAnyHook,
@@ -72,9 +73,13 @@ import {
 } from './transaction.js';
 import { getIntersection } from './utils/array.js';
 import { normalizeReplicationConfig } from './utils/connection-options.js';
+import { normalizeTimeZone } from './utils/dayjs.js';
 import * as Deprecations from './utils/deprecations.js';
 import { showAllToListSchemas } from './utils/deprecations.js';
+import { logger } from './utils/logger.js';
 import { removeUndefined, untypedMultiSplitObject } from './utils/object.js';
+
+const debug = logger.debugContext('pool');
 
 export interface SequelizeHooks<Dialect extends AbstractDialect> extends ModelHooks {
   /**
@@ -360,12 +365,16 @@ If you really need to access the connection manager, access it through \`sequeli
    *
    * @example
    * // option examples
-   * import { MsSqlDialect } from '@sequelize/mssql';
+   * import { PostgresDialect } from '@sequelize/postgres';
    *
-   * const sequelize = new Sequelize('database', 'username', 'password', {
+   * const sequelize = new Sequelize({
    *   // the dialect of the database
    *   // It is a Dialect class exported from the dialect package
-   *   dialect: MsSqlDialect,
+   *   dialect: PostgresDialect,
+   *
+   *   database: 'database',
+   *   user: 'username',
+   *   password: 'password',
    *
    *   // custom host;
    *   host: 'my.server.tld',
@@ -376,15 +385,8 @@ If you really need to access the connection manager, access it through \`sequeli
    *   // custom port;
    *   port: 12345,
    *
-   *   // disable logging or provide a custom logging function; default: console.log
+   *   // disable logging or provide a custom logging function; default: false
    *   logging: false,
-   *
-   *   // This option is specific to MySQL and MariaDB
-   *   socketPath: '/Applications/MAMP/tmp/mysql/mysql.sock',
-   *
-   *   // the storage engine for sqlite
-   *   // - default ':memory:'
-   *   storage: 'path/to/database.sqlite',
    *
    *   // disable inserting undefined values as NULL
    *   // - default: false
@@ -404,12 +406,11 @@ If you really need to access the connection manager, access it through \`sequeli
    *   define: {
    *     underscored: false,
    *     freezeTableName: false,
-   *     charset: 'utf8',
-   *     collate: 'utf8_general_ci'
    *     timestamps: true
    *   },
    *
-   *   // similar for sync: you can define this to always force sync for models
+   *   // similar for sync: you can define this to always force sync for models.
+   *   // This drops the existing tables, including their data, every time you call sequelize.sync()
    *   sync: { force: true },
    *
    *   // pool configuration used to pool database connections
@@ -459,7 +460,7 @@ new Sequelize({
     // @ts-expect-error -- sanity check
     if (options.operatorsAliases) {
       throw new Error(
-        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/core-concepts/model-querying-basics/#deprecated-operator-aliases',
+        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/querying/operators/',
       );
     }
 
@@ -617,6 +618,9 @@ Connection options can be used at the root of the option bag, in the "replicatio
       defaultTimestampPrecision: 6,
       nullJsonStringification: 'json',
       ...persistedSequelizeOptions,
+      ...(persistedSequelizeOptions.timezone && {
+        timezone: normalizeTimeZone(persistedSequelizeOptions.timezone),
+      }),
       retry: {
         max: 5,
         match: ['SQLITE_BUSY: database is locked'],
@@ -652,6 +656,14 @@ Connection options can be used at the root of the option bag, in the "replicatio
       );
     }
 
+    const validateConnection = (connection: Connection<Dialect>): boolean => {
+      if (options.pool?.validate) {
+        return options.pool.validate(connection);
+      }
+
+      return this.dialect.connectionManager.validate(connection);
+    };
+
     this.pool = new ReplicationPool<Connection<Dialect>, ConnectionOptions<Dialect>>({
       pool: {
         max: 5,
@@ -662,7 +674,10 @@ Connection options can be used at the root of the option bag, in the "replicatio
         maxUses: Infinity,
         ...(options.pool ? removeUndefined(options.pool) : undefined),
       },
-      connect: async (connectOptions: ConnectionOptions<Dialect>): Promise<Connection<Dialect>> => {
+      connect: async (
+        connectOptions: ConnectionOptions<Dialect>,
+        register: (connection: Connection<Dialect>) => void,
+      ): Promise<Connection<Dialect>> => {
         if (this.isClosed()) {
           throw new Error(
             'sequelize.close was called, new connections cannot be established. If you did not mean for the Sequelize instance to be closed permanently, prefer using sequelize.pool.destroyAllNow instead.',
@@ -673,10 +688,34 @@ Connection options can be used at the root of the option bag, in the "replicatio
         await this.hooks.runAsync('beforeConnect', clonedConnectOptions);
 
         const connection = await this.dialect.connectionManager.connect(clonedConnectOptions);
-        await this.hooks.runAsync('afterConnect', connection, clonedConnectOptions);
 
-        if (!this.getDatabaseVersionIfExist()) {
-          await this.#initializeDatabaseVersion(connection);
+        register(connection);
+
+        let afterConnectDone = false;
+        try {
+          await this.dialect.connectionManager.initializeConnection(connection);
+          await this.hooks.runAsync('afterConnect', connection, clonedConnectOptions);
+          afterConnectDone = true;
+
+          if (!this.getDatabaseVersionIfExist()) {
+            await this.#initializeDatabaseVersion(connection);
+          }
+
+          // The pool does not validate new connections, and pool.destroy() cannot close a
+          // connection before the pool owns it, so a connection that broke during setup
+          // (e.g. its error handler fired) would otherwise be handed out.
+          if (!validateConnection(connection)) {
+            throw new ConnectionError(
+              new Error('The new connection failed validation after it was set up'),
+            );
+          }
+        } catch (error) {
+          // The pool only takes ownership of the connection once this function resolves,
+          // so a connection whose setup failed must be closed here or it would be leaked.
+          // The disconnect hooks only run if the afterConnect hook completed.
+          await this.#closeFailedConnection(connection, afterConnectDone);
+
+          throw error;
         }
 
         return connection;
@@ -686,13 +725,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
         await this.dialect.connectionManager.disconnect(connection);
         await this.hooks.runAsync('afterDisconnect', connection);
       },
-      validate: (connection: Connection<Dialect>): boolean => {
-        if (options.pool?.validate) {
-          return options.pool.validate(connection);
-        }
-
-        return this.dialect.connectionManager.validate(connection);
-      },
+      validate: validateConnection,
       beforeAcquire: async (acquireOptions: AcquireConnectionOptions): Promise<void> => {
         return this.hooks.runAsync('beforePoolAcquire', acquireOptions);
       },
@@ -716,6 +749,41 @@ Connection options can be used at the root of the option bag, in the "replicatio
   }
 
   #databaseVersionPromise: Promise<void> | null = null;
+  /**
+   * Closes a new connection whose setup failed. The pool never took ownership of it,
+   * so nothing else would close it.
+   * Errors are only logged, so that the caller gets the setup error instead.
+   *
+   * @param connection The connection to close
+   * @param runDisconnectHooks Whether to run the beforeDisconnect and afterDisconnect hooks
+   */
+  async #closeFailedConnection(connection: Connection<Dialect>, runDisconnectHooks: boolean) {
+    if (runDisconnectHooks) {
+      try {
+        await this.hooks.runAsync('beforeDisconnect', connection);
+      } catch (error) {
+        // Close the connection anyway
+        debug('beforeDisconnect failed for a connection whose setup failed: %O', error);
+      }
+    }
+
+    try {
+      await this.dialect.connectionManager.disconnect(connection);
+    } catch (error) {
+      debug('could not close a connection whose setup failed: %O', error);
+
+      return;
+    }
+
+    if (runDisconnectHooks) {
+      try {
+        await this.hooks.runAsync('afterDisconnect', connection);
+      } catch (error) {
+        debug('afterDisconnect failed for a connection whose setup failed: %O', error);
+      }
+    }
+  }
+
   async #initializeDatabaseVersion(connection: Connection<Dialect>) {
     if (this.#databaseVersion) {
       return;
@@ -906,17 +974,26 @@ Connection options can be used at the root of the option bag, in the "replicatio
 
     const isReusedTransaction = transaction === normalizedOptions.transaction;
 
+    const cls = this.#transactionCls;
+
+    // Only the callback runs with the transaction in the CLS store. The commit and rollback hooks
+    // run after the transaction is finished, so they must not inherit it: their queries would be
+    // sent to the finished transaction and rejected.
+    const runCallback = async () => {
+      return cls ? cls.run(transaction, async () => callback(transaction)) : callback(transaction);
+    };
+
     const wrappedCallback = async () => {
       // We did not create this transaction, so we're not responsible for managing it.
       if (isReusedTransaction) {
-        return callback(transaction);
+        return runCallback();
       }
 
       await transaction.prepareEnvironment();
 
       let result;
       try {
-        result = await callback(transaction);
+        result = await runCallback();
       } catch (error) {
         try {
           await transaction.rollback();
@@ -932,12 +1009,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       return result;
     };
 
-    const cls = this.#transactionCls;
-    if (!cls) {
-      return wrappedCallback();
-    }
-
-    return cls.run(transaction, wrappedCallback);
+    return wrappedCallback();
   }
 
   /**
@@ -1064,7 +1136,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       options = { type: 'write', ...optionsOrCallback };
     }
 
-    const connection = await this.pool.acquire(options as GetConnectionOptions);
+    const connection = await this.pool.acquire(options);
 
     try {
       return await callback(connection);

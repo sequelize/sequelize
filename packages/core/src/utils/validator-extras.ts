@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import type { IsURLOptions } from 'validator';
 import baseValidator from 'validator';
 import type { Model } from '../model';
 
@@ -18,8 +19,8 @@ export const Validator = {
   len(str: string, min: number, max: number) {
     return this.isLength(str, min, max);
   },
-  isUrl(str: string) {
-    return this.isURL(str);
+  isUrl(str: string, options?: IsURLOptions) {
+    return this.isURL(str, options);
   },
   isIPv6(str: string) {
     return this.isIP(str, 6);

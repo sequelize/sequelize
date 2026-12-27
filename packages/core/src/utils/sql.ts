@@ -1,5 +1,4 @@
-import { pojo } from '@sequelize/utils';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import type { AbstractDialect, BindCollector } from '../abstract-dialect/dialect.js';
 import type { EscapeOptions } from '../abstract-dialect/query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from '../abstract-dialect/query-generator.internal-types.js';
@@ -43,17 +42,26 @@ function mapBindParametersAndReplacements(
   let currentDollarStringTagName = null;
   let isString = false;
   let isColumn = false;
+  let columnEndChar = dialect.TICK_CHAR_RIGHT;
+  let isDoubleQuoted = false;
   let previousSliceEnd = 0;
   let isSingleLineComment = false;
   let isCommentBlock = false;
   let stringIsBackslashEscapable = false;
+  const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+  const escapesBracketByDoubling = dialect.name === 'mssql';
+  const endsCommentAtCarriageReturn = dialect.name === 'postgres' || dialect.name === 'mssql';
 
   for (let i = 0; i < sqlString.length; i++) {
     const char = sqlString[i];
 
     if (isColumn) {
-      if (char === dialect.TICK_CHAR_RIGHT) {
-        isColumn = false;
+      if (char === columnEndChar) {
+        if (escapesBracketByDoubling && sqlString[i + 1] === ']') {
+          i++;
+        } else {
+          isColumn = false;
+        }
       }
 
       continue;
@@ -63,6 +71,17 @@ function mapBindParametersAndReplacements(
       if (char === `'` && (!stringIsBackslashEscapable || !isBackslashEscaped(sqlString, i - 1))) {
         isString = false;
         stringIsBackslashEscapable = false;
+      }
+
+      continue;
+    }
+
+    if (isDoubleQuoted) {
+      if (
+        char === '"' &&
+        (!dialect.canBackslashEscape() || !isBackslashEscaped(sqlString, i - 1))
+      ) {
+        isDoubleQuoted = false;
       }
 
       continue;
@@ -86,7 +105,7 @@ function mapBindParametersAndReplacements(
     }
 
     if (isSingleLineComment) {
-      if (char === '\n') {
+      if (char === '\n' || (char === '\r' && endsCommentAtCarriageReturn)) {
         isSingleLineComment = false;
       }
 
@@ -96,6 +115,7 @@ function mapBindParametersAndReplacements(
     if (isCommentBlock) {
       if (char === '*' && sqlString[i + 1] === '/') {
         isCommentBlock = false;
+        i++;
       }
 
       continue;
@@ -103,6 +123,18 @@ function mapBindParametersAndReplacements(
 
     if (char === dialect.TICK_CHAR_LEFT) {
       isColumn = true;
+      columnEndChar = dialect.TICK_CHAR_RIGHT;
+      continue;
+    }
+
+    if (char === '[' && dialect.name === 'sqlite3') {
+      isColumn = true;
+      columnEndChar = ']';
+      continue;
+    }
+
+    if (char === '"') {
+      isDoubleQuoted = true;
       continue;
     }
 
@@ -128,7 +160,26 @@ function mapBindParametersAndReplacements(
       continue;
     }
 
-    if (char === '-' && sqlString.slice(i, i + 3) === '-- ') {
+    if (
+      char === '-' &&
+      sqlString[i + 1] === '-' &&
+      (!isMySqlLike || isWhitespaceOrControlCharacter(sqlString[i + 2]))
+    ) {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (char === '#' && isMySqlLike) {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (
+      char === '/' &&
+      sqlString[i + 1] === '/' &&
+      dialect.supports.doubleSlashComments &&
+      !isPartOfUrl(sqlString, i)
+    ) {
       isSingleLineComment = true;
       continue;
     }
@@ -205,10 +256,7 @@ function mapBindParametersAndReplacements(
 
       // @ts-expect-error -- isPlainObject does not tell typescript that replacements is a plain object, not an array
       const replacementValue = replacements[replacementName];
-      if (
-        !Object.hasOwn(replacements as object, replacementName) ||
-        replacementValue === undefined
-      ) {
+      if (!Object.hasOwn(replacements, replacementName) || replacementValue === undefined) {
         throw new Error(
           `Named replacement ":${replacementName}" has no entry in the replacement map.`,
         );
@@ -309,6 +357,23 @@ function canPrecedeNewToken(char: string | undefined): boolean {
 }
 
 /**
+ * In dialects where "//" starts a comment, it does not start one inside an unquoted URL,
+ * such as in the Snowflake statement `PUT file:///tmp/data.csv @stage`.
+ * This is the rule Snowflake's own statement splitter uses: no comment in a token that includes "://".
+ *
+ * @param sqlString
+ * @param slashIndex The index of the first slash of the "//"
+ */
+function isPartOfUrl(sqlString: string, slashIndex: number): boolean {
+  let tokenStart = slashIndex;
+  while (tokenStart > 0 && /\S/.test(sqlString[tokenStart - 1])) {
+    tokenStart--;
+  }
+
+  return sqlString.slice(tokenStart, slashIndex + 2).includes('://');
+}
+
+/**
  * Maps bind parameters from Sequelize's format ($1 or $name) to the dialect's format.
  *
  * @param sqlString
@@ -356,6 +421,10 @@ export function injectReplacements(
   }
 
   return mapBindParametersAndReplacements(sqlString, dialect, replacements, undefined, opts);
+}
+
+function isWhitespaceOrControlCharacter(char: string | undefined): boolean {
+  return char !== undefined && char <= ' ';
 }
 
 function isBackslashEscaped(string: string, pos: number): boolean {
