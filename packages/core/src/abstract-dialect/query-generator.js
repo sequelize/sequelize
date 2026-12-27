@@ -2434,7 +2434,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
 
       if (mainAlias) {
-        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)} = `;
+        const joinSource = `${tableSource.replaceAll('->', '.')}.${attrSource}`;
+
+        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(joinSource)} = `;
       } else {
         sourceJoinOn = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)} = `;
       }
