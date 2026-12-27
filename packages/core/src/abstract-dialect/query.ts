@@ -58,6 +58,11 @@ interface IncludeOptionsWithMap extends IncludeOptions {
    * Map of child include name -> include options for constant-time lookups.
    */
   includeMap?: Record<string, IncludeOptionsWithMap | undefined>;
+  /**
+   * Set by the getter of BelongsToMany associations with `through.unique: false` on the include of the through row.
+   * The primary key of that row is then part of the identity of the root item.
+   */
+  _identifiesRoot?: boolean;
 }
 
 /**
@@ -251,6 +256,25 @@ function getThroughHashRowKeys(
     through.model.modelDefinition.primaryKeysAttributeNames,
     attributeName => `${throughPrefix}.${attributeName}`,
   );
+}
+
+/**
+ * Returns the row keys that hold the primary key of the through table row from which a root item was loaded,
+ * if the query comes from the getter of a BelongsToMany association with `through.unique: false`.
+ *
+ * @param includeOptions - The root include options.
+ */
+function getRootThroughHashRowKeys(includeOptions: RootIncludeOptions): readonly string[] {
+  for (const [as, include] of Object.entries(includeOptions.includeMap ?? {})) {
+    if (include?._identifiesRoot && include.model) {
+      return Array.from(
+        include.model.modelDefinition.primaryKeysAttributeNames,
+        attributeName => `${as}.${attributeName}`,
+      );
+    }
+  }
+
+  return [];
 }
 
 /**
@@ -770,7 +794,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  let hash = prefix;
+  let hash = joinHashValues([prefix]);
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -1387,6 +1411,7 @@ export class AbstractQuery {
     let keyMeta: metaEntry[] = [];
     let prefixMeta = new Map<string, metaEntry>();
     const checkExisting = options.checkExisting;
+    const rootThroughHashRowKeys = checkExisting ? getRootThroughHashRowKeys(includeOptions) : [];
 
     // eslint-disable-next-line unicorn/no-new-array -- we want a fixed length array here for optimization at scale
     const results: Array<Record<string, unknown>> = checkExisting ? [] : new Array(rowsLength);
@@ -1467,7 +1492,9 @@ export class AbstractQuery {
       let topExistsForRow = false;
 
       if (checkExisting) {
-        topHash = getHash(includeOptions.model, row);
+        topHash =
+          getHash(includeOptions.model, row) +
+          joinHashValues(rootThroughHashRowKeys.map(rowKey => stringify(row[rowKey])));
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
         prefixHashCache.set('', rootEntry);

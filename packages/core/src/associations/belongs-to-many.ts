@@ -544,6 +544,8 @@ Add your own primary key to the through model, on different attributes than the 
         required: true,
         paranoid: options?.through?.paranoid ?? true,
         where: throughWhere,
+        // returns one item per through table row, also if other associations are included
+        _identifiesRoot: through.unique === false ? true : undefined,
       }),
     );
 

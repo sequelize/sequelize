@@ -526,6 +526,36 @@ describe('AbstractQuery', () => {
     });
   });
 
+  describe('_groupJoinData with sibling includes', () => {
+    it('does not mix up includes whose names and primary keys are the same when joined', () => {
+      const Parent = sequelize.define('Parent', {});
+      const Item = sequelize.define('Item', {
+        id: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const Pair = sequelize.define('Pair', {
+        a: { type: DataTypes.STRING, primaryKey: true },
+        b: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const association = { isMultiAssociation: true };
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [{ id: 1, 'items.id': 'a8:bcdefghi', 'items1.a': 'a', 'items1.b': 'bcdefghi' }],
+          {
+            model: Parent,
+            includeMap: {
+              items: { model: Item, association },
+              items1: { model: Pair, association },
+            },
+          },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { id: 1, items: [{ id: 'a8:bcdefghi' }], items1: [{ a: 'a', b: 'bcdefghi' }] },
+      ]);
+    });
+  });
+
   describe('_groupJoinData with a BelongsToMany include', () => {
     function group(through, rows) {
       const User = sequelize.define('User', {});

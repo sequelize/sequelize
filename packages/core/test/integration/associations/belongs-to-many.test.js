@@ -1321,6 +1321,48 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
   });
 
+  describe('getAssociations with several through rows for the same pair', () => {
+    beforeEach(async function () {
+      const Order = this.sequelize.define('Order', {});
+      const Good = this.sequelize.define('Good', { name: DataTypes.STRING });
+      const Tag = this.sequelize.define('Tag', { name: DataTypes.STRING });
+      const OrderLine = this.sequelize.define('OrderLine', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        note: DataTypes.STRING,
+      });
+      Order.belongsToMany(Good, { as: 'goods', through: { model: OrderLine, unique: false } });
+      Good.hasMany(Tag, { as: 'tags' });
+
+      await this.sequelize.sync({ force: true });
+      this.order = await Order.create({ id: 1 });
+      const ball = await Good.create({ name: 'ball' });
+      await ball.createTag({ name: 'round' });
+      await ball.createTag({ name: 'toy' });
+      await this.order.addGood(ball, { through: { note: 'green' } });
+      await this.order.addGood(ball, { through: { note: 'blue' } });
+    });
+
+    it('returns the target once per through row when other associations are included', async function () {
+      const goods = await this.order.getGoods({ include: ['tags'] });
+
+      expect(
+        goods
+          .map(good => [good.name, good.orderGood.note, good.tags.map(tag => tag.name).sort()])
+          .sort((a, b) => a[1].localeCompare(b[1])),
+      ).to.deep.equal([
+        ['ball', 'blue', ['round', 'toy']],
+        ['ball', 'green', ['round', 'toy']],
+      ]);
+    });
+
+    it('returns the target once per through row when only some through attributes are selected', async function () {
+      const goods = await this.order.getGoods({ include: ['tags'], joinTableAttributes: ['note'] });
+
+      expect(goods.map(good => good.orderGood.note).sort()).to.deep.equal(['blue', 'green']);
+      expect(goods.map(good => good.tags.length)).to.deep.equal([2, 2]);
+    });
+  });
+
   describe('hasAssociations', () => {
     beforeEach(function () {
       this.Article = this.sequelize.define('Article', {
