@@ -289,6 +289,46 @@ describe('QueryInterface', () => {
       });
 
       if (dialectName === 'sqlite3') {
+        it('checks the SQLite version on the supplied connection during afterConnect', async () => {
+          const sequelize = Support.createSingleTestSequelizeInstance({
+            storage: ':memory:',
+            pool: { max: 1, idle: Infinity },
+          });
+          const statements = [];
+          sequelize.hooks.addListener('afterConnect', async connection => {
+            expect(sequelize.getDatabaseVersionIfExist()).to.equal(null);
+            await sequelize.queryRaw(
+              'CREATE TABLE `items` (`id` INTEGER PRIMARY KEY, `label` TEXT)',
+              { connection },
+            );
+            await sequelize.queryInterface.renameColumn('items', 'label', 'name', {
+              connection,
+              logging: sql => statements.push(sql),
+            });
+          });
+
+          await sequelize.authenticate();
+          expect(statements.some(sql => sql.includes('sqlite_version()'))).to.be.true;
+          expect(await sequelize.queryInterface.describeTable('items')).to.have.property('name');
+        });
+
+        it('only folds ASCII letters when checking references on SQLite before 3.25', async () => {
+          const sequelize = Support.createSingleTestSequelizeInstance({
+            databaseVersion: '3.24.0',
+          });
+          await sequelize.queryRaw('CREATE TABLE `Äa` (`id` INTEGER PRIMARY KEY, `label` TEXT)');
+          await sequelize.queryRaw('CREATE TABLE `äa` (`id` INTEGER PRIMARY KEY, `label` TEXT)');
+          await sequelize.queryRaw(
+            'CREATE TABLE `children` (`pid` INTEGER REFERENCES `äA` (`id`) ON DELETE CASCADE)',
+          );
+
+          await sequelize.queryInterface.renameColumn('Äa', 'label', 'name');
+          expect(await sequelize.queryInterface.describeTable('Äa')).to.have.property('name');
+          await expect(
+            sequelize.queryInterface.renameColumn('äa', 'label', 'name'),
+          ).to.be.rejectedWith('ON DELETE CASCADE');
+        });
+
         describe('with a referencing table', () => {
           beforeEach(async function () {
             await this.queryInterface.createTable('parents', {
@@ -306,55 +346,77 @@ describe('QueryInterface', () => {
             await this.queryInterface.bulkInsert('children', [{ parentId: 1 }]);
           });
 
-          it('preserves child rows and still cascades actual deletes', async function () {
-            const children = () =>
-              this.sequelize.queryRaw('SELECT parentId FROM children', { type: QueryTypes.SELECT });
+          describe('with native RENAME COLUMN', () => {
+            beforeEach(function () {
+              if (semver.lt(this.sequelize.getDatabaseVersion(), '3.25.0')) {
+                this.skip();
+              }
+            });
 
-            await this.queryInterface.renameColumn('parents', 'label', 'name');
+            it('preserves child rows and still cascades actual deletes', async function () {
+              const children = () =>
+                this.sequelize.queryRaw('SELECT parentId FROM children', {
+                  type: QueryTypes.SELECT,
+                });
 
-            expect(await children()).to.deep.equal([{ parentId: 1 }]);
-            await this.sequelize.queryRaw('DELETE FROM parents WHERE id = 1');
-            expect(await children()).to.deep.equal([]);
+              await this.queryInterface.renameColumn('parents', 'label', 'name');
+
+              expect(await children()).to.deep.equal([{ parentId: 1 }]);
+              await this.sequelize.queryRaw('DELETE FROM parents WHERE id = 1');
+              expect(await children()).to.deep.equal([]);
+            });
+
+            it('keeps the foreign key visible after renaming both ends', async function () {
+              await this.queryInterface.renameColumn('parents', 'id', 'new id (1)');
+              await this.queryInterface.renameColumn('children', 'parentId', 'new, "parentId"');
+
+              const [primaryKey] = await this.queryInterface.showConstraints('parents', {
+                constraintType: 'PRIMARY KEY',
+              });
+              expect(primaryKey.columnNames).to.deep.equal(['new id (1)']);
+              const child = await this.queryInterface.describeTable('children');
+              expect(child['new, "parentId"'].references).to.deep.equal({
+                table: 'parents',
+                key: 'new id (1)',
+              });
+              expect(child['new, "parentId"'].onDelete).to.equal('CASCADE');
+            });
+
+            it('preserves named references with ON DELETE SET NULL in a transaction', async function () {
+              await this.queryInterface.createTable('reviews', { item: DataTypes.INTEGER });
+              await this.queryInterface.addConstraint('reviews', {
+                name: 'reviews_parent',
+                type: 'FOREIGN KEY',
+                fields: ['item'],
+                references: { table: 'parents', field: 'id' },
+                onDelete: 'SET NULL',
+              });
+              await this.queryInterface.bulkInsert('reviews', [{ item: 1 }]);
+
+              await this.sequelize.transaction(async transaction => {
+                await this.queryInterface.renameColumn('parents', 'id', 'new id', { transaction });
+              });
+
+              const [reference] = await this.queryInterface.showConstraints('reviews');
+              expect(reference.referencedColumnNames).to.deep.equal(['new id']);
+              expect(
+                await this.sequelize.queryRaw('SELECT item FROM reviews', {
+                  type: QueryTypes.SELECT,
+                }),
+              ).to.deep.equal([{ item: 1 }]);
+            });
           });
 
-          it('keeps the foreign key visible after renaming both ends', async function () {
-            await this.queryInterface.renameColumn('parents', 'id', 'new id (1)');
-            await this.queryInterface.renameColumn('children', 'parentId', 'newParentId');
-
-            const [primaryKey] = await this.queryInterface.showConstraints('parents', {
-              constraintType: 'PRIMARY KEY',
-            });
-            expect(primaryKey.columnNames).to.deep.equal(['new id (1)']);
-            const child = await this.queryInterface.describeTable('children');
-            expect(child.newParentId.references).to.deep.equal({
-              table: 'parents',
-              key: 'new id (1)',
-            });
-            expect(child.newParentId.onDelete).to.equal('CASCADE');
-          });
-
-          it('preserves named references with ON DELETE SET NULL in a transaction', async function () {
-            await this.queryInterface.createTable('reviews', { item: DataTypes.INTEGER });
-            await this.queryInterface.addConstraint('reviews', {
-              name: 'reviews_parent',
-              type: 'FOREIGN KEY',
-              fields: ['item'],
-              references: { table: 'parents', field: 'id' },
-              onDelete: 'SET NULL',
-            });
-            await this.queryInterface.bulkInsert('reviews', [{ item: 1 }]);
-
-            await this.sequelize.transaction(async transaction => {
-              await this.queryInterface.renameColumn('parents', 'id', 'new id', { transaction });
-            });
-
-            const [reference] = await this.queryInterface.showConstraints('reviews');
-            expect(reference.referencedColumnNames).to.deep.equal(['new id']);
-            expect(
-              await this.sequelize.queryRaw('SELECT item FROM reviews', {
-                type: QueryTypes.SELECT,
-              }),
-            ).to.deep.equal([{ item: 1 }]);
+          it('guards against unsafe rebuilds when the configured SQLite version is invalid', async function () {
+            const version = this.sequelize.getDatabaseVersion();
+            this.sequelize.setDatabaseVersion('not-a-version');
+            try {
+              await expect(
+                this.queryInterface.renameColumn('parents', 'label', 'name'),
+              ).to.be.rejectedWith('ON DELETE CASCADE');
+            } finally {
+              this.sequelize.setDatabaseVersion(version);
+            }
           });
 
           it('rejects unsafe table rebuilds on SQLite before 3.25', async function () {
