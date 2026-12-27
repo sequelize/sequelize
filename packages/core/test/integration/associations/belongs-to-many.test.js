@@ -1887,6 +1887,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         tag_id: { type: DataTypes.INTEGER, unique: false },
         taggable: { type: DataTypes.STRING },
         taggable_id: { type: DataTypes.INTEGER, unique: false },
+        note: DataTypes.STRING,
       });
       const Tag = this.sequelize.define('Tag', {
         id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
@@ -1922,14 +1923,24 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         Tag.create({ name: 'tag2' }),
       ]);
 
-      await post.setTags([tag, secondTag]);
-      await comment.setTags([tag, secondTag]);
-      await post.setTags([tag]);
+      await post.setTags([tag, secondTag], { through: { note: 'original post' } });
+      await comment.setTags([tag, secondTag], { through: { note: 'original comment' } });
+      await post.setTags([tag], { through: { note: 'updated post' } });
 
       const [postTags, commentTags] = await Promise.all([post.getTags(), comment.getTags()]);
 
       expect(postTags).to.have.length(1);
       expect(commentTags).to.have.length(2);
+      const rows = await ItemTag.findAll({
+        attributes: ['taggable', 'note'],
+        order: ['id'],
+        raw: true,
+      });
+      expect(rows).to.deep.equal([
+        { taggable: 'post', note: 'updated post' },
+        { taggable: 'comment', note: 'original comment' },
+        { taggable: 'comment', note: 'original comment' },
+      ]);
     });
 
     it('should catch EmptyResultError when rejectOnEmpty is set', async function () {
