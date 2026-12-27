@@ -211,6 +211,21 @@ describe(Support.getTestDialectTeaser('DataTypes'), () => {
     await testSuccess(Type, 'foobar', { useBindParam: true });
   });
 
+  it('preserves bytes in BLOB that are not valid text', async function() {
+    const User = this.sequelize.define('user', {
+      field: Sequelize.BLOB
+    }, {
+      timestamps: false
+    });
+    const bytes = Buffer.from([0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff]);
+
+    await User.sync({ force: true });
+    const user = await User.create({ field: bytes });
+    await user.reload();
+
+    expect(user.field).to.deep.equal(bytes);
+  });
+
   it('calls parse and stringify for CHAR', async () => {
     const Type = new Sequelize.CHAR();
 
