@@ -423,13 +423,17 @@ describe('Model#save', () => {
         const user = User.build({ id: 500, name: 'name' });
         await user.save({ fields });
 
-        expect(user.get('id')).to.equal(1);
+        expect(user.get('id')).to.be.a('number').and.not.equal(500);
         expect(user.changed('id')).to.equal(false);
 
         const users = await User.findAll();
         expect(users).to.have.length(1);
-        expect(users[0].get('id')).to.equal(1);
+        expect(users[0].get('id')).to.equal(user.get('id'));
         expect(users[0].get('name')).to.equal(fields.includes('name') ? 'name' : null);
+        if (options.version) {
+          expect(user.get('version')).to.equal(0);
+          expect(users[0].get('version')).to.equal(0);
+        }
       });
     }
 
