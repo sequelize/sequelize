@@ -1,16 +1,6 @@
 import type { ReadonlyMapLike } from '@sequelize/utils';
-import { SetView, combinedIterator, map, pojo } from '@sequelize/utils';
-// @ts-expect-error -- lodash/_baseIsNative is not recognized as a separate module for @types/lodash
-import baseIsNative from 'lodash/_baseIsNative';
+import { SetView, combinedIterator, isPlainObject, map, pojo } from '@sequelize/utils';
 import cloneDeepWith from 'lodash/cloneDeepWith';
-import forOwn from 'lodash/forOwn';
-import getValue from 'lodash/get';
-import isEqual from 'lodash/isEqual';
-import isFunction from 'lodash/isFunction';
-import isPlainObject from 'lodash/isPlainObject';
-import isUndefined from 'lodash/isUndefined.js';
-import mergeWith from 'lodash/mergeWith';
-import omitBy from 'lodash/omitBy.js';
 import { getComplexKeys } from './where.js';
 
 export const EMPTY_SET = new SetView<never>(new Set());
@@ -24,22 +14,26 @@ export const EMPTY_SET = new SetView<never>(new Set());
  * @param a
  * @param b
  */
-export function mergeDefaults<T>(a: T, b: Partial<T>): T {
-  return mergeWith(a, b, (objectValue, sourceValue) => {
-    // If it's an object, let _ handle it this time, we will be called again for each property
-    if (!isPlainObject(objectValue) && objectValue !== undefined) {
-      // _.isNative includes a check for core-js and throws an error if present.
-      // Depending on _baseIsNative bypasses the core-js check.
-      if (isFunction(objectValue) && baseIsNative(objectValue)) {
-        return sourceValue || objectValue;
-      }
+export function mergeDefaults<T extends { [key: string]: any }>(a: T, b: Partial<T>): T {
+  const target: { [key: string]: any } = a;
 
-      return objectValue;
+  for (const [key, sourceValue] of Object.entries(b)) {
+    const targetValue = Object.hasOwn(target, key) ? target[key] : undefined;
+    if (
+      key === '__proto__' ||
+      (targetValue !== undefined && (sourceValue === undefined || !isPlainObject(targetValue)))
+    ) {
+      continue;
     }
 
-    // eslint-disable-next-line no-useless-return -- lodash actually wants us to return `undefined` to fallback to the default customizer.
-    return;
-  });
+    if (isPlainObject(sourceValue)) {
+      target[key] = mergeDefaults(targetValue ?? {}, sourceValue);
+    } else {
+      target[key] = Array.isArray(sourceValue) ? cloneDeep(sourceValue, true) : sourceValue;
+    }
+  }
+
+  return a;
 }
 
 /**
@@ -56,9 +50,9 @@ export function merge(...args: object[]): object {
   const result = pojo<{ [key: string]: any }>();
 
   for (const obj of args) {
-    forOwn(obj, (value, key) => {
+    for (const [key, value] of Object.entries(obj)) {
       if (value === undefined) {
-        return;
+        continue;
       }
 
       if (!result[key]) {
@@ -70,7 +64,7 @@ export function merge(...args: object[]): object {
       } else {
         result[key] = value;
       }
-    });
+    }
   }
 
   return result;
@@ -132,8 +126,7 @@ export function cloneDeep<T>(obj: T, onlyPlain?: boolean): T {
  */
 export function flattenObjectDeep<T extends {}>(value: T): T extends object ? Flatten<T> : T {
   if (!isPlainObject(value)) {
-    // TypeScript doesn't know T is an object due to isPlainObject's typings. Cast to any.
-    return value as any;
+    return value;
   }
 
   const flattenedObj = pojo<{ [key: string]: any }>();
@@ -144,7 +137,7 @@ export function flattenObjectDeep<T extends {}>(value: T): T extends object ? Fl
       if (typeof obj[key] === 'object' && obj[key] !== null) {
         flattenObject(obj[key], pathToProperty);
       } else {
-        flattenedObj[pathToProperty] = getValue(obj, key);
+        flattenedObj[pathToProperty] = obj[key];
       }
     }
 
@@ -209,7 +202,7 @@ export function defaults(
 
       if (
         value === undefined ||
-        (isEqual(value, objectPrototype[key]) && !Object.hasOwn(objectIn, key))
+        (value === objectPrototype[key] && !Object.hasOwn(objectIn, key))
       ) {
         objectIn[key] = source[key];
       }
@@ -223,12 +216,25 @@ type NoUndefinedField<T> = { [P in keyof T]: Exclude<T[P], null | undefined> };
 
 type NoNullishField<T> = { [P in keyof T]: Exclude<T[P], null | undefined> };
 
+function omitBy<T extends {}>(obj: T, shouldOmit: (value: unknown) => boolean): Partial<T> {
+  const keys: PropertyKey[] = Object.getOwnPropertySymbols(obj);
+  for (const key in obj) {
+    if (key !== '__proto__') {
+      keys.push(key);
+    }
+  }
+
+  return Object.fromEntries(
+    keys.map(key => [key, obj[key as keyof T]]).filter(([, value]) => !shouldOmit(value)),
+  ) as Partial<T>;
+}
+
 export function removeUndefined<T extends {}>(val: T): NoUndefinedField<T> {
-  return omitBy(val, isUndefined) as NoUndefinedField<T>;
+  return omitBy(val, value => value === undefined) as NoUndefinedField<T>;
 }
 
 export function removeNullish<T extends {}>(val: T): NoNullishField<T> {
-  return omitBy(val, v => v == null) as NoNullishField<T>;
+  return omitBy(val, value => value == null) as NoNullishField<T>;
 }
 
 export function getObjectFromMap<K extends PropertyKey, V>(

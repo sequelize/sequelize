@@ -1061,7 +1061,7 @@ export function joinWithLogicalOperator(
 
   return sqlArray
     .map(sql => {
-      if (/ AND | OR /i.test(sql)) {
+      if (/\b(?:AND|OR)\b/i.test(sql)) {
         return `(${sql})`;
       }
 
