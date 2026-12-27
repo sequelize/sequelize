@@ -572,31 +572,20 @@ class BLOB extends ABSTRACT {
     }
     return true;
   }
-  _stringify(value) {
-    if (!Buffer.isBuffer(value)) {
-      if (Array.isArray(value)) {
-        value = Buffer.from(value);
-      }
-      else {
-        value = Buffer.from(value.toString());
-      }
+  _value(value) {
+    if (Buffer.isBuffer(value)) {
+      return value;
     }
-    const hex = value.toString('hex');
-    return this._hexify(hex);
+    return Buffer.from(Array.isArray(value) ? value : value.toString());
+  }
+  _stringify(value) {
+    return this._hexify(this._value(value).toString('hex'));
   }
   _hexify(hex) {
     return `X'${hex}'`;
   }
   _bindParam(value, options) {
-    if (!Buffer.isBuffer(value)) {
-      if (Array.isArray(value)) {
-        value = Buffer.from(value);
-      }
-      else {
-        value = Buffer.from(value.toString());
-      }
-    }
-    return options.bindParam(value);
+    return options.bindParam(this._value(value));
   }
 }
 
