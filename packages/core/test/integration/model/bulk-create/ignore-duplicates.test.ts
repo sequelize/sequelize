@@ -379,9 +379,9 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     it('does not compare an autoIncrement value that the database can generate', async () => {
       const Invoice = sequelize.define('Invoice', {
         id: {
-          type: DataTypes.UUID,
+          type: DataTypes.STRING,
           primaryKey: true,
-          defaultValue: sql.fn('gen_random_uuid'),
+          defaultValue: sql.literal('md5(random()::text)'),
         },
         note: DataTypes.STRING,
         number: { type: DataTypes.INTEGER, autoIncrement: true, unique: true },
