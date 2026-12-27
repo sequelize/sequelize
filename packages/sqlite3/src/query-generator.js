@@ -8,12 +8,12 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { removeNullishValuesFromHash } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/format.js';
-import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import {
+  EMPTY_SET,
+  defaults,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { createBindParamGenerator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import { pojo } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import { SqliteQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
@@ -158,12 +158,12 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
     }
 
     if (attributes) {
-      each(attributes, (attribute, key) => {
+      for (const [key, attribute] of Object.entries(attributes)) {
         modelAttributeMap[key] = attribute;
         if (attribute.field) {
           modelAttributeMap[attribute.field] = attribute;
         }
-      });
+      }
     }
 
     for (const key in attrValueHash) {

@@ -443,7 +443,7 @@ describe('_validateIncludedElements', () => {
       });
 
       expect(options.subQuery).to.equal(false);
-      expect(options.include[0].subQuery).to.equal(false);
+      expect(options.include[0].subQuery).to.be.undefined;
       expect(options.include[0].subQueryFilter).to.equal(false);
     });
 

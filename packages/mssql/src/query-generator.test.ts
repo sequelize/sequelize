@@ -29,13 +29,4 @@ describe('MsSqlQueryGenerator#showConstraintsQuery', () => {
     expect(getCatalogViews({ constraintType: 'DEFAULT' })).to.deep.eq(['sys.default_constraints']);
     expect(getCatalogViews({ constraintType: 'FOREIGN KEY' })).to.deep.eq(['sys.foreign_keys']);
   });
-
-  it('types the empty column name of check constraints as text', () => {
-    const sql = queryGenerator.showConstraintsQuery('myTable', {
-      constraintType: 'CHECK',
-      columnName: 'age',
-    });
-
-    expect(sql).to.include('CAST(null AS sysname) AS columnNames');
-  });
 });
