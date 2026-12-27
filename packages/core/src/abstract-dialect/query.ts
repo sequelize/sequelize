@@ -664,6 +664,17 @@ function stringify(obj: unknown) {
 }
 
 /**
+ * Joins values into a hash. The length in front of each value keeps them apart,
+ * so that the keys (1, 23) and (12, 3) are different.
+ *
+ * @param values - The stringified values to join.
+ * @returns The joined values.
+ */
+function joinHashValues(values: readonly string[]): string {
+  return values.map(value => `${value.length}:${value}`).join('');
+}
+
+/**
  * Generates a deterministic hash for a single raw row for the provided model.
  * Priority of attributes used:
  * 1) Primary keys
@@ -712,7 +723,7 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
     }
   }
 
-  return strings.join('');
+  return joinHashValues(strings);
 }
 
 /**
@@ -759,7 +770,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: string[] = [prefix];
+  let hash = prefix;
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -789,12 +800,9 @@ function getHashesForPrefix(
   }
 
   if (hashAttributeRowKeys.length > 0) {
-    for (let k = 0; k < hashAttributeRowKeys.length; k++) {
-      const attributeKey = hashAttributeRowKeys[k];
-      const value = stringify(currentRow[attributeKey]);
-      // The length keeps the values apart, so that the keys (1, 23) and (12, 3) are different
-      hashParts.push(`${value.length}:${value}`);
-    }
+    hash += joinHashValues(
+      hashAttributeRowKeys.map(attributeKey => stringify(currentRow[attributeKey])),
+    );
   }
 
   const parentPrefix =
@@ -810,7 +818,6 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = hashParts.join('');
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,

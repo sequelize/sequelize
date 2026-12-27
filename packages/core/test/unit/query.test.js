@@ -479,6 +479,53 @@ describe('AbstractQuery', () => {
     });
   });
 
+  describe('_groupJoinData with string and composite primary keys', () => {
+    it('keeps a parent whose primary key looks like the hash of a child', () => {
+      const Parent = sequelize.define('Parent', {
+        id: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const Child = sequelize.define('Child', {});
+      const association = Parent.hasMany(Child, { as: 'items' });
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [
+            { id: 'a', 'items.id': 5 },
+            { id: 'aitems1:5', 'items.id': 6 },
+          ],
+          { model: Parent, includeMap: { items: { model: Child, association } } },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { id: 'a', items: [{ id: 5 }] },
+        { id: 'aitems1:5', items: [{ id: 6 }] },
+      ]);
+    });
+
+    it('does not mix up parents whose composite primary keys are the same when joined', () => {
+      const Parent = sequelize.define('Parent', {
+        a: { type: DataTypes.INTEGER, primaryKey: true },
+        b: { type: DataTypes.INTEGER, primaryKey: true },
+      });
+      const Child = sequelize.define('Child', {});
+      const association = { isMultiAssociation: true };
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [
+            { a: 1, b: 23, 'items.id': 5 },
+            { a: 12, b: 3, 'items.id': 6 },
+          ],
+          { model: Parent, includeMap: { items: { model: Child, association } } },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { a: 1, b: 23, items: [{ id: 5 }] },
+        { a: 12, b: 3, items: [{ id: 6 }] },
+      ]);
+    });
+  });
+
   describe('_groupJoinData with a BelongsToMany include', () => {
     function group(through, rows) {
       const User = sequelize.define('User', {});
