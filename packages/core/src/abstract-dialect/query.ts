@@ -788,6 +788,8 @@ export interface AbstractQueryGroupJoinDataOptions {
    * If `false`, rows are nested directly without deduplication (faster for no-join queries).
    */
   checkExisting: boolean;
+  /** Through columns identifying a separate belongsToMany result. */
+  throughKey?: readonly string[] | undefined;
 }
 
 export interface AbstractQueryOptions {
@@ -811,6 +813,7 @@ export interface AbstractQueryOptions {
   hasJoin?: boolean;
   /** Internal flag indicating presence of a multi association. */
   hasMultiAssociation?: boolean;
+  throughKey?: readonly string[];
   /** Logging function or `false` to disable; `true` is deprecated. */
   logging?: boolean | ((sql: string, timing?: number) => void);
   /** If `true`, emits benchmark timings instead of raw SQL logging. */
@@ -1122,6 +1125,7 @@ export class AbstractQuery {
         },
         {
           checkExisting: Boolean(this.options.hasMultiAssociation),
+          throughKey: this.options.throughKey,
         },
       );
 
@@ -1421,7 +1425,9 @@ export class AbstractQuery {
       let topExistsForRow = false;
 
       if (checkExisting) {
-        topHash = getHash(includeOptions.model, row);
+        topHash = options.throughKey
+          ? JSON.stringify(options.throughKey.map(key => stringify(row[key])))
+          : getHash(includeOptions.model, row);
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
         prefixHashCache.set('', rootEntry);

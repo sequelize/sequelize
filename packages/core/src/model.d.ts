@@ -818,6 +818,7 @@ export interface IncludeOptions extends Filterable<any>, Projectable<any>, Paran
 
   /**
    * If true, runs a separate query to fetch the associated instances.
+   * Supported by hasMany and belongsToMany. The order and limit apply per parent.
    *
    * @default false
    */

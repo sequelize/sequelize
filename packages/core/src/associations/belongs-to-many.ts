@@ -505,16 +505,40 @@ Add your own primary key to the through model, on different attributes than the 
    *
    * See {@link Model} for a full explanation of options
    *
-   * @param instance instance
+   * With multiple sources, returns a map keyed by their source key.
+   *
+   * @param instance source instance or instances
    * @param options find options
    */
   async get(
     instance: SourceModel,
     options?: BelongsToManyGetAssociationsMixinOptions<TargetModel>,
-  ): Promise<TargetModel[]> {
+  ): Promise<TargetModel[]>;
+  async get(
+    instance: SourceModel[],
+    options?: BelongsToManyGetAssociationsMixinOptions<TargetModel> & {
+      raw?: false;
+      plain?: false;
+    },
+  ): Promise<Map<any, TargetModel[]>>;
+  async get(
+    instance: SourceModel | SourceModel[],
+    options?: BelongsToManyGetAssociationsMixinOptions<TargetModel>,
+  ): Promise<TargetModel[] | Map<any, TargetModel[]>> {
     const through = this.through;
+    const many = Array.isArray(instance);
+    const result = new Map<any, TargetModel[]>();
+    if (many) {
+      for (const source of instance) {
+        result.set(source.get(this.sourceKey, { raw: true }), []);
+      }
 
-    const findOptions: FindOptions<Attributes<TargetModel>> = {
+      if (result.size === 0 || options?.limit === 0) {
+        return result;
+      }
+    }
+
+    const findOptions: FindOptions<Attributes<TargetModel>> & { throughKey?: string[] } = {
       ...options,
       // @ts-expect-error -- TODO: current WhereOptions typings do not allow having 'WhereOptions' inside another 'WhereOptions'
       where: {
@@ -522,31 +546,56 @@ Add your own primary key to the through model, on different attributes than the 
       },
     };
 
-    let throughWhere = {
-      [this.foreignKey]: instance.get(this.sourceKey),
-    };
+    const throughAs = options?.through?.as ?? through.model.name;
+    const values = [...result.keys()];
+    const grouped = many && (findOptions.limit != null || findOptions.offset);
+    const throughWhere = grouped
+      ? {}
+      : { [this.foreignKey]: many ? values : instance.get(this.sourceKey) };
+    Object.assign(throughWhere, through.scope);
 
-    if (through.scope) {
-      Object.assign(throughWhere, through.scope);
+    let attributes = options?.joinTableAttributes;
+    if (many) {
+      // Deduplicate nested joins by the link, as a target can belong to several sources.
+      findOptions.throughKey = [...through.model.modelDefinition.primaryKeysAttributeNames].map(
+        key => `${throughAs}.${key}`,
+      );
+
+      if (
+        Array.isArray(attributes) &&
+        !attributes.some(
+          attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === this.foreignKey,
+        )
+      ) {
+        attributes = [...attributes, this.foreignKey];
+      }
     }
 
-    // If a user pass a where on the options through options, make an "and" with the current throughWhere
-    if (options?.through?.where) {
-      throughWhere = {
-        [Op.and]: [throughWhere, options.through.where],
+    const throughInclude = removeUndefined({
+      association: this.fromTargetToThroughOne,
+      as: many ? throughAs : options?.through?.as,
+      attributes,
+      required: true,
+      paranoid: options?.through?.paranoid ?? true,
+      where: options?.through?.where
+        ? { [Op.and]: [throughWhere, options.through.where] }
+        : throughWhere,
+    });
+
+    if (grouped) {
+      // Page targets before joining their nested rows, even for one source.
+      findOptions.groupedLimit = {
+        on: this.pairedWith,
+        values,
+        limit: findOptions.limit,
+        offset: findOptions.offset,
+        through: throughInclude,
       };
+      delete findOptions.limit;
+      delete findOptions.offset;
+    } else {
+      addInclude(findOptions, throughInclude);
     }
-
-    addInclude(
-      findOptions,
-      removeUndefined({
-        association: this.fromTargetToThroughOne,
-        attributes: options?.joinTableAttributes,
-        required: true,
-        paranoid: options?.through?.paranoid ?? true,
-        where: throughWhere,
-      }),
-    );
 
     let model = this.target;
     if (options?.scope != null) {
@@ -565,7 +614,20 @@ Add your own primary key to the through model, on different attributes than the 
       });
     }
 
-    return model.findAll(findOptions);
+    const targets = await model.findAll(findOptions);
+    if (!many) {
+      return targets;
+    }
+
+    for (const target of targets) {
+      const link = target.get(throughAs, { raw: true }) as ThroughModel;
+      const key = link.get(this.foreignKey, { raw: true });
+      // Buffers and dates are materialized separately in the two queries.
+      const sourceKey = result.has(key) ? key : values.find(value => isDeepStrictEqual(value, key));
+      result.get(sourceKey)!.push(target);
+    }
+
+    return result;
   }
 
   /**
@@ -617,13 +679,13 @@ Add your own primary key to the through model, on different attributes than the 
       return instance as TargetModel[TargetKey];
     });
 
+    // @ts-expect-error -- TODO: current WhereOptions typings do not allow having 'WhereOptions' inside another 'WhereOptions'
     const associatedObjects: TargetModel[] = await this.get(sourceInstance, {
       ...options,
       raw: true,
       scope: false,
       attributes: [this.targetKey],
       joinTableAttributes: [],
-      // @ts-expect-error -- TODO: current WhereOptions typings do not allow having 'WhereOptions' inside another 'WhereOptions'
       where: {
         [Op.and]: [{ [this.targetKey]: { [Op.in]: targetPrimaryKeys } }, options?.where],
       },
@@ -1194,6 +1256,8 @@ export interface BelongsToManyGetAssociationsMixinOptions<T extends Model> exten
   schemaDelimiter?: string;
 
   through?: {
+    /** Alias of the join model in the result. */
+    as?: string;
     where?: WhereOptions;
     paranoid?: boolean;
   };

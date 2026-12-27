@@ -701,3 +701,203 @@ if (current.dialect.supports.groupedLimit) {
     });
   });
 }
+
+describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
+  beforeEach(async function () {
+    const User = this.sequelize.define('User', {
+      code: { type: DataTypes.STRING, unique: true, columnName: 'user_code' },
+    });
+    const Project = this.sequelize.define('Project', {
+      position: { type: DataTypes.INTEGER, columnName: 'sort_order' },
+      title: DataTypes.STRING,
+    });
+    const Membership = this.sequelize.define(
+      'Membership',
+      {
+        role: DataTypes.STRING,
+      },
+      { paranoid: true },
+    );
+    const Task = this.sequelize.define('Task', {});
+    this.projects = User.belongsToMany(Project, {
+      through: Membership,
+      sourceKey: 'code',
+      foreignKey: { name: 'member', columnName: 'member_code' },
+      otherKey: { name: 'projectKey', columnName: 'project_id' },
+      as: 'projects',
+    });
+    Project.hasMany(Task, { as: 'tasks' });
+    this.User = User;
+    this.Membership = Membership;
+    await this.sequelize.sync({ force: true });
+    await User.bulkCreate([{ code: 'a' }, { code: 'b' }, { code: 'c' }]);
+    await Project.bulkCreate([
+      { id: 1, title: 'first', position: 2 },
+      { id: 2, title: 'second', position: 1 },
+      { id: 3, title: 'third', position: 3 },
+    ]);
+    await Membership.bulkCreate([
+      { member: 'a', projectKey: 1, role: 'owner' },
+      { member: 'a', projectKey: 2, role: 'member' },
+      { member: 'a', projectKey: 3, role: 'member' },
+      { member: 'b', projectKey: 1, role: 'member' },
+      { member: 'b', projectKey: 3, role: 'owner' },
+    ]);
+    await Task.bulkCreate([{ projectId: 1 }, { projectId: 1 }, { projectId: 2 }]);
+  });
+
+  it('respects a scoped target and a separate association nested under the same through alias', async function () {
+    const Project = this.projects.target;
+    Project.addScope('visible', { where: { title: ['first', 'second'] } });
+    const user = await this.User.findOne({
+      where: { code: 'b' },
+      include: [
+        {
+          association: this.projects,
+          model: Project.withScope('visible'),
+          separate: true,
+          include: [
+            {
+              association: this.projects.pairedWith,
+              separate: true,
+              order: ['code'],
+              through: { attributes: ['role'] },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(user.projects.map(p => p.id)).to.deep.equal([1]);
+    const [project] = user.projects;
+    expect(project.Membership.role).to.equal('member');
+    expect(project.users.map(u => [u.code, u.Membership.role])).to.deep.equal([
+      ['a', 'owner'],
+      ['b', 'member'],
+    ]);
+  });
+
+  if (current.dialect.supports.transactions) {
+    it('uses the parent transaction and the paranoid option on the through table', async function () {
+      const transaction = await this.sequelize.startUnmanagedTransaction();
+      try {
+        await this.Membership.destroy({ where: { projectKey: 1 }, transaction });
+        const find = async paranoid =>
+          this.User.findAll({
+            transaction,
+            include: [
+              {
+                association: this.projects,
+                separate: true,
+                limit: 1,
+                order: ['id'],
+                through: { paranoid },
+              },
+            ],
+            order: ['code'],
+          });
+        const active = await find(true);
+        const all = await find(false);
+        expect(active.map(u => u.projects.map(p => p.id))).to.deep.equal([[2], [3], []]);
+        expect(all.map(u => u.projects.map(p => p.id))).to.deep.equal([[1], [1], []]);
+      } finally {
+        await transaction.rollback();
+      }
+    });
+  }
+
+  it('loads distinct through rows for shared targets in one extra query', async function () {
+    const logging = sinon.spy();
+    const users = await this.User.findAll({
+      attributes: ['id'],
+      include: [{ association: this.projects, separate: true, order: ['id'] }],
+      order: ['code'],
+      logging,
+    });
+
+    expect(logging).to.have.been.calledTwice;
+    expect(users.map(user => user.projects.map(p => [p.id, p.Membership.role]))).to.deep.equal([
+      [
+        [1, 'owner'],
+        [2, 'member'],
+        [3, 'member'],
+      ],
+      [
+        [1, 'member'],
+        [3, 'owner'],
+      ],
+      [],
+    ]);
+    expect(users[0].projects[0]).not.to.equal(users[1].projects[0]);
+    expect(users[0].projects[0].Membership).to.be.instanceOf(this.Membership);
+  });
+
+  it('pages each parent before joining nested rows and respects projections', async function () {
+    const logging = sinon.spy();
+    const users = await this.User.findAll({
+      include: [
+        {
+          association: this.projects,
+          attributes: ['title'],
+          through: { as: 'link', attributes: ['role'] },
+          order: [['position', 'DESC']],
+          limit: 1,
+          offset: 1,
+          include: ['tasks'],
+        },
+      ],
+      order: ['code'],
+      logging,
+      minifyAliases: true,
+    });
+
+    expect(logging).to.have.been.calledTwice;
+    expect(
+      users.map(user => user.projects.map(p => ({ ...p.toJSON(), tasks: p.tasks.length }))),
+    ).to.deep.equal([
+      [{ title: 'first', link: { role: 'owner' }, tasks: 2 }],
+      [{ title: 'first', link: { role: 'member' }, tasks: 2 }],
+      [],
+    ]);
+  });
+
+  it('filters targets and links before applying offset alone, hiding empty through attributes', async function () {
+    const users = await this.User.findAll({
+      include: [
+        {
+          association: this.projects,
+          separate: true,
+          offset: 1,
+          where: { title: ['second', 'third'] },
+          through: { attributes: [], where: { role: 'member' } },
+          order: ['id'],
+        },
+      ],
+      order: ['code'],
+    });
+
+    expect(users.map(user => user.projects.map(p => p.id))).to.deep.equal([[3], [], []]);
+    expect(users[0].projects[0]).not.to.have.property('Membership');
+  });
+
+  it('applies required child filters before limiting each parent', async function () {
+    const users = await this.User.findAll({
+      include: [
+        {
+          association: this.projects,
+          separate: true,
+          limit: 1,
+          order: [['position', 'DESC']],
+          include: [{ association: 'tasks', required: true }],
+        },
+      ],
+      order: ['code'],
+    });
+
+    expect(users.map(user => user.projects.map(p => [p.id, p.tasks.length]))).to.deep.equal([
+      [[1, 2]],
+      [[1, 2]],
+      [],
+    ]);
+  });
+});
