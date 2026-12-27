@@ -831,7 +831,7 @@ Add your own primary key to the through model, on different attributes than the 
       const where: WhereOptions = {
         [foreignKey]: sourceInstance.get(sourceKey),
         [otherKey]: changedTarget.get(targetKey),
-        ...this.through.scope,
+        [Op.and]: this.through.scope ?? EMPTY_OBJECT,
       };
 
       promises.push(

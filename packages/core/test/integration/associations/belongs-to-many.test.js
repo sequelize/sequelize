@@ -1943,6 +1943,44 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       ]);
     });
 
+    it('preserves association keys when the through scope overlaps them', async function () {
+      const UserTask = this.sequelize.define('UserTask', {
+        note: DataTypes.STRING,
+      });
+      const User = this.sequelize.define('User', {});
+      const Task = this.sequelize.define('Task', {});
+
+      User.belongsToMany(Task, {
+        through: { model: UserTask, scope: { userId: 2 } },
+        foreignKey: 'userId',
+        otherKey: 'taskId',
+      });
+
+      await this.sequelize.sync({ force: true });
+
+      const [firstUser, secondUser, task] = await Promise.all([
+        User.create({ id: 1 }),
+        User.create({ id: 2 }),
+        Task.create({ id: 1 }),
+      ]);
+      await UserTask.bulkCreate([
+        { userId: firstUser.id, taskId: task.id, note: 'first original' },
+        { userId: secondUser.id, taskId: task.id, note: 'second original' },
+      ]);
+
+      await firstUser.setTasks([task], { through: { note: 'changed' } });
+
+      expect(
+        await UserTask.findAll({ attributes: ['note'], order: ['userId'], raw: true }),
+      ).to.deep.equal([{ note: 'first original' }, { note: 'second original' }]);
+
+      await secondUser.setTasks([task], { through: { note: 'changed' } });
+
+      expect(
+        await UserTask.findAll({ attributes: ['note'], order: ['userId'], raw: true }),
+      ).to.deep.equal([{ note: 'first original' }, { note: 'changed' }]);
+    });
+
     it('should catch EmptyResultError when rejectOnEmpty is set', async function () {
       const User = this.sequelize.define(
         'User',
