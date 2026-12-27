@@ -431,9 +431,7 @@ export class AbstractQueryInterface<
     tableName: TableName,
     triggerName: string,
     timingType: string,
-    fireOnArray: Array<{
-      [key: string]: unknown;
-    }>,
+    fireOnArray: Array<'insert' | 'update' | 'delete' | 'truncate'>,
     functionName: string,
     functionParams: FunctionParam[],
     optionsArray: string[],
