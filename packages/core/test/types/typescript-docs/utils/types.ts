@@ -9,12 +9,12 @@ type NullishProps = NullishPropertiesOf<{
   id: number | undefined;
   createdAt: string | undefined;
   firstName: string | null; // nullable properties are included
-  lastName?: string; // optional properties are not included.
+  lastName?: string; // optional properties are included
 }>;
 
 // is equal to
 
-type ExpectedNullishProps = 'id' | 'createdAt' | 'firstName';
+type ExpectedNullishProps = 'id' | 'createdAt' | 'firstName' | 'lastName';
 // #endregion nullish-properties-of
 
 // #region make-nullish-optional
@@ -37,3 +37,4 @@ interface ExpectedOptionalType {
 
 expectTypeOf<MyOptionalType>().toExtend<ExpectedOptionalType>();
 expectTypeOf<ExpectedOptionalType>().toExtend<MyOptionalType>();
+expectTypeOf<NullishProps>().toEqualTypeOf<ExpectedNullishProps>();

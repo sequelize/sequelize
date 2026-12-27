@@ -2187,9 +2187,11 @@ export interface NormalizedVirtualOptions {
  *   active: {
  *     type: new DataTypes.VIRTUAL(DataTypes.BOOLEAN, ['createdAt']),
  *     get() {
- *       const createdAt = this.get('createdAt') as Date;
+ *       const createdAt = this.get('createdAt') as Date | undefined;
  *
- *       return createdAt.getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000;
+ *       return (
+ *         createdAt !== undefined && createdAt.getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+ *       );
  *     },
  *   },
  * });

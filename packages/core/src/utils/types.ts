@@ -12,7 +12,7 @@ export type DeepWriteable<T> = {
 
 /**
  * Returns all shallow properties that accept `undefined` or `null`.
- * Does not include Optional properties, only `undefined` or `null`.
+ * Includes optional properties, unless `exactOptionalPropertyTypes` is enabled.
  *
  * @example
  * ```ts #nullish-properties-of
@@ -20,12 +20,12 @@ export type DeepWriteable<T> = {
  *   id: number | undefined;
  *   createdAt: string | undefined;
  *   firstName: string | null; // nullable properties are included
- *   lastName?: string; // optional properties are not included.
+ *   lastName?: string; // optional properties are included
  * }>;
  *
  * // is equal to
  *
- * type ExpectedNullishProps = 'id' | 'createdAt' | 'firstName';
+ * type ExpectedNullishProps = 'id' | 'createdAt' | 'firstName' | 'lastName';
  * ```
  */
 export type NullishPropertiesOf<T> = {
