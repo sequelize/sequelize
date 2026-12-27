@@ -5,8 +5,17 @@ import type {
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
-import { Attribute, HasMany, NotNull } from '@sequelize/core/decorators-legacy';
+import { Attribute, HasMany, HasOne, NotNull } from '@sequelize/core/decorators-legacy';
 import { sequelize } from '../../support';
+
+export class Profile extends Model<InferAttributes<Profile>, InferCreationAttributes<Profile>> {
+  declare id: CreationOptional<number>;
+  declare userId: CreationOptional<number>;
+}
+
+export class Project extends Model<InferAttributes<Project>, InferCreationAttributes<Project>> {
+  declare id: CreationOptional<number>;
+}
 
 export class Task extends Model<InferAttributes<Task>, InferCreationAttributes<Task>> {
   declare id: CreationOptional<number>;
@@ -25,10 +34,15 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   @NotNull
   declare username: string;
 
+  declare password: CreationOptional<string | null>;
+
+  @HasOne(() => Profile, 'userId')
+  declare profile?: NonAttribute<Profile>;
+
   @HasMany(() => Task, 'userId')
   declare tasks?: NonAttribute<Task[]>;
 }
 
-sequelize.addModels([User, Task]);
+sequelize.addModels([Profile, Project, Task, User]);
 
 export { sequelize } from '../../support';
