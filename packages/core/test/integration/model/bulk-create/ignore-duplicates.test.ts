@@ -103,6 +103,26 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     return { Booking, Email, Phone, Reading, Tag, User, Weight };
   });
 
+  it('saves included instances under their own parent if the database skipped no record', async () => {
+    const { Email, User } = vars;
+
+    await User.bulkCreate(
+      [
+        { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
+        { name: 'Bob', emails: [{ address: 'bob@example.com' }] },
+      ],
+      { ignoreDuplicates: true, include: ['emails'] },
+    );
+
+    const alice = await User.findOne({ where: { name: 'Alice' }, rejectOnEmpty: true });
+    const bob = await User.findOne({ where: { name: 'Bob' }, rejectOnEmpty: true });
+    const emails = await Email.findAll({ order: ['address'] });
+    expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
+      ['alice@example.com', alice.id],
+      ['bob@example.com', bob.id],
+    ]);
+  });
+
   if (!returnValues) {
     it('does not set generated primary keys if the database skipped a record', async () => {
       const { User } = vars;
@@ -126,6 +146,27 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       const alice = await User.findOne({ where: { name: 'Alice' }, rejectOnEmpty: true });
       const bob = await User.findOne({ where: { name: 'Bob' }, rejectOnEmpty: true });
       expect(users.map(user => user.id)).to.deep.equal([alice.id, bob.id]);
+    });
+
+    it('does not save included instances under a different parent if the database skipped a record', async () => {
+      const { Email, User } = vars;
+      await User.create({ name: 'Bob' });
+
+      await User.bulkCreate(
+        [
+          { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
+          { name: 'Bob', emails: [{ address: 'bob@example.com' }] },
+          { name: 'Carol', emails: [{ address: 'carol@example.com' }] },
+        ],
+        { ignoreDuplicates: true, include: ['emails'] },
+      );
+
+      const emails = await Email.findAll({ order: ['address'] });
+      expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
+        ['alice@example.com', null],
+        ['bob@example.com', null],
+        ['carol@example.com', null],
+      ]);
     });
 
     return;
