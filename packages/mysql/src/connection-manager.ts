@@ -93,7 +93,7 @@ export class MySqlConnectionManager extends AbstractConnectionManager<
     this.#lib = this.dialect.options.mysql2Module ?? MySql2;
   }
 
-  #typecast(field: MySql2.TypeCastField, next: () => void): unknown {
+  #typecast(field: MySql2.TypeCastField, next: () => unknown): unknown {
     const dataParser = this.dialect.getParserForDatabaseDataType(field.type);
     if (dataParser) {
       const value = dataParser(field);
@@ -103,7 +103,11 @@ export class MySqlConnectionManager extends AbstractConnectionManager<
       }
     }
 
-    return next();
+    const value = next();
+
+    return field.type === 'LONGLONG' && value !== null
+      ? String(BigInt(value as number | string))
+      : value;
   }
 
   /**
