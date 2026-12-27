@@ -411,6 +411,18 @@ describe('Model#reload', () => {
         declare owner?: NonAttribute<User | null>;
 
         declare ownerId: number | null;
+
+        @HasMany(() => Owner, 'venueId')
+        declare owners?: NonAttribute<Owner[]>;
+      }
+
+      class Owner extends Model<InferAttributes<Owner>, InferCreationAttributes<Owner>> {
+        declare id: CreationOptional<number>;
+
+        @Attribute(DataTypes.STRING)
+        declare city: string | null;
+
+        declare venueId: number | null;
       }
 
       class Node extends Model<InferAttributes<Node>, InferCreationAttributes<Node>> {
@@ -422,12 +434,28 @@ describe('Model#reload', () => {
         declare parent?: NonAttribute<Node | null>;
 
         declare parentId: number | null;
+
+        @Attribute(DataTypes.STRING)
+        declare groupName: string | null;
       }
 
-      sequelize.addModels([User, Post, Comment, Venue, Node]);
+      sequelize.addModels([User, Post, Comment, Venue, Owner, Node]);
       await sequelize.sync({ force: true });
 
-      return { User, Post, Comment, Venue, Node };
+      Venue.addScope('ownersOfCity', {
+        include: [{ association: 'owners', on: { city: { [Op.col]: 'Venue.city' } } }],
+      });
+      Venue.addScope('ownersOfTrimmedCity', {
+        include: [{ association: 'owners', on: { city: sql.fn('trim', sql.col('Venue.city')) } }],
+      });
+      Node.addScope('withPeers', {
+        // the decorators rename this self-referencing class, so its model name is not "Node"
+        include: [
+          { association: 'children', on: { groupName: sql.col(`${Node.name}.groupName`) } },
+        ],
+      });
+
+      return { User, Post, Comment, Venue, Owner, Node };
     });
 
     beforeEach(async () => {
@@ -442,6 +470,9 @@ describe('Model#reload', () => {
       ['Op.col', { city: { [Op.col]: 'posts.city' } }],
       ['sql.fn', { city: sql.fn('trim', sql.col('posts.city')) }],
       ['an association path', { city: sql.attribute('$posts.city$') }],
+      ['a "$a.b$" key', { '$posts.city$': sql.col('posts->venue.city') }],
+      ['a sql template', { city: sql`${sql.col('posts.city')}` }],
+      ['sql.where', sql.where(sql.col('posts->venue.city'), Op.eq, sql.col('posts.city'))],
     ] as const) {
       it(`resolves the include alias in a nested "on" using ${name}`, async () => {
         const user = await vars.User.findOne({
@@ -552,11 +583,14 @@ describe('Model#reload', () => {
         ],
         rejectOnEmpty: true,
       });
-      const loadedVenue = user.posts![0].venue!;
+      const loadedPost = user.posts![0];
+      const loadedVenue = loadedPost.venue!;
 
       await loadedVenue.reload();
+      await loadedPost.reload();
 
       expect(loadedVenue.city).to.equal('Utrecht');
+      expect(loadedPost.venue?.city).to.equal('Utrecht');
     });
 
     it('can reload when a nested include has the same alias as the instance', async () => {
@@ -586,21 +620,81 @@ describe('Model#reload', () => {
       ],
       [
         'a subquery composed of fragments',
-        (id: number) =>
-          sql`(${sql`SELECT MIN(${sql.identifier('city')})`} FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')} WHERE ${sql.col('posts.id')} <> ${id})`,
+        () =>
+          sql`(${sql`SELECT MIN(${sql.identifier('city')})`} FROM ${sql.identifier(vars.Post.table.tableName)} ${sql.identifier('posts')} WHERE ${sql.col('posts.city')} <> ${'Utrecht'})`,
       ],
     ] as const) {
       it(`does not rewrite references to a table named like the alias in ${name}`, async () => {
-        const user = await vars.User.findOne({ include: ['posts'], rejectOnEmpty: true });
+        // "Gouda" is the city of another post: only the subquery's own table can yield it
+        await vars.Post.create({ city: 'Gouda' });
+
+        const user = await vars.User.findOne({
+          include: [
+            {
+              association: 'posts',
+              include: [
+                {
+                  association: 'venue',
+                  on: { city: sql.col('posts.city') },
+                  attributes: ['id', [subQuery(), 'city']],
+                },
+              ],
+            },
+          ],
+          rejectOnEmpty: true,
+        });
         const post = user.posts![0];
 
-        await vars.Post.create({ city: 'Gouda' });
-        await post.reload({ attributes: ['id', [subQuery(post.id), 'city']] });
+        await post.reload();
 
-        // "Gouda" belongs to another post: only the subquery's own table can yield it
-        expect(post.city).to.equal('Gouda');
+        expect(post.venue?.city).to.equal('Gouda');
       });
     }
+
+    for (const scope of ['ownersOfCity', 'ownersOfTrimmedCity'] as const) {
+      it(`resolves the alias in an include added by the scope "${scope}" one level deeper`, async () => {
+        const venue = await vars.Venue.findOne({ rejectOnEmpty: true });
+        await vars.Post.update({ venueId: venue.id }, { where: {} });
+        await vars.Owner.create({ city: 'Utrecht' });
+        await vars.Owner.create({ city: 'Gouda' });
+
+        const user = await vars.User.findOne({
+          include: [
+            {
+              association: 'posts',
+              include: [{ model: vars.Venue.withScope(scope), as: 'venue' }],
+            },
+          ],
+          rejectOnEmpty: true,
+        });
+        const post = user.posts![0];
+
+        await vars.Venue.update({ city: 'Gouda' }, { where: { id: venue.id } });
+        await post.reload();
+        await post.reload();
+
+        expect(post.venue?.owners?.map(owner => owner.city)).to.deep.equal(['Gouda']);
+      });
+    }
+
+    it('resolves the alias in an include added by a scope to a self-join', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create({ groupName: 'b' });
+      await Node.create({ parentId: root.id, groupName: 'a' });
+      await Node.create({ groupName: 'a' });
+
+      const loaded = await Node.findByPk(root.id, {
+        include: [{ model: Node.withScope('withPeers'), as: 'children' }],
+        rejectOnEmpty: true,
+      });
+      const loadedChild = loaded.children![0];
+
+      await loadedChild.reload();
+      await loadedChild.reload();
+
+      expect(loadedChild.children?.map(node => node.groupName)).to.deep.equal(['a', 'a']);
+    });
 
     it('does not rewrite references to an include added while reloading', async () => {
       const { Node } = vars;
