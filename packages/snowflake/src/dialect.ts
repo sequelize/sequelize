@@ -142,6 +142,7 @@ export class SnowflakeDialect extends AbstractDialect<
       COLLATE_BINARY: true,
     },
     REGEXP: true,
+    doubleSlashComments: true,
     globalTimeZoneConfig: true,
     dropTable: {
       cascade: true,
@@ -194,6 +195,17 @@ export class SnowflakeDialect extends AbstractDialect<
 
   createBindCollector() {
     return createUnspecifiedOrderedBindCollector();
+  }
+
+  escapeString(value: string): string {
+    // Snowflake treats the backslash as an escape character in single-quoted string constants, so it needs to be escaped
+    value = value.replaceAll('\\', '\\\\').replaceAll("'", "''");
+
+    return `'${value}'`;
+  }
+
+  canBackslashEscape() {
+    return true;
   }
 
   getDefaultSchema(): string {

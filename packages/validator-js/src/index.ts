@@ -7,7 +7,7 @@ import type {
   OptionalParameterizedPropertyDecorator,
   RequiredParameterizedPropertyDecorator,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/decorators/legacy/decorator-utils.js';
-import upperFirst from 'lodash/upperFirst.js';
+import { upperFirst } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 
 type ValidateKeys = Extract<keyof ColumnValidateOptions, string>;
 

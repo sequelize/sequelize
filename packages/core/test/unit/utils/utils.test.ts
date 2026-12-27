@@ -1,4 +1,4 @@
-import { DataTypes, sql } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { toDefaultValue } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { mapFinderOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/format.js';
 import {
@@ -7,10 +7,14 @@ import {
   flattenObjectDeep,
   merge,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import {
+  camelize,
+  lowerFirst,
   pluralize,
   singularize,
   underscoredIf,
+  upperFirst,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { expect } from 'chai';
 import { allowDeprecationsInSuite, sequelize } from '../../support';
@@ -18,6 +22,41 @@ import { allowDeprecationsInSuite, sequelize } from '../../support';
 const dialect = sequelize.dialect;
 
 describe('Utils', () => {
+  describe('upperFirst & lowerFirst', () => {
+    for (const [lower, upper] of [
+      ['belongsTo', 'BelongsTo'],
+      ['éclair', 'Éclair'],
+      ['𐐨x', '𐐀x'],
+      ['_a', '_a'],
+      ['', ''],
+    ]) {
+      it(`converts between ${JSON.stringify(lower)} and ${JSON.stringify(upper)}`, () => {
+        expect(upperFirst(lower)).to.equal(upper);
+        expect(lowerFirst(upper)).to.equal(lower);
+      });
+    }
+  });
+
+  describe('isWhereEmpty', () => {
+    it('returns true for plain objects and arrays without conditions', () => {
+      for (const where of [{}, Object.create(null), []]) {
+        expect(isWhereEmpty(where)).to.equal(true);
+      }
+    });
+
+    it('returns false for conditions', () => {
+      for (const where of [{ a: 1 }, { [Op.or]: [] }, [{ a: 1 }], sql`1 = 1`]) {
+        expect(isWhereEmpty(where)).to.equal(false);
+      }
+    });
+
+    it('returns false for a Map or Set with entries, so they are not mistaken for an empty where', () => {
+      for (const where of [new Map([['a', 1]]), new Set([1])]) {
+        expect(isWhereEmpty(where)).to.equal(false);
+      }
+    });
+  });
+
   describe('underscore', () => {
     describe('underscoredIf', () => {
       it('is defined', () => {
@@ -31,6 +70,19 @@ describe('Utils', () => {
       it("doesn't underscore if second param is false", () => {
         expect(underscoredIf('fooBar', false)).to.equal('fooBar');
       });
+    });
+  });
+
+  describe('camelize', () => {
+    it('returns lower camel case', () => {
+      expect(camelize('foo_bar')).to.equal('fooBar');
+      expect(camelize('Foo-Bar')).to.equal('fooBar');
+    });
+
+    it('does not throw on a trailing separator', () => {
+      expect(camelize('id_')).to.equal('id');
+      expect(camelize('foo_bar-')).to.equal('fooBar');
+      expect(camelize('foo__bar_')).to.equal('fooBar');
     });
   });
 
@@ -95,6 +147,33 @@ describe('Utils', () => {
 
         cloneDeep(arr);
       }).to.not.throw();
+    });
+
+    it('should return functions by reference', () => {
+      function fn() {}
+
+      expect(cloneDeep(fn)).to.equal(fn);
+      expect(cloneDeep({ fn }).fn).to.equal(fn);
+    });
+
+    it('should return functions by reference if their clone method returns undefined', () => {
+      function fn() {}
+
+      fn.clone = function clone() {};
+
+      expect(cloneDeep(fn)).to.equal(fn);
+    });
+
+    it('should use the clone method of functions', () => {
+      function fn() {}
+
+      function clonedFn() {}
+
+      fn.clone = function clone() {
+        return clonedFn;
+      };
+
+      expect(cloneDeep(fn)).to.equal(clonedFn);
     });
   });
 

@@ -1,5 +1,4 @@
-import { isNotNullish } from '@sequelize/utils';
-import isEmpty from 'lodash/isEmpty';
+import { isAnyObject, isNotNullish } from '@sequelize/utils';
 import assert from 'node:assert';
 import type { ConstraintChecking } from '../deferrable';
 import { Deferrable } from '../deferrable';
@@ -50,6 +49,28 @@ import type {
   ShowConstraintsOptions,
   StartTransactionOptions,
 } from './query-interface.types';
+
+const BULK_DELETE_OPTIONS: Record<keyof QiBulkDeleteOptions, true> = {
+  [COMPLETES_TRANSACTION]: true,
+  benchmark: true,
+  bind: true,
+  connection: true,
+  fieldMap: true,
+  instance: true,
+  limit: true,
+  logQueryParameters: true,
+  logging: true,
+  mapToModel: true,
+  nest: true,
+  offset: true,
+  plain: true,
+  replacements: true,
+  retry: true,
+  supportsSearchPath: true,
+  transaction: true,
+  useMaster: true,
+  where: true,
+};
 
 export type WithoutForeignKeyChecksCallback<T> = (connection: AbstractConnection) => Promise<T>;
 
@@ -401,7 +422,7 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
        * it will not throw an error like built-ins do (e.g. DESCRIBE on MySql).
        */
-      if (isEmpty(data)) {
+      if (Object.keys(data).length === 0) {
         throw new Error(
           `No description found for table ${table.tableName}${table.schema ? ` in schema ${table.schema}` : ''}. Check the table name and schema; remember, they _are_ case sensitive.`,
         );
@@ -940,12 +961,31 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
   }
 
   /**
-   * Deletes records from a table
+   * Deletes records from a table.
+   * All records are deleted if the `where` option is not specified.
    *
    * @param tableOrModel
    * @param options
    */
   async bulkDelete(tableOrModel: TableOrModel, options?: QiBulkDeleteOptions): Promise<number> {
+    if (arguments.length > 2 || (options !== undefined && !isAnyObject(options))) {
+      throw new TypeError(
+        'QueryInterface#bulkDelete expects a table and an options object. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).',
+      );
+    }
+
+    if (options && !options.where) {
+      const unknownOptions = Reflect.ownKeys(options).filter(
+        key => !Object.hasOwn(BULK_DELETE_OPTIONS, key),
+      );
+
+      if (unknownOptions.length > 0) {
+        throw new TypeError(
+          `QueryInterface#bulkDelete received unknown options without a "where" option: ${unknownOptions.map(String).join(', ')}. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).`,
+        );
+      }
+    }
+
     const bulkDeleteOptions = { ...options };
     const sql = this.queryGenerator.bulkDeleteQuery(tableOrModel, bulkDeleteOptions);
     // unlike bind, replacements are handled by QueryGenerator, not QueryRaw

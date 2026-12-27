@@ -11,8 +11,6 @@ import {
   ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import forOwn from 'lodash/forOwn';
-import zipObject from 'lodash/zipObject';
 import { Request, TYPES } from 'tedious';
 import { ASYNC_QUEUE } from './_internal/symbols.js';
 
@@ -104,7 +102,7 @@ export class MsSqlQuery extends AbstractQuery {
             );
           }
         } else {
-          forOwn(parameters, (parameter, parameterName) => {
+          for (const [parameterName, parameter] of Object.entries(parameters)) {
             const paramType = this.getSQLTypeFromJsType(parameter, TYPES);
             request.addParameter(
               parameterName,
@@ -112,7 +110,7 @@ export class MsSqlQuery extends AbstractQuery {
               paramType.value,
               paramType.typeOptions,
             );
-          });
+          }
         }
       }
 
@@ -305,14 +303,14 @@ export class MsSqlQuery extends AbstractQuery {
       if (match[3]) {
         const values = match[3].split(',').map(part => part.trim());
         if (uniqueKey) {
-          fields = zipObject(uniqueKey.fields, values);
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[match[1]] = match[3];
         }
       }
 
       const errors = [];
-      forOwn(fields, (value, field) => {
+      for (const [field, value] of Object.entries(fields)) {
         errors.push(
           new ValidationErrorItem(
             this.getUniqueConstraintErrorMessage(field),
@@ -323,7 +321,7 @@ export class MsSqlQuery extends AbstractQuery {
             'not_unique',
           ),
         );
-      });
+      }
 
       const uniqueConstraintError = new UniqueConstraintError({
         message,
