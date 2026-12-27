@@ -3,7 +3,7 @@
 const chai = require('chai');
 
 const expect = chai.expect;
-const { DataTypes, Op } = require('@sequelize/core');
+const { col, DataTypes, fn, Op } = require('@sequelize/core');
 const Support = require('../support');
 const sinon = require('sinon');
 
@@ -352,6 +352,15 @@ describe('Model.count', () => {
       });
 
       expect(count).to.be.eql(3);
+
+      const filteredCount = await this.User.count({
+        attributes: ['age'],
+        where: { age: { [Op.gt]: 10 } },
+        group: ['age'],
+        countGroupedRows: true,
+      });
+
+      expect(filteredCount).to.equal(2);
     });
   });
 
@@ -368,10 +377,91 @@ describe('Model.count', () => {
         await User.create({ username: 'foo' }, { transaction: t });
         const count1 = await User.count();
         const count2 = await User.count({ transaction: t });
+        const count3 = await User.count({
+          attributes: ['username'],
+          group: ['username'],
+          countGroupedRows: true,
+          transaction: t,
+        });
         expect(count1).to.equal(0);
         expect(count2).to.equal(1);
+        expect(count3).to.equal(1);
         await t.rollback();
       });
     }
+  });
+
+  describe('minifyAliases', () => {
+    const { maxTableAliasLength } = Support.sequelize.dialect.supports;
+    const longAlias = 'a'.repeat(Math.min(maxTableAliasLength, 256));
+    const ownerAlias = `${longAlias}1`;
+    const reviewerAlias = `${longAlias}2`;
+    const include = [
+      { association: ownerAlias, required: true },
+      { association: reviewerAlias, required: true },
+    ];
+
+    beforeEach(async function () {
+      this.minifiedSequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
+      this.User = this.minifiedSequelize.define(
+        'User',
+        {
+          firstName: { type: DataTypes.STRING, columnName: 'first_name' },
+          team: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      this.Project = this.minifiedSequelize.define('Project', {}, { timestamps: false });
+      this.Project.belongsTo(this.User, { as: ownerAlias, foreignKey: 'ownerId' });
+      this.Project.belongsTo(this.User, { as: reviewerAlias, foreignKey: 'reviewerId' });
+
+      await this.minifiedSequelize.sync({ force: true });
+
+      await this.User.bulkCreate([
+        { firstName: 'bob', team: 'a' },
+        { firstName: 'ann', team: 'a' },
+        { firstName: 'eve', team: 'b' },
+      ]);
+      const bob = await this.User.findOne({
+        where: { firstName: 'bob' },
+        rejectOnEmpty: true,
+      });
+      await this.Project.bulkCreate([{ ownerId: bob.id, reviewerId: bob.id }, { ownerId: null }]);
+    });
+
+    it('supports includes whose aliases only differ after the maximum length', async function () {
+      const count = await this.Project.count({ include });
+
+      expect(count).to.equal(1);
+    });
+
+    it('supports findAndCountAll with aliases that only differ after the maximum length', async function () {
+      const { count, rows } = await this.Project.findAndCountAll({ include, limit: 1 });
+
+      expect(count).to.equal(1);
+      expect(rows[0][reviewerAlias].firstName).to.equal('bob');
+    });
+
+    it('returns the original names when using group', async function () {
+      const counts = await this.User.count({
+        attributes: ['team'],
+        group: ['team'],
+      });
+
+      expect(counts).to.have.deep.members([
+        { team: 'a', count: 2 },
+        { team: 'b', count: 1 },
+      ]);
+    });
+
+    it('counts grouped rows by the column when an alias has the same name', async function () {
+      const count = await this.User.count({
+        attributes: [[fn('SIGN', col('id')), 'id']],
+        group: ['id'],
+        countGroupedRows: true,
+      });
+
+      expect(count).to.equal(3);
+    });
   });
 });

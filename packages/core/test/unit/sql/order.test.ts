@@ -221,7 +221,6 @@ describe('QueryGenerator#selectQuery with "order"', () => {
         Subtask.table,
         {
           model: Subtask,
-          // @ts-expect-error -- no access to attribute typing, as models are defined using sequelize.define
           attributes: ['id', 'name', 'createdAt'],
           include: _validateIncludedElements({
             include: [
@@ -335,6 +334,40 @@ describe('QueryGenerator#selectQuery with "order"', () => {
     );
   });
 
+  it('supports "order" without a model', () => {
+    expectsql(
+      queryGenerator.selectQuery('myTable', {
+        order: ['id', ['id', 'DESC'], 'myTable.id', ['myTable.id', 'DESC']],
+      }),
+      {
+        default:
+          'SELECT * FROM [myTable] ORDER BY [id], [id] DESC, [myTable].[id], [myTable].[id] DESC;',
+      },
+    );
+  });
+
+  it('treats strings as identifiers, even if they look like a direction', () => {
+    const { Subtask } = vars;
+
+    expectsql(queryGenerator.selectQuery('myTable', { order: ['id', 'DESC', 'id DESC'] }), {
+      default: 'SELECT * FROM [myTable] ORDER BY [id], [DESC], [id DESC];',
+    });
+
+    expectsql(
+      queryGenerator.selectQuery(
+        Subtask.table,
+        { model: Subtask, order: ['id', 'DESC', 'id DESC'] },
+        Subtask,
+      ),
+      {
+        default:
+          'SELECT * FROM [subtask] AS [Subtask] ORDER BY [Subtask].[id], [Subtask].[DESC], [Subtask].[id DESC];',
+        oracle:
+          'SELECT * FROM "subtask" "Subtask" ORDER BY "Subtask"."id", "Subtask"."DESC", "Subtask"."id DESC";',
+      },
+    );
+  });
+
   it('supports random ordering', () => {
     const { Subtask } = vars;
 
@@ -343,7 +376,6 @@ describe('QueryGenerator#selectQuery with "order"', () => {
         Subtask.table,
         {
           model: Subtask,
-          // @ts-expect-error -- no access to attribute typing, as models are defined using sequelize.define
           attributes: ['id', 'name'],
           order: [sql.random],
         },

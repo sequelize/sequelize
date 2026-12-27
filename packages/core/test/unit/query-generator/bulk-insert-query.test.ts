@@ -56,6 +56,49 @@ describe('QueryGenerator#bulkInsertQuery', () => {
     });
   });
 
+  it('escapes the values of auto-increment attributes', () => {
+    const { User } = vars;
+
+    expectsql(
+      () =>
+        queryGenerator.bulkInsertQuery(
+          User.table,
+          [
+            { id: 5, firstName: 'a' },
+            { id: null, firstName: 'b' },
+          ],
+          {},
+          User.getAttributes(),
+        ),
+      {
+        default: `INSERT INTO [Users] ([id],[firstName]) VALUES (5,'a'),(NULL,'b');`,
+        'postgres db2': `INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b');`,
+        ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b'))`,
+        mssql: `SET IDENTITY_INSERT [Users] ON; INSERT INTO [Users] ([id],[firstName]) VALUES (5,N'a'),(NULL,N'b'); SET IDENTITY_INSERT [Users] OFF;`,
+        oracle: new Error(
+          'For an auto-increment column either all row must be null or non-null, a mix of null and non-null is not allowed!',
+        ),
+      },
+    );
+  });
+
+  it('does not inline invalid values of auto-increment attributes', () => {
+    const { User } = vars;
+
+    expectsql(
+      () =>
+        queryGenerator.bulkInsertQuery(
+          User.table,
+          [{ id: '1),(DEFAULT', firstName: 'a' }],
+          {},
+          User.getAttributes(),
+        ),
+      {
+        default: new Error(`'1),(DEFAULT' is not a valid integer`),
+      },
+    );
+  });
+
   it('inserts the default value of auto-increment attributes set to null', () => {
     const { AutoIncrementModel } = vars;
 

@@ -1,5 +1,7 @@
 import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
+import assert from 'node:assert';
+import sinon from 'sinon';
 import { allowDeprecationsInSuite, expectsql, sequelize } from '../../support';
 import { testDataTypeSql } from './_utils';
 
@@ -173,5 +175,73 @@ describe('DataTypes.ARRAY', () => {
         );
       });
     }
+  });
+
+  // Regression tests for https://github.com/sequelize/sequelize/issues/15860
+  describe('usage context', () => {
+    if (!dialect.supports.dataTypes.ARRAY) {
+      return;
+    }
+
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    it('attaches a copy of its element type, not the instance it shares with the ARRAY it was copied from', () => {
+      const User = sequelize.define('User', {});
+      const usageContext = { model: User, attributeName: 'tags', sequelize };
+
+      const source = sequelize.normalizeDataType(
+        DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.STRING)),
+      );
+      assert(source instanceof DataTypes.ARRAY);
+
+      const copy = source.withUsageContext(usageContext);
+
+      let sourceType: unknown = source;
+      let copyType: unknown = copy;
+      while (sourceType instanceof DataTypes.ABSTRACT && copyType instanceof DataTypes.ABSTRACT) {
+        expect(copyType).not.to.eq(sourceType);
+        expect(copyType.usageContext).to.deep.eq(usageContext);
+        expect(sourceType.usageContext).to.eq(undefined);
+
+        sourceType = sourceType instanceof DataTypes.ARRAY ? sourceType.options.type : null;
+        copyType = copyType instanceof DataTypes.ARRAY ? copyType.options.type : null;
+      }
+
+      // the copies of the element types still belong to the dialect
+      expectsql(copy.escape([['a']]), {
+        postgres: `ARRAY[ARRAY['a']::VARCHAR(255)[]]::VARCHAR(255)[][]`,
+      });
+    });
+
+    it('can be used by more than one model', () => {
+      const type = DataTypes.ARRAY(DataTypes.STRING);
+
+      const User = sequelize.define('User', { tags: type });
+      const Project = sequelize.define('Project', { tags: type });
+
+      for (const model of [User, Project]) {
+        const attributeType = model.modelDefinition.attributes.getOrThrow('tags').type;
+        assert(attributeType instanceof DataTypes.ARRAY);
+        assert(attributeType.options.type instanceof DataTypes.STRING);
+
+        expect(attributeType.usageContext).to.have.property('model', model);
+        expect(attributeType.options.type.usageContext).to.have.property('model', model);
+      }
+    });
+
+    it('can be used by more than one column', async () => {
+      const stub = sinon.stub(sequelize, 'queryRaw');
+      const type = DataTypes.ARRAY(DataTypes.STRING);
+
+      await sequelize.queryInterface.addColumn('users', 'tags', type);
+      await sequelize.queryInterface.addColumn('projects', 'tags', type);
+
+      expect(stub.callCount).to.eq(2);
+      expectsql(stub.getCall(1).args[0], {
+        postgres: 'ALTER TABLE "projects" ADD COLUMN "tags" VARCHAR(255)[];',
+      });
+    });
   });
 });
