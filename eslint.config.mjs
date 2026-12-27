@@ -334,6 +334,13 @@ export default [
     },
   },
   {
+    files: ['docs/**/_category_.json'],
+    rules: {
+      // Docusaurus requires this file name
+      'unicorn/filename-case': 'off',
+    },
+  },
+  {
     files: ['sscce.ts'],
     rules: {
       'no-console': 'off',
