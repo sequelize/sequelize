@@ -268,6 +268,39 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     expect(weights.map(({ id }) => id)).to.deep.equal([null, null]);
   });
 
+  it('sets the primary key of the first of two equal instances if a unique value is null', async () => {
+    const { Weight } = vars;
+
+    const weights = await Weight.bulkCreate([{ name: 'a' }, { name: 'a', value: null }], {
+      ignoreDuplicates: true,
+    });
+
+    const a = await Weight.findOne({ where: { name: 'a' }, rejectOnEmpty: true });
+    expect(weights.map(({ id }) => id)).to.deep.equal([a.id, null]);
+  });
+
+  it('does not choose between two instances if a unique index is not in the model', async () => {
+    const Badge = sequelize.define('Badge', {
+      code: DataTypes.STRING,
+      owner: { type: DataTypes.STRING, unique: true },
+    });
+    await Badge.sync({ force: true });
+    await sequelize.queryInterface.addIndex(Badge.table, { fields: ['code'], unique: true });
+    await Badge.create({ code: '1', owner: 'Alice' });
+
+    const badges = await Badge.bulkCreate(
+      [
+        { code: '1', owner: 'Bob' },
+        { code: '2', owner: 'Bob' },
+      ],
+      { ignoreDuplicates: true },
+    );
+
+    const bob = await Badge.findOne({ where: { owner: 'Bob' }, rejectOnEmpty: true });
+    expect(bob.get('code')).to.equal('2');
+    expect(badges.map(badge => badge.get('id'))).to.deep.equal([null, null]);
+  });
+
   it('finds a UUID that the database returns in lowercase', async () => {
     const { Reading } = vars;
     const sensors = [
@@ -286,6 +319,27 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
   });
 
   if (sequelize.dialect.name === 'sqlite3') {
+    it('does not choose between two instances if the database skipped a null value', async () => {
+      const Member = sequelize.define('Member', {
+        name: { type: DataTypes.STRING, unique: true },
+        score: { type: DataTypes.FLOAT, allowNull: false },
+      });
+      await Member.sync({ force: true });
+
+      const members = await Member.bulkCreate(
+        [
+          { name: 'Alice', score: null },
+          { name: 'Alice', score: 1 },
+          { name: 'Bob', score: 2 },
+        ],
+        { ignoreDuplicates: true },
+      );
+
+      const bob = await Member.findOne({ where: { name: 'Bob' }, rejectOnEmpty: true });
+      expect(await Member.count()).to.equal(2);
+      expect(members.map(member => member.get('id'))).to.deep.equal([null, null, bob.get('id')]);
+    });
+
     it('does not mix up UUIDs that are only different in case', async () => {
       const { Reading } = vars;
       const sensor = '4b2a1c1e-0f0e-4d8b-9d5c-1a2b3c4d5e01';
@@ -301,6 +355,48 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
   }
 
   if (sequelize.dialect.name === 'postgres') {
+    it('does not choose between two instances if a generated primary key exists already', async () => {
+      const Ticket = sequelize.define('Ticket', {
+        code: { type: DataTypes.STRING, unique: true },
+        seat: DataTypes.STRING,
+      });
+      await Ticket.sync({ force: true });
+      await Ticket.create({ id: 1, code: 'a', seat: '1' });
+
+      const tickets = await Ticket.bulkCreate(
+        [
+          { code: 'b', seat: '1' },
+          { code: 'b', seat: '2' },
+        ],
+        { ignoreDuplicates: true },
+      );
+
+      const b = await Ticket.findOne({ where: { code: 'b' }, rejectOnEmpty: true });
+      expect(b.get('seat')).to.equal('2');
+      expect(tickets.map(ticket => ticket.get('id'))).to.deep.equal([null, null]);
+    });
+
+    it('does not compare an autoIncrement value that the database can generate', async () => {
+      const Invoice = sequelize.define('Invoice', {
+        id: {
+          type: DataTypes.UUID,
+          primaryKey: true,
+          defaultValue: sql.fn('gen_random_uuid'),
+        },
+        note: DataTypes.STRING,
+        number: { type: DataTypes.INTEGER, autoIncrement: true, unique: true },
+      });
+      await Invoice.sync({ force: true });
+
+      const invoices = await Invoice.bulkCreate([{ note: 'a' }, { note: 'b', number: 1 }], {
+        ignoreDuplicates: true,
+      });
+
+      const a = await Invoice.findOne({ rejectOnEmpty: true });
+      expect(a.get('note')).to.equal('a');
+      expect(invoices.map(invoice => invoice.get('id'))).to.not.include(a.get('id'));
+    });
+
     it('does not compare dates that the database rounds', async () => {
       const { Reading } = vars;
 

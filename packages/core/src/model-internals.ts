@@ -1,7 +1,8 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import isEqual from 'lodash/isEqual';
 import NodeUtil from 'node:util';
-import type { AbstractDataType } from './abstract-dialect/data-types.js';
 import {
+  AbstractDataType,
   BOOLEAN,
   BaseIntegerDataType,
   CHAR,
@@ -407,6 +408,40 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
       .filter(index => index.unique)
       .map(index => (index.where ? null : getIndexColumnNames(index)) ?? []),
   ].filter(key => !key.some(isGenerated));
+  const isUuidLowercased = model.sequelize.dialect.name === 'postgres';
+
+  function isKnown(record: any, column: string): boolean {
+    const value = record[column];
+    if (value == null) {
+      return !primaryKey.includes(column) && !columns.get(column)!.autoIncrement;
+    }
+
+    return isReturnedUnchanged(columns.get(column)!.type)
+      ? typeof value !== 'object' || value instanceof Date
+      : !(value instanceof BaseSqlExpression);
+  }
+
+  function getText(values: any, column: string, isRow: boolean): string | undefined {
+    const { type } = columns.get(column)!;
+    const isParsed = isRow && values[column] != null && type instanceof AbstractDataType;
+    const value = isParsed ? type.parseDatabaseValue(values[column]) : values[column];
+    if (value == null) {
+      return undefined;
+    }
+
+    if (!isReturnedUnchanged(type)) {
+      return 'not null';
+    }
+
+    if (value instanceof Date) {
+      return String(value.getTime());
+    }
+
+    const text = String(value);
+
+    return isUuidLowercased && type instanceof UUID ? text.toLowerCase() : text;
+  }
+
   const comparableKeys = uniqueKeys.filter(
     key =>
       key.length > 0 &&
@@ -414,35 +449,15 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
         column =>
           isReturnedUnchanged(columns.get(column)?.type) &&
           rows.every(row => Object.hasOwn(row, column)) &&
-          records.every(({ [column]: value }) => {
-            if (value == null) {
-              return !primaryKey.includes(column);
-            }
-
-            return typeof value !== 'object' || value instanceof Date;
-          }),
+          records.every(record => isKnown(record, column)),
       ),
   );
-  const isUuidLowercased = model.sequelize.dialect.name === 'postgres';
 
   function getKeyTexts(values: any, isRow: boolean): Array<string | undefined> {
     return comparableKeys.map((key, i) => {
-      const keyValues = key.map(column => {
-        const type = columns.get(column)!.type as AbstractDataType<any>;
-        const value =
-          isRow && values[column] != null
-            ? type.parseDatabaseValue(values[column])
-            : values[column];
-        if (value instanceof Date) {
-          return value.getTime();
-        }
+      const texts = key.map(column => getText(values, column, isRow));
 
-        return isUuidLowercased && type instanceof UUID ? value?.toLowerCase() : value;
-      });
-
-      return keyValues.some(value => value == null)
-        ? undefined
-        : JSON.stringify([i, ...keyValues.map(String)]);
+      return texts.includes(undefined) ? undefined : JSON.stringify([i, ...texts]);
     });
   }
 
@@ -453,24 +468,47 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
     }
   }
 
-  const alignedRows: any[] = [];
-  const firstMatches = new Map<any, { i: number; isComplete: boolean }>();
+  const matchesByRow = new Map<any, Array<{ i: number; record: any; isComplete: boolean }>>();
   for (const [i, record] of records.entries()) {
     const keyTexts = getKeyTexts(record, false);
-    const matches = new Set(keyTexts.filter(Boolean).map(text => rowsByKeyText.get(text)));
-    const [row] = matches;
-    if (!row || matches.size > 1) {
+    const matchingRows = new Set(keyTexts.filter(Boolean).map(text => rowsByKeyText.get(text)));
+    const [row] = matchingRows;
+    if (!row || matchingRows.size > 1) {
       continue;
     }
 
-    const firstMatch = firstMatches.get(row);
-    if (!firstMatch) {
-      const isComplete = keyTexts.length === uniqueKeys.length && keyTexts.every(Boolean);
-      firstMatches.set(row, { i, isComplete });
-      alignedRows[i] = row;
-    } else if (!firstMatch.isComplete) {
-      // A key that was not compared can have skipped the first of these records.
-      alignedRows[firstMatch.i] = undefined;
+    const isComplete = keyTexts.length === uniqueKeys.length && keyTexts.every(Boolean);
+    const matches = matchesByRow.get(row) ?? [];
+    matches.push({ i, record, isComplete });
+    matchesByRow.set(row, matches);
+  }
+
+  const areEqual = (record: any, otherRecord: any) =>
+    [...columns.keys()].every(column =>
+      isEqual(record[column] ?? null, otherRecord[column] ?? null),
+    );
+  const alignedRows: any[] = [];
+  for (const [row, matches] of matchesByRow) {
+    const [first] = matches;
+    const hasValueOfRow = (record: any, column: string) =>
+      getText(record, column, false) === getText(row, column, true);
+    // If no record has the value of the row, the database changed it.
+    const comparedColumns = [...columns.keys()].filter(
+      column =>
+        matches.length > 1 &&
+        Object.hasOwn(row, column) &&
+        matches.every(({ record }) => isKnown(record, column)) &&
+        matches.some(({ record }) => hasValueOfRow(record, column)),
+    );
+    const candidates = matches.filter(({ record }) =>
+      comparedColumns.every(column => hasValueOfRow(record, column)),
+    );
+    // If only a later record fits, the first one was skipped, or the database changed its values.
+    if (
+      candidates[0] === first &&
+      (first.isComplete || candidates.every(({ record }) => areEqual(record, first.record)))
+    ) {
+      alignedRows[first.i] = row;
     }
   }
 
