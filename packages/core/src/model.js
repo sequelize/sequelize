@@ -49,6 +49,7 @@ import {
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
+  getTableNameWithDropSchema,
   getTableNameWithSyncSchema,
   setTransactionFromCls,
   throwInvalidInclude,
@@ -1051,10 +1052,11 @@ ${associationOwner._getAssociationDebugList()}`);
   static async drop(options) {
     options = { ...options };
 
-    // Apply the same schema override used by Model.sync, so a bulk
-    // Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
+    // Apply the schema override, so a bulk Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
     // does not target tables in the default schema (#18423).
-    const tableName = getTableNameWithSyncSchema(this, options);
+    // Unlike Model.sync, this also applies to models that explicitly specify the default schema,
+    // so dropping the tables of a schema never drops shared tables of the default schema.
+    const tableName = getTableNameWithDropSchema(this, options);
     delete options.schema;
 
     return await this.queryInterface.dropTable(

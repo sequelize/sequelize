@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { QueryTypes } from '../enums.js';
+import { hasExplicitSchema } from '../model-internals.js';
 import type { AttributeOptions, NormalizedAttributeOptions } from '../model.js';
 import type { QueryRawOptions, Sequelize } from '../sequelize.js';
 import type { AbstractDialect } from './dialect.js';
@@ -47,7 +48,8 @@ export class AbstractQueryInterfaceInternal {
 
   /**
    * Returns the attribute with its reference moved into `schema`, if that reference targets the
-   * dialect's default schema. References that target any other schema are returned untouched.
+   * dialect's default schema. References that target any other schema, or a model that explicitly
+   * specifies the default schema (which sync keeps in the default schema), are returned untouched.
    *
    * @param attribute
    * @param schema
@@ -63,6 +65,15 @@ export class AbstractQueryInterfaceInternal {
     const referencedTable = this.#queryGenerator.extractTableDetails(attribute.references.table);
     if (referencedTable.schema !== this.#dialect.getDefaultSchema()) {
       return attribute;
+    }
+
+    for (const model of this.#sequelize.models) {
+      if (
+        hasExplicitSchema(model) &&
+        this.#queryGenerator.isSameTable(model.table, referencedTable)
+      ) {
+        return attribute;
+      }
     }
 
     return {

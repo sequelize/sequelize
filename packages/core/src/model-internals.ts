@@ -326,18 +326,55 @@ export function assertHasWhereOptions(options: Filterable | undefined): void {
 }
 
 /**
- * Resolves the physical table name for a sync/drop call that may override the schema.
+ * Whether the model's initial definition explicitly specified a schema.
+ * This is used to tell apart a model that did not specify any schema from a model that explicitly specified the default schema,
+ * as both resolve to the same schema.
+ * The initial model is used because a scoped or schema variant always has a schema in its own options.
+ *
+ * @param model
+ */
+export function hasExplicitSchema(model: ModelStatic): boolean {
+  return Boolean(model.getInitialModel().modelDefinition.options.schema);
+}
+
+/**
+ * Resolves the physical table name for a sync call that may override the schema.
+ * Models that explicitly specify the default schema are kept in it.
  *
  * @param model
  * @param options
- * @param options.schema Schema to sync or drop into, when the model does not already use another schema.
+ * @param options.schema Schema to sync into, when the model does not already use another schema.
  */
 export function getTableNameWithSyncSchema(
   model: ModelStatic,
   options?: { schema?: string },
 ): TableNameWithSchema {
+  return getTableNameWithSchemaOverride(model, options?.schema, true);
+}
+
+/**
+ * Resolves the physical table name for a drop call that may override the schema.
+ * Unlike {@link getTableNameWithSyncSchema}, models that explicitly specify the default schema are moved too,
+ * so dropping the tables of a schema never drops the tables of the default schema.
+ *
+ * @param model
+ * @param options
+ * @param options.schema Schema to drop from, when the model does not already use another schema.
+ */
+export function getTableNameWithDropSchema(
+  model: ModelStatic,
+  options?: { schema?: string },
+): TableNameWithSchema {
+  return getTableNameWithSchemaOverride(model, options?.schema, false);
+}
+
+function getTableNameWithSchemaOverride(
+  model: ModelStatic,
+  schema: string | undefined,
+  keepExplicitDefaultSchema: boolean,
+): TableNameWithSchema {
   const tableName: TableNameWithSchema = { ...model.table };
-  if (options?.schema && options.schema !== tableName.schema) {
+  if (schema && schema !== tableName.schema) {
     // Some users sync the same set of tables in different schemas for various reasons
     // They then set `searchPath` when running a query to use different schemas.
     // See https://github.com/sequelize/sequelize/pull/15274#discussion_r1020770364
@@ -350,15 +387,8 @@ export function getTableNameWithSyncSchema(
       );
     }
 
-    // The table is currently in the default schema, but that alone doesn't tell us
-    // whether no schema was ever specified, or whether the model's *initial*
-    // definition explicitly requested the default schema (both resolve to the same
-    // string). Only move it in the former case; consulting the initial model (rather
-    // than `model`) also means a scoped/schema variant - which always has a concrete
-    // `schema` in its own options, even when none was ever explicitly requested - is
-    // still correctly treated as movable.
-    if (!model.getInitialModel().modelDefinition.options.schema) {
-      tableName.schema = options.schema;
+    if (!keepExplicitDefaultSchema || !hasExplicitSchema(model)) {
+      tableName.schema = schema;
     }
   }
 

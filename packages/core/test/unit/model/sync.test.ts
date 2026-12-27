@@ -6,6 +6,13 @@ import { createSequelizeInstance, sequelize } from '../../support';
 
 const dialect = sequelize.dialect;
 
+// A model cannot explicitly declare the default schema if the default schema is the same as not specifying one.
+function skipIfDefaultSchemaIsImplicit(context: Mocha.Context) {
+  if (dialect.getDefaultSchema() === '') {
+    context.skip();
+  }
+}
+
 describe('Model#sync', () => {
   if (!dialect.supports.schemas) {
     return;
@@ -33,7 +40,9 @@ describe('Model#sync', () => {
     );
   });
 
-  it('does not move a model that explicitly declares the default schema', async () => {
+  it('does not move a model that explicitly declares the default schema', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
     const defaultSchema = dialect.getDefaultSchema();
     const User = sequelize.define('SyncExplicitDefaultSchemaUser', {}, { schema: defaultSchema });
 
@@ -54,6 +63,9 @@ describe('Model#sync', () => {
         tableName: User.table.tableName,
         schema: defaultSchema,
       }),
+    );
+    expect(createQuery).to.not.include(
+      sequelize.queryGenerator.quoteTable({ tableName: User.table.tableName, schema: 'tenant' }),
     );
   });
 
@@ -81,7 +93,9 @@ describe('Model#sync', () => {
     );
   });
 
-  it('does not move a scoped variant of a model that explicitly declares the default schema', async () => {
+  it('does not move a scoped variant of a model that explicitly declares the default schema', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
     const defaultSchema = dialect.getDefaultSchema();
     const User = sequelize.define(
       'SyncScopedExplicitDefaultSchemaUser',
@@ -106,6 +120,9 @@ describe('Model#sync', () => {
         tableName: User.table.tableName,
         schema: defaultSchema,
       }),
+    );
+    expect(createQuery).to.not.include(
+      sequelize.queryGenerator.quoteTable({ tableName: User.table.tableName, schema: 'tenant' }),
     );
   });
 
@@ -198,6 +215,84 @@ describe('Sequelize#sync', () => {
     );
   });
 
+  it('keeps references to a model that explicitly declares the default schema', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
+    const defaultSchema = dialect.getDefaultSchema();
+    const instance = createSequelizeInstance();
+    const Role = instance.define('Role', {}, { schema: defaultSchema });
+    const User = instance.define('User');
+    User.belongsTo(Role, { foreignKey: 'roleId' });
+
+    const stub = sinon.stub(instance, 'queryRaw').resolves([[], 0]);
+    // @ts-expect-error -- not typed
+    sinon.stub(instance.queryInterface, 'ensureEnums').resolves();
+    await instance.sync({ schema: 'tenant' });
+
+    const createUsersQuery = stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .find(
+        query =>
+          query.includes('CREATE TABLE') &&
+          query.includes(
+            instance.queryGenerator.quoteTable({ tableName: 'Users', schema: 'tenant' }),
+          ),
+      );
+
+    expect(createUsersQuery).to.include(
+      `REFERENCES ${instance.queryGenerator.quoteTable({ tableName: 'Roles', schema: defaultSchema })} `,
+    );
+    expect(createUsersQuery).to.not.include(
+      instance.queryGenerator.quoteTable({ tableName: 'Roles', schema: 'tenant' }),
+    );
+  });
+
+  it('keeps references of cyclic models to a model that explicitly declares the default schema', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
+    const defaultSchema = dialect.getDefaultSchema();
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User');
+    const Team = cyclicSequelize.define('Team', {}, { schema: defaultSchema });
+    User.belongsTo(Team, { foreignKey: 'teamId' });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    const queries = await syncAndGetForeignKeyQueries(cyclicSequelize, { schema: 'tenant' });
+    const users = sequelize.queryGenerator.quoteTable({ tableName: 'Users', schema: 'tenant' });
+    const teams = sequelize.queryGenerator.quoteTable({
+      tableName: 'Teams',
+      schema: defaultSchema,
+    });
+
+    expect(queries).to.have.length(2);
+    expect(queries.find(query => query.includes('teamId')))
+      .to.include(`ALTER TABLE ${users} `)
+      .and.to.include(`REFERENCES ${teams} `);
+  });
+
+  it('checks whether the tables of cyclic models exist in the schema that sync will use', async function () {
+    skipIfDefaultSchemaIsImplicit(this);
+
+    const defaultSchema = dialect.getDefaultSchema();
+    const cyclicSequelize = createSequelizeInstance();
+    const User = cyclicSequelize.define('User');
+    const Team = cyclicSequelize.define('Team', {}, { schema: defaultSchema });
+    User.belongsTo(Team, { foreignKey: 'teamId' });
+    Team.belongsTo(User, { foreignKey: 'ownerId' });
+
+    sinon.stub(cyclicSequelize, 'queryRaw').resolves([[], 0]);
+    // @ts-expect-error -- not typed
+    sinon.stub(cyclicSequelize.queryInterface, 'ensureEnums').resolves();
+    const tableExists = sinon.stub(cyclicSequelize.queryInterface, 'tableExists').resolves(false);
+    await cyclicSequelize.sync({ schema: 'tenant' });
+
+    const checkedTables = tableExists.getCalls().map(call => call.args[0]);
+    expect(checkedTables).to.deep.include({ ...User.table, schema: 'tenant' });
+    expect(checkedTables).to.deep.include({ ...Team.table });
+    expect(checkedTables).to.not.deep.include({ ...Team.table, schema: 'tenant' });
+  });
+
   it('supports ENUM columns with a foreign key in cyclic models', async () => {
     async function getRoleQueries(type: DataType) {
       const cyclicSequelize = createSequelizeInstance();
@@ -268,6 +363,27 @@ describe('Model#drop', () => {
     );
     expect(dropQuery).to.not.include(
       `DROP TABLE IF EXISTS ${sequelize.queryGenerator.quoteTable(User.table)}`,
+    );
+  });
+
+  it('drops a model that explicitly declares the default schema from the schema passed to drop', async () => {
+    const defaultSchema = dialect.getDefaultSchema();
+    const User = sequelize.define('DropExplicitDefaultSchemaUser', {}, { schema: defaultSchema });
+
+    const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+    try {
+      await User.drop({ schema: 'tenant' });
+    } finally {
+      stub.restore();
+    }
+
+    const dropQuery = stub
+      .getCalls()
+      .map(call => String(call.args[0]))
+      .find(query => query.includes('DROP TABLE'));
+
+    expect(dropQuery).to.include(
+      sequelize.queryGenerator.quoteTable({ tableName: User.table.tableName, schema: 'tenant' }),
     );
   });
 
