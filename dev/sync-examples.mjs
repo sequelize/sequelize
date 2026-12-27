@@ -16,6 +16,10 @@ const examplesDir = 'packages/core/test/types/typescript-docs';
 const codeBlock =
   /^(?<prefix>[ \t]*\*) ```ts (?<file>[\w./-]*)#(?<name>[\w-]+)(?<imports> \+imports)?(?<eol>\r?\n)(?:[ \t]*\*(?!\/| ```).*\r?\n)*[ \t]*\* ```(?=\r?$)/gm;
 
+const codeBlockStart = /^[ \t]*\*[ \t]+(?:`{3,}|~{3,})(?:js|javascript|ts|typescript)\b/gm;
+const anyCodeBlockStart = /^[ \t]*\*[ \t]+(?:```|~~~)/m;
+const exampleTag = /^[ \t]*\* @example\b(?:(?!^[ \t]*\* @|\*\/)[^])*/gm;
+
 const errors = [];
 
 const sourceFiles = execFileSync(
@@ -66,12 +70,25 @@ async function syncFile(sourceFile) {
         .map(line => `${prefix} ${line}`.trimEnd())
         .join(eol);
     } catch (error) {
-      const line = source.slice(0, args.at(-3)).split('\n').length;
-      errors.push(`${sourceFile}:${line} ${error.message} (${exampleFile})`);
+      errors.push(
+        `${sourceFile}:${getLine(source, args.at(-3))} ${error.message} (${exampleFile})`,
+      );
 
       return block;
     }
   });
+
+  const contents = checkOutdated ? source : output;
+  const syncedBlocks = new Set([...contents.matchAll(codeBlock)].map(match => match.index));
+  const unsyncedExamples = [
+    ...[...contents.matchAll(codeBlockStart)].filter(match => !syncedBlocks.has(match.index)),
+    ...[...contents.matchAll(exampleTag)].filter(match => !anyCodeBlockStart.test(match[0])),
+  ];
+  for (const { index } of unsyncedExamples) {
+    errors.push(
+      `${sourceFile}:${getLine(contents, index)} This example is not copied from a file. See CONTRIBUTING.DOCS.md.`,
+    );
+  }
 
   if (output === source) {
     return;
@@ -96,4 +113,8 @@ function getExampleFile(sourceFile, file) {
   const [, packageName, name] = /^packages\/([^/]+)\/src\/(.+?)(?:\.d)?\.ts$/.exec(sourceFile);
 
   return `${examplesDir}/${packageName === 'core' ? '' : `${packageName}/`}${name}.ts`;
+}
+
+function getLine(source, index) {
+  return source.slice(0, index).split('\n').length;
 }
