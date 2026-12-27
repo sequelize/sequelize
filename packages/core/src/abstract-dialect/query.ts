@@ -18,7 +18,7 @@
 import isEmpty from 'lodash/isEmpty';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
-import type { Association } from '../associations';
+import type { Association, BelongsToManyAssociation } from '../associations';
 import { QueryTypes } from '../enums';
 import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model';
 import type { Sequelize } from '../sequelize';
@@ -223,17 +223,50 @@ function extractAssociation(
 }
 
 /**
+ * Returns the row keys that hold the primary key of the through table row of a BelongsToMany include.
+ * They are only part of the identity of the included item if the association allows the same pair
+ * to be associated more than once (`through.unique: false`). Each of these through rows is then
+ * a separate item in the result.
+ *
+ * @param prefixId - Dotted path to the include prefix (e.g., "users.projects").
+ * @param include - The include at the prefix.
+ */
+function getThroughHashRowKeys(
+  prefixId: string,
+  include: IncludeOptionsWithMap | undefined,
+): readonly string[] {
+  const association = extractAssociation(include?.association);
+  if (association?.associationType !== 'BelongsToMany') {
+    return [];
+  }
+
+  const { through } = association as BelongsToManyAssociation;
+  if (through.unique !== false) {
+    return [];
+  }
+
+  const throughPrefix = `${prefixId}.${include?.through?.as ?? through.model.name}`;
+
+  return Array.from(
+    through.model.modelDefinition.primaryKeysAttributeNames,
+    attributeName => `${throughPrefix}.${attributeName}`,
+  );
+}
+
+/**
  * Builds the list of fully-qualified row keys used for hashing at a given include prefix.
  *
  * @param prefixId - Dotted path to the include prefix (e.g., "posts.comments").
  * @param primaryKeyAttributes - Primary key attribute names for the model at the prefix.
  * @param uniqueKeyAttributes - Fallback unique attribute names if PKs are absent.
+ * @param include - The include at the prefix, if any.
  * @returns An array of keys to read from a raw row for hashing.
  */
 function buildHashAttributeRowKeys(
   prefixId: string,
   primaryKeyAttributes: readonly string[],
   uniqueKeyAttributes: readonly string[],
+  include: IncludeOptionsWithMap | undefined,
 ): readonly string[] {
   const attributeNames =
     primaryKeyAttributes.length > 0 ? primaryKeyAttributes : uniqueKeyAttributes;
@@ -244,7 +277,10 @@ function buildHashAttributeRowKeys(
 
   const rowKeyPrefix = prefixId ? `${prefixId}.` : '';
 
-  return attributeNames.map(attributeName => `${rowKeyPrefix}${attributeName}`);
+  return [
+    ...attributeNames.map(attributeName => `${rowKeyPrefix}${attributeName}`),
+    ...getThroughHashRowKeys(prefixId, include),
+  ];
 }
 
 /**
@@ -1394,6 +1430,7 @@ export class AbstractQuery {
             prefixId,
             primaryKeyAttributes,
             uniqueKeyAttributes,
+            includeForKey,
           );
 
           const metaEntry = {

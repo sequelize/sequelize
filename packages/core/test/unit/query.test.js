@@ -479,6 +479,72 @@ describe('AbstractQuery', () => {
     });
   });
 
+  describe('_groupJoinData with a BelongsToMany include', () => {
+    function group(through, rows) {
+      const User = sequelize.define('User', {});
+      const Item = sequelize.define('Item', {});
+      const Ownership = sequelize.define('Ownership', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        note: DataTypes.STRING,
+      });
+      const association = User.belongsToMany(Item, {
+        as: 'items',
+        through: { model: Ownership, ...through },
+      });
+
+      return AbstractQuery._groupJoinData(
+        rows,
+        {
+          model: User,
+          includeMap: {
+            items: {
+              model: Item,
+              association,
+              through: { as: 'Ownership' },
+              includeMap: {
+                Ownership: { model: Ownership, association: { isSingleAssociation: true } },
+              },
+            },
+          },
+        },
+        { checkExisting: true },
+      );
+    }
+
+    const rows = [
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 1, 'items.Ownership.note': 'green' },
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 2, 'items.Ownership.note': 'blue' },
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 2, 'items.Ownership.note': 'blue' },
+    ];
+
+    it('keeps one item per through row if the pair is not unique', () => {
+      expect(group({ unique: false }, rows)).to.deep.equal([
+        {
+          id: 1,
+          items: [
+            { id: 5, Ownership: { id: 1, note: 'green' } },
+            { id: 5, Ownership: { id: 2, note: 'blue' } },
+          ],
+        },
+      ]);
+    });
+
+    it('keeps one item per pair if the pair is unique', () => {
+      expect(group({}, rows)).to.deep.equal([
+        { id: 1, items: [{ id: 5, Ownership: { id: 2, note: 'blue' } }] },
+      ]);
+    });
+
+    it('keeps one item per pair if the primary key of the through model is not selected', () => {
+      expect(
+        group({ unique: false }, [
+          { id: 1, 'items.id': 5 },
+          { id: 1, 'items.id': 5 },
+        ]),
+      ).to.deep.equal([{ id: 1, items: [{ id: 5 }] }]);
+    });
+  });
+
   describe('handleSelectQuery', () => {
     it('restores minified aliases in raw results', () => {
       const query = new AbstractQuery({}, sequelize, {

@@ -1039,7 +1039,8 @@ export interface ThroughOptions<ThroughModel extends Model> {
    * If true a unique constraint will be added on the foreign key pair.
    * If set to a string, the generated unique key will use the string as its name.
    * If set to false, no unique constraint will be added.
-   * Useful if you want to turn this off and create your own unique constraint when using scopes.
+   * Useful if you want to turn this off and create your own unique constraint when using scopes,
+   * or if the same pair can be associated more than once. Eager-loading then returns one item per through table row.
    *
    * This option only works if the model already has a Primary Key,
    * as the unique constraint will not be added if the foreign keys are already part of the composite primary key.
