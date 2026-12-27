@@ -821,12 +821,14 @@ describe('DataTypes', () => {
 
         await Promise.all(
           [
-            `SELECT * FROM ${table} WHERE ${attr} <>`,
-            `SELECT * FROM ${table} WHERE ${attr} =`,
-            `SELECT COUNT(*) AS ${total}, MAX(${attr}) AS ${attr} FROM ${table} WHERE ${attr} <>`,
-          ].map(async select => {
-            const withoutBind = await sequelize.query(`${select} 7`, { type: QueryTypes.SELECT });
-            const withBind = await sequelize.query(`${select} $value`, {
+            `SELECT * FROM ${table} WHERE ${attr} <> $value ORDER BY ${attr}`,
+            `SELECT * FROM ${table} WHERE ${attr} = $value`,
+            `SELECT COUNT(*) AS ${total}, MAX(${attr}) AS ${attr} FROM ${table} WHERE ${attr} <> $value`,
+          ].map(async query => {
+            const withoutBind = await sequelize.query(query.replace('$value', '7'), {
+              type: QueryTypes.SELECT,
+            });
+            const withBind = await sequelize.query(query, {
               type: QueryTypes.SELECT,
               bind: { value: 7 },
             });
