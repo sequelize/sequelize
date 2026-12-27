@@ -261,7 +261,7 @@ export function getPrimaryKeyValueOrThrow(instance: Model, attributeName: string
  * Returns a Where Object that can be used to uniquely select this instance, using the instance's primary keys.
  *
  * @param instance The instance for which the where options should be built.
- * @param checkVersion include version attribute in where hash, if the instance has a version
+ * @param checkVersion include version attribute in where hash
  * @param nullIfImpossible return null instead of throwing an error if the instance is missing its
  *   primary keys and therefore no Where object can be built.
  */
@@ -297,11 +297,7 @@ export function getModelPkWhere<M extends Model>(
 
   const versionAttr = modelDefinition.versionAttributeName;
   if (checkVersion && versionAttr) {
-    const version = instance.get(versionAttr, { raw: true });
-
-    if (version != null) {
-      where[versionAttr] = version;
-    }
+    where[versionAttr] = instance.get(versionAttr, { raw: true });
   }
 
   return where;
@@ -317,6 +313,19 @@ Either add a primary key to this model, or use one of the following alternatives
 - instance method "reload": Use the static "findOne" method instead.
 - instance methods "destroy" and "restore": use the static "destroy" and "restore" methods instead.
         `.trim(),
+    );
+  }
+}
+
+export function assertVersionIsKnown(instance: Model, methodName: string) {
+  const { modelName, versionAttributeName } = instance.modelDefinition;
+
+  if (
+    versionAttributeName &&
+    instance.get(versionAttributeName as any, { raw: true }) === undefined
+  ) {
+    throw new Error(
+      `"${methodName}" cannot check whether this instance of ${modelName} is stale, because its version attribute "${versionAttributeName}" is not loaded. Include it in the attributes you load.`,
     );
   }
 }
