@@ -9,7 +9,7 @@ import type { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js'
 import type { Fn } from '../expression-builders/fn.js';
 import { Identifier } from '../expression-builders/identifier.js';
 import type { JsonPath } from '../expression-builders/json-path.js';
-import { Literal } from '../expression-builders/literal.js';
+import type { Literal } from '../expression-builders/literal.js';
 import type { Sequelize } from '../sequelize.js';
 import { extractModelDefinition } from '../utils/model-utils.js';
 import { injectReplacements } from '../utils/sql.js';
@@ -281,17 +281,7 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
   }
 
   formatAssociationPath(associationPath: AssociationPath, options?: EscapeOptions): string {
-    const tableAlias = this.resolveRootAlias(associationPath.associationPath.join('->'), options);
-
-    return `${this.quoteTableAlias(tableAlias, options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
-  }
-
-  resolveRootAlias(tableAlias: string, options?: EscapeOptions): string {
-    const rootAlias = options?.rootAlias;
-
-    return rootAlias && tableAlias.replaceAll('.', '->') === rootAlias.from
-      ? rootAlias.to
-      : tableAlias;
+    return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
   }
 
   quoteTableAlias(alias: string, options?: TableAliasOptions): string {
@@ -311,16 +301,10 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
   }
 
   formatLiteral(piece: Literal, options?: EscapeOptions): string {
-    // A subquery can name its own tables, so aliases are left as written in a literal that contains
-    // one. This includes references outside the subquery, as telling them apart would require
-    // parsing the SQL: build those outside the literal instead, e.g. with sql.where().
-    const partOptions =
-      options?.rootAlias && hasSelect(piece) ? { ...options, rootAlias: undefined } : options;
-
     const sql = piece.val
       .map(part => {
         if (part instanceof BaseSqlExpression) {
-          return this.queryGenerator.formatSqlExpression(part, partOptions);
+          return this.queryGenerator.formatSqlExpression(part, options);
         }
 
         return part;
@@ -444,13 +428,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     }
 
     // Weird legacy behavior
-    let identifiers = piece.identifiers.length === 1 ? piece.identifiers[0] : piece.identifiers;
-
-    if (typeof identifiers === 'string' && identifiers.includes('.')) {
-      const separator = identifiers.lastIndexOf('.');
-      const tableAlias = this.resolveRootAlias(identifiers.slice(0, separator), options);
-      identifiers = `${tableAlias}${identifiers.slice(separator)}`;
-    }
+    const identifiers = piece.identifiers.length === 1 ? piece.identifiers[0] : piece.identifiers;
 
     // TODO: use quoteIdentifiers?
     // @ts-expect-error -- quote is declared on child class
@@ -473,14 +451,4 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
   getAliasToken() {
     return 'AS';
   }
-}
-
-function hasSelect(literal: Literal): boolean {
-  return literal.val.some(part => {
-    if (typeof part === 'string') {
-      return /\bselect\b/i.test(part);
-    }
-
-    return part instanceof Literal && hasSelect(part);
-  });
 }

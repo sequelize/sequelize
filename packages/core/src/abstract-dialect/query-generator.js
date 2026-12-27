@@ -1596,24 +1596,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     );
   }
 
-  #isJoinAlias(alias, includes, parentAlias) {
-    return Boolean(
-      includes?.some(include => {
-        if (include.separate) {
-          return false;
-        }
-
-        const as = parentAlias ? `${parentAlias}->${include.as}` : include.as;
-
-        return (
-          as === alias ||
-          (include.through && `${as}->${include.through.as}` === alias) ||
-          this.#isJoinAlias(alias, include.include, as)
-        );
-      }),
-    );
-  }
-
   escapeAttributes(attributes, options, mainTableAs) {
     const quotedMainTableAs =
       mainTableAs && this.quoteIdentifier(mainTableAs, mainTableAs.startsWith('%'));
