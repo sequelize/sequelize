@@ -290,20 +290,32 @@ describe('QueryInterface', () => {
 
       if (dialectName === 'sqlite3') {
         describe('with referencing rows', () => {
-          beforeEach(async function () {
-            await this.queryInterface.createTable('parents', {
+          async function createTables(
+            sequelize,
+            { action = 'CASCADE', defaultValue, named = false } = {},
+          ) {
+            await sequelize.queryInterface.createTable('parents', {
               id: { type: DataTypes.INTEGER, primaryKey: true },
               label: DataTypes.TEXT,
-              code: { type: DataTypes.TEXT, unique: true },
+              code: { type: DataTypes.TEXT, unique: !named, defaultValue },
             });
-            await this.sequelize.queryRaw(
-              'CREATE TABLE children (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES parents(id) ON DELETE CASCADE)',
+            if (named) {
+              await sequelize.queryInterface.addConstraint('parents', {
+                type: 'UNIQUE',
+                name: 'unique_code',
+                fields: ['code'],
+              });
+            }
+
+            await sequelize.queryRaw("INSERT INTO parents VALUES (1, 'one', 'A')");
+            await sequelize.queryRaw(
+              `CREATE TABLE children (id INTEGER PRIMARY KEY, pid INTEGER DEFAULT 0, CONSTRAINT child_parent FOREIGN KEY (pid) REFERENCES parents(id) ON DELETE ${action})`,
             );
-            await this.sequelize.queryRaw("INSERT INTO parents VALUES (1, 'one', 'A')");
-            await this.sequelize.queryRaw('INSERT INTO children VALUES (7, 1)');
-          });
+            await sequelize.queryRaw('INSERT INTO children VALUES (7, 1)');
+          }
 
           it('does not fall back to a destructive rebuild for unsafe renames', async function () {
+            await createTables(this.sequelize);
             await expect(
               this.queryInterface.renameColumn('parents', 'id', 'new_id'),
             ).to.be.rejectedWith('Cannot safely rename');
@@ -318,26 +330,59 @@ describe('QueryInterface', () => {
             ).to.deep.equal([{ id: 7, pid: 1 }]);
           });
 
-          it('rolls back a rename if SQLite rewrites a constraint that Sequelize can no longer read', async function () {
-            if (semver.lt(this.sequelize.getDatabaseVersion(), '3.25.0')) {
-              this.skip();
-            }
+          for (const [kind, named, defaultValue] of [
+            ['inline', false],
+            ['named', true],
+            ['inline with a default', false, 'unknown'],
+          ]) {
+            it(`preserves a unique constraint (${kind}) on the renamed column`, async function () {
+              if (semver.lt(this.sequelize.getDatabaseVersion(), '3.25.0')) {
+                this.skip();
+              }
 
-            await expect(
-              this.queryInterface.renameColumn('parents', 'code', 'sku'),
-            ).to.be.rejectedWith('constraint metadata');
-            expect(
-              await this.sequelize.queryRaw('SELECT * FROM parents', { type: QueryTypes.SELECT }),
-            ).to.deep.equal([{ id: 1, label: 'one', code: 'A' }]);
-            expect(
-              await this.sequelize.queryRaw('SELECT * FROM children', { type: QueryTypes.SELECT }),
-            ).to.deep.equal([{ id: 7, pid: 1 }]);
-            await expect(
-              this.sequelize.queryRaw("INSERT INTO parents VALUES (2, 'two', 'A')"),
-            ).to.be.rejectedWith(UniqueConstraintError);
+              await createTables(this.sequelize, { named, defaultValue });
+              await this.queryInterface.renameColumn('parents', 'code', 'sku');
+              const constraints = await this.queryInterface.showConstraints('parents', {
+                constraintName: named ? 'unique_code' : 'UNIQUE',
+              });
+              expect(constraints).to.have.length(1);
+              expect(constraints[0].columnNames).to.deep.equal(['sku']);
+              expect(
+                await this.sequelize.queryRaw('SELECT * FROM parents', { type: QueryTypes.SELECT }),
+              ).to.deep.equal([{ id: 1, label: 'one', sku: 'A' }]);
+              expect(
+                await this.sequelize.queryRaw('SELECT * FROM children', {
+                  type: QueryTypes.SELECT,
+                }),
+              ).to.deep.equal([{ id: 7, pid: 1 }]);
+              await expect(
+                this.sequelize.queryRaw(
+                  "INSERT INTO parents (id, label, sku) VALUES (2, 'two', 'A')",
+                ),
+              ).to.be.rejectedWith(UniqueConstraintError);
+              if (defaultValue) {
+                await this.sequelize.queryRaw(
+                  "INSERT INTO parents (id, label) VALUES (3, 'three')",
+                );
+                expect(
+                  await this.sequelize.queryRaw('SELECT sku FROM parents WHERE id = 3', {
+                    type: QueryTypes.SELECT,
+                  }),
+                ).to.deep.equal([{ sku: defaultValue }]);
+              }
+            });
+          }
+
+          it('distinguishes a unique column from its quoted collation', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `parents` (`label` TEXT, CONSTRAINT `uq_label` UNIQUE (`label` COLLATE "NOCASE"))',
+            );
+            const [constraint] = await this.queryInterface.showConstraints('parents');
+            expect(constraint.columnNames).to.deep.equal(['label']);
           });
 
           it('keeps the existing rename behavior for an empty child table', async function () {
+            await createTables(this.sequelize);
             await this.sequelize.queryRaw('DELETE FROM children');
             await this.queryInterface.renameColumn('parents', 'label', '2024');
             expect(
@@ -350,6 +395,7 @@ describe('QueryInterface', () => {
               this.skip();
             }
 
+            await createTables(this.sequelize);
             const Options = this.sequelize.define('Options', {
               onDelete: { type: DataTypes.TEXT, columnName: 'on_delete' },
             });
@@ -366,8 +412,15 @@ describe('QueryInterface', () => {
             ).to.be.rejectedWith(UniqueConstraintError);
           });
 
-          for (const inTransaction of [false, true]) {
-            it(`preserves child rows when renaming an unrelated parent column ${inTransaction ? 'in a transaction' : 'without a transaction'}`, async function () {
+          for (const [action, inTransaction, expected] of [
+            ['CASCADE', false, []],
+            ['CASCADE', true, []],
+            ['SET NULL', true, [{ id: 7, pid: null }]],
+            ['SET DEFAULT', false, [{ id: 7, pid: 0 }]],
+          ]) {
+            it(`preserves ON DELETE ${action} rows when renaming an unrelated parent column ${inTransaction ? 'in a transaction' : 'without a transaction'}`, async function () {
+              await createTables(this.sequelize, { action });
+              await this.sequelize.queryRaw("INSERT INTO parents VALUES (0, 'default', 'D')");
               const rows = () =>
                 this.sequelize.queryRaw('SELECT * FROM children', { type: QueryTypes.SELECT });
               const rename = transaction =>
@@ -376,22 +429,28 @@ describe('QueryInterface', () => {
               if (semver.gte(this.sequelize.getDatabaseVersion(), '3.25.0')) {
                 await operation;
                 expect(
-                  await this.sequelize.queryRaw('SELECT * FROM parents', {
+                  await this.sequelize.queryRaw('SELECT * FROM parents ORDER BY id', {
                     type: QueryTypes.SELECT,
                   }),
-                ).to.deep.equal([{ id: 1, title: 'one', code: 'A' }]);
+                ).to.deep.equal([
+                  { id: 0, title: 'default', code: 'D' },
+                  { id: 1, title: 'one', code: 'A' },
+                ]);
               } else {
                 await expect(operation).to.be.rejected;
                 expect(
-                  await this.sequelize.queryRaw('SELECT * FROM parents', {
+                  await this.sequelize.queryRaw('SELECT * FROM parents ORDER BY id', {
                     type: QueryTypes.SELECT,
                   }),
-                ).to.deep.equal([{ id: 1, label: 'one', code: 'A' }]);
+                ).to.deep.equal([
+                  { id: 0, label: 'default', code: 'D' },
+                  { id: 1, label: 'one', code: 'A' },
+                ]);
               }
 
               expect(await rows()).to.deep.equal([{ id: 7, pid: 1 }]);
-              await this.sequelize.queryRaw('DELETE FROM parents');
-              expect(await rows()).to.deep.equal([]);
+              await this.sequelize.queryRaw('DELETE FROM parents WHERE id = 1');
+              expect(await rows()).to.deep.equal(expected);
             });
           }
         });

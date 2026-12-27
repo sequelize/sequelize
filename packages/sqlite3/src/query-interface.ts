@@ -286,7 +286,10 @@ export class SqliteQueryInterface<
       }
 
       for (const attribute of attributes) {
-        const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
+        // SQLite double-quotes renamed columns. For inline UNIQUE, read only
+        // the trailing keyword, not any SQL-like text inside a default value.
+        const [, column, type] =
+          attribute.match(/^"([^"]+)" .+ (UNIQUE)$/) ?? attribute.match(/`(\S+)` (.+)/) ?? [];
         if (/\bPRIMARY KEY\b/.test(type)) {
           data.push({
             constraintSchema: '',
@@ -377,7 +380,12 @@ export class SqliteQueryInterface<
             updateAction: updateAction?.at(1) ?? '',
           });
         } else if (['CHECK', 'DEFAULT', 'UNIQUE'].includes(constraintType)) {
-          const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
+          // A quoted collation name is not a column in the UNIQUE list.
+          const columnsMatch = [
+            ...definition.matchAll(
+              constraintType === 'UNIQUE' ? /`(\S+)`|[(,]\s*"([^"]+)"(?=[\s,)])/g : /`(\S+)`/g,
+            ),
+          ];
 
           data.push({
             constraintSchema: '',
@@ -385,7 +393,9 @@ export class SqliteQueryInterface<
             constraintType: constraintType as ConstraintType,
             tableSchema: '',
             tableName: constraintTableName,
-            ...(constraintType !== 'CHECK' && { columnNames: columnsMatch.map(col => col[1]) }),
+            ...(constraintType !== 'CHECK' && {
+              columnNames: columnsMatch.map(col => col[1] ?? col[2]),
+            }),
             ...(constraintType !== 'UNIQUE' && { definition }),
           });
         }
@@ -626,18 +636,31 @@ export class SqliteQueryInterface<
             const names = columns.map(({ name }) => {
               return name === attrNameBefore ? attrNameAfter : name;
             });
-            const attributes = Object.fromEntries(names.map(name => [name, null]));
-            if (referenced || !isDeepStrictEqual(names, Object.keys(attributes))) {
+            const orderedNames = Object.keys(Object.fromEntries(names.map(name => [name, null])));
+            // Let SQLite report a duplicate target name itself.
+            if (
+              referenced ||
+              (names.length === orderedNames.length && !isDeepStrictEqual(names, orderedNames))
+            ) {
               throw new Error(
                 'Cannot safely rename a referenced column or change column order while cascading references exist.',
               );
             }
 
-            // SQLite may rewrite constraint identifiers with different quoting.
-            const before = await this.showConstraints(tableName, select);
+            // Expect only the requested name change. Roll back if a constraint
+            // disappears or becomes unreadable after SQLite rewrites the DDL.
+            const expected = await this.showConstraints(tableName, select);
+            for (const constraint of expected) {
+              if (constraint.constraintType === 'UNIQUE' && constraint.columnNames) {
+                constraint.columnNames = constraint.columnNames.map(name => {
+                  return name === attrNameBefore ? attrNameAfter : name;
+                });
+              }
+            }
+
             await this.sequelize.queryRaw(rename, rawQueryOptions);
             const after = await this.showConstraints(tableName, select);
-            if (!isDeepStrictEqual(before, after)) {
+            if (!isDeepStrictEqual(expected, after)) {
               throw new Error('Cannot safely rename a column that changes constraint metadata.');
             }
 
