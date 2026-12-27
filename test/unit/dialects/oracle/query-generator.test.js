@@ -6,7 +6,9 @@ const Support   = require('../../support'),
   expectsql = Support.expectsql,
   current   = Support.sequelize,
   sql       = current.dialect.queryGenerator,
-  sinon = require('sinon');
+  sinon = require('sinon'),
+  Transaction = require('sequelize/lib/transaction'),
+  expect = require('chai').expect;
 
 if (current.dialect.name === 'oracle') {
   describe('createTable', () => {
@@ -59,6 +61,35 @@ if (current.dialect.name === 'oracle') {
           oracle: 'DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE \'ALTER TABLE "items" MODIFY "blobCol" NOT NULL\'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE \'ALTER TABLE "items" MODIFY "blobCol" \'; ELSE RAISE; END IF; END; END;'
         });
       });
+    });
+  });
+  describe('setIsolationLevelQuery', () => {
+    const { ISOLATION_LEVELS } = Transaction;
+
+    it('uses READ COMMITTED for READ UNCOMMITTED and READ COMMITTED', () => {
+      expectsql(sql.setIsolationLevelQuery(ISOLATION_LEVELS.READ_UNCOMMITTED, {}), {
+        oracle: 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED;'
+      });
+      expectsql(sql.setIsolationLevelQuery(ISOLATION_LEVELS.READ_COMMITTED, {}), {
+        oracle: 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED;'
+      });
+    });
+
+    it('uses SERIALIZABLE for REPEATABLE READ and SERIALIZABLE', () => {
+      expectsql(sql.setIsolationLevelQuery(ISOLATION_LEVELS.REPEATABLE_READ, {}), {
+        oracle: 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;'
+      });
+      expectsql(sql.setIsolationLevelQuery(ISOLATION_LEVELS.SERIALIZABLE, {}), {
+        oracle: 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;'
+      });
+    });
+
+    it('rejects an unknown isolation level', () => {
+      expect(() => sql.setIsolationLevelQuery('SNAPSHOT', {})).to.throw('isolation level "SNAPSHOT" is not supported');
+    });
+
+    it('does nothing for a nested transaction', () => {
+      expect(sql.setIsolationLevelQuery(ISOLATION_LEVELS.SERIALIZABLE, { parent: {} })).to.equal(undefined);
     });
   });
 }

@@ -1061,6 +1061,7 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
       case Transaction.ISOLATION_LEVELS.READ_COMMITTED:
         return 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED;';
       case Transaction.ISOLATION_LEVELS.REPEATABLE_READ:
+      case Transaction.ISOLATION_LEVELS.SERIALIZABLE:
         // Serializable mode is equal to Snapshot Isolation (SI) 
         // defined in ANSI std.
         return 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;';
