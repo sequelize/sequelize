@@ -59,10 +59,12 @@ export class MariaDbDialect extends AbstractDialect<
     lock: true,
     forShare: 'LOCK IN SHARE MODE',
     settingIsolationLevelDuringTransaction: false,
+    repeatableReadFailsOnConcurrentInsert: true,
     schemas: true,
     inserts: {
       ignoreDuplicates: ' IGNORE',
       updateOnDuplicate: ' ON DUPLICATE KEY UPDATE',
+      requiresLastInsertIdOnDuplicate: true,
     },
     index: {
       collate: false,

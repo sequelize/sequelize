@@ -7,7 +7,7 @@ import { beforeAll2, sequelize } from '../../support';
 
 // _warnOnInvalidOptions is a private method that is not part of the typings
 interface PrivateModelStatic {
-  _warnOnInvalidOptions(options: object, validColumnNames?: string[]): void;
+  _warnOnInvalidOptions(options: object): void;
 }
 
 describe('Model._warnOnInvalidOptions', () => {
@@ -22,9 +22,10 @@ describe('Model._warnOnInvalidOptions', () => {
 
   it('Warns the user if they use a model attribute without a where clause', () => {
     const User = sequelize.define('User', { firstName: 'string' });
-    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ firstName: 12, order: [] }, [
-      'firstName',
-    ]);
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
+      firstName: 12,
+      order: [],
+    });
     const expectedError =
       'Model attributes (firstName) passed into finder method options of model User, but the options.where object is empty. Did you forget to use options.where?';
     expect(loggerSpy.calledWith(expectedError)).to.equal(true);
@@ -32,7 +33,46 @@ describe('Model._warnOnInvalidOptions', () => {
 
   it('Does not warn the user if they use a model attribute without a where clause that shares its name with a query option', () => {
     const User = sequelize.define('User', { order: 'string' });
-    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ order: [] }, ['order']);
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ order: [] });
+    expect(loggerSpy.called).to.equal(false);
+  });
+
+  it('Does not warn the user if they use a model attribute without a where clause that shares its name with the useMaster option', () => {
+    const User = sequelize.define('User', { useMaster: 'boolean' });
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({ useMaster: true });
+    expect(loggerSpy.called).to.equal(false);
+  });
+
+  it('Does not warn the user if they use a model attribute without a where clause that shares its name with the model or connection option', () => {
+    const User = sequelize.define('User', { model: 'string', connection: 'string' });
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
+      model: User,
+      connection: {},
+    });
+    expect(loggerSpy.called).to.equal(false);
+  });
+
+  it('Does not warn the user if they use a model attribute without a where clause that shares its name with a raw query option', () => {
+    const User = sequelize.define('User', {
+      replacements: 'string',
+      bind: 'string',
+      retry: 'string',
+      nest: 'boolean',
+      instance: 'string',
+      mapToModel: 'boolean',
+      fieldMap: 'string',
+      supportsSearchPath: 'boolean',
+    });
+    (User as unknown as PrivateModelStatic)._warnOnInvalidOptions({
+      replacements: {},
+      bind: {},
+      retry: { max: 1 },
+      nest: true,
+      instance: null,
+      mapToModel: true,
+      fieldMap: {},
+      supportsSearchPath: false,
+    });
     expect(loggerSpy.called).to.equal(false);
   });
 
@@ -43,6 +83,20 @@ describe('Model._warnOnInvalidOptions', () => {
       order: [],
     });
     expect(loggerSpy.called).to.equal(false);
+  });
+
+  it('Warns the user when findAll receives a model attribute without a where clause', async () => {
+    const User = sequelize.define('User', { firstName: 'string' });
+    const selectStub = sinon.stub(sequelize.queryInterface, 'select').resolves([]);
+    try {
+      await User.findAll({ firstName: 12 } as any);
+    } finally {
+      selectStub.restore();
+    }
+
+    const expectedError =
+      'Model attributes (firstName) passed into finder method options of model User, but the options.where object is empty. Did you forget to use options.where?';
+    expect(loggerSpy.calledWith(expectedError)).to.equal(true);
   });
 });
 

@@ -5,7 +5,7 @@ const chai = require('chai');
 const expect = chai.expect;
 const Support = require('../../../support');
 
-const { Sequelize } = require('@sequelize/core');
+const { DataTypes, Sequelize } = require('@sequelize/core');
 
 const dialect = Support.getTestDialect();
 const queryProto = Support.sequelize.dialect.Query.prototype;
@@ -60,6 +60,46 @@ if (dialect === 'mariadb') {
       expect(parsedErr).to.be.instanceOf(Sequelize.UniqueConstraintError);
       expect(parsedErr.cause).to.equal(fakeErr);
       expect(parsedErr.fields.models_uniqueName2_unique).to.equal('unique name one\r');
+    });
+  });
+
+  describe('[MARIADB Specific] UniqueConstraintError - error message parsing', () => {
+    function parseDuplicateEntryError(value, indexName) {
+      const User = Support.sequelize.define('User', {
+        email: { type: DataTypes.STRING, unique: true },
+        linkId: { type: DataTypes.INTEGER, unique: 'link' },
+        country: { type: DataTypes.STRING, unique: 'link' },
+        url: { type: DataTypes.STRING, unique: 'link' },
+      });
+
+      const fakeErr = new Error(
+        `(conn=43, no: 1062, SQLState: 23000) Duplicate entry '${value}' for key '${indexName}'\nsql: INSERT INTO users - parameters:[]`,
+      );
+
+      fakeErr.errno = 1062;
+
+      const query = new Support.sequelize.dialect.Query({}, Support.sequelize, { model: User });
+
+      return query.formatError(fakeErr);
+    }
+
+    it('keeps hyphens in the value of a single-column unique index', () => {
+      const parsedErr = parseDuplicateEntryError('jean-luc@example.com', 'users_email_unique');
+
+      expect(parsedErr).to.be.instanceOf(Sequelize.UniqueConstraintError);
+      expect(parsedErr.fields).to.deep.equal({ email: 'jean-luc@example.com' });
+      expect(parsedErr.errors[0].value).to.equal('jean-luc@example.com');
+    });
+
+    it('keeps hyphens in the last value of a composite unique index', () => {
+      const parsedErr = parseDuplicateEntryError('1-ua-http://my-site.com/a-b', 'link');
+
+      expect(parsedErr).to.be.instanceOf(Sequelize.UniqueConstraintError);
+      expect(parsedErr.fields).to.deep.equal({
+        linkId: '1',
+        country: 'ua',
+        url: 'http://my-site.com/a-b',
+      });
     });
   });
 }
