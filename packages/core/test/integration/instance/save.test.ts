@@ -395,6 +395,18 @@ describe('Model#save', () => {
       );
     });
 
+    it('generates the primary key of a new record if it is not in the list of fields', async () => {
+      const User = sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      await User.sync({ force: true });
+
+      const user = User.build({ id: 500, name: 'ignored' });
+      await user.save({ fields: [] });
+
+      expect(user.get('id')).to.equal(1);
+      expect(user.changed('id')).to.equal(false);
+      expect(await User.findAll({ raw: true })).to.deep.equal([{ id: 1, name: null }]);
+    });
+
     it('should not throw ER_EMPTY_QUERY if changed only virtual fields', async () => {
       const User = sequelize.define(
         `User`,

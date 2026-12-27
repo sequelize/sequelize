@@ -4094,12 +4094,13 @@ Instead of specifying a Model, either:
       updatedAtAttr = false;
     }
 
+    let nextPrimaryKey;
     if (this.isNewRecord === true) {
       if (primaryKeyAttribute && primaryKeyAttribute.autoIncrement) {
         // Some dialects do not support returning the last inserted ID.
         // To overcome this limitation, we check if the dialect implements getNextPrimaryKeyValue,
         // so we get the next ID before the insert.
-        const nextPrimaryKey = await this.constructor.queryInterface.getNextPrimaryKeyValue(
+        nextPrimaryKey = await this.constructor.queryInterface.getNextPrimaryKeyValue(
           this.constructor.table.tableName,
           primaryKeyName,
         );
@@ -4226,20 +4227,20 @@ Instead of specifying a Model, either:
     const realFields = options.fields.filter(
       attributeName => !modelDefinition.virtualAttributeNames.has(attributeName),
     );
-    if (realFields.length === 0) {
-      if (!this.isNewRecord) {
-        return this;
-      }
-
-      // Like create() without fields, insert the default value of the auto-increment primary key.
-      // Some dialects (e.g. Db2) cannot insert a row without specifying at least one column.
-      if (primaryKeyAttribute?.autoIncrement) {
-        options.fields.push(primaryKeyName);
-      }
+    if (realFields.length === 0 && !this.isNewRecord) {
+      return this;
     }
 
     const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
     const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
+
+    // Some dialects (e.g. Db2) cannot insert a row without specifying at least one column,
+    // so insert the default value of the auto-increment primary key.
+    if (realFields.length === 0 && primaryKeyAttribute?.autoIncrement) {
+      options.fields.push(primaryKeyName);
+      values[primaryKeyAttribute.columnName] = nextPrimaryKey ?? null;
+    }
+
     let query;
     let args;
     let where;
