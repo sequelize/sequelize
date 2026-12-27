@@ -319,7 +319,9 @@ export class Db2Query extends AbstractQuery {
 
       const errors = [];
       for (const [field, value] of Object.entries(fields)) {
-        errors.push(this.createUniqueConstraintErrorItem(field, value));
+        // "field" comes from uniqueKey.column, which is an attribute name
+        const columnName = this.model?.modelDefinition.getColumnNameLoose(field) ?? field;
+        errors.push(this.createUniqueConstraintErrorItem(columnName, value));
       }
 
       return new UniqueConstraintError({ message, errors, cause: err, fields });
