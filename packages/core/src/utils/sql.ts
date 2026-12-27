@@ -42,17 +42,26 @@ function mapBindParametersAndReplacements(
   let currentDollarStringTagName = null;
   let isString = false;
   let isColumn = false;
+  let columnEndChar = dialect.TICK_CHAR_RIGHT;
+  let isDoubleQuoted = false;
   let previousSliceEnd = 0;
   let isSingleLineComment = false;
   let isCommentBlock = false;
   let stringIsBackslashEscapable = false;
+  const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+  const escapesBracketByDoubling = dialect.name === 'mssql';
+  const endsCommentAtCarriageReturn = dialect.name === 'postgres' || dialect.name === 'mssql';
 
   for (let i = 0; i < sqlString.length; i++) {
     const char = sqlString[i];
 
     if (isColumn) {
-      if (char === dialect.TICK_CHAR_RIGHT) {
-        isColumn = false;
+      if (char === columnEndChar) {
+        if (escapesBracketByDoubling && sqlString[i + 1] === ']') {
+          i++;
+        } else {
+          isColumn = false;
+        }
       }
 
       continue;
@@ -62,6 +71,17 @@ function mapBindParametersAndReplacements(
       if (char === `'` && (!stringIsBackslashEscapable || !isBackslashEscaped(sqlString, i - 1))) {
         isString = false;
         stringIsBackslashEscapable = false;
+      }
+
+      continue;
+    }
+
+    if (isDoubleQuoted) {
+      if (
+        char === '"' &&
+        (!dialect.canBackslashEscape() || !isBackslashEscaped(sqlString, i - 1))
+      ) {
+        isDoubleQuoted = false;
       }
 
       continue;
@@ -85,7 +105,7 @@ function mapBindParametersAndReplacements(
     }
 
     if (isSingleLineComment) {
-      if (char === '\n') {
+      if (char === '\n' || (char === '\r' && endsCommentAtCarriageReturn)) {
         isSingleLineComment = false;
       }
 
@@ -103,6 +123,18 @@ function mapBindParametersAndReplacements(
 
     if (char === dialect.TICK_CHAR_LEFT) {
       isColumn = true;
+      columnEndChar = dialect.TICK_CHAR_RIGHT;
+      continue;
+    }
+
+    if (char === '[' && dialect.name === 'sqlite3') {
+      isColumn = true;
+      columnEndChar = ']';
+      continue;
+    }
+
+    if (char === '"') {
+      isDoubleQuoted = true;
       continue;
     }
 
@@ -128,7 +160,16 @@ function mapBindParametersAndReplacements(
       continue;
     }
 
-    if (char === '-' && sqlString.slice(i, i + 3) === '-- ') {
+    if (
+      char === '-' &&
+      sqlString[i + 1] === '-' &&
+      (!isMySqlLike || isWhitespaceOrControlCharacter(sqlString[i + 2]))
+    ) {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (char === '#' && isMySqlLike) {
       isSingleLineComment = true;
       continue;
     }
@@ -380,6 +421,10 @@ export function injectReplacements(
   }
 
   return mapBindParametersAndReplacements(sqlString, dialect, replacements, undefined, opts);
+}
+
+function isWhitespaceOrControlCharacter(char: string | undefined): boolean {
+  return char !== undefined && char <= ' ';
 }
 
 function isBackslashEscaped(string: string, pos: number): boolean {
