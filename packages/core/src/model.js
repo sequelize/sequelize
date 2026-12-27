@@ -4231,9 +4231,12 @@ Instead of specifying a Model, either:
       return this;
     }
 
-    // Some dialects (e.g. Db2) cannot insert a row without specifying at least one column,
-    // so insert the default value of the auto-increment primary key.
-    if (realFields.length === 0 && primaryKeyAttribute?.autoIncrement) {
+    // The database generates the primary key, so the instance must not keep an excluded value.
+    if (
+      this.isNewRecord &&
+      primaryKeyAttribute?.autoIncrement &&
+      !options.fields.includes(primaryKeyName)
+    ) {
       options.fields.push(primaryKeyName);
       this.dataValues[primaryKeyName] = nextPrimaryKey ?? null;
     }

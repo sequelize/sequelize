@@ -3,6 +3,7 @@ import type {
   HasManySetAssociationsMixin,
   InferAttributes,
   InferCreationAttributes,
+  ModelOptions,
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model, ValidationError, sql } from '@sequelize/core';
@@ -395,17 +396,42 @@ describe('Model#save', () => {
       );
     });
 
-    it('generates the primary key of a new record if it is not in the list of fields', async () => {
-      const User = sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
-      await User.sync({ force: true });
+    const excludedPrimaryKeyCases: Array<{
+      title: string;
+      options: ModelOptions;
+      fields: string[];
+    }> = [
+      { title: 'the list of fields is empty', options: { timestamps: false }, fields: [] },
+      {
+        title: 'only the version is saved',
+        options: { timestamps: false, version: true },
+        fields: [],
+      },
+      { title: 'only the timestamps are saved', options: { timestamps: true }, fields: [] },
+      {
+        title: 'only another attribute is saved',
+        options: { timestamps: false },
+        fields: ['name'],
+      },
+    ];
 
-      const user = User.build({ id: 500, name: 'ignored' });
-      await user.save({ fields: [] });
+    for (const { title, options, fields } of excludedPrimaryKeyCases) {
+      it(`generates the primary key of a new record if ${title}`, async () => {
+        const User = sequelize.define('User', { name: DataTypes.STRING }, options);
+        await User.sync({ force: true });
 
-      expect(user.get('id')).to.equal(1);
-      expect(user.changed('id')).to.equal(false);
-      expect(await User.findAll({ raw: true })).to.deep.equal([{ id: 1, name: null }]);
-    });
+        const user = User.build({ id: 500, name: 'name' });
+        await user.save({ fields });
+
+        expect(user.get('id')).to.equal(1);
+        expect(user.changed('id')).to.equal(false);
+
+        const users = await User.findAll();
+        expect(users).to.have.length(1);
+        expect(users[0].get('id')).to.equal(1);
+        expect(users[0].get('name')).to.equal(fields.includes('name') ? 'name' : null);
+      });
+    }
 
     it('should not throw ER_EMPTY_QUERY if changed only virtual fields', async () => {
       const User = sequelize.define(
