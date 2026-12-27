@@ -123,6 +123,21 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     ]);
   });
 
+  it('does not keep a primary key that was not sent if the database skipped a record', async () => {
+    const { User } = vars;
+    const { id } = await User.create({ name: 'Bob' });
+
+    const users = await User.bulkCreate(
+      [
+        { id, name: 'Alice' },
+        { id, name: 'Bob' },
+      ],
+      { fields: ['name'], ignoreDuplicates: true, returning: ['id'] },
+    );
+
+    expect(users.map(user => user.id)).to.deep.equal([null, null]);
+  });
+
   if (!returnValues) {
     it('does not set generated primary keys if the database skipped a record', async () => {
       const { User } = vars;

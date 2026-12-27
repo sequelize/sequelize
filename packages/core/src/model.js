@@ -2639,10 +2639,22 @@ ${associationOwner._getAssociationDebugList()}`);
           fieldMappedAttributes,
         );
         if (Array.isArray(results)) {
-          const rows =
-            options.ignoreDuplicates && results.length < instances.length
-              ? alignRowsWithRecords(model, records, results)
-              : results;
+          const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
+          const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+
+          if (isRecordSkipped) {
+            // A primary key that was not sent can be the one of a different row
+            for (const attributeName of modelDefinition.primaryKeysAttributeNames) {
+              if (options.fields.includes(attributeName)) {
+                continue;
+              }
+
+              for (const instance of instances) {
+                instance.dataValues[attributeName] = null;
+                instance._previousDataValues[attributeName] = null;
+              }
+            }
+          }
 
           for (const [i, result] of rows.entries()) {
             const instance = instances[i];
