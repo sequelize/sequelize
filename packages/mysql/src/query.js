@@ -109,8 +109,7 @@ export class MySqlQuery extends AbstractQuery {
           data.constructor.name === 'ResultSetHeader' &&
           modelDefinition?.autoIncrementAttributeName &&
           modelDefinition?.autoIncrementAttributeName === this.model.primaryKeyAttribute &&
-          !this.options.updateOnDuplicate &&
-          !this.options.ignoreDuplicates
+          (!this.options.updateOnDuplicate || this.#isEveryRecordInserted(data))
         ) {
           const startId = data[this.getInsertIdField()];
           result = [];
@@ -185,6 +184,12 @@ export class MySqlQuery extends AbstractQuery {
     }
 
     return result;
+  }
+
+  #isEveryRecordInserted({ affectedRows, info }) {
+    const [records, duplicates] = info ? (info.match(/\d+/g) ?? []).map(Number) : [1, 0];
+
+    return duplicates === 0 && affectedRows === records;
   }
 
   formatError(err) {

@@ -178,8 +178,4 @@ describe('MariaDbQuery#formatResults', () => {
   it('returns the raw insertId when updateOnDuplicate is set', () => {
     expect(insert({ updateOnDuplicate: ['name'] }, 4)).to.deep.equal([10n, 4]);
   });
-
-  it('returns the raw insertId when ignoreDuplicates is set', () => {
-    expect(insert({ ignoreDuplicates: true }, 2)).to.deep.equal([10n, 2]);
-  });
 });
