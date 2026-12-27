@@ -18,10 +18,11 @@ const codeBlock =
 
 const errors = [];
 
-const sourceFiles = execFileSync('git', ['ls-files', 'packages/*/src/*.ts'], {
-  cwd: rootDir,
-  encoding: 'utf8',
-});
+const sourceFiles = execFileSync(
+  'git',
+  ['ls-files', '--cached', '--others', '--exclude-standard', 'packages/*/src/*.ts'],
+  { cwd: rootDir, encoding: 'utf8' },
+);
 
 await Promise.all(sourceFiles.trim().split(/\r?\n/).map(syncFile));
 

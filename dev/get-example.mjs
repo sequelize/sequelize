@@ -38,7 +38,7 @@ function findExample(lines, name) {
   }
 
   if (lines[start].endsWith(` #line ${name}`)) {
-    return [lines[start].replace(/,(?= \/\/ )/, '')];
+    return [lines[start].replace(/,(?= \/\/ (?:(?! \/\/ ).)*$)/, '')];
   }
 
   const end = lines.findIndex(
@@ -56,12 +56,21 @@ function getUsedImports(source, code) {
     /^import (?<type>type )?\{(?<names>[^}]+)\} from '(?<from>@sequelize\/[^']+)';/gm,
   );
 
+  const identifiers = new Set(code.match(/[\w$]+/g));
+
   return [...imports]
     .map(({ groups: { from, names, type = '' } }) => {
       const used = names
         .split(',')
         .map(name => name.trim())
-        .filter(name => name && new RegExp(`\\b${name.split(' as ').at(-1)}\\b`).test(code));
+        .filter(name =>
+          identifiers.has(
+            name
+              .replace(/^type /, '')
+              .split(' as ')
+              .at(-1),
+          ),
+        );
 
       return used.length > 0 ? `import ${type}{ ${used.join(', ')} } from '${from}';` : '';
     })

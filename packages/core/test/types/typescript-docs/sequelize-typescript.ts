@@ -128,10 +128,11 @@ export async function unmanagedTransaction(sequelize: Sequelize) {
       transaction,
     });
     await user.update({ username: 'jane' }, { transaction });
-    await transaction.commit();
   } catch (error) {
     await transaction.rollback();
     throw error;
   }
+
+  await transaction.commit();
   // #endregion start-unmanaged-transaction
 }

@@ -1043,11 +1043,12 @@ Connection options can be used at the root of the option bag, in the "replicatio
    *     transaction,
    *   });
    *   await user.update({ username: 'jane' }, { transaction });
-   *   await transaction.commit();
    * } catch (error) {
    *   await transaction.rollback();
    *   throw error;
    * }
+   *
+   * await transaction.commit();
    * ```
    *
    * @param options
