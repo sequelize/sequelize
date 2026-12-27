@@ -1663,6 +1663,18 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       expect(await this.user.countTasks({})).to.equal(2);
     });
 
+    it('supports minifyAliases', async function () {
+      expect(await this.user.countTasks({ minifyAliases: true })).to.equal(2);
+
+      const tasks = await this.user.getTasks({
+        order: [['title', 'ASC']],
+        minifyAliases: true,
+      });
+
+      expect(tasks.map(task => task.title)).to.deep.equal(['Die trying', 'Get rich']);
+      expect(tasks[0].userTask.userId).to.equal(this.user.id);
+    });
+
     it('should count filtered associations', async function () {
       expect(await this.user.countTasks({ where: { active: true } })).to.equal(1);
     });
