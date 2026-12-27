@@ -529,6 +529,23 @@ describe('AbstractQuery', () => {
       ]);
     });
 
+    it('does not mix up items and through rows whose ids are the same when joined', () => {
+      expect(
+        group({ unique: false }, [
+          { id: 1, 'items.id': 1, 'items.Ownership.id': 23, 'items.Ownership.note': 'green' },
+          { id: 1, 'items.id': 12, 'items.Ownership.id': 3, 'items.Ownership.note': 'blue' },
+        ]),
+      ).to.deep.equal([
+        {
+          id: 1,
+          items: [
+            { id: 1, Ownership: { id: 23, note: 'green' } },
+            { id: 12, Ownership: { id: 3, note: 'blue' } },
+          ],
+        },
+      ]);
+    });
+
     it('keeps one item per pair if the pair is unique', () => {
       expect(group({}, rows)).to.deep.equal([
         { id: 1, items: [{ id: 5, Ownership: { id: 2, note: 'blue' } }] },

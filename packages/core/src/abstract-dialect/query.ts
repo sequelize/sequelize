@@ -791,7 +791,9 @@ function getHashesForPrefix(
   if (hashAttributeRowKeys.length > 0) {
     for (let k = 0; k < hashAttributeRowKeys.length; k++) {
       const attributeKey = hashAttributeRowKeys[k];
-      hashParts.push(stringify(currentRow[attributeKey]));
+      const value = stringify(currentRow[attributeKey]);
+      // The length keeps the values apart, so that the keys (1, 23) and (12, 3) are different
+      hashParts.push(`${value.length}:${value}`);
     }
   }
 
