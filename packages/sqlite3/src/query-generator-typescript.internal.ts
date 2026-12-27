@@ -108,11 +108,12 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
   }
 
   renameColumnQuery(
-    tableName: TableOrModel,
-    attrNameBefore: string,
-    attrNameAfter: string,
+    _tableName: TableOrModel,
+    _attrNameBefore: string,
+    _attrNameAfter: string,
+    _attributes: SqliteColumnsDescription,
   ): string {
-    return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrNameBefore)} TO ${this.quoteIdentifier(attrNameAfter)}`;
+    throw new Error(`renameColumnQuery is not supported in ${this.dialect.name}.`);
   }
 
   removeColumnQuery(
@@ -151,7 +152,7 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     ]);
   }
 
-  // SQLite versions before 3.25.0 do not support RENAME COLUMN.
+  // SQLite does not support renaming columns. The following is a workaround.
   _replaceColumnQuery(
     tableName: TableOrModel,
     attrNameBefore: string,

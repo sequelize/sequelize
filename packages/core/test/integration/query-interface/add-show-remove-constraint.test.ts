@@ -6,48 +6,6 @@ const queryInterface = sequelize.queryInterface;
 const dialect = sequelize.dialect.name;
 
 describe('QueryInterface#{add,show,removeConstraint}', () => {
-  if (dialect === 'sqlite3') {
-    describe('SQLite constraint lists', () => {
-      it('keeps quoted commas and stops at the end of the referenced columns', async () => {
-        await sequelize.queryRaw('CREATE TABLE `parents` ("id (1)" INTEGER PRIMARY KEY)');
-        await sequelize.queryRaw(
-          'CREATE TABLE `children` ("a"",b" INTEGER REFERENCES `parents` ("id (1)") CHECK ("a"",b" > 0))',
-        );
-
-        const [foreignKey] = await queryInterface.showConstraints('children');
-        expect(foreignKey.columnNames).to.deep.equal(['a",b']);
-        expect(foreignKey.referencedColumnNames).to.deep.equal(['id (1)']);
-      });
-
-      it('accepts a conflict clause after a composite primary key', async () => {
-        await sequelize.queryRaw(
-          'CREATE TABLE `parents` (`a,b` INTEGER, `c` INTEGER, PRIMARY KEY (`a,b`, `c`) ON CONFLICT REPLACE)',
-        );
-
-        const [primaryKey] = await queryInterface.showConstraints('parents');
-        expect(primaryKey.columnNames).to.deep.equal(['a,b', 'c']);
-      });
-
-      for (const name of ['', 'CONSTRAINT "parent fk" ']) {
-        it(`separates adjacent column lists for a ${name ? 'named' : 'plain'} foreign key`, async () => {
-          await sequelize.queryRaw(
-            'CREATE TABLE `parents` (`a` INTEGER, `b` INTEGER, PRIMARY KEY (`a`, `b`))',
-          );
-          await sequelize.queryRaw(
-            `CREATE TABLE "children" ("x" INTEGER, "y" INTEGER, ${name}FOREIGN KEY("x", "y")REFERENCES "parents" ("a", "b") ON DELETE CASCADE)`,
-          );
-
-          const [foreignKey] = await queryInterface.showConstraints('children');
-          expect(foreignKey.constraintName).to.equal(name ? 'parent fk' : 'FOREIGN');
-          expect(foreignKey.referencedTableName).to.equal('parents');
-          expect(foreignKey.columnNames).to.deep.equal(['x', 'y']);
-          expect(foreignKey.referencedColumnNames).to.deep.equal(['a', 'b']);
-          expect(foreignKey.deleteAction).to.equal('CASCADE');
-        });
-      }
-    });
-  }
-
   describe('Without schema', () => {
     const defaultSchema = sequelize.dialect.getDefaultSchema();
 
