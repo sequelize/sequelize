@@ -380,9 +380,19 @@ export class SqliteQueryInterface<
             updateAction: updateAction?.at(1) ?? '',
           });
         } else if (['CHECK', 'DEFAULT', 'UNIQUE'].includes(constraintType)) {
+          // Skip SQL comments, but keep comment markers inside quoted identifiers.
+          const list =
+            constraintType === 'UNIQUE'
+              ? definition.replaceAll(
+                  /"(?:""|[^"])*"|`(?:``|[^`])*`|'(?:''|[^'])*'|\[[^\]]*\]|--[^\n]*|\/\*.*?\*\//gs,
+                  token => {
+                    return token.startsWith('/*') || token.startsWith('--') ? ' ' : token;
+                  },
+                )
+              : definition;
           // A quoted collation name is not a column in the UNIQUE list.
           const columnsMatch = [
-            ...definition.matchAll(
+            ...list.matchAll(
               constraintType === 'UNIQUE' ? /`(\S+)`|[(,]\s*"([^"]+)"(?=[\s,)])/g : /`(\S+)`/g,
             ),
           ];

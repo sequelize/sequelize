@@ -2,6 +2,7 @@
 
 const uniq = require('lodash/uniq');
 const semver = require('semver');
+const sinon = require('sinon');
 
 const chai = require('chai');
 
@@ -307,6 +308,10 @@ describe('QueryInterface', () => {
               });
             }
 
+            await populateTables(sequelize, action);
+          }
+
+          async function populateTables(sequelize, action = 'CASCADE') {
             await sequelize.queryRaw("INSERT INTO parents VALUES (1, 'one', 'A')");
             await sequelize.queryRaw(
               `CREATE TABLE children (id INTEGER PRIMARY KEY, pid INTEGER DEFAULT 0, CONSTRAINT child_parent FOREIGN KEY (pid) REFERENCES parents(id) ON DELETE ${action})`,
@@ -373,12 +378,90 @@ describe('QueryInterface', () => {
             });
           }
 
-          it('distinguishes a unique column from its quoted collation', async function () {
+          it('ignores quoted names in comments and collations in a UNIQUE list', async function () {
             await this.sequelize.queryRaw(
-              'CREATE TABLE `parents` (`label` TEXT, CONSTRAINT `uq_label` UNIQUE (`label` COLLATE "NOCASE"))',
+              'CREATE TABLE `parents` (`label` TEXT, CONSTRAINT `uq_label` UNIQUE (`label` COLLATE "NOCASE" /* was ("old_label") */))',
             );
             const [constraint] = await this.queryInterface.showConstraints('parents');
             expect(constraint.columnNames).to.deep.equal(['label']);
+          });
+
+          it('renames a unique column also mentioned in a comment', async function () {
+            if (semver.lt(this.sequelize.getDatabaseVersion(), '3.25.0')) {
+              this.skip();
+            }
+
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `parents` (`id` INTEGER PRIMARY KEY, `label` TEXT, `code` TEXT, CONSTRAINT `uq_code` UNIQUE (`code` /* was ("code") */))',
+            );
+            await populateTables(this.sequelize);
+            await this.queryInterface.renameColumn('parents', 'code', 'sku');
+            const [constraint] = await this.queryInterface.showConstraints('parents', {
+              constraintName: 'uq_code',
+            });
+            expect(constraint.columnNames).to.deep.equal(['sku']);
+            expect(
+              await this.sequelize.queryRaw('SELECT * FROM parents', { type: QueryTypes.SELECT }),
+            ).to.deep.equal([{ id: 1, label: 'one', sku: 'A' }]);
+            expect(
+              await this.sequelize.queryRaw('SELECT * FROM children', { type: QueryTypes.SELECT }),
+            ).to.deep.equal([{ id: 7, pid: 1 }]);
+            await expect(
+              this.sequelize.queryRaw("INSERT INTO parents VALUES (2, 'two', 'A')"),
+            ).to.be.rejectedWith(UniqueConstraintError);
+          });
+
+          it('restores the schema and data when a constraint disappears after native rename', async function () {
+            if (semver.lt(this.sequelize.getDatabaseVersion(), '3.25.0')) {
+              this.skip();
+            }
+
+            await this.sequelize.queryRaw(
+              "CREATE TABLE `parents` (`id` INTEGER PRIMARY KEY, `label` TEXT UNIQUE, `code` TEXT CHECK (`code` <> 'bad'))",
+            );
+            await populateTables(this.sequelize);
+            // Simulate lost metadata only after the real DDL has taken effect.
+            const qi = this.queryInterface;
+            const read = qi.showConstraints.bind(qi);
+            let observedRename = false;
+            const stub = sinon.stub(qi, 'showConstraints').callsFake(async (...args) => {
+              const constraints = await read(...args);
+              const visible = constraints.filter(c => !c.columnNames?.includes('title'));
+              observedRename ||= visible.length !== constraints.length;
+
+              return visible;
+            });
+            try {
+              await this.sequelize.transaction(async transaction => {
+                await this.sequelize.queryRaw("INSERT INTO parents VALUES (2, 'two', 'B')", {
+                  transaction,
+                });
+                await expect(
+                  qi.renameColumn('parents', 'label', 'title', { transaction }),
+                ).to.be.rejectedWith('changes constraint metadata');
+              });
+            } finally {
+              stub.restore();
+            }
+
+            expect(observedRename).to.equal(true);
+            expect(
+              await this.sequelize.queryRaw('SELECT * FROM parents ORDER BY id', {
+                type: QueryTypes.SELECT,
+              }),
+            ).to.deep.equal([
+              { id: 1, label: 'one', code: 'A' },
+              { id: 2, label: 'two', code: 'B' },
+            ]);
+            expect(
+              await this.sequelize.queryRaw('SELECT * FROM children', { type: QueryTypes.SELECT }),
+            ).to.deep.equal([{ id: 7, pid: 1 }]);
+            const error = await expect(this.sequelize.queryRaw("UPDATE parents SET code = 'bad'"))
+              .to.be.rejected;
+            expect(error.cause.message).to.include('CHECK constraint failed');
+            await expect(
+              this.sequelize.queryRaw("UPDATE parents SET label = 'one' WHERE id = 2"),
+            ).to.be.rejectedWith(UniqueConstraintError);
           });
 
           it('keeps the existing rename behavior for an empty child table', async function () {
