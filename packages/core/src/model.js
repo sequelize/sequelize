@@ -28,7 +28,6 @@ import without from 'lodash/without';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types';
-import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import {
   Association,
   BelongsToAssociation,
@@ -41,8 +40,6 @@ import * as DataTypes from './data-types';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import { Col } from './expression-builders/col.js';
-import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
@@ -78,6 +75,7 @@ import {
 } from './utils/object';
 import { isWhereEmpty } from './utils/query-builder-utils';
 import { removeTrailingSemicolon } from './utils/string.js';
+import { renameIncludeTableReferences, renameTableReferences } from './utils/table-references.js';
 import { getByPathArray, setByPathArray, tokenizePath } from './utils/undot.js';
 import { getComplexKeys } from './utils/where.js';
 
@@ -144,7 +142,6 @@ const nonCascadingOptions = [
   'plain',
   'group',
   'having',
-  'rootAlias',
   'subQuery',
   'hasMultiAssociation',
 ];
@@ -3335,6 +3332,12 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const ownerAlias = aliasPath.join('->');
       if (ownerAlias !== this.name) {
+        const renameOwner = ([tableName, ...rest]) => {
+          if (tableName === this.name) {
+            return [...aliasPath, ...rest];
+          }
+        };
+
         const visitIncludes = (scopeParent, parent) => {
           for (const include of scopeParent.include ?? []) {
             const override = parent?.include?.find(
@@ -3346,7 +3349,7 @@ ${associationOwner._getAssociationDebugList()}`);
             }
 
             if (include.on) {
-              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+              include.on = renameTableReferences(include.on, renameOwner);
             }
 
             visitIncludes(include, override);
@@ -4403,13 +4406,27 @@ Instead of specifying a Model, either:
    * @returns {Promise<Model>}
    */
   async reload(options) {
-    const { include, includeAlias } = this._options;
+    const { includeAlias } = this._options;
+    let { include } = this._options;
+
+    // The include options of an included instance may refer to tables by the aliases of the query
+    // that loaded it (e.g. in "on"). This query starts at the instance, so rename those references.
+    if (include && includeAlias) {
+      const aliasPath = includeAlias.split('->');
+
+      include = renameIncludeTableReferences(include, path => {
+        if (!aliasPath.every((alias, i) => path[i] === alias)) {
+          return;
+        }
+
+        const rest = path.slice(aliasPath.length);
+
+        return rest.length > 0 ? rest : [this.constructor.name];
+      });
+    }
 
     options = defaults({ where: this.where() }, options, {
       include: include || undefined,
-      // The include options of an included instance may refer to it by its alias (e.g. in "on"),
-      // but it is the root of this query, so those references are resolved to the root table.
-      rootAlias: includeAlias ? { from: includeAlias, to: this.constructor.name } : undefined,
     });
 
     const reloaded = await this.constructor.findOne(options);
@@ -4420,7 +4437,7 @@ Instead of specifying a Model, either:
     }
 
     // update the internal options of the instance
-    this._options = { ...reloaded._options, includeAlias };
+    this._options = reloaded._options;
     // re-set instance values
     this.set(reloaded.dataValues, {
       raw: true,
@@ -4884,51 +4901,6 @@ function isFetchedSeparately(...optionsByPriority) {
   const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
 
   return separate === undefined ? Boolean(limit) : separate;
-}
-
-function remapOwnerColumns(value, modelName, ownerAlias) {
-  if (value instanceof Col) {
-    const isSingle = value.identifiers.length === 1;
-    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
-    if (first !== modelName || rest.length === 0) {
-      return value;
-    }
-
-    return new Col([ownerAlias, ...rest].join('.'));
-  }
-
-  if (value instanceof Where) {
-    const condition = value.where;
-    if (condition instanceof PojoWhere) {
-      return new Where(
-        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
-        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
-      );
-    }
-
-    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
-  }
-
-  if (isPlainObject(value)) {
-    const out = {};
-    for (const key of Reflect.ownKeys(value)) {
-      const item = value[key];
-      if (key === Op.col && typeof item === 'string') {
-        const [first, ...rest] = item.split('.');
-        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
-      } else {
-        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
-      }
-    }
-
-    return out;
-  }
-
-  return value;
 }
 
 /**
