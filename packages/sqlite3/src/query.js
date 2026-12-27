@@ -7,7 +7,6 @@ import {
   ForeignKeyConstraintError,
   TimeoutError,
   UniqueConstraintError,
-  ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
@@ -272,13 +271,9 @@ export class SqliteQuery extends AbstractQuery {
 
         for (const field of fields) {
           errors.push(
-            new ValidationErrorItem(
-              this.getUniqueConstraintErrorMessage(field),
-              'unique violation', // ValidationErrorItem.Origins.DB,
+            this.createUniqueConstraintErrorItem(
               field,
-              this.instance && this.instance[field],
-              this.instance,
-              'not_unique',
+              this.instance?.[this.getAttributeName(field)],
             ),
           );
         }

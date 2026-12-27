@@ -98,4 +98,57 @@ if (driverError) {
       );
     });
   });
+
+  describe('UniqueConstraintError of attributes with a custom column name', () => {
+    const vars = beforeAll2(() => {
+      const User = sequelize.define(
+        'User',
+        {
+          givenName: { type: DataTypes.STRING, columnName: 'firstName' },
+          familyName: { type: DataTypes.STRING, columnName: 'lastName' },
+        },
+        {
+          indexes: [{ name: 'full_name', unique: true, fields: ['firstName', 'lastName'] }],
+        },
+      );
+
+      return { User };
+    });
+
+    function formatError(): UniqueConstraintError {
+      const { Query } = sequelize.dialect;
+      // @ts-expect-error -- the constructor of the abstract class is not callable, and no connection is needed
+      const query = new Query({}, sequelize, {
+        model: vars.User,
+        instance: vars.User.build({ givenName: 'John', familyName: 'Doe' }),
+      });
+
+      return query.formatError(
+        Object.assign(new Error('driver error'), driverError),
+      ) as UniqueConstraintError;
+    }
+
+    it('uses the names of the attributes in the items', () => {
+      const items = formatError().errors;
+
+      expect(items.map(item => item.path)).to.deep.equal(['givenName', 'familyName']);
+      expect(items.map(item => item.message)).to.deep.equal([
+        'givenName must be unique',
+        'familyName must be unique',
+      ]);
+    });
+
+    it('has the values of the attributes', () => {
+      expect(formatError().errors.map(item => item.value)).to.deep.equal(['John', 'Doe']);
+    });
+
+    it('keeps the names of the columns in "fields"', () => {
+      const { fields } = formatError();
+
+      expect(Array.isArray(fields) ? fields : Object.keys(fields)).to.deep.equal([
+        'firstName',
+        'lastName',
+      ]);
+    });
+  });
 }

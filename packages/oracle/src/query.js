@@ -6,7 +6,6 @@ import {
   ForeignKeyConstraintError,
   UniqueConstraintError,
   UnknownConstraintError,
-  ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { nameIndex } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
@@ -579,14 +578,7 @@ export class OracleQuery extends AbstractQuery {
         }
 
         fields.forEach(field => {
-          errors.push(
-            new ValidationErrorItem(
-              this.getUniqueConstraintErrorMessage(field),
-              'unique violation',
-              field,
-              null,
-            ),
-          );
+          errors.push(this.createUniqueConstraintErrorItem(field, null));
         });
       }
 

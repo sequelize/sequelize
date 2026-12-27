@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Association } from '../associations';
 import { QueryTypes } from '../enums';
+import { ValidationErrorItem } from '../errors/index.js';
 import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model';
 import type { Sequelize } from '../sequelize';
 import * as deprecations from '../utils/deprecations';
@@ -948,7 +949,7 @@ export class AbstractQuery {
       return 'Must be unique';
     }
 
-    const message = `${field} must be unique`;
+    const message = `${this.getAttributeName(field)} must be unique`;
 
     if (!this.model) {
       return message;
@@ -973,6 +974,37 @@ export class AbstractQuery {
     }
 
     return message;
+  }
+
+  /**
+   * Returns the name of the attribute that is stored in the given column,
+   * or the parameter itself if the model has no such column (e.g. because it is the name of a constraint).
+   *
+   * @param columnName
+   */
+  protected getAttributeName(columnName: string): string {
+    return this.model?.modelDefinition.columns.get(columnName)?.attributeName ?? columnName;
+  }
+
+  /**
+   * Creates the error of one of the columns of a violated unique constraint.
+   *
+   * @param columnName The name of the column, or the name of the constraint if its columns are not known.
+   * @param value The value that is already in use.
+   */
+  protected createUniqueConstraintErrorItem(
+    columnName: string,
+    value: unknown,
+  ): ValidationErrorItem {
+    return new ValidationErrorItem(
+      this.getUniqueConstraintErrorMessage(columnName),
+      'unique violation', // ValidationErrorItem.Origins.DB,
+      this.getAttributeName(columnName),
+      // @ts-expect-error -- the type of this parameter does not match the type of ValidationErrorItem#value
+      value,
+      this.instance,
+      'not_unique',
+    );
   }
 
   protected isRawQuery(): boolean {
