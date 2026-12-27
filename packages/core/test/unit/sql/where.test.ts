@@ -862,6 +862,18 @@ Caused by: "undefined" cannot be escaped`),
         );
 
         testSql(
+          { intAttr1: { [Op.any]: { [Op.values]: [literal(':value')] } } },
+          { default: '[intAttr1] = ANY (VALUES (5))' },
+          { replacements: { value: 5 } },
+        );
+
+        testSql(
+          { intAttr1: { [Op.all]: literal('ARRAY[:value]') } },
+          { default: '[intAttr1] = ALL (ARRAY[5])' },
+          { replacements: { value: 5 } },
+        );
+
+        testSql(
           { intAttr1: { [Op.all]: [2, 3, 4] } },
           {
             default: '[intAttr1] = ALL (ARRAY[2,3,4])',

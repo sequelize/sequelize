@@ -804,17 +804,22 @@ export class WhereSqlBuilder {
     value: unknown,
     valueDataType: NormalizedDataType | undefined,
     otherOperandDataType: NormalizedDataType | undefined,
-    { model, mainAlias }: FormatWhereOptions,
+    options: FormatWhereOptions,
   ): string {
+    // Values inside ANY and ALL are inlined, not bound
+    const { bindParam: ignoreBindParam, ...optionsWithoutBindParam } = options;
+
     if (isPlainObject(value) && Op.values in value) {
       const operand: unknown[] = Array.isArray(value[Op.values])
         ? (value[Op.values] as unknown[])
         : [value[Op.values]];
 
-      const valueSql = this.#escapeEach(operand, valueDataType, otherOperandDataType, {
-        model,
-        mainAlias,
-      })
+      const valueSql = this.#escapeEach(
+        operand,
+        valueDataType,
+        otherOperandDataType,
+        optionsWithoutBindParam,
+      )
         .map(v => `(${v})`)
         .join(', ');
 
@@ -824,8 +829,7 @@ export class WhereSqlBuilder {
     const type = this.#getEscapeType(value, valueDataType, otherOperandDataType);
 
     return this.#queryGenerator.escape(value, {
-      model,
-      mainAlias,
+      ...optionsWithoutBindParam,
       type: type && new DataTypes.ARRAY(type),
     });
   }
