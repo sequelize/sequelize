@@ -1,5 +1,4 @@
-import { pojo } from '@sequelize/utils';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import type { AbstractDialect, BindCollector } from '../abstract-dialect/dialect.js';
 import type { EscapeOptions } from '../abstract-dialect/query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from '../abstract-dialect/query-generator.internal-types.js';
@@ -96,6 +95,7 @@ function mapBindParametersAndReplacements(
     if (isCommentBlock) {
       if (char === '*' && sqlString[i + 1] === '/') {
         isCommentBlock = false;
+        i++;
       }
 
       continue;
@@ -129,6 +129,16 @@ function mapBindParametersAndReplacements(
     }
 
     if (char === '-' && sqlString.slice(i, i + 3) === '-- ') {
+      isSingleLineComment = true;
+      continue;
+    }
+
+    if (
+      char === '/' &&
+      sqlString[i + 1] === '/' &&
+      dialect.supports.doubleSlashComments &&
+      !isPartOfUrl(sqlString, i)
+    ) {
       isSingleLineComment = true;
       continue;
     }
@@ -205,10 +215,7 @@ function mapBindParametersAndReplacements(
 
       // @ts-expect-error -- isPlainObject does not tell typescript that replacements is a plain object, not an array
       const replacementValue = replacements[replacementName];
-      if (
-        !Object.hasOwn(replacements as object, replacementName) ||
-        replacementValue === undefined
-      ) {
+      if (!Object.hasOwn(replacements, replacementName) || replacementValue === undefined) {
         throw new Error(
           `Named replacement ":${replacementName}" has no entry in the replacement map.`,
         );
@@ -306,6 +313,23 @@ function escapeValueWithBackCompat(
 
 function canPrecedeNewToken(char: string | undefined): boolean {
   return char === undefined || /[\s([>,=]/.test(char);
+}
+
+/**
+ * In dialects where "//" starts a comment, it does not start one inside an unquoted URL,
+ * such as in the Snowflake statement `PUT file:///tmp/data.csv @stage`.
+ * This is the rule Snowflake's own statement splitter uses: no comment in a token that includes "://".
+ *
+ * @param sqlString
+ * @param slashIndex The index of the first slash of the "//"
+ */
+function isPartOfUrl(sqlString: string, slashIndex: number): boolean {
+  let tokenStart = slashIndex;
+  while (tokenStart > 0 && /\S/.test(sqlString[tokenStart - 1])) {
+    tokenStart--;
+  }
+
+  return sqlString.slice(tokenStart, slashIndex + 2).includes('://');
 }
 
 /**

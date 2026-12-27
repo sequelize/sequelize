@@ -1,12 +1,19 @@
 'use strict';
 
 const uniq = require('lodash/uniq');
+const semver = require('semver');
 
 const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('./support');
-const { DataTypes } = require('@sequelize/core');
+const {
+  DatabaseError,
+  DataTypes,
+  QueryTypes,
+  TransactionType,
+  UniqueConstraintError,
+} = require('@sequelize/core');
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -280,6 +287,168 @@ describe('QueryInterface', () => {
           this.queryInterface.renameColumn('_Users', 'email', 'pseudo'),
         ).to.be.rejectedWith("Table _Users doesn't have the column email");
       });
+
+      if (['postgres', 'sqlite3'].includes(dialectName)) {
+        describe('with a partial unique index', () => {
+          beforeEach(async function () {
+            await this.queryInterface.createTable('items', {
+              id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+              code: { type: DataTypes.STRING, allowNull: false },
+              active: { type: DataTypes.INTEGER, allowNull: false },
+              price: DataTypes.INTEGER,
+            });
+          });
+
+          async function expectPartialUniqueIndex(
+            queryInterface,
+            { active = 'active', code = 'code' },
+          ) {
+            await queryInterface.bulkInsert('items', [
+              { [code]: 'a', [active]: 0 },
+              { [code]: 'a', [active]: 0 },
+              { [code]: 'a', [active]: 1 },
+            ]);
+            await expect(
+              queryInterface.bulkInsert('items', [{ [code]: 'a', [active]: 1 }]),
+            ).to.be.rejectedWith(UniqueConstraintError);
+          }
+
+          for (const columnName of ['price', 'code', 'active']) {
+            it(`keeps the index when renaming the column "${columnName}"`, async function () {
+              await this.queryInterface.addIndex('items', ['code'], {
+                unique: true,
+                where: { active: 1 },
+              });
+
+              await this.queryInterface.renameColumn('items', columnName, 'renamed');
+
+              await expectPartialUniqueIndex(this.queryInterface, { [columnName]: 'renamed' });
+            });
+          }
+
+          if (dialectName === 'sqlite3') {
+            it('uses the transaction of the caller', async function () {
+              await this.sequelize.transaction(
+                { type: TransactionType.IMMEDIATE },
+                async transaction => {
+                  await this.queryInterface.renameColumn('items', 'price', 'renamed', {
+                    transaction,
+                  });
+                },
+              );
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('renamed');
+            });
+
+            it('uses the connection of the caller', async function () {
+              await this.sequelize.withConnection(async connection => {
+                await this.sequelize.queryRaw('BEGIN IMMEDIATE', { connection });
+                await this.queryInterface.renameColumn('items', 'price', 'renamed', { connection });
+                await this.sequelize.queryRaw('COMMIT', { connection });
+              });
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('renamed');
+            });
+
+            it('rolls back on the connection of the caller if an index cannot be recreated', async function () {
+              await this.queryInterface.addIndex('items', ['code'], {
+                unique: true,
+                where: { active: 1 },
+              });
+
+              await this.sequelize.withConnection(async connection => {
+                await this.sequelize.queryRaw('BEGIN', { connection });
+                await expect(
+                  this.queryInterface.renameColumn('items', 'price', 'code', { connection }),
+                ).to.be.rejectedWith(DatabaseError, 'duplicate column name');
+                await this.sequelize.queryRaw('COMMIT', { connection });
+              });
+
+              expect(await this.queryInterface.describeTable('items')).to.have.property('price');
+              await expectPartialUniqueIndex(this.queryInterface, {});
+            });
+
+            it('only renames references to the column in the index', async function () {
+              await this.sequelize.queryRaw(
+                `CREATE UNIQUE INDEX active ON items (code COLLATE nocase) WHERE ACTIVE = 1 AND code <> 'active'`,
+              );
+
+              await this.queryInterface.renameColumn('items', 'active', 'nocase');
+
+              const [index] = await this.queryInterface.showIndex('items');
+              expect(index.name).to.equal('active');
+              await expectPartialUniqueIndex(this.queryInterface, { active: 'nocase' });
+              await this.queryInterface.bulkInsert('items', [
+                { code: 'active', nocase: 1 },
+                { code: 'active', nocase: 1 },
+              ]);
+            });
+          }
+        });
+      }
+
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
+        describe('column definition', () => {
+          beforeEach(function () {
+            if (
+              dialectName === 'mariadb' &&
+              semver.lt(this.sequelize.getDatabaseVersion(), '10.5.2')
+            ) {
+              this.skip();
+            }
+          });
+
+          it('preserves generated columns when renaming them', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `generated_users` (' +
+                '`first_name` VARCHAR(255), ' +
+                '`last_name` VARCHAR(255), ' +
+                "`full_name` VARCHAR(511) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED, " +
+                '`initials` VARCHAR(2) GENERATED ALWAYS AS (CONCAT(LEFT(`first_name`, 1), LEFT(`last_name`, 1))) VIRTUAL' +
+                ')',
+            );
+
+            try {
+              await this.queryInterface.renameColumn(
+                'generated_users',
+                'full_name',
+                'display_name',
+              );
+              await this.queryInterface.renameColumn('generated_users', 'initials', 'monogram');
+
+              const columns = await this.sequelize.queryRaw(
+                'SELECT COLUMN_NAME AS columnName, EXTRA AS extra, ' +
+                  'GENERATION_EXPRESSION AS generationExpression ' +
+                  'FROM INFORMATION_SCHEMA.COLUMNS ' +
+                  "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'generated_users' " +
+                  "AND COLUMN_NAME IN ('display_name', 'monogram') " +
+                  'ORDER BY COLUMN_NAME',
+                { type: QueryTypes.SELECT },
+              );
+
+              expect(columns).to.have.lengthOf(2);
+              const [displayName, monogram] = columns;
+              expect(displayName.extra).to.include('STORED GENERATED');
+              expect(displayName.generationExpression).to.not.be.empty;
+              expect(monogram.extra).to.include('VIRTUAL GENERATED');
+              expect(monogram.generationExpression).to.not.be.empty;
+            } finally {
+              await this.queryInterface.dropTable('generated_users');
+            }
+          });
+
+          it('renames a column with a CURRENT_TIMESTAMP default', async function () {
+            await this.sequelize.queryRaw(
+              'CREATE TABLE `_Users` (`username` VARCHAR(255), `registeredAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+            );
+            await this.queryInterface.renameColumn('_Users', 'registeredAt', 'joinedAt');
+            await this.queryInterface.insert(null, '_Users', { username: 'swen' });
+
+            const [user] = await this.queryInterface.select(null, '_Users', {});
+            expect(new Date(user.joinedAt).getFullYear()).to.be.greaterThan(2000);
+          });
+        });
+      }
     });
   }
 
@@ -356,6 +525,20 @@ describe('QueryInterface', () => {
           schema: 'archive',
         });
         expect(table).to.have.property('level_id');
+      });
+    }
+
+    // TIMESTAMP is a synonym of ROWVERSION in SQL Server
+    if (dialectName !== 'mssql') {
+      it('allows inserting NULL in a nullable TIMESTAMP column', async function () {
+        await this.queryInterface.addColumn('users', 'verifiedAt', {
+          type: 'TIMESTAMP',
+          allowNull: true,
+        });
+        await this.queryInterface.insert(null, 'users', { verifiedAt: null });
+
+        const [user] = await this.queryInterface.select(null, 'users', {});
+        expect(user.verifiedAt).to.equal(null);
       });
     }
 

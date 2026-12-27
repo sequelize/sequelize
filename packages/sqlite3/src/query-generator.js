@@ -8,12 +8,12 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { removeNullishValuesFromHash } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/format.js';
-import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import {
+  EMPTY_SET,
+  defaults,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { createBindParamGenerator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import { pojo } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import { SqliteQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
@@ -42,7 +42,7 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
         let dataTypeString = dataType;
         if (dataType.includes('PRIMARY KEY')) {
           if (dataType.includes('INT')) {
-            // Only INTEGER is allowed for primary key, see https://github.com/sequelize/sequelize/issues/969 (no lenght, unsigned etc)
+            // Only INTEGER is allowed for primary key, see https://github.com/sequelize/sequelize/issues/969 (no length, unsigned etc)
             dataTypeString = containsAutoIncrement
               ? 'INTEGER PRIMARY KEY AUTOINCREMENT'
               : 'INTEGER PRIMARY KEY';
@@ -158,12 +158,12 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
     }
 
     if (attributes) {
-      each(attributes, (attribute, key) => {
+      for (const [key, attribute] of Object.entries(attributes)) {
         modelAttributeMap[key] = attribute;
         if (attribute.field) {
           modelAttributeMap[attribute.field] = attribute;
         }
-      });
+      }
     }
 
     for (const key in attrValueHash) {
@@ -199,8 +199,14 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
   }
 
   replaceBooleanDefaults(sql) {
-    return sql
-      .replaceAll(/DEFAULT '?false'?/g, 'DEFAULT 0')
-      .replaceAll(/DEFAULT '?true'?/g, 'DEFAULT 1');
+    // Quoted strings and identifiers are matched too, so that their content is left unchanged.
+    return sql.replaceAll(
+      /DEFAULT (?:'(true|false)'(?!')|(true|false)\b)|'(?:[^']|'')*'|`[^`]*`/g,
+      (match, quoted, bare) => {
+        const value = quoted ?? bare;
+
+        return value ? `DEFAULT ${value === 'true' ? 1 : 0}` : match;
+      },
+    );
   }
 }
