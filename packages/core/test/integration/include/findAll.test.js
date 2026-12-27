@@ -7,8 +7,8 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
-const promiseProps = require('p-props');
+const { DataTypes, Op, sql } = require('@sequelize/core');
+const { default: promiseProps } = require('p-props');
 
 function sortById(a, b) {
   return a.id < b.id ? -1 : 1;
@@ -379,6 +379,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           ],
           order: [['id', 'ASC']],
         });
+        expect(users).to.have.length(i + 1);
         for (const user of users) {
           user.Memberships.sort(sortById);
 
@@ -827,6 +828,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         include: [{ model: Group, required: true }],
       });
 
+      expect(users).to.have.length(2);
       for (const user of users) {
         expect(user.group).to.be.ok;
       }
@@ -1222,6 +1224,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         ],
         order: [['id', 'ASC']],
       });
+      expect(users).to.have.length(5);
       for (const user of users) {
         expect(user.Memberships.length).to.equal(1);
         expect(user.Memberships[0].rank.name).to.equal('Admin');
@@ -1328,10 +1331,11 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         ],
       });
 
+      expect(products).to.have.length(20);
       for (const product of products) {
         expect(product.tags.length).to.be.ok;
         for (const tag of product.tags) {
-          expect(tag.get().productTags).not.to.be.ok;
+          expect(tag.get()).not.to.have.property('product_tag');
         }
       }
     });
@@ -1858,6 +1862,31 @@ describe(Support.getTestDialectTeaser('Include'), () => {
 
       expect(user.projects).not.to.be.ok;
       expect(Number.parseInt(user.get('projectsCount'), 10)).to.equal(3);
+    });
+
+    it('resolves attribute expressions against the included model', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING });
+      const Project = this.sequelize.define('Project', {
+        name: { type: DataTypes.STRING, columnName: 'project_name' },
+      });
+      const projects = User.hasMany(Project, { as: 'projects' });
+      await this.sequelize.sync({ force: true });
+      const user = await User.create({ name: 'Alice' });
+      const project = await user.createProject({ name: 'demo' });
+
+      const [row] = await User.findAll({
+        raw: true,
+        include: {
+          association: projects,
+          attributes: [
+            [sql.fn('UPPER', sql.attribute('name')), 'label'],
+            sql`${sql.attribute('id')} AS ${sql.identifier('projectId')}`,
+          ],
+        },
+      });
+
+      expect(row['projects.label']).to.equal('DEMO');
+      expect(row.projectId).to.equal(project.id);
     });
 
     it('should not add primary key when including and aggregating with raw: true', async function () {

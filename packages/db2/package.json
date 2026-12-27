@@ -22,7 +22,11 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/db2",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/db2"
+  },
   "scripts": {
     "build": "../../build-packages.mjs db2",
     "test": "concurrently \"npm:test-*\"",
@@ -40,13 +44,12 @@
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
     "dayjs": "^1.11.23",
-    "ibm_db": "^4.0.1",
-    "lodash": "^4.18.1"
+    "ibm_db": "^4.1.1"
   },
   "devDependencies": {
-    "@types/chai": "4.3.20",
+    "@types/chai": "5.2.3",
     "@types/mocha": "10.0.10",
-    "chai": "4.5.0",
-    "mocha": "11.8.0"
+    "chai": "6.3.0",
+    "mocha": "12.0.3"
   }
 }

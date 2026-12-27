@@ -104,7 +104,7 @@ export class OracleDialect extends AbstractDialect<OracleDialectOptions, OracleC
 
   parseConnectionUrl(): OracleConnectionOptions {
     throw new Error(
-      'The "url" option is not supported by the Oracle dialect. Instead, please use the "connectionString" option.',
+      'The "url" option is not supported by the Oracle dialect. Instead, please use the "connectString" option.',
     );
   }
 
