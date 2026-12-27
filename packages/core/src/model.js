@@ -4231,16 +4231,15 @@ Instead of specifying a Model, either:
       return this;
     }
 
-    const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
-    const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
-
     // Some dialects (e.g. Db2) cannot insert a row without specifying at least one column,
     // so insert the default value of the auto-increment primary key.
     if (realFields.length === 0 && primaryKeyAttribute?.autoIncrement) {
       options.fields.push(primaryKeyName);
-      values[primaryKeyAttribute.columnName] = nextPrimaryKey ?? null;
+      this.dataValues[primaryKeyName] = nextPrimaryKey ?? null;
     }
 
+    const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
+    const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
     let query;
     let args;
     let where;
