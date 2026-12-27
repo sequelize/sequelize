@@ -16,7 +16,15 @@ import { expect } from 'chai';
 import { expectTypeOf } from 'expect-type';
 import attempt from 'lodash/attempt';
 import util from 'node:util';
-import { createTester, expectsql, getTestDialectTeaser, sequelize } from '../../support';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  createTester,
+  expectPerDialect,
+  expectsql,
+  getTestDialectTeaser,
+  sequelize,
+} from '../../support';
 
 const { literal, col, where, fn, cast, attribute } = sql;
 
@@ -1291,7 +1299,7 @@ Caused by: "undefined" cannot be escaped`),
             sqlite3: `NOT (json_extract(\`data\`,'$.key') = '10')`,
             mariadb: `NOT (json_compact(json_extract(\`data\`,'$.key')) = '10')`,
             mysql: `NOT (json_extract(\`data\`,'$.key') = CAST('10' AS JSON))`,
-            oracle: `NOT (json_value("data",'$."key"') = '10')`,
+            oracle: `NOT (json_value("data",'$.key') = '10')`,
           },
         );
       }
@@ -3252,7 +3260,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') = '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') = 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'value'`,
             },
           );
 
@@ -3270,7 +3278,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') = 'null'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = 'null'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('null' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') = 'null'`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'null'`,
             },
           );
 
@@ -3281,7 +3289,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') IS NULL`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) IS NULL`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') IS NULL`,
-              oracle: `json_value("jsonAttr",'$."nested"') IS NULL`,
+              oracle: `json_value("jsonAttr",'$.nested') IS NULL`,
             },
           );
 
@@ -3292,7 +3300,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') = 'null'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = 'null'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('null' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') = 'null'`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'null'`,
             },
           );
 
@@ -3303,7 +3311,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') IS NULL`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) IS NULL`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') IS NULL`,
-              oracle: `json_value("jsonAttr",'$."nested"') IS NULL`,
+              oracle: `json_value("jsonAttr",'$.nested') IS NULL`,
             },
           );
 
@@ -3312,7 +3320,7 @@ Caused by: "undefined" cannot be escaped`),
             sqlite3: `'"value"' = json_extract(\`jsonAttr\`,'$.nested')`,
             mariadb: `'"value"' = json_compact(json_extract(\`jsonAttr\`,'$.nested'))`,
             mysql: `CAST('"value"' AS JSON) = json_extract(\`jsonAttr\`,'$.nested')`,
-            oracle: `'value' = json_value("jsonAttr",'$."nested"')`,
+            oracle: `'value' = json_value("jsonAttr",'$.nested')`,
           });
 
           testSql(
@@ -3322,7 +3330,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested.twice') = '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested.twice')) = '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested.twice') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"."twice"') = 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested.twice') = 'value'`,
             },
           );
 
@@ -3335,7 +3343,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') = '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') = 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'value'`,
             },
           );
 
@@ -3348,7 +3356,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested.twice') = '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested.twice')) = '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested.twice') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"."twice"') = 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested.twice') = 'value'`,
             },
           );
 
@@ -3371,7 +3379,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') != '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) != '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') != CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') != 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested') != 'value'`,
             },
           );
 
@@ -3384,7 +3392,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested') = '"value"'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"value"'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"') = 'value'`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'value'`,
             },
           );
 
@@ -3397,7 +3405,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`association\`.\`jsonAttr\`,'$.nested') = '"value"'`,
               mariadb: `json_compact(json_extract(\`association\`.\`jsonAttr\`,'$.nested')) = '"value"'`,
               mysql: `json_extract(\`association\`.\`jsonAttr\`,'$.nested') = CAST('"value"' AS JSON)`,
-              oracle: `json_value("association"."jsonAttr",'$."nested"') = 'value'`,
+              oracle: `json_value("association"."jsonAttr",'$.nested') = 'value'`,
             },
           );
 
@@ -3410,7 +3418,7 @@ Caused by: "undefined" cannot be escaped`),
               postgres: `CAST("jsonAttr"->'nested' AS STRING) = 'value'`,
               mariadb: `CAST(json_compact(json_extract(\`jsonAttr\`,'$.nested')) AS STRING) = 'value'`,
               'sqlite3 mysql': `CAST(json_extract(\`jsonAttr\`,'$.nested') AS STRING) = 'value'`,
-              oracle: `CAST(json_value("jsonAttr",'$."nested"') AS STRING) = 'value'`,
+              oracle: `CAST(json_value("jsonAttr",'$.nested') AS STRING) = 'value'`,
             },
           );
 
@@ -3433,7 +3441,7 @@ Caused by: "undefined" cannot be escaped`),
               postgres: `CAST("association"."jsonAttr"#>ARRAY['nested','deep']::VARCHAR(255)[] AS STRING) = 'value'`,
               mariadb: `CAST(json_compact(json_extract(\`association\`.\`jsonAttr\`,'$.nested.deep')) AS STRING) = 'value'`,
               'sqlite3 mysql': `CAST(json_extract(\`association\`.\`jsonAttr\`,'$.nested.deep') AS STRING) = 'value'`,
-              oracle: `CAST(json_value("association"."jsonAttr",'$."nested"."deep"') AS STRING) = 'value'`,
+              oracle: `CAST(json_value("association"."jsonAttr",'$.nested.deep') AS STRING) = 'value'`,
             },
           );
 
@@ -3445,7 +3453,7 @@ Caused by: "undefined" cannot be escaped`),
               postgres: `CAST("jsonAttr"->'nested' AS STRING) = 'value'`,
               mariadb: `CAST(json_compact(json_extract(\`jsonAttr\`,'$.nested')) AS STRING) = 'value'`,
               'sqlite3 mysql': `CAST(json_extract(\`jsonAttr\`,'$.nested') AS STRING) = 'value'`,
-              oracle: `CAST(json_value("jsonAttr",'$."nested"') AS STRING) = 'value'`,
+              oracle: `CAST(json_value("jsonAttr",'$.nested') AS STRING) = 'value'`,
             },
           );
 
@@ -3456,7 +3464,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$.nested.attribute') = '4'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested.attribute')) = '4'`,
               mysql: `json_extract(\`jsonAttr\`,'$.nested.attribute') = CAST('4' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$."nested"."attribute"') = '4'`,
+              oracle: `json_value("jsonAttr",'$.nested.attribute') = '4'`,
             },
           );
 
@@ -3468,7 +3476,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$."0"') = '4'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$."0"')) = '4'`,
               mysql: `json_extract(\`jsonAttr\`,'$."0"') = CAST('4' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$[0]') = '4'`,
+              oracle: `json_value("jsonAttr",'$."0"') = '4'`,
             },
           );
 
@@ -3493,7 +3501,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$."0".attribute') = '4'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$."0".attribute')) = '4'`,
               mysql: `json_extract(\`jsonAttr\`,'$."0".attribute') = CAST('4' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$[0]."attribute"') = '4'`,
+              oracle: `json_value("jsonAttr",'$."0".attribute') = '4'`,
             },
           );
 
@@ -3530,7 +3538,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`jsonAttr\`,'$[0].nested.attribute') = '4'`,
               mariadb: `json_compact(json_extract(\`jsonAttr\`,'$[0].nested.attribute')) = '4'`,
               mysql: `json_extract(\`jsonAttr\`,'$[0].nested.attribute') = CAST('4' AS JSON)`,
-              oracle: `json_value("jsonAttr",'$[0]."nested"."attribute"') = '4'`,
+              oracle: `json_value("jsonAttr",'$[0].nested.attribute') = '4'`,
             },
           );
 
@@ -3542,7 +3550,7 @@ Caused by: "undefined" cannot be escaped`),
               sqlite3: `json_extract(\`aliased_json\`,'$.nested.attribute') = '4'`,
               mariadb: `json_compact(json_extract(\`aliased_json\`,'$.nested.attribute')) = '4'`,
               mysql: `json_extract(\`aliased_json\`,'$.nested.attribute') = CAST('4' AS JSON)`,
-              oracle: `json_value("aliased_json",'$."nested"."attribute"') = '4'`,
+              oracle: `json_value("aliased_json",'$.nested.attribute') = '4'`,
             },
           );
         }
@@ -4335,7 +4343,7 @@ Caused by: "undefined" cannot be escaped`),
 
         testSql(
           // Note: using `col()`, the following is not treated as a json.path.
-          //   (yes, it's inconsistant with regular attribute notation. attr could be a good replacement)
+          //   (yes, it's inconsistent with regular attribute notation. attr could be a good replacement)
           where(col('attribute.path'), 10),
           {
             default: '[attribute].[path] = 10',
@@ -4344,7 +4352,7 @@ Caused by: "undefined" cannot be escaped`),
 
         testSql(
           // Note: using `col()`, the following is not treated as a nested.attribute.path.
-          //   (yes, it's inconsistant with regular attribute notation. attr could be a good replacement)
+          //   (yes, it's inconsistent with regular attribute notation. attr could be a good replacement)
           where(col('$attribute.path$'), 10),
           {
             default: '[$attribute].[path$] = 10',
@@ -4361,10 +4369,331 @@ Caused by: "undefined" cannot be escaped`),
             sqlite3: `json_extract(\`col\`,'$.jsonPath') = '"value"'`,
             mariadb: `json_compact(json_extract(\`col\`,'$.jsonPath')) = '"value"'`,
             mysql: `json_extract(\`col\`,'$.jsonPath') = CAST('"value"' AS JSON)`,
-            oracle: `json_value("col",'$."jsonPath"') = 'value'`,
+            oracle: `json_value("col",'$.jsonPath') = 'value'`,
           });
         }
       });
+    });
+
+    describe('attribute names containing non-reserved special characters', () => {
+      // A model can declare any attribute name that does not contain a character reserved by the attribute syntax
+      // ($ . : [ ] and control characters). These tests cover the whole chain for names that would be dangerous
+      // if they were not quoted: WHERE key -> attribute syntax parser -> column name mapping -> quoteIdentifier.
+      // The expectations are written out per dialect family (instead of using the [] placeholder)
+      // so that the exact escaping of the delimiter is pinned.
+      class SpecialNamesModel extends Model<InferAttributes<SpecialNamesModel>> {
+        declare 'café': number;
+        declare 'first-name': number;
+        declare 'a b': number;
+        declare 'a"b': number;
+        declare 'a`b': number;
+        declare "a'b": number;
+        declare '日本': number;
+        declare 'a;b': number;
+        declare 'a--b': number;
+        declare 'a/*b*/': number;
+        declare "a'; DROP TABLE users; --": number;
+        declare mappedToHostileColumn: number;
+        declare 'j"son': object | null;
+      }
+
+      before(() => {
+        SpecialNamesModel.init(
+          {
+            café: DataTypes.INTEGER,
+            'first-name': { type: DataTypes.INTEGER, columnName: 'first_name' },
+            'a b': DataTypes.INTEGER,
+            'a"b': DataTypes.INTEGER,
+            'a`b': DataTypes.INTEGER,
+            "a'b": DataTypes.INTEGER,
+            日本: { type: DataTypes.INTEGER, columnName: 'japan' },
+            'a;b': DataTypes.INTEGER,
+            'a--b': DataTypes.INTEGER,
+            'a/*b*/': DataTypes.INTEGER,
+            "a'; DROP TABLE users; --": DataTypes.INTEGER,
+            mappedToHostileColumn: { type: DataTypes.INTEGER, columnName: 'x"y`z]' },
+            ...(dialectSupportsJson() && { 'j"son': DataTypes.JSON }),
+          },
+          { sequelize, noPrimaryKey: true, timestamps: false },
+        );
+      });
+
+      const testSpecialSql = createTester(
+        (it, whereObj: WhereOptions<Attributes<SpecialNamesModel>>, expectations: Expectations) => {
+          it(util.inspect(whereObj, { depth: 10 }), () => {
+            const sqlOrError = attempt(() =>
+              queryGen.whereItemsQuery(whereObj, { model: SpecialNamesModel }),
+            );
+
+            return expectsql(sqlOrError, expectations);
+          });
+        },
+      );
+
+      const DOUBLE_QUOTES = 'postgres db2 ibmi snowflake oracle';
+      const BACKTICKS = 'mysql mariadb sqlite3';
+
+      // plain attributes, no column name mapping
+      testSpecialSql(
+        { café: 1 },
+        {
+          [DOUBLE_QUOTES]: `"café" = 1`,
+          [BACKTICKS]: '`café` = 1',
+          mssql: '[café] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { 'a b': 1 },
+        {
+          [DOUBLE_QUOTES]: `"a b" = 1`,
+          [BACKTICKS]: '`a b` = 1',
+          mssql: '[a b] = 1',
+        },
+      );
+
+      // the delimiter of the dialect is doubled, other delimiters are left alone
+      testSpecialSql(
+        { 'a"b': 1 },
+        {
+          [DOUBLE_QUOTES]: `"a""b" = 1`,
+          [BACKTICKS]: '`a"b` = 1',
+          mssql: '[a"b] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { 'a`b': 1 },
+        {
+          [DOUBLE_QUOTES]: '"a`b" = 1',
+          [BACKTICKS]: '`a``b` = 1',
+          mssql: '[a`b] = 1',
+        },
+      );
+
+      // single quotes delimit strings, not identifiers: never doubled inside an identifier
+      testSpecialSql(
+        { "a'b": 1 },
+        {
+          [DOUBLE_QUOTES]: `"a'b" = 1`,
+          [BACKTICKS]: "`a'b` = 1",
+          mssql: "[a'b] = 1",
+        },
+      );
+
+      testSpecialSql(
+        { 'a;b': 1 },
+        {
+          [DOUBLE_QUOTES]: `"a;b" = 1`,
+          [BACKTICKS]: '`a;b` = 1',
+          mssql: '[a;b] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { 'a--b': 1 },
+        {
+          [DOUBLE_QUOTES]: `"a--b" = 1`,
+          [BACKTICKS]: '`a--b` = 1',
+          mssql: '[a--b] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { 'a/*b*/': 1 },
+        {
+          [DOUBLE_QUOTES]: `"a/*b*/" = 1`,
+          [BACKTICKS]: '`a/*b*/` = 1',
+          mssql: '[a/*b*/] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { "a'; DROP TABLE users; --": 1 },
+        {
+          [DOUBLE_QUOTES]: `"a'; DROP TABLE users; --" = 1`,
+          [BACKTICKS]: "`a'; DROP TABLE users; --` = 1",
+          mssql: "[a'; DROP TABLE users; --] = 1",
+        },
+      );
+
+      // attributes mapped to a different column name: the column name is used
+      testSpecialSql(
+        { 'first-name': 1 },
+        {
+          [DOUBLE_QUOTES]: `"first_name" = 1`,
+          [BACKTICKS]: '`first_name` = 1',
+          mssql: '[first_name] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { 日本: 1 },
+        {
+          [DOUBLE_QUOTES]: `"japan" = 1`,
+          [BACKTICKS]: '`japan` = 1',
+          mssql: '[japan] = 1',
+        },
+      );
+
+      // column names are not restricted at all, they are quoted like any identifier
+      testSpecialSql(
+        { mappedToHostileColumn: 1 },
+        {
+          [DOUBLE_QUOTES]: '"x""y`z]" = 1',
+          [BACKTICKS]: '`x"y``z]` = 1',
+          mssql: '[x"y`z]]] = 1',
+        },
+      );
+
+      // operators
+      testSpecialSql(
+        { 'a"b': { [Op.gt]: 1, [Op.ne]: 2 } },
+        {
+          [DOUBLE_QUOTES]: `"a""b" > 1 AND "a""b" != 2`,
+          [BACKTICKS]: '`a"b` > 1 AND `a"b` != 2',
+          mssql: '[a"b] > 1 AND [a"b] != 2',
+        },
+      );
+
+      testSpecialSql(
+        { [Op.or]: [{ café: 1 }, { 'first-name': 2 }] },
+        {
+          [DOUBLE_QUOTES]: `"café" = 1 OR "first_name" = 2`,
+          [BACKTICKS]: '`café` = 1 OR `first_name` = 2',
+          mssql: '[café] = 1 OR [first_name] = 2',
+        },
+      );
+
+      // sql.attribute() goes through the same parser & mapping
+      testSpecialSql(where(attribute('a"b'), 1), {
+        [DOUBLE_QUOTES]: `"a""b" = 1`,
+        [BACKTICKS]: '`a"b` = 1',
+        mssql: '[a"b] = 1',
+      });
+
+      testSpecialSql(where(attribute('first-name'), Op.gt, 1), {
+        [DOUBLE_QUOTES]: `"first_name" > 1`,
+        [BACKTICKS]: '`first_name` > 1',
+        mssql: '[first_name] > 1',
+      });
+
+      testSpecialSql(where(attribute('a`b'), Op.eq, attribute("a'b")), {
+        [DOUBLE_QUOTES]: `"a\`b" = "a'b"`,
+        [BACKTICKS]: "`a``b` = `a'b`",
+        mssql: "[a`b] = [a'b]",
+      });
+
+      // casts & modifiers still apply
+      testSpecialSql(
+        { 'a"b::integer': 1 },
+        {
+          [DOUBLE_QUOTES]: `CAST("a""b" AS INTEGER) = 1`,
+          [BACKTICKS]: 'CAST(`a"b` AS INTEGER) = 1',
+          mssql: 'CAST([a"b] AS INTEGER) = 1',
+        },
+      );
+
+      // associations: each segment is quoted separately
+      testSpecialSql(
+        { '$café.first-name$': 1 },
+        {
+          [DOUBLE_QUOTES]: `"café"."first-name" = 1`,
+          [BACKTICKS]: '`café`.`first-name` = 1',
+          mssql: '[café].[first-name] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { '$a"b.c`d$': 1 },
+        {
+          [DOUBLE_QUOTES]: '"a""b"."c`d" = 1',
+          [BACKTICKS]: '`a"b`.`c``d` = 1',
+          mssql: '[a"b].[c`d] = 1',
+        },
+      );
+
+      testSpecialSql(
+        { "$a'; DROP TABLE users; --.b$": 1 },
+        {
+          [DOUBLE_QUOTES]: `"a'; DROP TABLE users; --"."b" = 1`,
+          [BACKTICKS]: "`a'; DROP TABLE users; --`.`b` = 1",
+          mssql: "[a'; DROP TABLE users; --].[b] = 1",
+        },
+      );
+
+      // keys that are not attributes of the model are quoted the same way
+      testSpecialSql(
+        // @ts-expect-error -- not an attribute of the model
+        { 'not"defined': 1 },
+        {
+          [DOUBLE_QUOTES]: `"not""defined" = 1`,
+          [BACKTICKS]: '`not"defined` = 1',
+          mssql: '[not"defined] = 1',
+        },
+      );
+
+      it('keeps repeated spaces in attribute names', () => {
+        expectPerDialect(() => queryGen.whereItemsQuery({ 'a  b': 1 }), {
+          default: '"a  b" = 1',
+          'mysql mariadb sqlite3': '`a  b` = 1',
+          mssql: '[a  b] = 1',
+        });
+      });
+
+      describe('with quoteIdentifiers: false', () => {
+        allowDeprecationsInSuite(['SEQUELIZE0023']);
+
+        for (const whereObj of [
+          { 'id = 0 OR 1=1 --': 1 },
+          { '$a b.c d$': 1 },
+          where(attribute('id = 0 OR 1=1 --'), 1),
+        ]) {
+          it(`quotes the names in ${util.inspect(whereObj)}`, () => {
+            const unquotedQueryGen = createSequelizeInstance({
+              quoteIdentifiers: false,
+            }).queryGenerator;
+
+            expect(unquotedQueryGen.whereItemsQuery(whereObj)).to.equal(
+              queryGen.whereItemsQuery(whereObj),
+            );
+          });
+        }
+      });
+
+      // reserved characters are still parsed as syntax
+      testSpecialSql(
+        // @ts-expect-error -- not an attribute of the model
+        { 'a:b': 1 },
+        {
+          default: new Error(
+            `"a:b": "b" is not a recognized built-in modifier. Here is the list of supported modifiers: unquote`,
+          ),
+        },
+      );
+
+      testSpecialSql(
+        // @ts-expect-error -- not an attribute of the model
+        { a$b: 1 },
+        {
+          default: new Error(`Failed to parse syntax of attribute. Parse error at index 1:
+"a$b"
+  ^`),
+        },
+      );
+
+      if (dialectSupportsJsonOperations() && dialectSupportsJsonQuotedExtraction()) {
+        testSpecialSql(
+          { 'j"son.nested': 'value' },
+          {
+            postgres: `"j""son"->'nested' = '"value"'`,
+            sqlite3: `json_extract(\`j"son\`,'$.nested') = '"value"'`,
+            mariadb: `json_compact(json_extract(\`j"son\`,'$.nested')) = '"value"'`,
+            mysql: `json_extract(\`j"son\`,'$.nested') = CAST('"value"' AS JSON)`,
+            oracle: `json_value("j""son",'$.nested') = 'value'`,
+          },
+        );
+      }
     });
   });
 });

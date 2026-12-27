@@ -127,16 +127,20 @@ export interface Projectable<TAttributes = any> {
    * plus some additional ones. Useful for aggregations.
    *
    * @example
-   * ```javascript
-   * { attributes: { include: [[literal('COUNT(id)'), 'total']] }
+   * ```ts #attributes-include
+   * await User.findAll({
+   *   attributes: { include: [[sql.literal('COUNT(id)'), 'total']] },
+   * });
    * ```
    *
    * If `exclude` is used: selects all the attributes of the model,
    * except the one specified in exclude. Useful for security purposes
    *
    * @example
-   * ```javascript
-   * { attributes: { exclude: ['password'] } }
+   * ```ts #attributes-exclude
+   * await User.findAll({
+   *   attributes: { exclude: ['password'] },
+   * });
    * ```
    */
   attributes?: FindAttributeOptions<TAttributes>;
@@ -164,6 +168,12 @@ export interface DropOptions extends Logging {
    * Also drop all objects depending on this table, such as views. Only works in postgres
    */
   cascade?: boolean;
+
+  /**
+   * The schema the table should be dropped from. Can only be used on models that do not already
+   * specify a schema, or that are using the default schema.
+   */
+  schema?: string;
 }
 
 /**
@@ -293,51 +303,88 @@ type StaticValues<Type> =
 // TODO: default to something more strict than `any` which lists serializable values
 export interface WhereOperators<AttributeType = any> {
   /**
-   * @example `[Op.eq]: 6,` becomes `= 6`
-   * @example `[Op.eq]: [6, 7]` becomes `= ARRAY[6, 7]`
-   * @example `[Op.eq]: null` becomes `IS NULL`
-   * @example `[Op.eq]: true` becomes `= true`
-   * @example `[Op.eq]: literal('raw sql')` becomes `= raw sql`
-   * @example `[Op.eq]: col('column')` becomes `= "column"`
-   * @example `[Op.eq]: fn('NOW')` becomes `= NOW()`
+   * @example
+   * ```ts #eq
+   * { [Op.eq]: 6 }, // = 6
+   * { [Op.eq]: [6, 7] }, // = ARRAY[6, 7]
+   * { [Op.eq]: null }, // IS NULL
+   * { [Op.eq]: true }, // = true
+   * { [Op.eq]: sql.literal('raw sql') }, // = raw sql
+   * { [Op.eq]: sql.col('column') }, // = "column"
+   * { [Op.eq]: sql.fn('NOW') }, // = NOW()
+   * ```
    */
   [Op.eq]?: AllowAnyAll<OperatorValues<AttributeType>>;
 
   /**
-   * @example `[Op.ne]: 20,` becomes `!= 20`
-   * @example `[Op.ne]: [20, 21]` becomes `!= ARRAY[20, 21]`
-   * @example `[Op.ne]: null` becomes `IS NOT NULL`
-   * @example `[Op.ne]: true` becomes `!= true`
-   * @example `[Op.ne]: literal('raw sql')` becomes `!= raw sql`
-   * @example `[Op.ne]: col('column')` becomes `!= "column"`
-   * @example `[Op.ne]: fn('NOW')` becomes `!= NOW()`
+   * @example
+   * ```ts #ne
+   * { [Op.ne]: 20 }, // != 20
+   * { [Op.ne]: [20, 21] }, // != ARRAY[20, 21]
+   * { [Op.ne]: null }, // IS NOT NULL
+   * { [Op.ne]: true }, // != true
+   * { [Op.ne]: sql.literal('raw sql') }, // != raw sql
+   * { [Op.ne]: sql.col('column') }, // != "column"
+   * { [Op.ne]: sql.fn('NOW') }, // != NOW()
+   * ```
    */
   [Op.ne]?: WhereOperators<AttributeType>[typeof Op.eq]; // accepts the same types as Op.eq
 
   /**
-   * @example `[Op.is]: null` becomes `IS NULL`
-   * @example `[Op.is]: true` becomes `IS TRUE`
-   * @example `[Op.is]: literal('value')` becomes `IS value`
+   * @example
+   * ```ts #is
+   * { [Op.is]: null }, // IS NULL
+   * { [Op.is]: true }, // IS true
+   * { [Op.is]: sql.literal('value') }, // IS value
+   * ```
    */
   [Op.is]?: Extract<AttributeType, null | boolean> | Literal;
 
-  /** Example: `[Op.isNot]: null,` becomes `IS NOT NULL` */
+  /**
+   * @example
+   * ```ts #is-not
+   * { [Op.isNot]: null } // IS NOT NULL
+   * ```
+   */
   [Op.isNot]?: WhereOperators<AttributeType>[typeof Op.is]; // accepts the same types as Op.is
 
-  /** @example `[Op.gte]: 6` becomes `>= 6` */
+  /**
+   * @example
+   * ```ts #gte
+   * { [Op.gte]: 6 } // >= 6
+   * ```
+   */
   [Op.gte]?: AllowAnyAll<OperatorValues<NonNullable<AttributeType>>>;
 
-  /** @example `[Op.lte]: 10` becomes `<= 10` */
+  /**
+   * @example
+   * ```ts #lte
+   * { [Op.lte]: 10 } // <= 10
+   * ```
+   */
   [Op.lte]?: WhereOperators<AttributeType>[typeof Op.gte]; // accepts the same types as Op.gte
 
-  /** @example `[Op.lt]: 10` becomes `< 10` */
+  /**
+   * @example
+   * ```ts #lt
+   * { [Op.lt]: 10 } // < 10
+   * ```
+   */
   [Op.lt]?: WhereOperators<AttributeType>[typeof Op.gte]; // accepts the same types as Op.gte
 
-  /** @example `[Op.gt]: 6` becomes `> 6` */
+  /**
+   * @example
+   * ```ts #gt
+   * { [Op.gt]: 6 } // > 6
+   * ```
+   */
   [Op.gt]?: WhereOperators<AttributeType>[typeof Op.gte]; // accepts the same types as Op.gte
 
   /**
-   * @example `[Op.between]: [6, 10],` becomes `BETWEEN 6 AND 10`
+   * @example
+   * ```ts #between
+   * { [Op.between]: [6, 10] } // BETWEEN 6 AND 10
+   * ```
    */
   [Op.between]?:
     | [
@@ -346,47 +393,77 @@ export interface WhereOperators<AttributeType = any> {
       ]
     | Literal;
 
-  /** @example `[Op.notBetween]: [11, 15],` becomes `NOT BETWEEN 11 AND 15` */
+  /**
+   * @example
+   * ```ts #not-between
+   * { [Op.notBetween]: [11, 15] } // NOT BETWEEN 11 AND 15
+   * ```
+   */
   [Op.notBetween]?: WhereOperators<AttributeType>[typeof Op.between];
 
-  /** @example `[Op.in]: [1, 2],` becomes `IN (1, 2)` */
+  /**
+   * @example
+   * ```ts #in
+   * { [Op.in]: [1, 2] } // IN (1, 2)
+   * ```
+   */
   [Op.in]?: ReadonlyArray<OperatorValues<NonNullable<AttributeType>>> | Literal;
 
-  /** @example `[Op.notIn]: [1, 2],` becomes `NOT IN (1, 2)` */
+  /**
+   * @example
+   * ```ts #not-in
+   * { [Op.notIn]: [1, 2] } // NOT IN (1, 2)
+   * ```
+   */
   [Op.notIn]?: WhereOperators<AttributeType>[typeof Op.in];
 
   /**
-   * @example `[Op.like]: '%hat',` becomes `LIKE '%hat'`
-   * @example `[Op.like]: { [Op.any]: ['cat', 'hat'] }` becomes `LIKE ANY (ARRAY['cat', 'hat'])`
+   * @example
+   * ```ts #like
+   * { [Op.like]: '%hat' }, // LIKE '%hat'
+   * { [Op.like]: { [Op.any]: ['cat', 'hat'] } }, // LIKE ANY (ARRAY['cat', 'hat']::VARCHAR(255)[])
+   * ```
    */
   [Op.like]?: AllowAnyAll<OperatorValues<Extract<AttributeType, string>>>;
 
   /**
-   * @example `[Op.notLike]: '%hat'` becomes `NOT LIKE '%hat'`
-   * @example `[Op.notLike]: { [Op.any]: ['cat', 'hat']}` becomes `NOT LIKE ANY (ARRAY['cat', 'hat'])`
+   * @example
+   * ```ts #not-like
+   * { [Op.notLike]: '%hat' }, // NOT LIKE '%hat'
+   * { [Op.notLike]: { [Op.any]: ['cat', 'hat'] } }, // NOT LIKE ANY (ARRAY['cat', 'hat']::VARCHAR(255)[])
+   * ```
    */
   [Op.notLike]?: WhereOperators<AttributeType>[typeof Op.like];
 
   /**
    * case insensitive PG only
    *
-   * @example `[Op.iLike]: '%hat'` becomes `ILIKE '%hat'`
-   * @example `[Op.iLike]: { [Op.any]: ['cat', 'hat']}` becomes `ILIKE ANY (ARRAY['cat', 'hat'])`
+   * @example
+   * ```ts #i-like
+   * { [Op.iLike]: '%hat' }, // ILIKE '%hat'
+   * { [Op.iLike]: { [Op.any]: ['cat', 'hat'] } }, // ILIKE ANY (ARRAY['cat', 'hat']::VARCHAR(255)[])
+   * ```
    */
   [Op.iLike]?: WhereOperators<AttributeType>[typeof Op.like];
 
   /**
    * PG only
    *
-   * @example `[Op.notILike]: '%hat'` becomes `NOT ILIKE '%hat'`
-   * @example `[Op.notILike]: { [Op.any]: ['cat', 'hat']}` becomes `NOT ILIKE ANY (ARRAY['cat', 'hat'])`
+   * @example
+   * ```ts #not-i-like
+   * { [Op.notILike]: '%hat' }, // NOT ILIKE '%hat'
+   * { [Op.notILike]: { [Op.any]: ['cat', 'hat'] } }, // NOT ILIKE ANY (ARRAY['cat', 'hat']::VARCHAR(255)[])
+   * ```
    */
   [Op.notILike]?: WhereOperators<AttributeType>[typeof Op.like];
 
   /**
    * PG array & range 'overlaps' operator
    *
-   * @example `[Op.overlap]: [1, 2]` becomes `&& [1, 2]`
+   * @example
+   * ```ts #overlap
+   * { [Op.overlap]: [1, 2] } // && ARRAY[1, 2]
+   * ```
    */
   // https://www.postgresql.org/docs/14/functions-range.html range && range
   // https://www.postgresql.org/docs/14/functions-array.html array && array
@@ -404,7 +481,10 @@ export interface WhereOperators<AttributeType = any> {
   /**
    * PG array & range 'contains' operator
    *
-   * @example `[Op.contains]: [1, 2]` becomes `@> [1, 2]`
+   * @example
+   * ```ts #contains
+   * { [Op.contains]: [1, 2] } // @> ARRAY[1, 2]
+   * ```
    */
   // https://www.postgresql.org/docs/14/functions-json.html jsonb @> jsonb
   // https://www.postgresql.org/docs/14/functions-range.html range @> range ; range @> element
@@ -421,7 +501,10 @@ export interface WhereOperators<AttributeType = any> {
   /**
    * PG array & range 'contained by' operator
    *
-   * @example `[Op.contained]: [1, 2]` becomes `<@ [1, 2]`
+   * @example
+   * ```ts #contained
+   * { [Op.contained]: [1, 2] } // <@ ARRAY[1, 2]
+   * ```
    */
   [Op.contained]?: AttributeType extends any[]
     ? // ARRAY <@ ARRAY ; RANGE <@ RANGE
@@ -457,18 +540,24 @@ export interface WhereOperators<AttributeType = any> {
   /**
    * MySQL/PG only
    *
-   * Matches regular expression, case sensitive
+   * Matches regular expression, case sensitive. MySQL and MariaDB use `REGEXP` instead of `~`.
    *
-   * @example `[Op.regexp]: '^[h|a|t]'` becomes `REGEXP/~ '^[h|a|t]'`
+   * @example
+   * ```ts #regexp
+   * { [Op.regexp]: '^[h|a|t]' } // ~ '^[h|a|t]'
+   * ```
    */
   [Op.regexp]?: AllowAnyAll<OperatorValues<Extract<AttributeType, string>>>;
 
   /**
    * MySQL/PG only
    *
-   * Does not match regular expression, case sensitive
+   * Does not match regular expression, case sensitive. MySQL and MariaDB use `NOT REGEXP` instead of `!~`.
    *
-   * @example `[Op.notRegexp]: '^[h|a|t]'` becomes `NOT REGEXP/!~ '^[h|a|t]'`
+   * @example
+   * ```ts #not-regexp
+   * { [Op.notRegexp]: '^[h|a|t]' } // !~ '^[h|a|t]'
+   * ```
    */
   [Op.notRegexp]?: WhereOperators<AttributeType>[typeof Op.regexp];
 
@@ -477,7 +566,10 @@ export interface WhereOperators<AttributeType = any> {
    *
    * Matches regular expression, case insensitive
    *
-   * @example `[Op.iRegexp]: '^[h|a|t]'` becomes `~* '^[h|a|t]'`
+   * @example
+   * ```ts #i-regexp
+   * { [Op.iRegexp]: '^[h|a|t]' } // ~* '^[h|a|t]'
+   * ```
    */
   [Op.iRegexp]?: WhereOperators<AttributeType>[typeof Op.regexp];
 
@@ -486,11 +578,19 @@ export interface WhereOperators<AttributeType = any> {
    *
    * Does not match regular expression, case insensitive
    *
-   * @example `[Op.notIRegexp]: '^[h|a|t]'` becomes `!~* '^[h|a|t]'`
+   * @example
+   * ```ts #not-i-regexp
+   * { [Op.notIRegexp]: '^[h|a|t]' } // !~* '^[h|a|t]'
+   * ```
    */
   [Op.notIRegexp]?: WhereOperators<AttributeType>[typeof Op.regexp];
 
-  /** @example `[Op.match]: Sequelize.fn('to_tsquery', 'fat & rat')` becomes `@@ to_tsquery('fat & rat')` */
+  /**
+   * @example
+   * ```ts #match
+   * { [Op.match]: sql.fn('to_tsquery', 'fat & rat') } // @@ to_tsquery('fat & rat')
+   * ```
+   */
   [Op.match]?: AllowAnyAll<DynamicValues<AttributeType>>;
 
   /**
@@ -499,10 +599,8 @@ export interface WhereOperators<AttributeType = any> {
    * Whether the range is strictly left of the other range.
    *
    * @example
-   * ```typescript
-   * { rangeAttribute: { [Op.strictLeft]: [1, 2] } }
-   * // results in
-   * // "rangeAttribute" << [1, 2)
+   * ```ts #strict-left
+   * { [Op.strictLeft]: [1, 2] } // << '[1,2)'::int4range
    * ```
    *
    * https://www.postgresql.org/docs/14/functions-range.html
@@ -517,10 +615,8 @@ export interface WhereOperators<AttributeType = any> {
    * Whether the range is strictly right of the other range.
    *
    * @example
-   * ```typescript
-   * { rangeAttribute: { [Op.strictRight]: [1, 2] } }
-   * // results in
-   * // "rangeAttribute" >> [1, 2)
+   * ```ts #strict-right
+   * { [Op.strictRight]: [1, 2] } // >> '[1,2)'::int4range
    * ```
    *
    * https://www.postgresql.org/docs/14/functions-range.html
@@ -533,10 +629,8 @@ export interface WhereOperators<AttributeType = any> {
    * Whether the range extends to the left of the other range.
    *
    * @example
-   * ```typescript
-   * { rangeAttribute: { [Op.noExtendLeft]: [1, 2] } }
-   * // results in
-   * // "rangeAttribute" &> [1, 2)
+   * ```ts #no-extend-left
+   * { [Op.noExtendLeft]: [1, 2] } // &> '[1,2)'::int4range
    * ```
    *
    * https://www.postgresql.org/docs/14/functions-range.html
@@ -549,10 +643,8 @@ export interface WhereOperators<AttributeType = any> {
    * Whether the range extends to the right of the other range.
    *
    * @example
-   * ```typescript
-   * { rangeAttribute: { [Op.noExtendRight]: [1, 2] } }
-   * // results in
-   * // "rangeAttribute" &< [1, 2)
+   * ```ts #no-extend-right
+   * { [Op.noExtendRight]: [1, 2] } // &< '[1,2)'::int4range
    * ```
    *
    * https://www.postgresql.org/docs/14/functions-range.html
@@ -565,10 +657,8 @@ export interface WhereOperators<AttributeType = any> {
    * Whether the two ranges are adjacent.
    *
    * @example
-   * ```typescript
-   * { rangeAttribute: { [Op.adjacent]: [1, 2] } }
-   * // results in
-   * // "rangeAttribute" -|- [1, 2)
+   * ```ts #adjacent
+   * { [Op.adjacent]: [1, 2] } // -|- '[1,2)'::int4range
    * ```
    *
    * https://www.postgresql.org/docs/14/functions-range.html
@@ -581,10 +671,8 @@ export interface WhereOperators<AttributeType = any> {
    * Check if any of these array strings exist as top-level keys.
    *
    * @example
-   * ```typescript
-   * { jsonbAttribute: { [Op.anyKeyExists]: ['a','b'] } }
-   * // results in
-   * // "jsonbAttribute" ?| ARRAY['a','b']
+   * ```ts #any-key-exists
+   * { [Op.anyKeyExists]: ['a', 'b'] } // ?| ARRAY['a', 'b']
    * ```
    *
    * https://www.postgresql.org/docs/current/functions-json.html
@@ -597,10 +685,8 @@ export interface WhereOperators<AttributeType = any> {
    * Check if all of these array strings exist as top-level keys.
    *
    * @example
-   * ```typescript
-   * { jsonbAttribute: { [Op.allKeysExist]: ['a','b'] } }
-   * // results in
-   * // "jsonbAttribute" ?& ARRAY['a','b']
+   * ```ts #all-keys-exist
+   * { [Op.allKeysExist]: ['a', 'b'] } // ?& ARRAY['a', 'b']
    * ```
    *
    * https://www.postgresql.org/docs/current/functions-json.html
@@ -817,6 +903,18 @@ export interface MaxExecutionTimeHintable {
 }
 
 /**
+ * Options of queries that can shorten the aliases generated by Sequelize
+ */
+export interface AliasMinifiable {
+  /**
+   * Whether to shorten the aliases in this query.
+   *
+   * Overrides the `minifyAliases` option of the Sequelize instance, which describes what this option does.
+   */
+  minifyAliases?: boolean;
+}
+
+/**
  * Options that are passed to any model creating a SELECT query
  *
  * A hash of options to describe the scope of the search
@@ -829,7 +927,8 @@ export interface FindOptions<TAttributes = any>
     Paranoid,
     IndexHintable,
     SearchPathable,
-    MaxExecutionTimeHintable {
+    MaxExecutionTimeHintable,
+    AliasMinifiable {
   /**
    * A list of associations to eagerly load using a left join (a single association is also supported).
    *
@@ -846,7 +945,11 @@ export interface FindOptions<TAttributes = any>
    * - the second is the direction.
    *
    * @example
-   * `order: [['name', 'DESC']]`.
+   * ```ts #order
+   * await User.findAll({
+   *   order: [['username', 'DESC']],
+   * });
+   * ```
    *
    * The attribute will be escaped, but the direction will not.
    */
@@ -867,23 +970,23 @@ export interface FindOptions<TAttributes = any>
    * affect the total count of returned values, including eager-loaded associations, instead of just one table.
    *
    * @example
-   * ```javascript
+   * ```ts #limit
    * // in the following query, `limit` only affects the "User" model.
-   * // This will return 2 users, each including all of their projects.
-   * User.findAll({
+   * // This will return 2 users, each including all of their tasks.
+   * await User.findAll({
    *   limit: 2,
-   *   include: [User.associations.projects],
+   *   include: ['tasks'],
    * });
    * ```
    *
    * @example
-   * ```javascript
+   * ```ts #limit-without-sub-query
    * // in the following query, `limit` affects the total number of returned values, eager-loaded associations included.
-   * // This may return 2 users, each with one project,
-   * //  or 1 user with 2 projects.
-   * User.findAll({
+   * // This may return 2 users, each with one task,
+   * //  or 1 user with 2 tasks.
+   * await User.findAll({
    *   limit: 2,
-   *   include: [User.associations.projects],
+   *   include: ['tasks'],
    *   subQuery: false,
    * });
    * ```
@@ -914,12 +1017,6 @@ export interface FindOptions<TAttributes = any>
    * Return raw result. See {@link Sequelize#query} for more information.
    */
   raw?: boolean;
-
-  /**
-   * Controls whether aliases are minified in this query.
-   * This overrides the global option
-   */
-  minifyAliases?: boolean;
 
   /**
    * Select group rows after groups and aggregates are computed.
@@ -969,7 +1066,8 @@ export interface CountOptions<TAttributes = any>
     Projectable<TAttributes>,
     Paranoid,
     Poolable,
-    MaxExecutionTimeHintable {
+    MaxExecutionTimeHintable,
+    AliasMinifiable {
   /**
    * Include options. See `find` for details
    */
@@ -1362,7 +1460,7 @@ export type UpdateValues<M extends Model> = {
  * Options used for Model.aggregate
  */
 export interface AggregateOptions<T extends DataType | unknown, TAttributes = any>
-  extends QueryOptions, Filterable<TAttributes>, Paranoid {
+  extends QueryOptions, Filterable<TAttributes>, Paranoid, AliasMinifiable {
   /**
    * The type of the result. If attribute being aggregated is a defined in the Model,
    * the default will be the type of that attribute, otherwise defaults to a plain JavaScript `number`.
@@ -2185,14 +2283,8 @@ export abstract class Model<
    * try to access this!
    *
    * Before using these, I'd tried typing out the functions without them, but
-   * Typescript fails to infer `TAttributes` in signatures like the below.
-   *
-   * ```ts
-   * public static findOne<M extends Model<TAttributes>, TAttributes>(
-   *   this: { new(): M },
-   *   options: NonNullFindOptions<TAttributes>
-   * ): Promise<M>;
-   * ```
+   * Typescript fails to infer `TAttributes` in signatures like
+   * `findOne<M extends Model<TAttributes>, TAttributes>(options: NonNullFindOptions<TAttributes>): Promise<M>`.
    *
    * @deprecated This property will become a Symbol in v7 to prevent collisions.
    * Use Attributes<Model> instead of this property to be forward-compatible.
@@ -2398,13 +2490,13 @@ export abstract class Model<
    * See {@link https://sequelize.org/docs/v7/category/querying/} for more information about querying.
    *
    * __Example of a simple search:__
-   * ```js
-   * Model.findAll({
+   * ```ts #find-all
+   * await Task.findAll({
    *   where: {
-   *     attr1: 42,
-   *     attr2: 'cake'
-   *   }
-   * })
+   *     userId: 42,
+   *     title: 'cake',
+   *   },
+   * });
    * ```
    *
    * See also:
@@ -2487,14 +2579,12 @@ export abstract class Model<
    * Finds all the rows matching your query, within a specified offset / limit, and get the total number of
    * rows matching your query. This is very useful for pagination.
    *
-   * ```js
-   * Model.findAndCountAll({
-   *   where: ...,
+   * ```ts #find-and-count-all
+   * const result = await Task.findAndCountAll({
+   *   where: { userId: 42 },
    *   limit: 12,
-   *   offset: 12
-   * }).then(result => {
-   *   ...
-   * })
+   *   offset: 12,
+   * });
    * ```
    * In the above example, `result.rows` will contain rows 13 through 24, while `result.count` will return
    * the total number of rows that matched your query.
@@ -2503,12 +2593,10 @@ export abstract class Model<
    * because required` is explicitly set to true on the include) will be added to the count part.
    *
    * Suppose you want to find all users who have a profile attached:
-   * ```js
-   * User.findAndCountAll({
-   *   include: [
-   *      { model: Profile, required: true}
-   *   ],
-   *   limit: 3
+   * ```ts #find-and-count-all-include
+   * await User.findAndCountAll({
+   *   include: [{ model: Profile, required: true }],
+   *   limit: 3,
    * });
    * ```
    * Because the include for `Profile` has `required` set it will result in an inner join, and only the users
@@ -2517,9 +2605,9 @@ export abstract class Model<
    *
    * This function also support grouping, when `group` is provided, the count will be an array of objects
    * containing the count for each group and the projected attributes.
-   * ```js
-   * User.findAndCountAll({
-   *   group: 'type'
+   * ```ts #find-and-count-all-group
+   * await Task.findAndCountAll({
+   *   group: 'userId',
    * });
    * ```
    */
@@ -2753,19 +2841,19 @@ export abstract class Model<
    * The increment is done using a `SET column = column + X WHERE foo = 'bar'` query.
    *
    * @example increment number by 1
-   * ```javascript
-   * Model.increment('number', { where: { foo: 'bar' });
+   * ```ts #increment
+   * await Post.increment('likes', { where: { id: 1 } });
    * ```
    *
    * @example increment number and count by 2
-   * ```javascript
-   * Model.increment(['number', 'count'], { by: 2, where: { foo: 'bar' } });
+   * ```ts #increment-by
+   * await Post.increment(['likes', 'shares'], { by: 2, where: { id: 1 } });
    * ```
    *
    * @example increment answer by 42, and decrement tries by 1
-   * ```javascript
+   * ```ts #increment-values
    * // `by` cannot be used, as each attribute specifies its own value
-   * Model.increment({ answer: 42, tries: -1}, { where: { foo: 'bar' } });
+   * await Post.increment({ likes: 42, shares: -1 }, { where: { id: 1 } });
    * ```
    *
    * @param fields If a string is provided, that column is incremented by the
@@ -2816,8 +2904,8 @@ export abstract class Model<
    * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
-   * ```javascript
-   * User.hasOne(Profile)
+   * ```ts #has-one
+   * User.hasOne(Profile);
    * ```
    *
    * @param target The model that will be associated with hasOne relationship
@@ -2842,8 +2930,8 @@ export abstract class Model<
    * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
-   * ```javascript
-   * Profile.belongsTo(User)
+   * ```ts #belongs-to
+   * Profile.belongsTo(User);
    * ```
    *
    * @param target The model that will be associated with a belongsTo relationship
@@ -2868,8 +2956,8 @@ export abstract class Model<
    * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
-   * ```javascript
-   * Profile.hasMany(User)
+   * ```ts #has-many
+   * User.hasMany(Task);
    * ```
    *
    * @param target The model that will be associated with a hasMany relationship
@@ -2894,15 +2982,15 @@ export abstract class Model<
    * See {@link https://sequelize.org/docs/v7/category/associations/} to learn more about associations.
    *
    * @example
-   * ```javascript
-   * // Automagically generated join model
-   * User.belongsToMany(Project, { through: 'UserProjects' })
+   * ```ts #belongs-to-many
+   * // Automatically generated join model
+   * User.belongsToMany(Project, { through: 'UserProjects' });
    *
    * // Join model with additional attributes
    * const UserProjects = sequelize.define('UserProjects', {
-   *   started: DataTypes.BOOLEAN
-   * })
-   * User.belongsToMany(Project, { through: UserProjects })
+   *   started: DataTypes.BOOLEAN,
+   * });
+   * User.belongsToMany(Project, { through: UserProjects });
    * ```
    *
    * @param target Target model
@@ -3109,12 +3197,14 @@ export abstract class Model<
    * ```
    * query. To get the correct value after an increment into the Instance you should do a reload.
    *
-   * ```js
-   * instance.increment('number') // increment number by 1
-   * instance.increment(['number', 'count'], { by: 2 }) // increment number and count by 2
-   * instance.increment({ answer: 42, tries: 1}, { by: 2 }) // increment answer by 42, and tries by 1.
-   *                                                        // `by` is ignored, since each column has its own
-   *                                                        // value
+   * ```ts #instance-increment
+   * // increment likes by 1
+   * await post.increment('likes');
+   * // increment likes and shares by 2
+   * await post.increment(['likes', 'shares'], { by: 2 });
+   * // increment likes by 42, and shares by 1.
+   * // `by` is ignored, since each attribute has its own value
+   * await post.increment({ likes: 42, shares: 1 }, { by: 2 });
    * ```
    *
    * @param fields If a string is provided, that column is incremented by the value of `by` given in options.
@@ -3134,12 +3224,14 @@ export abstract class Model<
    * ```
    * query. To get the correct value after an decrement into the Instance you should do a reload.
    *
-   * ```js
-   * instance.decrement('number') // decrement number by 1
-   * instance.decrement(['number', 'count'], { by: 2 }) // decrement number and count by 2
-   * instance.decrement({ answer: 42, tries: 1}, { by: 2 }) // decrement answer by 42, and tries by 1.
-   *                                                        // `by` is ignored, since each column has its own
-   *                                                        // value
+   * ```ts #instance-decrement
+   * // decrement likes by 1
+   * await post.decrement('likes');
+   * // decrement likes and shares by 2
+   * await post.decrement(['likes', 'shares'], { by: 2 });
+   * // decrement likes by 42, and shares by 1.
+   * // `by` is ignored, since each attribute has its own value
+   * await post.decrement({ likes: 42, shares: 1 }, { by: 2 });
    * ```
    *
    * @param fields If a string is provided, that column is decremented by the value of `by` given in options.
@@ -3262,41 +3354,47 @@ type InferAttributesOptions<Excluded> = { omit?: Excluded };
  * parameter to exclude getter & setters from the attribute list.
  *
  * @example
- * ```javascript
+ * ```ts #infer-attributes
  * // listed attributes will be 'id' & 'firstName'.
  * class User extends Model<InferAttributes<User>> {
- *   id: number;
- *   firstName: string;
+ *   declare id: number;
+ *   declare firstName: string;
  * }
  * ```
  *
  * @example
- * ```javascript
+ * ```ts #infer-attributes-omit
  * // listed attributes will be 'id' & 'firstName'.
  * // we're excluding the `name` getter & `projects` attribute using the `omit` option.
  * class User extends Model<InferAttributes<User, { omit: 'name' | 'projects' }>> {
- *   id: number;
- *   firstName: string;
+ *   declare id: number;
+ *   declare firstName: string;
  *
  *   // this is a getter, not an attribute. It should not be listed in attributes.
- *   get name(): string { return this.firstName; }
+ *   get name(): string {
+ *     return this.firstName;
+ *   }
+ *
  *   // this is an association, it should not be listed in attributes
- *   projects?: Project[];
+ *   declare projects?: Project[];
  * }
  * ```
  *
  * @example
- * ```javascript
+ * ```ts #infer-attributes-non-attribute
  * // listed attributes will be 'id' & 'firstName'.
- * // we're excluding the `name` getter & `test` attribute using the `NonAttribute` branded type.
+ * // we're excluding the `name` getter & `projects` attribute using the `NonAttribute` branded type.
  * class User extends Model<InferAttributes<User>> {
- *   id: number;
- *   firstName: string;
+ *   declare id: number;
+ *   declare firstName: string;
  *
  *   // this is a getter, not an attribute. It should not be listed in attributes.
- *   get name(): NonAttribute<string> { return this.firstName; }
+ *   get name(): NonAttribute<string> {
+ *     return this.firstName;
+ *   }
+ *
  *   // this is an association, it should not be listed in attributes
- *   projects?: NonAttribute<Project[]>;
+ *   declare projects?: NonAttribute<Project[]>;
  * }
  * ```
  */
@@ -3324,7 +3422,11 @@ declare const CreationAttributeBrand: unique symbol;
  * For use with {@link @sequelize/core!InferCreationAttributes}.
  *
  * @example
- * ```typescript
+ * ```ts #creation-optional +imports
+ * import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, AutoIncrement, Default, PrimaryKey } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.INTEGER)
  *   @PrimaryKey
@@ -3350,7 +3452,7 @@ export type CreationOptional<T> =
  *  {@link CreationOptional} will be optional.
  *
  * @example
- * ```javascript
+ * ```ts #infer-creation-attributes
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   // this attribute is optional in Model#create
  *   declare id: CreationOptional<number>;
@@ -3412,8 +3514,13 @@ type InternalInferAttributeKeysFromFields<
  * If you need to build them, use {@link @sequelize/core!InferCreationAttributes}.
  *
  * @example
- * ```typescript
- * function buildModel<M extends Model>(modelClass: ModelStatic<M>, attributes: CreationAttributes<M>) {}
+ * ```ts #creation-attributes
+ * function buildModel<M extends Model>(
+ *   modelClass: ModelStatic<M>,
+ *   attributes: CreationAttributes<M>,
+ * ): M {
+ *   return modelClass.build(attributes);
+ * }
  * ```
  */
 // TODO: accept Fn & Literal!
@@ -3426,8 +3533,10 @@ export type CreationAttributes<M extends Model> = MakeNullishOptional<M['_creati
  * If you need to build them, use {@link @sequelize/core!InferAttributes}.
  *
  * @example
- * ```typescript
- * function getValue<M extends Model>(modelClass: ModelStatic<M>, attribute: keyof Attributes<M>) {}
+ * ```ts #attributes
+ * function getValue<M extends Model>(instance: M, attribute: keyof Attributes<M>): unknown {
+ *   return instance.get(attribute);
+ * }
  * ```
  */
 export type Attributes<M extends Model> = M['_attributes'];

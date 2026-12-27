@@ -1,6 +1,5 @@
 import type { RequiredBy } from '@sequelize/utils';
-import { EMPTY_OBJECT, isPlainObject, isString, join, map, pojo } from '@sequelize/utils';
-import isObject from 'lodash/isObject';
+import { EMPTY_OBJECT, isAnyObject, isPlainObject, join, map, pojo } from '@sequelize/utils';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Class } from 'type-fest';
@@ -163,7 +162,7 @@ export interface FormatWhereOptions extends Partial<BindParamOptions>, Parameter
    * The alias of the main table corresponding to {@link FormatWhereOptions.model}.
    * Used as the prefix for attributes that do not reference an association, e.g.
    *
-   * ```ts
+   * ```ts #main-alias
    * const where = { name: 'foo' };
    * ```
    *
@@ -666,7 +665,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
 
     const tableName = this.extractTableDetails(param);
 
-    if (isObject(param) && ('as' in param || 'name' in param)) {
+    if (isAnyObject(param) && ('as' in param || 'name' in param)) {
       throw new Error(
         'parameters "as" and "name" are not allowed in the first parameter of quoteTable, pass them as the second parameter.',
       );
@@ -786,15 +785,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
     }
 
     if (piece instanceof Identifier) {
-      return piece.values
-        .map(value => {
-          if (isString(value)) {
-            return this.quoteIdentifier(value);
-          }
-
-          return this.quoteTable(value);
-        })
-        .join('.');
+      return this.#internals.formatIdentifier(piece, options);
     }
 
     if (piece instanceof Cast) {
@@ -922,9 +913,9 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param options
    *
    * @example
-   * ```ts
-   * const values = [1, 2, 3];
+   * ```ts #escape-list
    * queryGenerator.escapeList([1, 2, 3]); // '(1, 2, 3)'
+   * ```
    */
   escapeList(values: unknown[], options?: EscapeOptions): string {
     return `(${values.map(value => this.escape(value, options)).join(', ')})`;
@@ -1039,7 +1030,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param query The SQL query to wrap inside the COUNT(*) subquery.
    *
    * @example
-   * ```ts
+   * ```ts #generate-count-all-query
    * const subQuery = `SELECT * FROM "Users" WHERE "active" = true`;
    * const countQuery = queryGenerator.generateCountAllQuery(subQuery);
    * // SELECT COUNT(*) AS count FROM (SELECT * FROM "Users" WHERE "active" = true) AS Z

@@ -9,4 +9,47 @@ The tutorials, written in markdown, are located at the [website repository](http
 
 To generate the API reference locally, run `yarn docs` and open the generated `.typedoc-build/index.html` in your favorite browser.
 
+## Code examples in the API reference
+
+The TypeScript examples in our JSDoc are copied from real files, so CI type-checks them.
+They live in `packages/core/test/types/typescript-docs`, in a file with the same path as the source file.
+For instance, the examples of `packages/core/src/transaction.ts` are in `typescript-docs/transaction.ts`.
+
+To add or change an example:
+
+1. Edit the example file, and mark the part that must be visible:
+
+   ```ts
+   export async function lock() {
+     await sequelize.transaction(async transaction => {
+       // #region lock-update
+       await User.findAll({ transaction, lock: Lock.UPDATE });
+       // #endregion lock-update
+     });
+   }
+   ```
+
+   For an example of a single line, add `// #line name` at the end of that line instead.
+   Models that are used by many examples are in `_setup.ts`.
+
+2. Refer to it with an empty code block in the JSDoc:
+
+   ````ts
+   /**
+    * ```ts #lock-update
+    * ```
+    */
+   ````
+
+   Use `#lock-update +imports` to also show the `@sequelize/*` imports that the example uses.
+   Do this when the import is something the reader has to know about, such as an enum, a decorator or a dialect.
+   Use `transaction#lock-update` to show an example of another source file.
+
+3. Run `yarn format:examples` to copy the code. Don't edit the copy in the JSDoc.
+
+CI fails if an example in the JSDoc of a TypeScript file isn't copied from a file.
+Other code blocks, such as SQL, stay in the JSDoc.
+
+## Website
+
 The whole documentation is rendered using [Docusaurus](https://docusaurus.io/) and continuously deployed to https://sequelize.org. See the [website repository](https://github.com/sequelize/website) for more information.
