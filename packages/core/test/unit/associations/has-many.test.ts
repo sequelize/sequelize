@@ -34,6 +34,27 @@ describe(getTestDialectTeaser('hasMany'), () => {
     Category.hasMany(Category, { as: 'childCategories', inverse: { as: 'parentCategory' } });
   });
 
+  it('capitalizes the first letter of the association name in the accessors', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    const { accessors } = User.hasMany(Task, { as: { plural: 'éclairs', singular: 'éclair' } });
+
+    expect(accessors.get).to.equal('getÉclairs');
+    expect(accessors.add).to.equal('addÉclair');
+  });
+
+  it('supports an association name without singular form', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    // @ts-expect-error -- "singular" is required by the typings
+    const { accessors } = User.hasMany(Task, { as: { plural: 'tasks' } });
+
+    expect(accessors.get).to.equal('getTasks');
+    expect(accessors.add).to.equal('add');
+  });
+
   it('allows customizing the inverse association name (long form)', () => {
     const User = sequelize.define('User');
     const Task = sequelize.define('Task');
@@ -62,6 +83,16 @@ describe(getTestDialectTeaser('hasMany'), () => {
 
     expect(Object.keys(Task.associations)).to.deep.eq(['user']);
     expect(Object.keys(User.associations)).to.deep.eq(['tasks']);
+  });
+
+  it('supports a primary key name that ends with an underscore', () => {
+    const User = sequelize.define('User', {
+      id_: { type: DataTypes.INTEGER, primaryKey: true },
+    });
+    const UserStuff = sequelize.define('UserStuff');
+
+    expect(() => User.hasMany(UserStuff)).to.not.throw();
+    expect(UserStuff.getAttributes()).to.have.property('userId');
   });
 
   describe('optimizations using bulk create, destroy and update', () => {

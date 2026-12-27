@@ -86,6 +86,7 @@ import {
 } from './transaction.js';
 import { getIntersection } from './utils/array.js';
 import { normalizeReplicationConfig } from './utils/connection-options.js';
+import { normalizeTimeZone } from './utils/dayjs.js';
 import * as Deprecations from './utils/deprecations.js';
 import { showAllToListSchemas } from './utils/deprecations.js';
 import type { FinderAttribute } from './utils/format.js';
@@ -379,12 +380,16 @@ If you really need to access the connection manager, access it through \`sequeli
    *
    * @example
    * // option examples
-   * import { MsSqlDialect } from '@sequelize/mssql';
+   * import { PostgresDialect } from '@sequelize/postgres';
    *
-   * const sequelize = new Sequelize('database', 'username', 'password', {
+   * const sequelize = new Sequelize({
    *   // the dialect of the database
    *   // It is a Dialect class exported from the dialect package
-   *   dialect: MsSqlDialect,
+   *   dialect: PostgresDialect,
+   *
+   *   database: 'database',
+   *   user: 'username',
+   *   password: 'password',
    *
    *   // custom host;
    *   host: 'my.server.tld',
@@ -395,15 +400,8 @@ If you really need to access the connection manager, access it through \`sequeli
    *   // custom port;
    *   port: 12345,
    *
-   *   // disable logging or provide a custom logging function; default: console.log
+   *   // disable logging or provide a custom logging function; default: false
    *   logging: false,
-   *
-   *   // This option is specific to MySQL and MariaDB
-   *   socketPath: '/Applications/MAMP/tmp/mysql/mysql.sock',
-   *
-   *   // the storage engine for sqlite
-   *   // - default ':memory:'
-   *   storage: 'path/to/database.sqlite',
    *
    *   // disable inserting undefined values as NULL
    *   // - default: false
@@ -423,12 +421,11 @@ If you really need to access the connection manager, access it through \`sequeli
    *   define: {
    *     underscored: false,
    *     freezeTableName: false,
-   *     charset: 'utf8',
-   *     collate: 'utf8_general_ci'
    *     timestamps: true
    *   },
    *
-   *   // similar for sync: you can define this to always force sync for models
+   *   // similar for sync: you can define this to always force sync for models.
+   *   // This drops the existing tables, including their data, every time you call sequelize.sync()
    *   sync: { force: true },
    *
    *   // pool configuration used to pool database connections
@@ -478,7 +475,7 @@ new Sequelize({
     // @ts-expect-error -- sanity check
     if (options.operatorsAliases) {
       throw new Error(
-        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/core-concepts/model-querying-basics/#deprecated-operator-aliases',
+        'String based operators have been removed. Please use Symbol operators, read more at https://sequelize.org/docs/v7/querying/operators/',
       );
     }
 
@@ -636,6 +633,9 @@ Connection options can be used at the root of the option bag, in the "replicatio
       defaultTimestampPrecision: 6,
       nullJsonStringification: 'json',
       ...persistedSequelizeOptions,
+      ...(persistedSequelizeOptions.timezone && {
+        timezone: normalizeTimeZone(persistedSequelizeOptions.timezone),
+      }),
       retry: {
         max: 5,
         match: ['SQLITE_BUSY: database is locked'],
@@ -989,17 +989,26 @@ Connection options can be used at the root of the option bag, in the "replicatio
 
     const isReusedTransaction = transaction === normalizedOptions.transaction;
 
+    const cls = this.#transactionCls;
+
+    // Only the callback runs with the transaction in the CLS store. The commit and rollback hooks
+    // run after the transaction is finished, so they must not inherit it: their queries would be
+    // sent to the finished transaction and rejected.
+    const runCallback = async () => {
+      return cls ? cls.run(transaction, async () => callback(transaction)) : callback(transaction);
+    };
+
     const wrappedCallback = async () => {
       // We did not create this transaction, so we're not responsible for managing it.
       if (isReusedTransaction) {
-        return callback(transaction);
+        return runCallback();
       }
 
       await transaction.prepareEnvironment();
 
       let result;
       try {
-        result = await callback(transaction);
+        result = await runCallback();
       } catch (error) {
         try {
           await transaction.rollback();
@@ -1015,12 +1024,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       return result;
     };
 
-    const cls = this.#transactionCls;
-    if (!cls) {
-      return wrappedCallback();
-    }
-
-    return cls.run(transaction, wrappedCallback);
+    return wrappedCallback();
   }
 
   /**

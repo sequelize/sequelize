@@ -19,6 +19,7 @@ const { list } = sqlTag;
 const dialect = sequelize.dialect;
 
 const supportsNamedParameters = ['sqlite3', 'mssql'].includes(dialect.name);
+const endsCommentAtCarriageReturn = ['postgres', 'mssql'].includes(dialect.name);
 
 describe('mapBindParameters', () => {
   it('parses named bind parameters', () => {
@@ -383,6 +384,121 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   });
 
+  it('does not consider the token to be a bind parameter if it is in a double-quoted string or identifier', () => {
+    const { sql } = mapBindParameters(`SELECT "it's $id" FROM users WHERE id = $id`, dialect);
+
+    expectsql(sql, {
+      default: `SELECT "it's $id" FROM users WHERE id = ?`,
+      postgres: `SELECT "it's $id" FROM users WHERE id = $1`,
+      sqlite3: `SELECT "it's $id" FROM users WHERE id = $id`,
+      mssql: `SELECT "it's $id" FROM users WHERE id = @id`,
+      oracle: `SELECT "it's $id" FROM users WHERE id = :1`,
+    });
+  });
+
+  if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+    it('considers \\ to escape the next character in double-quoted strings', () => {
+      const { sql } = mapBindParameters(
+        `SELECT "a \\" $id" FROM users WHERE id = $id AND name = "\\\\" AND age = $id`,
+        dialect,
+      );
+
+      expect(sql).to.equal(
+        `SELECT "a \\" $id" FROM users WHERE id = ? AND name = "\\\\" AND age = ?`,
+      );
+    });
+  }
+
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const { sql } = mapBindParameters(
+        `
+      SELECT * FROM users --"$id'
+      WHERE id = $id
+    `,
+        dialect,
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --"$id'
+        WHERE id = ?
+      `,
+        postgres: `
+        SELECT * FROM users --"$id'
+        WHERE id = $1
+      `,
+        sqlite3: `
+        SELECT * FROM users --"$id'
+        WHERE id = $id
+      `,
+        mssql: `
+        SELECT * FROM users --"$id'
+        WHERE id = @id
+      `,
+        oracle: `
+        SELECT * FROM users --"$id'
+        WHERE id = :1
+      `,
+      });
+    });
+  }
+
+  if (!endsCommentAtCarriageReturn) {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, $id`;
+
+      expect(mapBindParameters(sql, dialect).sql).to.equal(sql);
+    });
+  }
+
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a $id b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT ${identifier}${mapBindParameters(', $id', dialect).sql}`,
+        );
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] $id b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT ${identifier}${mapBindParameters(', $id', dialect).sql}`,
+        );
+      });
+    }
+  }
+
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT 1 ${comment}${mapBindParameters(`, $id`, dialect).sql}`,
+        );
+      });
+    }
+  });
+
   it('does not consider the token to be a bind parameter if it is in string but a previous comment included a string delimiter', () => {
     const { sql } = mapBindParameters(
       `
@@ -739,6 +855,101 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   });
 
+  it('does not consider the token to be a replacement if it is in a double-quoted string or identifier', () => {
+    const sql = injectReplacements(`SELECT "it's :id" FROM users WHERE id = :id`, dialect, {
+      id: 1,
+    });
+
+    expectsql(sql, {
+      default: `SELECT "it's :id" FROM users WHERE id = 1`,
+    });
+  });
+
+  if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+    it('considers \\ to escape the next character in double-quoted strings', () => {
+      const sql = injectReplacements(
+        `SELECT "a \\" :id" FROM users WHERE id = :id AND name = "\\\\" AND age = :id`,
+        dialect,
+        { id: 1 },
+      );
+
+      expect(sql).to.equal(
+        `SELECT "a \\" :id" FROM users WHERE id = 1 AND name = "\\\\" AND age = 1`,
+      );
+    });
+  }
+
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const sql = injectReplacements(
+        `
+      SELECT * FROM users --":id'
+      WHERE id = :id
+    `,
+        dialect,
+        { id: 1 },
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --":id'
+        WHERE id = 1
+      `,
+      });
+    });
+  }
+
+  if (!endsCommentAtCarriageReturn) {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, :id`;
+
+      expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(sql);
+    });
+  }
+
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a :id b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] :id b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(
+          `SELECT 1 ${comment}${injectReplacements(`, :id`, dialect, { id: 1 })}`,
+        );
+      });
+    }
+  });
+
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
     const sql = injectReplacements(
       `
@@ -777,6 +988,61 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
         WHERE id = 1
       `,
     });
+  });
+
+  it('does not consider the token to be a replacement if it is in a "//" comment, in dialects that support them', () => {
+    const sql = injectReplacements(
+      `
+      SELECT * FROM users // WHERE id = :id
+      WHERE id = :id
+    `,
+      dialect,
+      { id: 1 },
+    );
+
+    expectsql(sql, {
+      default: `
+        SELECT * FROM users // WHERE id = 1
+        WHERE id = 1
+      `,
+      snowflake: `
+        SELECT * FROM users // WHERE id = :id
+        WHERE id = 1
+      `,
+    });
+  });
+
+  it('does not consider a string delimiter to start a string if it is in a "//" comment, in dialects that support them', () => {
+    const test = () => injectReplacements(`SELECT 1 // it's\n, :id`, dialect, { id: 1 });
+
+    expectPerDialect(test, {
+      // "//" does not start a comment in these dialects, so the quote starts a string
+      default: new Error(`The following SQL query includes an unterminated string literal:
+SELECT 1 // it's
+, :id`),
+
+      snowflake: toMatchSql(`SELECT 1 // it's\n, 1`),
+    });
+  });
+
+  it('does not consider the "//" of an unquoted URL to start a comment', () => {
+    const sql = injectReplacements(
+      `PUT file:///tmp/data//users.csv @stage PARALLEL = :parallel`,
+      dialect,
+      { parallel: 4 },
+    );
+
+    expectsql(sql, {
+      default: `PUT file:///tmp/data//users.csv @stage PARALLEL = 4`,
+    });
+  });
+
+  it('does not consider the end of a block comment to be the start of another comment', () => {
+    for (const expression of ['8 /* a *//2', '8 /* a */*2', '8 /* a *//* b */']) {
+      expect(injectReplacements(`SELECT ${expression}, :id`, dialect, { id: 1 })).to.equal(
+        `SELECT ${expression}, 1`,
+      );
+    }
   });
 
   it('does not interpret ::x as a replacement, as it is a cast', () => {
@@ -1013,6 +1279,85 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
         WHERE id = 1
       `,
     });
+  });
+
+  it('does not consider the token to be a replacement if it is in a double-quoted string or identifier', () => {
+    const sql = injectReplacements(`SELECT "what's ? " FROM users WHERE id = ?`, dialect, [1]);
+
+    expectsql(sql, {
+      default: `SELECT "what's ? " FROM users WHERE id = 1`,
+    });
+  });
+
+  if (dialect.name !== 'mysql' && dialect.name !== 'mariadb') {
+    it('considers -- to start a single line comment even if it is not followed by a space', () => {
+      const sql = injectReplacements(
+        `
+      SELECT * FROM users --"?'
+      WHERE id = ?
+    `,
+        dialect,
+        [1],
+      );
+
+      expectsql(sql, {
+        default: `
+        SELECT * FROM users --"?'
+        WHERE id = 1
+      `,
+      });
+    });
+  }
+
+  if (!endsCommentAtCarriageReturn) {
+    it('does not end a -- comment at a carriage return', () => {
+      const sql = `SELECT 1 -- \r, ?`;
+
+      expect(injectReplacements(sql, dialect, [1])).to.equal(sql);
+    });
+  }
+
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a ? b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] ? b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  describe('single line comments containing a double quote', () => {
+    const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+    const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
+      ['ends a -- comment at a carriage return', `--"\r`, endsCommentAtCarriageReturn],
+      ['considers -- followed by a tab to start a comment', `--\t"\n`, true],
+      ['considers # to start a comment', `#"\n`, isMySqlLike],
+    ];
+
+    for (const [title, comment, isSupported] of cases) {
+      if (!isSupported) {
+        continue;
+      }
+
+      it(title, () => {
+        const sql = `SELECT 1 ${comment}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(
+          `SELECT 1 ${comment}${injectReplacements(`, ?`, dialect, [1])}`,
+        );
+      });
+    }
   });
 
   it('does not consider the token to be a replacement if it is in string but a previous comment included a string delimiter', () => {
