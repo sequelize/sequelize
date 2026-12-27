@@ -32,6 +32,8 @@ import { isWhereEmpty } from '../utils/query-builder-utils.js';
 import { createBindParamGenerator } from '../utils/sql.js';
 import { nameIndex, spliceStr } from '../utils/string.js';
 import { attributeTypeToSql } from './data-types-utils.js';
+import { parseAttributeSyntax } from '../utils/attribute-syntax.js';
+import { getAssociationPagination, isAssociationReference } from './association-pagination.js';
 import { MinifiedAliases } from './minified-aliases.js';
 import { AbstractQueryGeneratorInternal } from './query-generator-internal.js';
 import { AbstractQueryGeneratorTypeScript } from './query-generator-typescript.js';
@@ -1128,8 +1130,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const limit = options.limit;
     const mainQueryItems = [];
     const subQueryItems = [];
-    const subQuery =
+    const useSubQuery =
       options.subQuery === undefined ? limit && options.hasMultiAssociation : options.subQuery;
+    const pagination =
+      useSubQuery &&
+      limit &&
+      options.include &&
+      model?.modelDefinition.primaryKeysAttributeNames.size &&
+      !options.group &&
+      !options.having &&
+      !options.groupedLimit &&
+      getAssociationPagination(options.include, options.where, options.order);
+    const subQuery = useSubQuery && !pagination;
     const attributes = {
       main: options.attributes && [...options.attributes],
       subQuery: null,
@@ -1538,7 +1550,31 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add LIMIT, OFFSET to sub or main query
     const limitOrder = this.#internals.addLimitAndOffset(options);
     if (limitOrder && !options.groupedLimit) {
-      if (subQuery) {
+      if (pagination === 'joined') {
+        const keys = Array.from(
+          mainModelDefinition.primaryKeysAttributeNames,
+          name =>
+            `${mainTable.quotedAs}.${this.quoteIdentifier(mainModelDefinition.getColumnName(name))}`,
+        );
+        // Window functions cannot refer to aliases in the SELECT list.
+        const order = options.order
+          ? this.getQueryOrders(
+              { ...options, model, attributes: undefined, mainAlias: mainTable.as },
+              model,
+              false,
+            ).mainQueryOrder
+          : [];
+        const pageJoin = this.#internals.getParentPageJoin(
+          keys,
+          mainTable.quotedName + mainJoinQueries.join(''),
+          options.where,
+          order,
+          limitOrder,
+          [mainTable.as, ...options.include.map(include => include.as)],
+        );
+
+        mainQueryItems.splice(1, 0, pageJoin);
+      } else if (subQuery) {
         subQueryItems.push(limitOrder);
       } else {
         mainQueryItems.push(limitOrder);
@@ -2622,6 +2658,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         for (let order of orderEntries) {
           if (!Array.isArray(order)) {
             order = [order];
+          }
+
+          if (isAssociationReference(order[0])) {
+            order[0] = parseAttributeSyntax(order[0]);
           }
 
           order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);

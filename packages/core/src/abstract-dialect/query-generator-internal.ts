@@ -281,7 +281,53 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
   }
 
   formatAssociationPath(associationPath: AssociationPath, options?: EscapeOptions): string {
-    return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
+    const { associationPath: path, attributeName } = associationPath;
+    const target =
+      options?.model && extractModelDefinition(options.model)?.getAssociation(path)?.target;
+    const column = target?.modelDefinition.getColumnNameLoose(attributeName) ?? attributeName;
+
+    return `${this.quoteTableAlias(path.join('->'), options)}.${this.queryGenerator.quoteIdentifier(column)}`;
+  }
+
+  getParentPageJoin(
+    primaryKeys: string[],
+    tables: string,
+    where: string | undefined,
+    order: string[],
+    limit: string,
+    tableAliases: string[],
+  ): string {
+    const quote = this.queryGenerator.quoteIdentifier.bind(this.queryGenerator);
+    const keys = primaryKeys.map((_, index) => quote(`key${index}`));
+    const projection = primaryKeys.map((pk, index) => `${pk} AS ${keys[index]}`).join(', ');
+    const from = `FROM ${tables}${where ? ` WHERE ${where}` : ''}`;
+    const as = this.getAliasToken();
+    const columns = keys.join(', ');
+    let page;
+
+    if (order.length === 0) {
+      page = `SELECT DISTINCT ${projection} ${from} ORDER BY ${columns}`;
+    } else {
+      // Each parent's first joined row determines its position, even for mixed child orders.
+      const position = quote('position');
+      const tieBreakers = primaryKeys.filter(
+        pk => !order.some(item => item === pk || item.startsWith(`${pk} `)),
+      );
+      const sort = [...order, ...tieBreakers].join(', ');
+      const rows = `SELECT ${projection}, ROW_NUMBER() OVER (ORDER BY ${sort}) AS ${position} ${from}`;
+      page = `SELECT ${columns} FROM (${rows}) ${as} ${quote('sequelize_rows')} GROUP BY ${columns} ORDER BY MIN(${position})`;
+    }
+
+    const reserved = new Set(tableAliases.map(alias => alias.toLowerCase()));
+    let name = 'sequelize_page';
+    while (reserved.has(name)) {
+      name += '_';
+    }
+
+    const alias = quote(name);
+    const on = primaryKeys.map((pk, index) => `${pk} = ${alias}.${keys[index]}`).join(' AND ');
+
+    return ` INNER JOIN (${page}${limit}) ${as} ${alias} ON ${on}`;
   }
 
   quoteTableAlias(alias: string, options?: TableAliasOptions): string {

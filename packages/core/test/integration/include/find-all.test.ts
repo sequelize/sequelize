@@ -12,6 +12,115 @@ function sortById(a: any, b: any) {
 
 describe(Support.getTestDialectTeaser('Include'), () => {
   describe('findAll', () => {
+    describe('pagination with association references', () => {
+      beforeEach(async function () {
+        const User = this.sequelize.define('User', { name: DataTypes.STRING });
+        const Tool = this.sequelize.define('Tool', {
+          size: { type: DataTypes.INTEGER, columnName: 'tool_size' },
+        });
+        User.hasMany(Tool, { as: 'instruments', foreignKey: 'userId' });
+        await this.sequelize.sync({ force: true });
+        await User.bulkCreate(
+          ['first', 'second', 'third', 'fourth', 'fifth'].map(name => ({ name })),
+        );
+        const [first, second, third] = await User.findAll({ order: ['id'] });
+        await Tool.bulkCreate([
+          { userId: first.id, size: 2 },
+          { userId: first.id, size: 3 },
+          { userId: first.id, size: 4 },
+          { userId: second.id, size: 1 },
+          { userId: third.id, size: 5 },
+        ]);
+        this.User = User;
+      });
+
+      it('keeps through rows and nested aliases on the correct path', async function () {
+        const { User } = this;
+        const Tool = User.associations.instruments.target;
+        const Tag = this.sequelize.define('Tag', { label: DataTypes.STRING });
+        Tool.belongsToMany(Tag, { as: 'tags', through: 'ToolTag', inverse: 'tools' });
+        User.hasMany(Tag, { as: 'tags', foreignKey: 'userId' });
+        await Tag.sync();
+        await this.sequelize.models.get('ToolTag').sync();
+
+        const [first, second] = await User.findAll({ order: ['id'] });
+        const tools = await Tool.findAll({ order: ['id'] });
+        const tag = await Tag.create({ label: 'match', userId: second.id });
+        await tag.setTools([tools[0], tools[1], tools[4]]);
+
+        const rows = await User.findAll({
+          include: ['tags', { association: 'instruments', include: 'tags' }],
+          where: { '$instruments.tags.label$': 'match' },
+          minifyAliases: true,
+          limit: 2,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal([first.name, 'third']);
+        expect(rows[0].tags).to.be.empty;
+        expect(rows[0].instruments).to.have.length(2);
+        expect(rows[0].instruments[0].tags[0].ToolTag).to.be.ok;
+      });
+
+      it('limits missing associations after the left join', async function () {
+        const rows = await this.User.findAll({
+          include: 'instruments',
+          where: { '$instruments.id$': { [Op.is]: null } },
+          limit: 2,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal(['fourth', 'fifth']);
+      });
+
+      it('counts parents and retains just the matching joined rows', async function () {
+        const rows = await this.User.findAll({
+          include: 'instruments',
+          where: { [Op.or]: [{ '$instruments.size$': { [Op.gt]: 2 } }, { name: 'second' }] },
+          order: ['id'],
+          limit: 2,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal(['first', 'second']);
+        expect(rows[0].instruments.map(tool => tool.size).sort()).to.deep.equal([3, 4]);
+        expect(rows[1].instruments.map(tool => tool.size)).to.deep.equal([1]);
+      });
+
+      it('keeps the same children as the unlimited query when ordering by a mapped field', async function () {
+        const options = {
+          include: { association: 'instruments', required: true },
+          order: [['$instruments.size$', 'ASC']],
+        };
+        const all = await this.User.findAll(options);
+        const page = await this.User.findAll({ ...options, limit: 2 });
+
+        expect(page.map(row => row.name)).to.deep.equal(['second', 'first']);
+        expect(page.map(row => row.toJSON())).to.deep.equal(
+          all.slice(0, 2).map(row => row.toJSON()),
+        );
+      });
+
+      it('applies all conditions to the same joined row', async function () {
+        const rows = await this.User.findAll({
+          include: 'instruments',
+          where: { [Op.and]: [{ '$instruments.size$': 2 }, { '$instruments.size$': 3 }] },
+          limit: 1,
+        });
+
+        expect(rows).to.be.empty;
+      });
+
+      it('orders parents by their first matching row before applying the offset', async function () {
+        const rows = await this.User.findAll({
+          include: { association: 'instruments', required: true },
+          order: [[sql.attribute('$instruments.size$'), 'DESC']],
+          offset: 1,
+          limit: 2,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal(['first', 'second']);
+        expect(rows[0].instruments.map(tool => tool.size)).to.deep.equal([4, 3, 2]);
+      });
+    });
+
     beforeEach(function () {
       this.fixtureA = async function () {
         const User = this.sequelize.define('User', {});

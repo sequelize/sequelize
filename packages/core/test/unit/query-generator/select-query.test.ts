@@ -70,6 +70,92 @@ describe('QueryGenerator#selectQuery', () => {
   });
 
   describe('limit/offset', () => {
+    it('paginates distinct parent keys for association references', () => {
+      const { User } = vars;
+      const sql = queryGenerator.selectQuery(
+        User.table,
+        _validateIncludedElements({
+          model: User,
+          attributes: ['id'],
+          include: [{ association: User.associations.projects, attributes: ['id'] }],
+          where: { '$projects.id$': { [Op.gt]: 1 } },
+          limit: 2,
+          offset: 1,
+        }),
+        User,
+      );
+
+      const as = dialectName === 'oracle' ? '' : 'AS ';
+      const users = `[Users] ${as}[User]`;
+      const join = `LEFT OUTER JOIN [Projects] ${as}[projects] ON [User].[id] = [projects].[userId]`;
+      const limit = ['db2', 'ibmi', 'mssql', 'oracle'].includes(dialectName)
+        ? 'OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY'
+        : 'LIMIT 2 OFFSET 1';
+      expectsql(sql, {
+        default: `SELECT [User].[id], [projects].[id] AS [projects.id] FROM ${users}
+          INNER JOIN (SELECT DISTINCT [User].[id] AS [key0] FROM ${users} ${join}
+            WHERE [projects].[id] > 1 ORDER BY [key0] ${limit}) ${as}[sequelize_page]
+          ON [User].[id] = [sequelize_page].[key0] ${join}
+          WHERE [projects].[id] > 1 ORDER BY [User].[id];`,
+      });
+    });
+
+    it('orders the page by the first joined row of each parent', () => {
+      const { User } = vars;
+      const sql = queryGenerator.selectQuery(
+        User.table,
+        _validateIncludedElements({
+          model: User,
+          attributes: ['id'],
+          include: [{ association: User.associations.projects, attributes: [] }],
+          order: [[attribute('$projects.duration$'), 'DESC']],
+          limit: 2,
+          offset: 1,
+        }),
+        User,
+      );
+
+      const as = dialectName === 'oracle' ? '' : 'AS ';
+      const users = `[Users] ${as}[User]`;
+      const join = `LEFT OUTER JOIN [Projects] ${as}[projects] ON [User].[id] = [projects].[userId]`;
+      const limit = ['db2', 'ibmi', 'mssql', 'oracle'].includes(dialectName)
+        ? 'OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY'
+        : 'LIMIT 2 OFFSET 1';
+      expectsql(sql, {
+        default: `SELECT [User].[id] FROM ${users}
+          INNER JOIN (SELECT [key0] FROM (
+            SELECT [User].[id] AS [key0], ROW_NUMBER() OVER (ORDER BY [projects].[duration] DESC, [User].[id]) AS [position]
+            FROM ${users} ${join}) ${as}[sequelize_rows]
+            GROUP BY [key0] ORDER BY MIN([position]) ${limit}) ${as}[sequelize_page]
+          ON [User].[id] = [sequelize_page].[key0] ${join}
+          ORDER BY [projects].[duration] DESC;`,
+      });
+    });
+
+    it('uses a simple left join when only missing projects can match', () => {
+      const { User } = vars;
+      const sql = queryGenerator.selectQuery(
+        User.table,
+        _validateIncludedElements({
+          model: User,
+          attributes: ['id'],
+          include: [{ association: User.associations.projects, attributes: [] }],
+          where: { '$projects.id$': { [Op.is]: null } },
+          limit: 2,
+        }),
+        User,
+      );
+
+      const as = dialectName === 'oracle' ? '' : 'AS ';
+      const select = `SELECT [User].[id] FROM [Users] ${as}[User] LEFT OUTER JOIN [Projects] ${as}[projects]
+        ON [User].[id] = [projects].[userId] WHERE [projects].[id] IS NULL ORDER BY [User].[id]`;
+      expectsql(sql, {
+        default: `${select} LIMIT 2;`,
+        'mssql oracle': `${select} OFFSET 0 ROWS FETCH NEXT 2 ROWS ONLY;`,
+        'db2 ibmi': `${select} FETCH NEXT 2 ROWS ONLY;`,
+      });
+    });
+
     it('supports offset without limit', () => {
       const { User } = vars;
 
