@@ -3209,6 +3209,7 @@ ${associationOwner._getAssociationDebugList()}`);
             instances.map(async instance => {
               const individualOptions = {
                 ...options,
+                fields: union(options.fields, instance.changed() || []),
                 hooks: false,
                 validate: false,
               };
