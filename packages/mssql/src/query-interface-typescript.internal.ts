@@ -13,6 +13,9 @@ import type { MsSqlConnection } from './connection-manager.js';
 import type { MsSqlDialect } from './dialect.js';
 import { MsSqlQueryInterfaceInternal } from './query-interface.internal.js';
 
+/** "The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION." */
+const ER_ROLLBACK_WITHOUT_BEGIN = 3903;
+
 export class MsSqlQueryInterfaceTypescript<
   Dialect extends MsSqlDialect = MsSqlDialect,
 > extends AbstractQueryInterface<Dialect> {
@@ -91,7 +94,15 @@ export class MsSqlQueryInterfaceTypescript<
     await connection[ASYNC_QUEUE].enqueue(
       async () =>
         new Promise<void>((resolve, reject) => {
-          connection.rollbackTransaction(error => (error ? reject(error) : resolve()));
+          connection.rollbackTransaction(error => {
+            // SQL Server rolls back the whole transaction by itself after some errors,
+            // such as a deadlock or a failed conversion. There is nothing left to roll back then.
+            if (!error || ('number' in error && error.number === ER_ROLLBACK_WITHOUT_BEGIN)) {
+              resolve();
+            } else {
+              reject(error);
+            }
+          });
         }),
     );
   }
