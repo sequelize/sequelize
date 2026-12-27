@@ -43,20 +43,26 @@ function mapBindParametersAndReplacements(
   let currentDollarStringTagName = null;
   let isString = false;
   let isColumn = false;
+  let columnEndChar = dialect.TICK_CHAR_RIGHT;
   let isDoubleQuoted = false;
   let previousSliceEnd = 0;
   let isSingleLineComment = false;
   let isCommentBlock = false;
   let stringIsBackslashEscapable = false;
   const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
+  const escapesBracketByDoubling = dialect.name === 'mssql';
   const endsCommentAtCarriageReturn = dialect.name === 'postgres' || dialect.name === 'mssql';
 
   for (let i = 0; i < sqlString.length; i++) {
     const char = sqlString[i];
 
     if (isColumn) {
-      if (char === dialect.TICK_CHAR_RIGHT) {
-        isColumn = false;
+      if (char === columnEndChar) {
+        if (escapesBracketByDoubling && sqlString[i + 1] === ']') {
+          i++;
+        } else {
+          isColumn = false;
+        }
       }
 
       continue;
@@ -117,6 +123,13 @@ function mapBindParametersAndReplacements(
 
     if (char === dialect.TICK_CHAR_LEFT) {
       isColumn = true;
+      columnEndChar = dialect.TICK_CHAR_RIGHT;
+      continue;
+    }
+
+    if (char === '[' && dialect.name === 'sqlite3') {
+      isColumn = true;
+      columnEndChar = ']';
       continue;
     }
 

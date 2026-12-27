@@ -452,6 +452,30 @@ SELECT * FROM users WHERE id = '\\\\\\' $id' OR id = $id`),
     });
   }
 
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a $id b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT ${identifier}${mapBindParameters(', $id', dialect).sql}`,
+        );
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] $id b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, $id`;
+
+        expect(mapBindParameters(sql, dialect).sql).to.equal(
+          `SELECT ${identifier}${mapBindParameters(', $id', dialect).sql}`,
+        );
+      });
+    }
+  }
+
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
@@ -883,6 +907,26 @@ SELECT * FROM users WHERE id = '\\\\\\' :id' OR id = :id`),
     });
   }
 
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a :id b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] :id b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, :id`;
+
+        expect(injectReplacements(sql, dialect, { id: 1 })).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
   describe('single line comments containing a double quote', () => {
     const isMySqlLike = dialect.name === 'mysql' || dialect.name === 'mariadb';
     const cases: Array<[title: string, comment: string, isSupported: boolean]> = [
@@ -1216,6 +1260,26 @@ SELECT * FROM users WHERE id = '\\\\\\' ?' OR id = ?`),
 
       expect(injectReplacements(sql, dialect, [1])).to.equal(sql);
     });
+  }
+
+  if (dialect.name === 'sqlite3') {
+    for (const identifier of ['[a"b]', '[a--b]', '[a ? b]']) {
+      it(`does not parse the content of the bracket-quoted identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
+  }
+
+  if (dialect.name === 'mssql') {
+    for (const identifier of ['[a]]"b]', '[a]] ? b]']) {
+      it(`considers ]] to be an escaped bracket in the identifier ${identifier}`, () => {
+        const sql = `SELECT ${identifier}, ?`;
+
+        expect(injectReplacements(sql, dialect, [1])).to.equal(`SELECT ${identifier}, 1`);
+      });
+    }
   }
 
   describe('single line comments containing a double quote', () => {
