@@ -2219,12 +2219,60 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
-    return {
-      join: include.required
+    let hasOptionalSubQueryAncestor = false;
+    let hasRightJoinSubQueryAncestor = false;
+    for (let ancestor = include.parent; ancestor?.association; ancestor = ancestor.parent) {
+      if (!ancestor.subQuery || ancestor.required) {
+        continue;
+      }
+
+      hasOptionalSubQueryAncestor = true;
+      if (ancestor.right && this.dialect.supports['RIGHT JOIN']) {
+        hasRightJoinSubQueryAncestor = true;
+      }
+    }
+
+    if (
+      topLevelInfo.subQuery &&
+      include.subQuery &&
+      (include.required === false || hasOptionalSubQueryAncestor) &&
+      Array.isArray(include.include)
+    ) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (!childInclude.required || childInclude.subQuery) {
+          continue;
+        }
+
+        const requiredCondition = this._generateIncludeExistsCondition(
+          childInclude,
+          asRight,
+          quotedAsRight,
+          topLevelInfo,
+        );
+        joinOn = joinWithLogicalOperator([joinOn, requiredCondition], Op.and);
+      }
+    }
+
+    const useLeftJoin =
+      topLevelInfo.subQuery &&
+      !include.subQuery &&
+      hasOptionalSubQueryAncestor &&
+      !hasRightJoinSubQueryAncestor;
+
+    const join = useLeftJoin
+      ? 'LEFT OUTER JOIN'
+      : include.required
         ? 'INNER JOIN'
         : include.right && this.dialect.supports['RIGHT JOIN']
           ? 'RIGHT OUTER JOIN'
-          : 'LEFT OUTER JOIN',
+          : 'LEFT OUTER JOIN';
+
+    return {
+      join,
       body: this.quoteTable(
         tableRight,
         getQuoteTableOptions(minifiedAsRight, topLevelInfo.options, include),
@@ -2235,6 +2283,90 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         subQuery: subqueryAttributes,
       },
     };
+  }
+
+  _generateIncludeExistsCondition(childInclude, parentInternalAs, quotedParentAs, topLevelInfo) {
+    const association = childInclude.association;
+    const { minifiedAliases } = topLevelInfo.options;
+    const childInternalAs = `${parentInternalAs}->${childInclude.as}`;
+    const minifiedChildAs = minifiedAliases?.addTable(childInternalAs) ?? childInternalAs;
+    const quotedChildAs = this.quoteIdentifier(minifiedChildAs, minifiedChildAs.startsWith('%'));
+    const requiredChildren = this._getRequiredClosure(childInclude).include;
+    let query;
+
+    if (childInclude.through && Object(childInclude.through.model) === childInclude.through.model) {
+      const through = childInclude.through;
+      query = this.selectQuery(
+        through.model.table,
+        {
+          attributes: [through.model.primaryKeyField],
+          include: _validateIncludedElements({
+            model: through.model,
+            include: [
+              {
+                association: association.fromThroughToTarget,
+                required: true,
+                where: childInclude.where,
+                include: requiredChildren,
+              },
+            ],
+          }).include,
+          model: through.model,
+          where: {
+            [Op.and]: [
+              new Literal(
+                [
+                  `${quotedParentAs}.${this.quoteIdentifier(association.sourceKeyField || association.source.primaryKeyField)}`,
+                  `${this.quoteIdentifier(through.model.name)}.${this.quoteIdentifier(association.identifierField)}`,
+                ].join(' = '),
+              ),
+              through.where,
+            ],
+          },
+          includeIgnoreAttributes: false,
+          limit: 1,
+          subQuery: false,
+          minifiedAliases,
+        },
+        through.model,
+      );
+    } else {
+      const isBelongsTo = association.associationType === 'BelongsTo';
+      const sourceField = isBelongsTo
+        ? association.identifierField
+        : association.sourceKeyField || association.source.primaryKeyField;
+      const targetField = isBelongsTo
+        ? association.sourceKeyField || childInclude.model.primaryKeyField
+        : association.identifierField;
+
+      const join = [
+        `${quotedChildAs}.${this.quoteIdentifier(targetField)}`,
+        `${quotedParentAs}.${this.quoteIdentifier(sourceField)}`,
+      ].join(' = ');
+
+      query = this.selectQuery(
+        childInclude.model.table,
+        {
+          attributes: [targetField],
+          include: _validateIncludedElements({
+            model: childInclude.model,
+            include: requiredChildren,
+          }).include,
+          model: childInclude.model,
+          where: {
+            [Op.and]: [childInclude.where, new Literal(join)],
+          },
+          tableAs: minifiedChildAs,
+          includeIgnoreAttributes: false,
+          limit: 1,
+          subQuery: false,
+          minifiedAliases,
+        },
+        childInclude.model,
+      );
+    }
+
+    return ['(', query.replace(/;$/, ''), ') IS NOT NULL'].join(' ');
   }
 
   /**
@@ -2353,11 +2485,32 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const identTarget = association.foreignIdentifierField;
     const attrTarget = association.targetKeyField;
 
-    const joinType = include.required
-      ? 'INNER JOIN'
-      : include.right && this.dialect.supports['RIGHT JOIN']
-        ? 'RIGHT OUTER JOIN'
-        : 'LEFT OUTER JOIN';
+    let hasOptionalSubQueryAncestor = false;
+    let hasRightJoinSubQueryAncestor = false;
+    for (let ancestor = include.parent; ancestor?.association; ancestor = ancestor.parent) {
+      if (!ancestor.subQuery || ancestor.required) {
+        continue;
+      }
+
+      hasOptionalSubQueryAncestor = true;
+      if (ancestor.right && this.dialect.supports['RIGHT JOIN']) {
+        hasRightJoinSubQueryAncestor = true;
+      }
+    }
+
+    const useLeftJoin =
+      topLevelInfo.subQuery &&
+      !include.subQuery &&
+      hasOptionalSubQueryAncestor &&
+      !hasRightJoinSubQueryAncestor;
+
+    const joinType = useLeftJoin
+      ? 'LEFT OUTER JOIN'
+      : include.required
+        ? 'INNER JOIN'
+        : include.right && this.dialect.supports['RIGHT JOIN']
+          ? 'RIGHT OUTER JOIN'
+          : 'LEFT OUTER JOIN';
     let joinCondition;
     const attributes = {
       main: [],

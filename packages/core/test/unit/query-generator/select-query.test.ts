@@ -403,6 +403,56 @@ describe('QueryGenerator#selectQuery', () => {
     });
   }
 
+  describe('include with a required nested include and a limit', () => {
+    it('includes the required nested include in the subquery join condition', () => {
+      const localSequelize = createSequelizeInstance();
+      const Comment = localSequelize.define(
+        'SelectComment',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+      const Post = localSequelize.define(
+        'SelectPost',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+      const Footnote = localSequelize.define(
+        'SelectFootnote',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const options = _validateIncludedElements({
+        model: Comment,
+        attributes: ['id'],
+        limit: 5,
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Comment.table, options, Comment);
+
+      expectsql(sql, {
+        default:
+          'SELECT [SelectComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [SelectComment].[id], [post].[id] AS [post.id] FROM [SelectComments] AS [SelectComment] LEFT OUTER JOIN [SelectPosts] AS [post] ON [SelectComment].[postId] = [post].[id] AND ( SELECT [postId] FROM [SelectFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ORDER BY [post->footnotes].[id] LIMIT 1 ) IS NOT NULL ORDER BY [SelectComment].[id] LIMIT 5) AS [SelectComment] LEFT OUTER JOIN [SelectFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId];',
+        mssql:
+          'SELECT [SelectComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [SelectComment].[id], [post].[id] AS [post.id] FROM [SelectComments] AS [SelectComment] LEFT OUTER JOIN [SelectPosts] AS [post] ON [SelectComment].[postId] = [post].[id] AND ( SELECT [postId] FROM [SelectFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ORDER BY [post->footnotes].[id] OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY ) IS NOT NULL ORDER BY [SelectComment].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY) AS [SelectComment] LEFT OUTER JOIN [SelectFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId];',
+        'db2 ibmi':
+          'SELECT "SelectComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "SelectComment"."id", "post"."id" AS "post.id" FROM "SelectComments" AS "SelectComment" LEFT OUTER JOIN "SelectPosts" AS "post" ON "SelectComment"."postId" = "post"."id" AND ( SELECT "postId" FROM "SelectFootnotes" AS "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ORDER BY "post->footnotes"."id" FETCH NEXT 1 ROWS ONLY ) IS NOT NULL ORDER BY "SelectComment"."id" FETCH NEXT 5 ROWS ONLY) AS "SelectComment" LEFT OUTER JOIN "SelectFootnotes" AS "post->footnotes" ON "post.id" = "post->footnotes"."postId";',
+        oracle:
+          'SELECT "SelectComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "SelectComment"."id", "post"."id" AS "post.id" FROM "SelectComments"  "SelectComment" LEFT OUTER JOIN "SelectPosts"  "post" ON "SelectComment"."postId" = "post"."id" AND ( SELECT "postId" FROM "SelectFootnotes"  "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ORDER BY "post->footnotes"."id" OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY ) IS NOT NULL ORDER BY "SelectComment"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY)  "SelectComment" LEFT OUTER JOIN "SelectFootnotes"  "post->footnotes" ON "post.id" = "post->footnotes"."postId";',
+      });
+    });
+  });
+
   describe('replacements', () => {
     it('parses named replacements in literals', () => {
       const { User } = vars;

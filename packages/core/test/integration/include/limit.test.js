@@ -4,7 +4,7 @@ const chai = require('chai');
 
 const expect = chai.expect;
 const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+const { DataTypes, literal, Op } = require('@sequelize/core');
 
 describe(Support.getTestDialectTeaser('Include'), () => {
   describe('LIMIT', () => {
@@ -103,6 +103,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
             type: DataTypes.STRING,
             primaryKey: true,
           },
+          status: DataTypes.STRING,
         },
         { timestamps: false },
       );
@@ -526,8 +527,8 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         posts[1].addFootnote(footnotes[0]),
       ]);
 
-      const result = await this.Comment.findOne({
-        where: { '$post.name$': 'post 2' },
+      const result = await this.Comment.findAll({
+        where: { '$post.name$': { [Op.in]: ['post 1', 'post 2'] } },
         include: [
           {
             model: this.Post,
@@ -540,9 +541,241 @@ describe(Support.getTestDialectTeaser('Include'), () => {
             ],
           },
         ],
+        order: ['name'],
+        limit: 5,
       });
 
-      expect(result.name).to.equal('c');
+      expect(result.map(comment => comment.name)).to.deep.equal(['c']);
+    });
+
+    it('supports an optional many-to-one association with a required nested many-to-many association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, tags, comments] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Tag.bulkCreate(build('atag')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addTag(tags[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Tag,
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(result[0].post).to.equal(null);
+      expect(result[1].post).to.equal(null);
+      expect(result[2].post.tags.map(tag => tag.name)).to.deep.equal(['atag']);
+    });
+
+    it('supports ordering by an optional included column with a limit', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: [literal(this.sequelize.queryGenerator.quoteIdentifier('post.name'))],
+        limit: 5,
+      });
+
+      expect(result.map(comment => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
+    });
+
+    it('supports on and where on an optional include that reference an unselected root column', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+        comments[2].update({ status: 'published' }),
+      ]);
+
+      for (const includeExtra of [
+        { where: { '$Comment.status$': 'published' } },
+        { on: { '$Comment.status$': 'published' } },
+      ]) {
+        const result = await this.Comment.findAll({
+          attributes: ['name'],
+          include: [
+            {
+              model: this.Post,
+              required: false,
+              include: [
+                {
+                  model: this.Footnote,
+                  required: true,
+                },
+              ],
+              ...includeExtra,
+            },
+          ],
+          order: ['name'],
+          limit: 5,
+        });
+
+        expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+        expect(result[0].post).to.equal(null);
+        expect(result[1].post).to.equal(null);
+        expect(result[2].post.name).to.equal('post 2');
+      }
+    });
+
+    it('supports a required nested include below a required include within an optional include', async function () {
+      const DeepComment = this.sequelize.define(
+        'DeepIncludeComment',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const DeepPost = this.sequelize.define(
+        'DeepIncludePost',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const DeepAuthor = this.sequelize.define(
+        'DeepIncludeAuthor',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      const DeepAward = this.sequelize.define(
+        'DeepIncludeAward',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+
+      DeepComment.belongsTo(DeepPost, { as: 'post', foreignKey: 'postId' });
+      DeepPost.belongsTo(DeepAuthor, { as: 'author', foreignKey: 'authorId' });
+      DeepAuthor.hasMany(DeepAward, { as: 'awards', foreignKey: 'authorId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const [authors, posts, comments] = await Promise.all([
+        DeepAuthor.bulkCreate(build('alice', 'bob')),
+        DeepPost.bulkCreate(build('post 1', 'post 2')),
+        DeepComment.bulkCreate(build('c1', 'c2', 'c3')),
+      ]);
+
+      await Promise.all([
+        posts[0].update({ authorId: authors[0].id }),
+        posts[1].update({ authorId: authors[1].id }),
+        comments[0].update({ postId: posts[0].id }),
+        comments[1].update({ postId: posts[1].id }),
+        DeepAward.create({ name: 'award', authorId: authors[1].id }),
+      ]);
+
+      const result = await DeepComment.findAll({
+        include: [
+          {
+            association: 'post',
+            required: false,
+            include: [
+              {
+                association: 'author',
+                required: true,
+                include: [
+                  {
+                    association: 'awards',
+                    required: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(result.map(comment => comment.name)).to.deep.equal(['c1', 'c2', 'c3']);
+      expect(result[0].post).to.equal(null);
+      expect(result[1].post.author.awards.map(award => award.name)).to.deep.equal(['award']);
+      expect(result[2].post).to.equal(null);
+    });
+
+    it('supports right join on an optional association with a nested required association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            right: true,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      if (this.sequelize.dialect.supports['RIGHT JOIN']) {
+        expect(result.map(comment => comment.name)).to.deep.equal(['c']);
+      } else {
+        expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      }
     });
 
     it('supports filtering and ordering by a required sibling association within an optional include', async function () {
