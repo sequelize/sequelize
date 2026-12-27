@@ -409,7 +409,8 @@ If you really need to access the connection manager, access it through \`sequeli
    *     timestamps: true
    *   },
    *
-   *   // similar for sync: you can define this to always force sync for models
+   *   // similar for sync: you can define this to always force sync for models.
+   *   // This drops the existing tables, including their data, every time you call sequelize.sync()
    *   sync: { force: true },
    *
    *   // pool configuration used to pool database connections
