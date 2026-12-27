@@ -132,7 +132,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
       expectsql(queryGenerator.bulkInsertQuery('myTable', json), {
         query: {
           default: `INSERT INTO [myTable] ([name]) VALUES ('{"info":"Look ma a \\" quote"}'),('{"info":"Look ma another \\" quote"}');`,
-          'mysql mariadb': `INSERT INTO [myTable] ([name]) VALUES ('{"info":"Look ma a \\\\" quote"}'),('{"info":"Look ma another \\\\" quote"}');`,
+          'mysql mariadb snowflake': `INSERT INTO [myTable] ([name]) VALUES ('{"info":"Look ma a \\\\" quote"}'),('{"info":"Look ma another \\\\" quote"}');`,
           mssql: `INSERT INTO [myTable] ([name]) VALUES (N'{"info":"Look ma a \\" quote"}'),(N'{"info":"Look ma another \\" quote"}');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ('{"info":"Look ma a \\" quote"}'),('{"info":"Look ma another \\" quote"}'))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,

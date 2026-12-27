@@ -1,4 +1,4 @@
-import type { QueryRawOptions, Sequelize, TableOrModel } from '@sequelize/core';
+import type { IndexDescription, QueryRawOptions, Sequelize, TableOrModel } from '@sequelize/core';
 import { ForeignKeyConstraintError, QueryTypes, TransactionNestMode } from '@sequelize/core';
 import { AbstractQueryInterfaceInternal } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-interface-internal.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
@@ -6,6 +6,10 @@ import type { SqliteDialect } from './dialect.js';
 import type { SqliteQueryGenerator } from './query-generator.js';
 import type { SqliteQueryInterface } from './query-interface.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
+
+export function isPartialIndex(index: IndexDescription): boolean {
+  return 'partial' in index && Boolean(index.partial);
+}
 
 export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal {
   constructor(readonly dialect: SqliteDialect) {
@@ -22,6 +26,49 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
 
   get #queryInterface(): SqliteQueryInterface {
     return this.dialect.queryInterface;
+  }
+
+  async hasUniqueKey(
+    tableName: TableOrModel,
+    columnName: string,
+    options?: QueryRawOptions,
+  ): Promise<boolean> {
+    const indexes = await this.#queryInterface.showIndex(tableName, options);
+
+    return indexes.some(
+      index =>
+        index.unique &&
+        !isPartialIndex(index) &&
+        index.fields.length === 1 &&
+        index.fields[0].attribute === columnName,
+    );
+  }
+
+  /**
+   * Returns the SQL of the partial indexes of a table by index name,
+   * as addIndex cannot recreate their WHERE clause.
+   *
+   * @param tableName
+   * @param options
+   */
+  async getPartialIndexSql(
+    tableName: TableOrModel,
+    options?: QueryRawOptions,
+  ): Promise<Map<string, string>> {
+    const indexes = await this.#queryInterface.showIndex(tableName, options);
+
+    return new Map(
+      await Promise.all(
+        indexes.filter(isPartialIndex).map(async (index): Promise<[string, string]> => {
+          const [{ sql }] = await this.#sequelize.queryRaw<{ sql: string }>(
+            `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ${this.#queryGenerator.escape(index.name)}`,
+            { ...options, type: QueryTypes.SELECT },
+          );
+
+          return [index.name, sql];
+        }),
+      ),
+    );
   }
 
   /**
@@ -47,6 +94,11 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
         },
         async transaction => {
           const indexes = await this.#queryInterface.showIndex(tableName, {
+            ...options,
+            transaction,
+          });
+
+          const partialIndexSql = await this.getPartialIndexSql(tableName, {
             ...options,
             transaction,
           });
@@ -94,6 +146,11 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
               // This index is reserved by SQLite, we can't add it through addIndex and must use "UNIQUE" on the column definition instead.
               if (index.name.startsWith('sqlite_autoindex_')) {
                 return;
+              }
+
+              const indexSql = partialIndexSql.get(index.name);
+              if (indexSql) {
+                return this.#sequelize.queryRaw(indexSql, { ...options, transaction, raw: true });
               }
 
               return this.#sequelize.queryInterface.addIndex(tableName, {

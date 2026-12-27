@@ -5,9 +5,10 @@ import type { AssociationPath } from '../expression-builders/association-path.js
 import type { Attribute } from '../expression-builders/attribute.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import type { Cast } from '../expression-builders/cast.js';
-import type { Col } from '../expression-builders/col.js';
+import { Col } from '../expression-builders/col.js';
 import type { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js';
 import type { Fn } from '../expression-builders/fn.js';
+import { Identifier } from '../expression-builders/identifier.js';
 import type { JsonPath } from '../expression-builders/json-path.js';
 import type { Literal } from '../expression-builders/literal.js';
 import type { Sequelize } from '../sequelize.js';
@@ -15,6 +16,7 @@ import { extractModelDefinition } from '../utils/model-utils.js';
 import { createBindParamGenerator, injectReplacements } from '../utils/sql.js';
 import { attributeTypeToSql } from './data-types-utils.js';
 import type { AbstractDialect } from './dialect.js';
+import type { MinifiedAliases } from './minified-aliases.js';
 import type { EscapeOptions } from './query-generator-typescript.js';
 import type {
   AddLimitOffsetOptions,
@@ -25,9 +27,11 @@ import type { GetConstraintSnippetQueryOptions, TableOrModel } from './query-gen
 import { WhereSqlBuilder, wrapAmbiguousWhere } from './where-sql-builder.js';
 
 interface TableAliasOptions extends EscapeOptions {
-  minifyAliases?: boolean;
-  includeAliases?: Map<string, string>;
-  reservedTableAliases?: Set<string>;
+  minifiedAliases?: MinifiedAliases;
+}
+
+interface ColumnAliasOptions extends EscapeOptions {
+  getMinifiedColumnAlias?(name: string): string | undefined;
 }
 
 export interface UniqueTypeOptions {
@@ -321,51 +325,8 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
     return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
   }
 
-  getTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases || !options.includeAliases) {
-      return alias;
-    }
-
-    return (
-      options.includeAliases.get(alias) ||
-      options.includeAliases.get(alias.replaceAll('.', '->')) ||
-      alias
-    );
-  }
-
-  getMinifiedTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases) {
-      return alias;
-    }
-
-    options.includeAliases ||= new Map();
-    options.reservedTableAliases ||= new Set(options.includeAliases.values());
-
-    const minifiedAlias = this.getTableAlias(alias, options);
-
-    if (minifiedAlias !== alias) {
-      return minifiedAlias;
-    }
-
-    if (Buffer.byteLength(alias, 'utf8') <= this.dialect.supports.maxTableAliasLength) {
-      return alias;
-    }
-
-    let newAlias;
-    let aliasIndex = options.includeAliases.size;
-
-    do {
-      newAlias = `%${aliasIndex++}`;
-    } while (options.reservedTableAliases.has(newAlias));
-
-    options.includeAliases.set(alias, newAlias);
-    options.reservedTableAliases.add(newAlias);
-
-    return newAlias;
-  }
-
   quoteTableAlias(alias: string, options?: TableAliasOptions): string {
-    const minifiedAlias = this.getMinifiedTableAlias(alias, options);
+    const minifiedAlias = options?.minifiedAliases?.addTable(alias) ?? alias;
 
     return this.queryGenerator.quoteIdentifier(minifiedAlias, minifiedAlias.startsWith('%'));
   }
@@ -463,10 +424,48 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     return `CAST(${castSql} AS ${targetSql})`;
   }
 
-  formatCol(piece: Col, options?: EscapeOptions) {
+  getSingleIdentifier(piece: unknown): string | undefined {
+    const identifiers =
+      piece instanceof Col
+        ? piece.identifiers
+        : piece instanceof Identifier
+          ? piece.values
+          : EMPTY_ARRAY;
+
+    const [name] = identifiers;
+    const isQualified = piece instanceof Col && typeof name === 'string' && name.includes('.');
+
+    return identifiers.length === 1 && typeof name === 'string' && !isQualified ? name : undefined;
+  }
+
+  formatIdentifier(piece: Identifier, options?: ColumnAliasOptions): string {
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
+    }
+
+    return piece.values
+      .map(value => {
+        return typeof value === 'string'
+          ? this.queryGenerator.quoteIdentifier(value)
+          : this.queryGenerator.quoteTable(value);
+      })
+      .join('.');
+  }
+
+  formatCol(piece: Col, options?: ColumnAliasOptions) {
     // TODO: can this be removed?
     if (piece.identifiers.length === 1 && piece.identifiers[0].startsWith('*')) {
       return '*';
+    }
+
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
     }
 
     // Weird legacy behavior

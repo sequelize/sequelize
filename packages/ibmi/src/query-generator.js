@@ -13,9 +13,7 @@ import {
   nameIndex,
   removeTrailingSemicolon,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { pojo } from '@sequelize/utils';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import util from 'node:util';
 import { IBMiQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
@@ -59,7 +57,11 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
       const sortedPrimaryKeys = [...primaryKeys];
       sortedPrimaryKeys.sort();
 
-      each(options.uniqueKeys, (columns, indexName) => {
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
+
         // sort the columns for each unique key, so they can be easily compared
         // with the sorted primary key fields
         const sortedColumnFields = [...columns.fields];
@@ -71,15 +73,11 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
             return value === sortedPrimaryKeys[index];
           });
         if (uniqueIsPrimary) {
-          return true;
-        }
-
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
+          continue;
         }
 
         attributesClause += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
