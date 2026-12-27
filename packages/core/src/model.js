@@ -2929,8 +2929,7 @@ ${associationOwner._getAssociationDebugList()}`);
       const deletedAtAttribute = attributes.get(modelDefinition.timestampAttributeNames.deletedAt);
       const deletedAtColumnName = deletedAtAttribute.columnName;
 
-      // FIXME: where must be joined with AND instead of using Object.assign. This won't work with literals!
-      const where = {
+      const notDeletedWhere = {
         [deletedAtColumnName]: Object.hasOwn(deletedAtAttribute, 'defaultValue')
           ? deletedAtAttribute.defaultValue
           : null,
@@ -2940,7 +2939,7 @@ ${associationOwner._getAssociationDebugList()}`);
       result = await this.queryInterface.bulkUpdate(
         this.table,
         attrValueHash,
-        Object.assign(where, options.where),
+        { [Op.and]: [notDeletedWhere, options.where] },
         options,
         getObjectFromMap(modelDefinition.attributes),
       );
