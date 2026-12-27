@@ -9,7 +9,7 @@ const chai = require('chai'),
   moment = require('moment'),
   current = Support.sequelize,
   Op = Sequelize.Op,
-  uuid = require('uuid'),
+  { uuidv4 } = require('sequelize/lib/utils/uuid'),
   DataTypes = require('sequelize/lib/data-types'),
   dialect = Support.getTestDialect(),
   semver = require('semver');
@@ -367,7 +367,7 @@ describe(Support.getTestDialectTeaser('DataTypes'), () => {
 
     // there is no dialect.supports.UUID yet
     if (['postgres', 'sqlite', 'oracle', 'db2'].includes(dialect)) {
-      await testSuccess(Type, uuid.v4());
+      await testSuccess(Type, uuidv4());
     } else {
       // No native uuid type
       testFailure(Type);

@@ -5,7 +5,7 @@ const Support = require('../support'),
   Sequelize = Support.Sequelize,
   chai = require('chai'),
   util = require('util'),
-  uuid = require('uuid'),
+  { uuidv1, uuidv4 } = require('sequelize/lib/utils/uuid'),
   expectsql = Support.expectsql,
   current = Support.sequelize,
   expect = chai.expect,
@@ -281,7 +281,7 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
         it('should return `true` if `value` is an uuid', () => {
           const type = DataTypes.UUID();
 
-          expect(type.validate(uuid.v4())).to.equal(true);
+          expect(type.validate(uuidv4())).to.equal(true);
         });
 
         it('should return `true` if `value` is a string and we accept strings', () => {
@@ -313,7 +313,7 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
         it('should return `true` if `value` is an uuid', () => {
           const type = DataTypes.UUIDV1();
 
-          expect(type.validate(uuid.v1())).to.equal(true);
+          expect(type.validate(uuidv1())).to.equal(true);
         });
 
         it('should return `true` if `value` is a string and we accept strings', () => {
@@ -332,7 +332,7 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
       describe('validate', () => {
         it('should throw an error if `value` is invalid', () => {
           const type = DataTypes.UUIDV4();
-          const value = uuid.v1();
+          const value = uuidv1();
 
           expect(() => {
             type.validate(value);
@@ -346,7 +346,7 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
         it('should return `true` if `value` is an uuid', () => {
           const type = DataTypes.UUIDV4();
 
-          expect(type.validate(uuid.v4())).to.equal(true);
+          expect(type.validate(uuidv4())).to.equal(true);
         });
 
         it('should return `true` if `value` is a string and we accept strings', () => {
