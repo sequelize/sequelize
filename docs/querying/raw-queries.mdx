@@ -216,7 +216,7 @@ is pre-determined by the method used to execute the query:
 - All other methods are in "replacement" mode.
 
 There are a few exceptions: `Model.upsert` is in "replacement" mode in MSSQL and Db2, and `Model.bulkCreate` is in "bind parameter" mode in Oracle.
-Queries that use the `searchPath` option of PostgreSQL are always in "replacement" mode.
+In PostgreSQL, all queries are in "replacement" mode if the `prependSearchPath` option of the Sequelize instance is `true`, and so are single queries that use the `searchPath` option.
 
 This means that, for instance, variables used in `findAll` will be added to the query as replacements:
 
