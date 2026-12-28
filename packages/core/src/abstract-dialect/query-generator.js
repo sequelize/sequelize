@@ -621,10 +621,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       return { query: '' };
     }
 
-    let whereFragment = this.whereQuery(where, whereOptions);
+    const whereItems = this.whereItemsQuery(where, whereOptions);
+    let whereFragment = whereItems ? `WHERE ${whereItems}` : '';
     if (this.dialect.name === 'oracle' && options.limit) {
       // This cannot be set in where clause because rownum will be quoted
-      whereFragment += `${whereFragment ? ' AND' : 'WHERE'} rownum <= ${this.escape(options.limit)} `;
+      whereFragment = `WHERE ${whereItems ? `(${whereItems}) AND ` : ''}rownum <= ${this.escape(options.limit)} `;
     }
 
     const query =

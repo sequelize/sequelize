@@ -78,7 +78,7 @@ describe('Model.destroy', () => {
 
       expectsql(stubDelete.firstCall.args[0], {
         oracle:
-          'UPDATE "ParanoidUsers" SET "deletedAt"=$sequelize_1 WHERE "deletedAt" IS NULL AND "name" = $sequelize_2 AND rownum <= 1',
+          'UPDATE "ParanoidUsers" SET "deletedAt"=$sequelize_1 WHERE ("deletedAt" IS NULL AND "name" = $sequelize_2) AND rownum <= 1',
       });
     });
   }
