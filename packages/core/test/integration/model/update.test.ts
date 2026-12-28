@@ -1,10 +1,12 @@
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model, sql } from '@sequelize/core';
+import { DataTypes, Model, QueryTypes, sql } from '@sequelize/core';
 import { Attribute, ColumnName, PrimaryKey, Table } from '@sequelize/core/decorators-legacy';
 import chai from 'chai';
+import { setTimeout as delay } from 'node:timers/promises';
 import sinon from 'sinon';
 import {
   beforeAll2,
+  createMultiTransactionalTestSequelizeInstance,
   createSingleTransactionalTestSequelizeInstance,
   expectsql,
   sequelize,
@@ -415,6 +417,50 @@ describe('Model.update', () => {
         expect(users1[0].username).to.equal('foo');
         expect(users2[0].username).to.equal('bar');
         await t.rollback();
+      });
+    }
+
+    if (dialectName === 'postgres') {
+      it('does not update rows that stopped matching while waiting for a lock if limit is used', async () => {
+        class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+          @Attribute(DataTypes.STRING)
+          declare username: string | null;
+
+          @Attribute(DataTypes.STRING)
+          declare status: string | null;
+        }
+
+        const multiSequelize = await createMultiTransactionalTestSequelizeInstance(sequelize);
+        multiSequelize.addModels([User]);
+
+        await User.sync({ force: true });
+        await User.create({ username: 'foo', status: 'open' });
+
+        const transaction = await multiSequelize.startUnmanagedTransaction();
+        let updatePromise;
+        try {
+          await User.update({ status: 'closed' }, { where: {}, transaction });
+          updatePromise = User.update({ username: 'bar' }, { where: { status: 'open' }, limit: 1 });
+
+          let isWaiting = false;
+          for (let i = 0; i < 100 && !isWaiting; i++) {
+            // eslint-disable-next-line no-await-in-loop
+            await delay(10);
+            // eslint-disable-next-line no-await-in-loop
+            const locks = await multiSequelize.query('SELECT 1 FROM pg_locks WHERE NOT granted', {
+              type: QueryTypes.SELECT,
+            });
+            isWaiting = locks.length > 0;
+          }
+
+          expect(isWaiting).to.equal(true, 'the update should wait for the lock');
+        } finally {
+          await transaction.commit();
+        }
+
+        expect(await updatePromise).to.deep.equal([0]);
+        const user = await User.findOne({ rejectOnEmpty: true });
+        expect(user.username).to.equal('foo');
       });
     }
 

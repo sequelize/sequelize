@@ -118,8 +118,8 @@ describe('QueryGenerator#updateQuery', () => {
       {
         query: {
           postgres:
-            'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" LIMIT 1)',
-          ibmi: 'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY)',
+            'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" LIMIT 1) AND ("username" = $sequelize_2)',
+          ibmi: 'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY) AND ("username" = $sequelize_2)',
           mssql:
             'UPDATE TOP(1) [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2',
           mariadb:

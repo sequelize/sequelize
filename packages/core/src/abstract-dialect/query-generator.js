@@ -628,7 +628,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       return { query: '' };
     }
 
-    let whereFragment = this.whereQuery(where, whereOptions);
+    const whereItems = this.whereItemsQuery(where, whereOptions);
+    let whereFragment = whereItems ? `WHERE ${whereItems}` : '';
     if (options.limit && !this.dialect.supports['LIMIT ON UPDATE']) {
       const modelDefinition = options.model?.modelDefinition;
       if (!modelDefinition?.primaryKeysAttributeNames.size) {
@@ -652,6 +653,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           replacements: options.replacements,
         }),
         ')',
+        // the rows can be changed by another transaction between their selection and their update
+        whereItems ? `AND (${whereItems})` : '',
       ]);
     }
 
