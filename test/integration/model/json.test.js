@@ -792,7 +792,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             return;
           }
           if (current.options.dialect === 'postgres') {
-            await expect(this.Event.findAll({
+            // The whole malicious key is quoted as a single JSON path element,
+            // so the query runs safely and simply orders by a missing key.
+            const events = await this.Event.findAll({
               where: {
                 data: {
                   name: {
@@ -803,7 +805,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
               order: [
                 ["data.name.first}'); INSERT INJECTION HERE! SELECT ('"]
               ]
-            })).to.eventually.be.rejectedWith(Error);
+            });
+
+            expect(events).to.have.length(3);
           }
         });
       });
