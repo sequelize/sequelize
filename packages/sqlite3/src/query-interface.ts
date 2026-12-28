@@ -109,7 +109,7 @@ export class SqliteQueryInterface<
         }
 
         for (const field of index.fields) {
-          if (index.unique !== undefined) {
+          if (field.attribute && index.unique !== undefined) {
             data[field.attribute].unique = index.unique;
           }
         }
