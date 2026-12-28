@@ -2,6 +2,7 @@ module.exports = {
   entryPointStrategy: 'packages',
   entryPoints: [
     'packages/abstract-sqlite',
+    'packages/better-sqlite3',
     'packages/core',
     'packages/db2',
     'packages/ibmi',

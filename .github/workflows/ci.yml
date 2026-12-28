@@ -126,6 +126,10 @@ jobs:
         run: yarn nx run @sequelize/core:test-unit-node-sqlite
       - name: Unit tests (node-sqlite package)
         run: yarn nx run @sequelize/node-sqlite:test-unit
+      - name: Unit tests (core - better-sqlite3)
+        run: yarn nx run @sequelize/core:test-unit-better-sqlite3
+      - name: Unit tests (better-sqlite3 package)
+        run: yarn nx run @sequelize/better-sqlite3:test-unit
       - name: Unit tests (core - mssql)
         run: yarn nx run @sequelize/core:test-unit-mssql
       - name: Unit tests (mssql package)
@@ -252,6 +256,8 @@ jobs:
         run: yarn nx run @sequelize/core:test-integration-sqlite3
       - name: Integration Tests (node-sqlite)
         run: yarn nx run @sequelize/core:test-integration-node-sqlite
+      - name: Integration Tests (better-sqlite3)
+        run: yarn nx run @sequelize/core:test-integration-better-sqlite3
       - name: Smoke Tests
         run: yarn nx run @sequelize/core:test-smoke
         env:
