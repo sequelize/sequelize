@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import sinon from 'sinon';
 import {
   beforeAll2,
-  createMultiTransactionalTestSequelizeInstance,
   createSingleTransactionalTestSequelizeInstance,
   expectsql,
   sequelize,
@@ -430,13 +429,14 @@ describe('Model.update', () => {
           declare status: string | null;
         }
 
-        const multiSequelize = await createMultiTransactionalTestSequelizeInstance(sequelize);
-        multiSequelize.addModels([User]);
+        const transactionSequelize =
+          await createSingleTransactionalTestSequelizeInstance(sequelize);
+        transactionSequelize.addModels([User]);
 
         await User.sync({ force: true });
         await User.create({ username: 'foo', status: 'open' });
 
-        const transaction = await multiSequelize.startUnmanagedTransaction();
+        const transaction = await transactionSequelize.startUnmanagedTransaction();
         let updatePromise;
         try {
           await User.update({ status: 'closed' }, { where: {}, transaction });
@@ -447,9 +447,12 @@ describe('Model.update', () => {
             // eslint-disable-next-line no-await-in-loop
             await delay(10);
             // eslint-disable-next-line no-await-in-loop
-            const locks = await multiSequelize.query('SELECT 1 FROM pg_locks WHERE NOT granted', {
-              type: QueryTypes.SELECT,
-            });
+            const locks = await transactionSequelize.query(
+              'SELECT 1 FROM pg_locks WHERE NOT granted',
+              {
+                type: QueryTypes.SELECT,
+              },
+            );
             isWaiting = locks.length > 0;
           }
 
