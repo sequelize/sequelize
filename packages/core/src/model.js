@@ -3322,12 +3322,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
     if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
       const aliasPath = [options.as];
-      for (
-        let parent = options.parent;
-        parent?.parent && !parent.separate;
-        parent = parent.parent
-      ) {
-        aliasPath.unshift(parent.as);
+      let queryRoot = options.parent;
+      while (queryRoot.parent && !queryRoot.separate) {
+        aliasPath.unshift(queryRoot.as);
+        queryRoot = queryRoot.parent;
       }
 
       const ownerAlias = aliasPath.join('->');
@@ -3337,6 +3335,13 @@ ${associationOwner._getAssociationDebugList()}`);
             return [...aliasPath, ...rest];
           }
         };
+
+        // This model's name can already be the alias of another table: the query root in a
+        // self-join, or an include next to it. Only rename columns then, so that other references
+        // keep pointing at that table.
+        const columnsOnly =
+          queryRoot.model.name === this.name ||
+          queryRoot.include.some(include => include.as === this.name);
 
         const visitIncludes = (scopeParent, parent) => {
           for (const include of scopeParent.include ?? []) {
@@ -3349,7 +3354,7 @@ ${associationOwner._getAssociationDebugList()}`);
             }
 
             if (include.on) {
-              include.on = renameTableReferences(include.on, renameOwner);
+              include.on = renameTableReferences(include.on, renameOwner, { columnsOnly });
             }
 
             visitIncludes(include, override);
