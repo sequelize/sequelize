@@ -47,9 +47,16 @@ To add or change an example:
 
 3. Run `yarn format:examples` to copy the code. Don't edit the copy in the JSDoc.
 
-The tutorials in the `docs` folder can show the same examples.
-The examples of `docs/querying/transactions.md` belong in `typescript-docs/docs/querying/transactions.ts`.
-Add `define#`, without the name of an example, to show a whole file.
+The tutorials in the `docs` folder can show examples in the same way, for instance:
+
+````md
+```ts transaction#lock-update +imports
+
+```
+````
+
+Put new examples of `docs/querying/transactions.md` in `typescript-docs/docs/querying/transactions.ts`, and refer to them with only `#name`.
+Use `define#`, without the name of an example, to show the whole file `typescript-docs/define.ts`.
 
 CI fails if an example in the JSDoc of a TypeScript file isn't copied from a file.
 Other code blocks, such as SQL, stay in the JSDoc.

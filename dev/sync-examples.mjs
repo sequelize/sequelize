@@ -19,6 +19,8 @@ const codeBlock =
 const markdownCodeBlock =
   /^(?<prefix>[ \t]*)```ts (?<file>[\w./-]*)#(?<name>[\w-]*)(?<imports> \+imports)?(?<eol>\r?\n)(?:(?![ \t]*```).*\r?\n)*[ \t]*```(?=\r?$)/gm;
 
+const markdownReference = /^[ \t]*(?:`{3,}|~{3,})(?:js|javascript|ts|typescript)[ \t]+[^\s"'=]*#/gm;
+
 const codeBlockStart = /^[ \t]*\*[ \t]+(?:`{3,}|~{3,})(?:js|javascript|ts|typescript)\b/gm;
 const anyCodeBlockStart = /^[ \t]*\*[ \t]+(?:```|~~~)/m;
 const exampleTag = /^[ \t]*\* @example\b(?:(?!^[ \t]*\* @|\*\/)[^])*/gm;
@@ -91,8 +93,11 @@ async function syncFile(sourceFile) {
     }
   });
 
-  if (!isMarkdown) {
-    checkUnsyncedExamples(sourceFile, checkOutdated ? source : output);
+  const contents = checkOutdated ? source : output;
+  if (isMarkdown) {
+    checkMarkdownReferences(sourceFile, contents);
+  } else {
+    checkUnsyncedExamples(sourceFile, contents);
   }
 
   if (output === source) {
@@ -107,6 +112,17 @@ async function syncFile(sourceFile) {
   } else {
     await fs.writeFile(path.join(rootDir, sourceFile), output);
     console.info(`Updated ${sourceFile} with the examples in ${examples}`);
+  }
+}
+
+function checkMarkdownReferences(sourceFile, contents) {
+  const syncedBlocks = new Set([...contents.matchAll(markdownCodeBlock)].map(match => match.index));
+  for (const { index } of contents.matchAll(markdownReference)) {
+    if (!syncedBlocks.has(index)) {
+      errors.push(
+        `${sourceFile}:${getLine(contents, index)} This reference to an example is not valid. See CONTRIBUTING.DOCS.md.`,
+      );
+    }
   }
 }
 

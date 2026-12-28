@@ -196,18 +196,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: sequelize/website
+          path: sequelize
+          fetch-depth: 2
           persist-credentials: false
-      # The website reads the documentation of v7 from this folder
+      # A problem in the website repository must not block changes that don't touch the documentation
+      - name: Check if the documentation changed
+        id: docs
+        run: |
+          if git -C sequelize diff --quiet HEAD^ HEAD -- docs; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.docs.outputs.changed == 'true'
         with:
-          path: .sequelize/v7
+          repository: sequelize/website
+          path: website
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.docs.outputs.changed == 'true'
         with:
           node-version: 24.x
-      - run: yarn install --immutable
-      - run: yarn build
+      - name: Build the website with this documentation
+        if: steps.docs.outputs.changed == 'true'
+        working-directory: website
+        run: |
+          mkdir .sequelize
+          mv ../sequelize .sequelize/v7
+          yarn install --immutable
+          yarn build
   test-typings:
     strategy:
       fail-fast: false
