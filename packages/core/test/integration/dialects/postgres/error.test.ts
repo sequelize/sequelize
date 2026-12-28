@@ -1,12 +1,7 @@
-'use strict';
-
-const each = require('lodash/each');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const { DataTypes, Sequelize } = require('@sequelize/core');
-const Support = require('../../support');
+import { DataTypes, ExclusionConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import each from 'lodash/each';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
@@ -27,14 +22,14 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('should contain error specific properties', () => {
-      const errDetails = {
+      const errDetails: any = {
         message: 'Exclusion constraint error',
         constraint: 'constraint_name',
         fields: { field1: 1, field2: [123, 321] },
         table: 'table_name',
         cause: new Error('Test error'),
       };
-      const err = new Sequelize.ExclusionConstraintError(errDetails);
+      const err: any = new ExclusionConstraintError(errDetails);
 
       each(errDetails, (value, key) => {
         expect(err[key]).to.be.deep.equal(value, `Value for key ${key} is invalid`);
@@ -56,7 +51,7 @@ if (dialect.startsWith('postgres')) {
           guestName: 'Frequent Visitor',
           period: [new Date(2015, 0, 2), new Date(2015, 0, 5)],
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.ExclusionConstraintError);
+      ).to.eventually.be.rejectedWith(ExclusionConstraintError);
     });
   });
 }

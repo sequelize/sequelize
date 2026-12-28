@@ -1,24 +1,27 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import type { Class } from 'type-fest';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes, Sequelize } = require('@sequelize/core');
 
-if (dialect === 'mysql') {
-  describe('[MYSQL Specific] Errors', () => {
-    const validateError = async (promise, errClass, errValues) => {
+if (dialect === 'mariadb') {
+  describe('[MariaDB Specific] Errors', () => {
+    const validateError = async (
+      promise: Promise<unknown>,
+      errClass: Class<Error>,
+      errValues: Record<string, unknown>,
+    ) => {
       const wanted = { ...errValues };
 
       await expect(promise).to.have.been.rejectedWith(errClass);
 
       try {
         return await promise;
-      } catch (error) {
-        return Object.keys(wanted).forEach(k => expect(error[k]).to.eql(wanted[k]));
+      } catch (error: any) {
+        for (const k of Object.keys(wanted)) {
+          expect(error[k]).to.eql(wanted[k]);
+        }
       }
     };
 
@@ -51,14 +54,14 @@ if (dialect === 'mysql') {
         await user1.setTasks([task1]);
 
         await Promise.all([
-          validateError(user1.destroy(), Sequelize.ForeignKeyConstraintError, {
+          validateError(user1.destroy(), ForeignKeyConstraintError, {
             fields: ['userId'],
             table: 'users',
             value: undefined,
             index: 'tasksusers_ibfk_1',
             reltype: 'parent',
           }),
-          validateError(task1.destroy(), Sequelize.ForeignKeyConstraintError, {
+          validateError(task1.destroy(), ForeignKeyConstraintError, {
             fields: ['taskId'],
             table: 'tasks',
             value: undefined,
@@ -73,7 +76,7 @@ if (dialect === 'mysql') {
 
         await validateError(
           this.Task.create({ title: 'task', primaryUserId: 5 }),
-          Sequelize.ForeignKeyConstraintError,
+          ForeignKeyConstraintError,
           {
             fields: ['primaryUserId'],
             table: 'users',

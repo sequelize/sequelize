@@ -1,13 +1,11 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const sinon = require('sinon');
+import type { Sequelize } from '@sequelize/core';
+import { DatabaseError, DataTypes, Op, sql } from '@sequelize/core';
+import type { PostgresDialect } from '@sequelize/postgres';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DatabaseError, DataTypes, Op, sql } = require('@sequelize/core');
 
 if (dialect.startsWith('postgres')) {
   describe(Support.getTestDialectTeaser('Query'), () => {
@@ -18,13 +16,13 @@ if (dialect.startsWith('postgres')) {
     const sponsorAlias = 'AnotherVeryLongAliasThatShouldBreakthePostgresLimitOfSixtyFourCharacters';
     const reservedAlias = '%0';
 
-    const executeTest = async (options, test) => {
+    const executeTest = async (options: any, test: (db: any, predicate: any) => Promise<void>) => {
       const sequelize = Support.createSingleTestSequelizeInstance(options);
 
-      const User = sequelize.define('User', { name: DataTypes.STRING }, { underscored: true });
-      const Team = sequelize.define('Team', { name: DataTypes.STRING });
+      const User = sequelize.define<any>('User', { name: DataTypes.STRING }, { underscored: true });
+      const Team = sequelize.define<any>('Team', { name: DataTypes.STRING });
       const Sponsor = sequelize.define('Sponsor', { name: DataTypes.STRING });
-      const Task = sequelize.define('Task', { title: DataTypes.STRING });
+      const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
 
       User.belongsTo(Task, { as: taskAlias, foreignKey: 'task_id' });
       User.belongsTo(Task, { as: reservedAlias, foreignKey: 'task_id' });
@@ -160,12 +158,12 @@ if (dialect.startsWith('postgres')) {
     it('does not replace root table names that match minified include aliases', async () => {
       const sequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
       const longAlias = 'associationWithAnAliasLongEnoughToExceedThePostgresIdentifierLimit';
-      const Root = sequelize.define(
+      const Root = sequelize.define<any>(
         'AliasRoot',
         { name: DataTypes.STRING },
         { tableName: longAlias, timestamps: false },
       );
-      const Parent = sequelize.define('AliasParent', {}, { timestamps: false });
+      const Parent = sequelize.define<any>('AliasParent', {}, { timestamps: false });
       const FirstChild = sequelize.define('AliasFirstChild', {}, { timestamps: false });
       const SecondChild = sequelize.define('AliasSecondChild', {}, { timestamps: false });
 
@@ -203,8 +201,8 @@ if (dialect.startsWith('postgres')) {
         minifyAliases: true,
         quoteIdentifiers: false,
       });
-      const Root = sequelize.define('FilterRoot', {}, { timestamps: false });
-      const Parent = sequelize.define('FilterParent', {}, { timestamps: false });
+      const Root = sequelize.define<any>('FilterRoot', {}, { timestamps: false });
+      const Parent = sequelize.define<any>('FilterParent', {}, { timestamps: false });
       const FirstChild = sequelize.define('FilterFirstChild', {}, { timestamps: false });
       const SecondChild = sequelize.define('FilterSecondChild', {}, { timestamps: false });
       const prefix = 'associationWithAnAliasLongEnoughToExceedThePostgresIdentifierLimit';
@@ -284,7 +282,7 @@ if (dialect.startsWith('postgres')) {
     it('should load nested includes of models whose names exceed the identifier length limit', async () => {
       const sequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
 
-      const User = sequelize.define(
+      const User = sequelize.define<any>(
         'user_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,
@@ -303,7 +301,7 @@ if (dialect.startsWith('postgres')) {
           tableName: 'project',
         },
       );
-      const Company = sequelize.define(
+      const Company = sequelize.define<any>(
         'company_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,
@@ -423,7 +421,7 @@ if (dialect.startsWith('postgres')) {
         },
       });
 
-      const Foo = sequelizeMinifyAliases.define(
+      const Foo = sequelizeMinifyAliases.define<any>(
         'Foo',
         {
           name: {
@@ -529,7 +527,7 @@ if (dialect.startsWith('postgres')) {
         { timestamps: false },
       );
 
-      const Delivery = sequelizeMinifyAliases.define(
+      const Delivery = sequelizeMinifyAliases.define<any>(
         'delivery',
         {
           id: {
@@ -685,8 +683,8 @@ if (dialect.startsWith('postgres')) {
         return;
       }
 
-      async function setUp(clientQueryTimeoutMs) {
-        const sequelize = Support.createSingleTestSequelizeInstance({
+      async function setUp(clientQueryTimeoutMs: number) {
+        const sequelize = Support.createSingleTestSequelizeInstance<PostgresDialect>({
           statement_timeout: 500, // ms
           query_timeout: clientQueryTimeoutMs,
           pool: {
@@ -698,9 +696,9 @@ if (dialect.startsWith('postgres')) {
         return { sequelize, originalPid: await getConnectionPid(sequelize) };
       }
 
-      async function getConnectionPid(sequelize) {
+      async function getConnectionPid(sequelize: Sequelize<PostgresDialect>) {
         const connection = await sequelize.pool.acquire();
-        const pid = connection.processID;
+        const pid = (connection as any).processID;
         sequelize.pool.release(connection);
 
         return pid;

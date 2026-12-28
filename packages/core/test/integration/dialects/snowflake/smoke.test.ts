@@ -1,16 +1,14 @@
-'use strict';
-
-const { expect } = require('chai');
-const Support = require('../../support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
-const dayjs = require('dayjs');
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] Smoke test', () => {
     describe('[SNOWFLAKE Specific] Basic test for one table', () => {
-      let User;
+      let User: any;
 
       before(async () => {
         const sequelize = Support.createSequelizeInstance();
@@ -88,7 +86,7 @@ if (dialect === 'snowflake') {
     describe('[SNOWFLAKE Specific] Test for auto_increment', () => {
       const vars = Support.beforeAll2(async () => {
         const sequelize = Support.createSequelizeInstance();
-        const Task = sequelize.define('Task', {
+        const Task = sequelize.define<any>('Task', {
           id: {
             type: 'INTEGER',
             primaryKey: true,

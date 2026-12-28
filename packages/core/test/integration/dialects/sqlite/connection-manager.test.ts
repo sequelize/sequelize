@@ -1,13 +1,12 @@
-'use strict';
+import { DataTypes } from '@sequelize/core';
+import type { SqliteDialect } from '@sequelize/sqlite3';
+import { expect } from 'chai';
+import fsJetpack from 'fs-jetpack';
+import * as Support from '../../support';
 
-const chai = require('chai');
-const jetpack = require('fs-jetpack').cwd(__dirname);
-
-const expect = chai.expect;
-const Support = require('../../support');
+const jetpack = fsJetpack.cwd(__dirname);
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
 
 const fileName = `${Math.random()}_test.sqlite`;
 const directoryName = `${Math.random()}_test_directory`;
@@ -21,7 +20,7 @@ if (dialect === 'sqlite3') {
     });
 
     it('close connection and remove journal and wal files', async function () {
-      const sequelize = Support.createSingleTestSequelizeInstance({
+      const sequelize = Support.createSingleTestSequelizeInstance<SqliteDialect>({
         storage: jetpack.path(fileName),
       });
       const User = sequelize.define('User', { username: DataTypes.STRING });
@@ -31,7 +30,7 @@ if (dialect === 'sqlite3') {
       await sequelize.query('PRAGMA journal_mode = WAL');
       await User.create({ username: 'user1' });
 
-      await sequelize.transaction(transaction => {
+      await sequelize.transaction(async transaction => {
         return User.create({ username: 'user2' }, { transaction });
       });
 
@@ -57,7 +56,7 @@ if (dialect === 'sqlite3') {
     });
 
     it('automatic path provision for `options.storage`', async () => {
-      const sequelize = await Support.createSingleTestSequelizeInstance({
+      const sequelize = await Support.createSingleTestSequelizeInstance<SqliteDialect>({
         storage: nestedFileName,
       });
       await sequelize.define('User', { username: DataTypes.STRING }).sync({ force: true });

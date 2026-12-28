@@ -1,13 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-const times = require('lodash/times');
-
-const expect = chai.expect;
-const sinon = require('sinon');
-const Support = require('../../support');
-
-const { DataTypes, Op, sql } = require('@sequelize/core');
+import { DataTypes, Op, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import times from 'lodash/times';
+import sinon from 'sinon';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
@@ -176,7 +171,7 @@ if (dialect.startsWith('mssql')) {
       expect(spy).to.have.been.called;
       const log = spy.args.find(arg =>
         arg[0].includes(`IF OBJECT_ID(N'[a].[Toys]', 'U') IS NULL CREATE TABLE`),
-      )[0];
+      )![0];
 
       expect(log.match(/ON DELETE CASCADE/g).length).to.equal(2);
     });

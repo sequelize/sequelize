@@ -1,24 +1,27 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import type { Class } from 'type-fest';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
 
-if (dialect === 'mariadb') {
-  describe('[MariaDB Specific] Errors', () => {
-    const validateError = async (promise, errClass, errValues) => {
+if (dialect === 'mysql') {
+  describe('[MYSQL Specific] Errors', () => {
+    const validateError = async (
+      promise: Promise<unknown>,
+      errClass: Class<Error>,
+      errValues: Record<string, unknown>,
+    ) => {
       const wanted = { ...errValues };
 
       await expect(promise).to.have.been.rejectedWith(errClass);
 
       try {
         return await promise;
-      } catch (error) {
-        return Object.keys(wanted).forEach(k => expect(error[k]).to.eql(wanted[k]));
+      } catch (error: any) {
+        for (const k of Object.keys(wanted)) {
+          expect(error[k]).to.eql(wanted[k]);
+        }
       }
     };
 
@@ -41,7 +44,6 @@ if (dialect === 'mariadb') {
       });
 
       it('in context of DELETE restriction', async function () {
-        const ForeignKeyConstraintError = this.sequelize.ForeignKeyConstraintError;
         await this.sequelize.sync({ force: true });
 
         const [user1, task1] = await Promise.all([
@@ -70,8 +72,6 @@ if (dialect === 'mariadb') {
       });
 
       it('in context of missing relation', async function () {
-        const ForeignKeyConstraintError = this.sequelize.ForeignKeyConstraintError;
-
         await this.sequelize.sync({ force: true });
 
         await validateError(

@@ -1,12 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] Connection Manager', () => {
@@ -33,7 +29,7 @@ if (dialect === 'snowflake') {
     it('should acquire a valid connection when keepDefaultTimezone is true', async () => {
       const sequelize = Support.createSingleTestSequelizeInstance({
         keepDefaultTimezone: true,
-        pool: { min: 1, max: 1, handleDisconnects: true, idle: 5000 },
+        pool: { min: 1, max: 1, idle: 5000 },
       });
 
       await sequelize.sync();

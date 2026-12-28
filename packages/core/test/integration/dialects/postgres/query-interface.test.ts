@@ -1,14 +1,9 @@
-'use strict';
-
-const uniq = require('lodash/uniq');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import uniq from 'lodash/uniq';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes, Op } = require('@sequelize/core');
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryInterface', () => {
@@ -357,7 +352,7 @@ if (dialect.startsWith('postgres')) {
         );
 
         const indexes = await this.queryInterface.showIndex('Group');
-        const indexColumns = uniq(indexes.map(index => index.name));
+        const indexColumns = uniq(indexes.map((index: any) => index.name));
 
         expect(indexColumns).to.include('group_username_case');
       });
@@ -372,12 +367,12 @@ if (dialect.startsWith('postgres')) {
         );
 
         const indexes0 = await this.queryInterface.showIndex('Group');
-        const indexColumns0 = uniq(indexes0.map(index => index.name));
+        const indexColumns0 = uniq(indexes0.map((index: any) => index.name));
 
         expect(indexColumns0).to.include('group_username_lower');
         await this.queryInterface.removeIndex('Group', 'group_username_lower');
         const indexes = await this.queryInterface.showIndex('Group');
-        const indexColumns = uniq(indexes.map(index => index.name));
+        const indexColumns = uniq(indexes.map((index: any) => index.name));
         expect(indexColumns).to.be.empty;
       });
     });
