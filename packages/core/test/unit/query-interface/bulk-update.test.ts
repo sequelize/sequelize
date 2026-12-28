@@ -57,6 +57,27 @@ describe('QueryInterface#bulkUpdate', () => {
     });
   });
 
+  if (['postgres', 'ibmi'].includes(sequelize.dialect.name)) {
+    it('uses the primary key of the registered model if the limit option is used', async () => {
+      const { User } = vars;
+      const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+
+      await sequelize.queryInterface.bulkUpdate(
+        User.table,
+        { firstName: 'John' },
+        { firstName: 'Zoe' },
+        // @ts-expect-error -- "limit" is not part of the typings of bulkUpdate
+        { limit: 1 },
+      );
+
+      expectsql(stub.firstCall.args[0], {
+        postgres:
+          'UPDATE "Users" SET "firstName"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "firstName" = $sequelize_2 ORDER BY "id" LIMIT 1) AND ("firstName" = $sequelize_2)',
+        ibmi: 'UPDATE "Users" SET "firstName"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "firstName" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY) AND ("firstName" = $sequelize_2)',
+      });
+    });
+  }
+
   it('throws if a bind parameter name starts with the reserved "sequelize_" prefix', async () => {
     const { User } = vars;
     sinon.stub(sequelize, 'queryRaw');
