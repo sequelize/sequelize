@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-const sinon = require('sinon');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -92,7 +88,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
     describe('preserves changes to instance', () => {
       it('beforeValidate', async function () {
-        this.User.beforeValidate(user => {
+        this.User.beforeValidate((user: any) => {
           user.mood = 'happy';
         });
 
@@ -103,7 +99,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('afterValidate', async function () {
-        this.User.afterValidate(user => {
+        this.User.afterValidate((user: any) => {
           user.mood = 'sad';
         });
 
@@ -116,7 +112,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeSave', async function () {
         let hookCalled = 0;
 
-        this.User.beforeSave(user => {
+        this.User.beforeSave((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });
@@ -131,12 +127,12 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeSave with beforeUpdate', async function () {
         let hookCalled = 0;
 
-        this.User.beforeUpdate(user => {
+        this.User.beforeUpdate((user: any) => {
           user.mood = 'sad';
           hookCalled++;
         });
 
-        this.User.beforeSave(user => {
+        this.User.beforeSave((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });

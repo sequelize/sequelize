@@ -1,19 +1,15 @@
-'use strict';
-
-const uniq = require('lodash/uniq');
-const semver = require('semver');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('./support');
-const {
+import type { AbstractQueryInterface, Transaction } from '@sequelize/core';
+import {
   DatabaseError,
   DataTypes,
   QueryTypes,
   TransactionType,
   UniqueConstraintError,
-} = require('@sequelize/core');
+} from '@sequelize/core';
+import { expect } from 'chai';
+import uniq from 'lodash/uniq';
+import semver from 'semver';
+import * as Support from './support';
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -61,7 +57,7 @@ describe('QueryInterface', () => {
       });
       await this.queryInterface.dropAllTables({ skip: ['skipme'] });
       const result = await this.queryInterface.listTables();
-      const tableNames = result.map(v => v.tableName);
+      const tableNames = result.map((v: any) => v.tableName);
 
       expect(tableNames).to.contain('skipme');
     });
@@ -119,11 +115,11 @@ describe('QueryInterface', () => {
     it('adds, reads and removes an index to the table', async function () {
       await this.queryInterface.addIndex('Group', ['username', 'isAdmin']);
       let indexes = await this.queryInterface.showIndex('Group');
-      let indexColumns = uniq(indexes.map(index => index.name));
+      let indexColumns = uniq(indexes.map((index: any) => index.name));
       expect(indexColumns).to.include('group_username_is_admin');
       await this.queryInterface.removeIndex('Group', ['username', 'isAdmin']);
       indexes = await this.queryInterface.showIndex('Group');
-      indexColumns = uniq(indexes.map(index => index.name));
+      indexColumns = uniq(indexes.map((index: any) => index.name));
       expect(indexColumns).to.be.empty;
     });
 
@@ -300,7 +296,7 @@ describe('QueryInterface', () => {
           });
 
           async function expectPartialUniqueIndex(
-            queryInterface,
+            queryInterface: AbstractQueryInterface,
             { active = 'active', code = 'code' },
           ) {
             await queryInterface.bulkInsert('items', [
@@ -330,7 +326,7 @@ describe('QueryInterface', () => {
             it('uses the transaction of the caller', async function () {
               await this.sequelize.transaction(
                 { type: TransactionType.IMMEDIATE },
-                async transaction => {
+                async (transaction: Transaction) => {
                   await this.queryInterface.renameColumn('items', 'price', 'renamed', {
                     transaction,
                   });
@@ -341,7 +337,7 @@ describe('QueryInterface', () => {
             });
 
             it('uses the connection of the caller', async function () {
-              await this.sequelize.withConnection(async connection => {
+              await this.sequelize.withConnection(async (connection: any) => {
                 await this.sequelize.queryRaw('BEGIN IMMEDIATE', { connection });
                 await this.queryInterface.renameColumn('items', 'price', 'renamed', { connection });
                 await this.sequelize.queryRaw('COMMIT', { connection });
@@ -356,7 +352,7 @@ describe('QueryInterface', () => {
                 where: { active: 1 },
               });
 
-              await this.sequelize.withConnection(async connection => {
+              await this.sequelize.withConnection(async (connection: any) => {
                 await this.sequelize.queryRaw('BEGIN', { connection });
                 await expect(
                   this.queryInterface.renameColumn('items', 'price', 'code', { connection }),
@@ -493,7 +489,7 @@ describe('QueryInterface', () => {
         },
       });
 
-      const testArgs = (...args) =>
+      const testArgs = (...args: any[]) =>
         expect(this.queryInterface.addColumn(...args)).to.be.rejectedWith(
           Error,
           'addColumn takes at least 3 arguments (table, attribute name, attribute definition)',

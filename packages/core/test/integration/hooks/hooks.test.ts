@@ -1,12 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-
-const sinon = require('sinon');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -48,11 +43,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           },
           {
             hooks: {
-              async beforeValidate(user) {
+              async beforeValidate(user: any) {
                 expect(user).to.be.instanceof(User);
                 beforeHooked = true;
               },
-              async afterValidate(user) {
+              async afterValidate(user: any) {
                 expect(user).to.be.instanceof(User);
                 afterHooked = true;
               },
@@ -78,11 +73,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           },
           {
             hooks: {
-              async beforeCreate(user) {
+              async beforeCreate(user: any) {
                 expect(user).to.be.instanceof(User);
                 beforeHooked = true;
               },
-              async afterCreate(user) {
+              async afterCreate(user: any) {
                 expect(user).to.be.instanceof(User);
                 afterHooked = true;
               },
@@ -108,11 +103,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           },
           {
             hooks: {
-              async beforeDestroy(user) {
+              async beforeDestroy(user: any) {
                 expect(user).to.be.instanceof(User);
                 beforeHooked = true;
               },
-              async afterDestroy(user) {
+              async afterDestroy(user: any) {
                 expect(user).to.be.instanceof(User);
                 afterHooked = true;
               },
@@ -139,11 +134,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           },
           {
             hooks: {
-              async beforeUpdate(user) {
+              async beforeUpdate(user: any) {
                 expect(user).to.be.instanceof(User);
                 beforeHooked = true;
               },
-              async afterUpdate(user) {
+              async afterUpdate(user: any) {
                 expect(user).to.be.instanceof(User);
                 afterHooked = true;
               },

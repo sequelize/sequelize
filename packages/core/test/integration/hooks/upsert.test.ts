@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-const sinon = require('sinon');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 if (Support.sequelize.dialect.supports.upserts) {
   describe(Support.getTestDialectTeaser('Hooks'), () => {
@@ -75,7 +71,7 @@ if (Support.sequelize.dialect.supports.upserts) {
           let hookCalled = 0;
           const valuesOriginal = { mood: 'sad', username: 'leafninja' };
 
-          this.User.beforeUpsert(values => {
+          this.User.beforeUpsert((values: any) => {
             values.mood = 'happy';
             hookCalled++;
           });
@@ -91,7 +87,7 @@ if (Support.sequelize.dialect.supports.upserts) {
         it('beforeUpsert on update', async function () {
           let hookCalled = 0;
 
-          this.User.beforeUpsert(values => {
+          this.User.beforeUpsert((values: any) => {
             values.mood = 'happy';
             hookCalled++;
           });
@@ -107,7 +103,7 @@ if (Support.sequelize.dialect.supports.upserts) {
         it('beforeUpsert keeps explicit fields limited on update', async function () {
           let hookCalled = 0;
 
-          this.User.beforeUpsert(values => {
+          this.User.beforeUpsert((values: any) => {
             values.mood = 'happy';
             hookCalled++;
           });

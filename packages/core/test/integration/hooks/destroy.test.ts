@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-const sinon = require('sinon');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -80,7 +76,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
             updatedBy: DataTypes.INTEGER,
             virtualField: {
               type: DataTypes.VIRTUAL(DataTypes.INTEGER, ['updatedBy']),
-              get() {
+              get(this: any) {
                 return this.updatedBy - 1;
               },
             },
@@ -88,7 +84,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           {
             paranoid: true,
             hooks: {
-              beforeDestroy: instance => {
+              beforeDestroy: (instance: any) => {
                 instance.updatedBy = 1;
               },
             },
@@ -105,7 +101,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('should not throw error when a beforeDestroy hook changes a virtual column', async function () {
-        this.ParanoidUser.beforeDestroy(instance => {
+        this.ParanoidUser.beforeDestroy((instance: any) => {
           instance.virtualField = 2;
         });
 

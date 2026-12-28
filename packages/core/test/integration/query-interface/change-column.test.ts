@@ -1,16 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const {
-  AggregateError,
-  DatabaseError,
-  DataTypes,
-  UniqueConstraintError,
-} = require('@sequelize/core');
-const isEqual = require('lodash/isEqual');
+/* eslint-disable no-await-in-loop */
+import type { AbstractQueryInterface } from '@sequelize/core';
+import { AggregateError, DatabaseError, DataTypes, UniqueConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import isEqual from 'lodash/isEqual';
+import * as Support from '../support';
 
 const dialect = Support.getTestDialect();
 
@@ -156,7 +149,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
 
           expect(table.tags.type).to.equal('ARRAY');
 
-          const insert = values =>
+          const insert = (values: any) =>
             this.sequelize.query(
               `INSERT INTO "users" ("tags") VALUES (ARRAY[${values}]::"enum_users_tags"[])`,
             );
@@ -352,7 +345,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
 
         const indexes = await getUniqueIndexes(this.queryInterface, 'users', 'email');
-        expect(indexes.map(index => index.name)).to.deep.equal(['users_email_unique_index']);
+        expect(indexes.map((index: any) => index.name)).to.deep.equal(['users_email_unique_index']);
       });
 
       it('does not add a unique key if the column was created unique', async function () {
@@ -825,7 +818,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
 
         const constraints = await this.queryInterface.showConstraints('users');
         const foreignKey = constraints.find(
-          constraint => constraint.constraintType === 'FOREIGN KEY',
+          (constraint: any) => constraint.constraintType === 'FOREIGN KEY',
         );
         expect(foreignKey).to.not.be.undefined;
         expect(foreignKey).to.have.property('deleteAction', 'CASCADE');
@@ -916,19 +909,23 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
  * Unique constraints are backed by a unique index in all dialects tested here,
  * so this also counts unique constraints.
  *
- * @param {object} queryInterface
- * @param {string} tableName
- * @param {string} columnName
+ * @param queryInterface
+ * @param tableName
+ * @param columnName
  */
-async function getUniqueIndexes(queryInterface, tableName, columnName) {
+async function getUniqueIndexes(
+  queryInterface: AbstractQueryInterface,
+  tableName: string,
+  columnName: string,
+) {
   const indexes = await queryInterface.showIndex(tableName);
 
   return indexes.filter(
-    index =>
+    (index: any) =>
       index.unique &&
       !index.primary &&
       isEqual(
-        index.fields.map(field => field.attribute),
+        index.fields.map((field: any) => field.attribute),
         [columnName],
       ),
   );
@@ -937,14 +934,18 @@ async function getUniqueIndexes(queryInterface, tableName, columnName) {
 /**
  * Returns the unique constraints that cover exactly the given column.
  *
- * @param {object} queryInterface
- * @param {string} tableName
- * @param {string} columnName
+ * @param queryInterface
+ * @param tableName
+ * @param columnName
  */
-async function getUniqueConstraints(queryInterface, tableName, columnName) {
+async function getUniqueConstraints(
+  queryInterface: AbstractQueryInterface,
+  tableName: string,
+  columnName: string,
+) {
   const constraints = await queryInterface.showConstraints(tableName, {
     constraintType: 'UNIQUE',
   });
 
-  return constraints.filter(constraint => isEqual(constraint.columnNames, [columnName]));
+  return constraints.filter((constraint: any) => isEqual(constraint.columnNames, [columnName]));
 }

@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const dialect = Support.getTestDialect();
 
@@ -149,6 +145,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         case 'oracle':
           assertVal = 'NVARCHAR2';
           break;
+        default:
       }
 
       expect(username.type).to.equal(assertVal);
@@ -163,10 +160,8 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
           expect(username.defaultValue).to.be.null;
       }
 
-      switch (dialect) {
-        case 'sqlite3':
-          expect(city.defaultValue).to.be.null;
-          break;
+      if (dialect === 'sqlite3') {
+        expect(city.defaultValue).to.be.null;
       }
 
       assertVal = 'TINYINT(1)';
@@ -187,6 +182,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         case 'oracle':
           assertVal = 'CHAR';
           break;
+        default:
       }
 
       expect(isAdmin.type).to.equal(assertVal);

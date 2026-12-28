@@ -1,4 +1,15 @@
 [
+  "packages/core/test/integration/hooks/associations.test.ts",
+  "packages/core/test/integration/hooks/bulk-operation.test.ts",
+  "packages/core/test/integration/hooks/count.test.ts",
+  "packages/core/test/integration/hooks/create.test.ts",
+  "packages/core/test/integration/hooks/destroy.test.ts",
+  "packages/core/test/integration/hooks/find.test.ts",
+  "packages/core/test/integration/hooks/hooks.test.ts",
+  "packages/core/test/integration/hooks/restore.test.ts",
+  "packages/core/test/integration/hooks/update-attributes.test.ts",
+  "packages/core/test/integration/hooks/upsert.test.ts",
+  "packages/core/test/integration/hooks/validate.test.ts",
   "packages/core/test/integration/instance.test.ts",
   "packages/core/test/integration/instance.validations.test.ts",
   "packages/core/test/integration/instance/destroy.test.ts",
@@ -13,5 +24,10 @@
   "packages/core/test/integration/model/scope/find-and-count-all.test.ts",
   "packages/core/test/integration/model/scope/find.test.ts",
   "packages/core/test/integration/model/scope/merge.test.ts",
-  "packages/core/test/integration/model/scope/update.test.ts"
+  "packages/core/test/integration/model/scope/update.test.ts",
+  "packages/core/test/integration/query-interface.test.ts",
+  "packages/core/test/integration/query-interface/change-column.test.ts",
+  "packages/core/test/integration/query-interface/create-table.test.ts",
+  "packages/core/test/integration/query-interface/describe-table.test.ts",
+  "packages/core/test/integration/query-interface/drop-enum.test.ts"
 ]
