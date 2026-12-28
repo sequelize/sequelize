@@ -3203,6 +3203,12 @@ ${associationOwner._getAssociationDebugList()}`);
           // Hooks do not change values or change them uniformly
           if (keys.length > 0) {
             // Hooks change values - record changes in valuesUse so they are executed
+            const { versionAttributeName } = modelDefinition;
+            if (versionAttributeName != null && Object.hasOwn(values, versionAttributeName)) {
+              // Always write a version that was provided, the row may have a newer one by now
+              changedValues[versionAttributeName] ??= values[versionAttributeName];
+            }
+
             valuesUse = changedValues;
             options.fields = union(options.fields, keys);
           }
@@ -3238,8 +3244,6 @@ ${associationOwner._getAssociationDebugList()}`);
       const mustIncrementVersion =
         versionAttributeName != null &&
         !options[SKIP_VERSION_INCREMENT] &&
-        // "valuesUse" does not include the version if individual hooks are used and the version did not change
-        !Object.hasOwn(values, versionAttributeName) &&
         !Object.hasOwn(valuesUse, versionAttributeName);
 
       valuesUse = mapValueFieldNames(valuesUse, options.fields, this);

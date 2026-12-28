@@ -167,6 +167,24 @@ describe('Optimistic locking with Model.update', () => {
     expect([account.number, account.lockVersion]).to.deep.equal([2, 0]);
   });
 
+  it('writes the version of the values if the row was updated after it was loaded for the individual hooks', async () => {
+    const { Account } = vars;
+    const account = await Account.create({ number: 1 });
+
+    const removeHook = Account.hooks.addListener('beforeUpdate', async () => {
+      removeHook();
+      await Account.update({ number: 10 }, { where: { id: account.id } });
+    });
+
+    await Account.update(
+      { number: 2, lockVersion: 0 },
+      { where: { id: account.id }, individualHooks: true },
+    );
+
+    await account.reload();
+    expect([account.number, account.lockVersion]).to.deep.equal([2, 0]);
+  });
+
   it('does not give the new version to instances that were not updated', async () => {
     const { Account } = vars;
     const account = await Account.create({ number: 1 });
@@ -205,15 +223,17 @@ describe('Optimistic locking with Model.update', () => {
 
   if (sequelize.dialect.supports.returnValues) {
     it('returns the new version', async () => {
-      const { Account } = vars;
-      const account = await Account.create({ number: 1 });
+      const { Group, Membership, User } = vars;
+      const [user, group] = await Promise.all([User.create(), Group.create()]);
+      await user.addGroup(group, { through: { role: 'member' } });
 
-      const [, instances] = await Account.update(
-        { number: 2 },
-        { where: { id: account.id }, returning: true },
+      // The version of this model has no custom column name: SQL Server does not map the returned columns to attributes
+      const [, instances] = await Membership.update(
+        { role: 'editor' },
+        { where: { userId: user.id }, returning: true },
       );
 
-      expect(instances[0].lockVersion).to.equal(1);
+      expect(instances[0].version).to.equal(1);
     });
   }
 
