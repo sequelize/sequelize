@@ -247,10 +247,7 @@ For instance, using the `add` mixin method of a HasMany association will trigger
 
 :::caution
 
-Using this option is discouraged for two reasons:
-
-- Changes that listeners make to the instances are not always saved. If a `beforeUpdate` listener changes an attribute that is not part of the `Model.update` call, and the new value is not the same for every instance, that change is lost.
-- This option is slow, as it will need to fetch the instances that need to be updated or destroyed.
+Using this option is discouraged because it is slow: it needs to fetch the instances that will be updated or destroyed. If a listener gives the instances different values, each instance is also saved with its own query.
 
 Use with care. If you need to react to database changes, consider using your database's triggers and notification system instead.
 

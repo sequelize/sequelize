@@ -281,7 +281,7 @@ module.exports = {
 };
 ```
 
-The next example is of a migration that creates a unique index composed of multiple fields with a condition, which allows a relation to exist multiple times but only one can satisfy the condition:
+The next example is of a migration that creates a unique index composed of multiple fields with a condition, which allows a relation to exist multiple times but only one can satisfy the condition. This needs a database with partial indexes, such as PostgreSQL, SQLite or SQL Server. On databases such as MySQL and MariaDB, Sequelize ignores the `where` option, and the index applies to all rows:
 
 ```js
 const { DataTypes } = require('@sequelize/core');

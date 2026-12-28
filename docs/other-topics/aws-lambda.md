@@ -78,8 +78,9 @@ async function closeConnections() {
 }
 
 module.exports.handler = async function (event, context) {
-  // re-use the sequelize instance across invocations to improve performance
-  if (!sequelize) {
+  // re-use the sequelize instance across invocations to improve performance,
+  // unless a previous invocation left a connection in use
+  if (!sequelize || sequelize.pool.available < sequelize.pool.size) {
     sequelize = await loadSequelize();
   } else {
     // close idle connections that the previous invocation left open (e.g. because it timed out)
@@ -588,7 +589,10 @@ class Sequelize {
   async query(sql, options) {
     // (...)
 
-    const connection = await this.pool.acquire(options);
+    const connection = await this.pool.acquire({
+      useMaster: options.useMaster,
+      type: options.type === 'SELECT' ? 'read' : 'write',
+    });
     const query = new this.dialect.Query(connection, this, options);
 
     try {
