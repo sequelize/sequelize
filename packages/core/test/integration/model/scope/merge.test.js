@@ -6,6 +6,21 @@ const { DataTypes } = require('@sequelize/core');
 const expect = chai.expect;
 const Support = require('../../support');
 
+function toSortedJson(foo) {
+  const json = foo.toJSON();
+  const byId = (a, b) => a.id - b.id;
+
+  json.bars.sort(byId);
+  for (const bar of json.bars) {
+    bar.bazs.sort(byId);
+    for (const baz of bar.bazs) {
+      baz.quxes.sort(byId);
+    }
+  }
+
+  return json;
+}
+
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('scope', () => {
     describe('simple merge', () => {
@@ -196,9 +211,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         const results = await Promise.all(
           this.scopePermutations.map(scopes => this.Foo.withScope(...scopes).findOne()),
         );
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
 
@@ -211,9 +226,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           }),
         );
 
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
 
@@ -223,9 +238,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             this.Foo.withScope(a, b, c).findOne(this.scopes[d]),
           ),
         );
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
     });

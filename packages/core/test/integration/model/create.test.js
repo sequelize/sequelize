@@ -1443,16 +1443,36 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
     it('should allow blank creates (with timestamps: false)', async function () {
       const Worker = this.customSequelize.define('Worker', {}, { timestamps: false });
-      await Worker.sync();
-      const worker = await Worker.create({}, { fields: [] });
-      expect(worker).to.be.ok;
+      await Worker.sync({ force: true });
+      const worker = await Worker.create();
+      expect(worker.isNewRecord).to.be.false;
+      expect(await Worker.count()).to.equal(1);
     });
 
-    it('should allow truly blank creates', async function () {
-      const Worker = this.customSequelize.define('Worker', {}, { timestamps: false });
-      await Worker.sync();
-      const worker = await Worker.create({}, { fields: [] });
-      expect(worker).to.be.ok;
+    it('inserts a row when the list of fields is empty', async function () {
+      const Worker = this.customSequelize.define(
+        'Worker',
+        { name: DataTypes.STRING },
+        { timestamps: false },
+      );
+      await Worker.sync({ force: true });
+      const worker = await Worker.create({ name: 'ignored' }, { fields: [] });
+      expect(worker.isNewRecord).to.be.false;
+
+      const workers = await Worker.findAll({ raw: true });
+      expect(workers).to.have.length(1);
+      expect(workers[0].name).to.be.null;
+    });
+
+    it('sets the timestamps when the list of fields is empty', async function () {
+      const Worker = this.customSequelize.define('Worker', {});
+      await Worker.sync({ force: true });
+      await Worker.create({}, { fields: [] });
+
+      const workers = await Worker.findAll();
+      expect(workers).to.have.length(1);
+      expect(workers[0].createdAt).to.be.instanceOf(Date);
+      expect(workers[0].updatedAt).to.be.instanceOf(Date);
     });
 
     it('should only set passed fields', async function () {
@@ -1617,6 +1637,27 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     await Maya.sync({ force: true });
     const m = await Maya.create(M1, { returning: true });
     expect(m.id).to.be.eql(1);
+  });
+
+  it('creates rows that only use default values', async function () {
+    const Model = this.customSequelize.define(
+      'DefaultValuesOnly',
+      { day: DataTypes.DATEONLY },
+      { timestamps: false },
+    );
+
+    await Model.sync({ force: true });
+    const first = await Model.create({});
+    const second = await Model.create({});
+
+    expect(first.id).to.equal(1);
+    expect(second.id).to.equal(2);
+
+    const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
+    expect(rows).to.deep.equal([
+      { id: 1, day: null },
+      { id: 2, day: null },
+    ]);
   });
 
   it('should support logging', async function () {

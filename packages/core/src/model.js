@@ -46,6 +46,7 @@ import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
+  alignRowsWithRecords,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
@@ -2580,7 +2581,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
         // Create all in one query
         // Recreate records from instances to represent any changes made in hooks or validation
-        records = instances.map(instance => {
+        const records = instances.map(instance => {
           const values = instance.dataValues;
 
           // set createdAt/updatedAt attributes
@@ -2654,7 +2655,24 @@ ${associationOwner._getAssociationDebugList()}`);
           fieldMappedAttributes,
         );
         if (Array.isArray(results)) {
-          for (const [i, result] of results.entries()) {
+          const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
+          const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+
+          if (isRecordSkipped) {
+            // A primary key that was not sent can be the one of a different row
+            for (const attributeName of modelDefinition.primaryKeysAttributeNames) {
+              if (options.fields.includes(attributeName)) {
+                continue;
+              }
+
+              for (const instance of instances) {
+                instance.dataValues[attributeName] = null;
+                instance._previousDataValues[attributeName] = null;
+              }
+            }
+          }
+
+          for (const [i, result] of rows.entries()) {
             const instance = instances[i];
 
             for (const key in result) {
@@ -4078,11 +4096,14 @@ Instead of specifying a Model, either:
     const now = new Date();
     let updatedAtAttr = modelDefinition.timestampAttributeNames.updatedAt;
 
-    if (updatedAtAttr && options.fields.length > 0 && !options.fields.includes(updatedAtAttr)) {
+    // An empty list of fields means there is nothing to update, but a new record must still be inserted.
+    const savesRecord = options.fields.length > 0 || this.isNewRecord;
+
+    if (updatedAtAttr && savesRecord && !options.fields.includes(updatedAtAttr)) {
       options.fields.push(updatedAtAttr);
     }
 
-    if (versionAttr && options.fields.length > 0 && !options.fields.includes(versionAttr)) {
+    if (versionAttr && savesRecord && !options.fields.includes(versionAttr)) {
       options.fields.push(versionAttr);
     }
 
@@ -4092,12 +4113,13 @@ Instead of specifying a Model, either:
       updatedAtAttr = false;
     }
 
+    let nextPrimaryKey;
     if (this.isNewRecord === true) {
       if (primaryKeyAttribute && primaryKeyAttribute.autoIncrement) {
         // Some dialects do not support returning the last inserted ID.
         // To overcome this limitation, we check if the dialect implements getNextPrimaryKeyValue,
         // so we get the next ID before the insert.
-        const nextPrimaryKey = await this.constructor.queryInterface.getNextPrimaryKeyValue(
+        nextPrimaryKey = await this.constructor.queryInterface.getNextPrimaryKeyValue(
           this.constructor.table.tableName,
           primaryKeyName,
         );
@@ -4224,8 +4246,18 @@ Instead of specifying a Model, either:
     const realFields = options.fields.filter(
       attributeName => !modelDefinition.virtualAttributeNames.has(attributeName),
     );
-    if (realFields.length === 0) {
+    if (realFields.length === 0 && !this.isNewRecord) {
       return this;
+    }
+
+    // The database generates the primary key, so the instance must not keep an excluded value.
+    if (
+      this.isNewRecord &&
+      primaryKeyAttribute?.autoIncrement &&
+      !options.fields.includes(primaryKeyName)
+    ) {
+      options.fields.push(primaryKeyName);
+      this.dataValues[primaryKeyName] = nextPrimaryKey ?? null;
     }
 
     const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
