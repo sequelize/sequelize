@@ -42,7 +42,7 @@ describe('GEOMETRY', () => {
 });
 
 describe('GEOMETRY values', () => {
-  if (!['mysql', 'mariadb'].includes(dialect.name)) {
+  if (!dialect.supports.dataTypes.GEOMETRY) {
     return;
   }
 
@@ -71,33 +71,41 @@ describe('GEOMETRY values', () => {
   it('does not specify an SRID if neither the value nor the column has one', () => {
     expectsql(geometry.escape(point), {
       default: `ST_GeomFromText('POINT(100 39.5)')`,
+      postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5]}')`,
     });
 
-    expect(getBindParamSql(geometry, point)).to.deep.eq({
-      sql: 'ST_GeomFromText($1)',
-      bind: ['POINT(100 39.5)'],
+    const { sql, bind } = getBindParamSql(geometry, point);
+    expectsql(sql, {
+      default: 'ST_GeomFromText($1)',
+      postgres: 'ST_GeomFromGeoJSON($1)',
     });
+    expect(bind).to.deep.eq(dialect.name === 'postgres' ? [point] : ['POINT(100 39.5)']);
   });
 
   it('uses the SRID of the crs field, in longitude-latitude order', () => {
     expectsql(geometry.escape(pointWithCrs), {
       mysql: `ST_GeomFromText('POINT(100 39.5)', 4326, 'axis-order=long-lat')`,
       mariadb: `ST_GeomFromText('POINT(100 39.5)', 4326)`,
+      postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}}')`,
     });
 
-    expect(getBindParamSql(geometry, pointWithCrs)).to.deep.eq({
-      sql:
-        dialect.name === 'mysql'
-          ? `ST_GeomFromText($1, $2, 'axis-order=long-lat')`
-          : 'ST_GeomFromText($1, $2)',
-      bind: ['POINT(100 39.5)', 4326],
+    const { sql, bind } = getBindParamSql(geometry, pointWithCrs);
+    expectsql(sql, {
+      mysql: `ST_GeomFromText($1, $2, 'axis-order=long-lat')`,
+      mariadb: 'ST_GeomFromText($1, $2)',
+      postgres: 'ST_GeomFromGeoJSON($1)',
     });
+    expect(bind).to.deep.eq(
+      dialect.name === 'postgres' ? [pointWithCrs] : ['POINT(100 39.5)', 4326],
+    );
   });
 
   it('uses the SRID of the column if the value does not have a crs field', () => {
     expectsql(geometryWithSrid.escape(point), {
       mysql: `ST_GeomFromText('POINT(100 39.5)', 3857, 'axis-order=long-lat')`,
       mariadb: `ST_GeomFromText('POINT(100 39.5)', 3857)`,
+      // TODO: postgres ignores the SRID of the column
+      postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5]}')`,
     });
   });
 
@@ -105,6 +113,7 @@ describe('GEOMETRY values', () => {
     expectsql(geometryWithSrid.escape(pointWithCrs), {
       mysql: `ST_GeomFromText('POINT(100 39.5)', 4326, 'axis-order=long-lat')`,
       mariadb: `ST_GeomFromText('POINT(100 39.5)', 4326)`,
+      postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}}')`,
     });
   });
 
@@ -117,18 +126,29 @@ describe('GEOMETRY values', () => {
       {
         mysql: `ST_GeomFromText('POINT(100 39.5)', 4326, 'axis-order=long-lat')`,
         mariadb: `ST_GeomFromText('POINT(100 39.5)', 4326)`,
+        postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5],"crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::4326"}}}')`,
       },
     );
   });
 
-  for (const name of ['EPSG:invalid', 'EPSG:4326invalid', 'urn:ogc:def:crs:EPSG::4326.5']) {
-    it(`rejects crs fields with an invalid SRID (${name})`, () => {
-      expect(() =>
-        geometry.escape({
-          ...point,
-          crs: { type: 'name', properties: { name } },
-        }),
-      ).to.throw(`Invalid SRID in GeoJSON crs: ${name}`);
+  it('escapes single quotes', () => {
+    expectsql(geometry.escape({ ...point, properties: { exploit: "'); DELETE YOLO; --" } }), {
+      default: `ST_GeomFromText('POINT(100 39.5)')`,
+      postgres: `ST_GeomFromGeoJSON('{"type":"Point","coordinates":[100,39.5],"properties":{"exploit":"''); DELETE YOLO; --"}}')`,
     });
+  });
+
+  // on postgres, PostGIS validates the crs
+  if (dialect.name !== 'postgres') {
+    for (const name of ['EPSG:invalid', 'EPSG:4326invalid', 'urn:ogc:def:crs:EPSG::4326.5']) {
+      it(`rejects crs fields with an invalid SRID (${name})`, () => {
+        expect(() =>
+          geometry.escape({
+            ...point,
+            crs: { type: 'name', properties: { name } },
+          }),
+        ).to.throw(`Invalid SRID in GeoJSON crs: ${name}`);
+      });
+    }
   }
 });
