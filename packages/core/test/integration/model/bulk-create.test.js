@@ -1233,6 +1233,31 @@ describe('Model', () => {
       });
     }
 
+    it('inserts rows that only use default values', async function () {
+      const Model = this.customSequelize.define(
+        'DefaultValuesOnly',
+        { day: DataTypes.DATEONLY },
+        { timestamps: false },
+      );
+
+      const returning = Boolean(dialect.supports.returnValues || dialect.supports.finalTable);
+
+      await Model.sync({ force: true });
+      const instances = await Model.bulkCreate([{}, {}], { returning });
+      await Model.create({});
+
+      if (returning) {
+        expect(instances.map(instance => instance.id)).to.deep.equal([1, 2]);
+      }
+
+      const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
+      expect(rows).to.deep.equal([
+        { id: 1, day: null },
+        { id: 2, day: null },
+        { id: 3, day: null },
+      ]);
+    });
+
     if (dialect.supports.returnValues) {
       describe('return values', () => {
         it('should make the auto incremented values available on the returned instances', async function () {
