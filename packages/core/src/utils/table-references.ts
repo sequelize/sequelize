@@ -34,19 +34,34 @@ interface IncludeWithReferences {
  * Raw SQL and `sql.identifier()` are not parsed. References are left as written in a literal that
  * contains `SELECT`, because a subquery can name its own tables.
  *
+ * `$a.b$` keys are only renamed where they are part of a condition. Deeper down they are data, such as
+ * the keys of a JSON value.
+ *
  * The value is not mutated: the parts that change are copied.
  *
  * @param value The condition or expression
  * @param rename Returns the new path of a table
+ * @param options
+ * @param options.columnsOnly Only rename `col()` and `Op.col`
+ * @param options.isCondition Whether the string keys of `value` can be attributes
  */
-export function renameTableReferences(value: unknown, rename: RenameTablePath): unknown {
-  const visit = (item: unknown): unknown => renameTableReferences(item, rename);
+export function renameTableReferences(
+  value: unknown,
+  rename: RenameTablePath,
+  { columnsOnly = false, isCondition = true } = {},
+): unknown {
+  const visit = (item: unknown, itemIsCondition = false): unknown =>
+    renameTableReferences(item, rename, { columnsOnly, isCondition: itemIsCondition });
 
   if (value instanceof Col) {
     const name = value.identifiers.join('.');
     const renamed = renameColumnTable(name, rename);
 
     return renamed === name ? value : new Col(renamed);
+  }
+
+  if (columnsOnly && !(value instanceof Where || Array.isArray(value) || isPlainObject(value))) {
+    return value;
   }
 
   if (value instanceof AssociationPath) {
@@ -66,7 +81,7 @@ export function renameTableReferences(value: unknown, rename: RenameTablePath): 
         : new Where(leftOperand, whereValue);
     }
 
-    const renamed = visit(condition) as typeof condition;
+    const renamed = visit(condition, true) as typeof condition;
 
     return renamed === condition ? value : new Where(renamed);
   }
@@ -113,16 +128,22 @@ export function renameTableReferences(value: unknown, rename: RenameTablePath): 
   }
 
   if (Array.isArray(value)) {
-    return renameAll(value, visit);
+    return renameAll(value, item => visit(item, isCondition));
   }
 
   if (isPlainObject(value)) {
     let changed = false;
     const entries = Reflect.ownKeys(value).map(key => {
       const item = (value as Record<PropertyKey, unknown>)[key];
-      const newKey = typeof key === 'string' ? renameAssociationKey(key, rename) : key;
+      const newKey =
+        isCondition && !columnsOnly && typeof key === 'string'
+          ? renameAssociationKey(key, rename)
+          : key;
+      const isLogicalOperator = key === Op.and || key === Op.or || key === Op.not;
       const newItem =
-        key === Op.col && typeof item === 'string' ? renameColumnTable(item, rename) : visit(item);
+        key === Op.col && typeof item === 'string'
+          ? renameColumnTable(item, rename)
+          : visit(item, isCondition && isLogicalOperator);
 
       changed ||= newKey !== key || newItem !== item;
 
@@ -193,7 +214,7 @@ function renameAll(
   items: readonly unknown[],
   visit: (item: unknown) => unknown,
 ): readonly unknown[] {
-  const renamed = items.map(visit);
+  const renamed = items.map(item => visit(item));
 
   return renamed.some((item, i) => item !== items[i]) ? renamed : items;
 }
