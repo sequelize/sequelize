@@ -46,6 +46,7 @@ import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
+  alignRowsWithRecords,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
@@ -2580,7 +2581,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
         // Create all in one query
         // Recreate records from instances to represent any changes made in hooks or validation
-        records = instances.map(instance => {
+        const records = instances.map(instance => {
           const values = instance.dataValues;
 
           // set createdAt/updatedAt attributes
@@ -2654,7 +2655,24 @@ ${associationOwner._getAssociationDebugList()}`);
           fieldMappedAttributes,
         );
         if (Array.isArray(results)) {
-          for (const [i, result] of results.entries()) {
+          const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
+          const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+
+          if (isRecordSkipped) {
+            // A primary key that was not sent can be the one of a different row
+            for (const attributeName of modelDefinition.primaryKeysAttributeNames) {
+              if (options.fields.includes(attributeName)) {
+                continue;
+              }
+
+              for (const instance of instances) {
+                instance.dataValues[attributeName] = null;
+                instance._previousDataValues[attributeName] = null;
+              }
+            }
+          }
+
+          for (const [i, result] of rows.entries()) {
             const instance = instances[i];
 
             for (const key in result) {
@@ -3209,6 +3227,7 @@ ${associationOwner._getAssociationDebugList()}`);
             instances.map(async instance => {
               const individualOptions = {
                 ...options,
+                fields: union(options.fields, instance.changed() || []),
                 hooks: false,
                 validate: false,
               };

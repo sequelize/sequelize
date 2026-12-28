@@ -1240,9 +1240,15 @@ describe('Model', () => {
         { timestamps: false },
       );
 
+      const returning = Boolean(dialect.supports.returnValues || dialect.supports.finalTable);
+
       await Model.sync({ force: true });
-      await Model.bulkCreate([{}, {}]);
+      const instances = await Model.bulkCreate([{}, {}], { returning });
       await Model.create({});
+
+      if (returning) {
+        expect(instances.map(instance => instance.id)).to.deep.equal([1, 2]);
+      }
 
       const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
       expect(rows).to.deep.equal([

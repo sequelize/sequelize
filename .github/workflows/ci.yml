@@ -256,17 +256,18 @@ jobs:
       matrix:
         node-version: [22, 24, 26]
         postgres-version: [oldest, latest]
-        native: [true, false]
-        # Reduced: the default options on the oldest and latest version, and pg-native on the oldest version with Node 26
+        native: [false]
+        # Reduced: the default options on the oldest and latest version
         exclude: >-
           ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '[]' || '[
             {"node-version": 22, "postgres-version": "latest"},
-            {"node-version": 22, "native": true},
             {"node-version": 24, "postgres-version": "oldest"},
-            {"node-version": 24, "native": true},
-            {"node-version": 26, "postgres-version": "oldest", "native": false},
-            {"node-version": 26, "postgres-version": "latest", "native": true}
+            {"node-version": 26, "postgres-version": "oldest"}
           ]') }}
+        include:
+          - node-version: 26
+            postgres-version: latest
+            native: true
     name: postgres ${{ matrix.postgres-version }}${{ matrix.native && ' (native)' || '' }} (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     needs: [unit-test, test-typings]

@@ -53,8 +53,9 @@ export interface SqliteConnectionOptions {
    * This package exports each of these values
    *
    * @example
-   * ```ts
-   * import { SqliteDialect, OPEN_CREATE, OPEN_READWRITE } from '@sequelize/sqlite3';
+   * ```ts #mode +imports
+   * import { Sequelize } from '@sequelize/core';
+   * import { OPEN_CREATE, OPEN_READWRITE, SqliteDialect } from '@sequelize/sqlite3';
    *
    * new Sequelize({
    *   dialect: SqliteDialect,
