@@ -1,14 +1,10 @@
-'use strict';
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
-const chai = require('chai');
-const { DataTypes } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../../support');
-
-function toSortedJson(foo) {
+function toSortedJson(foo: any) {
   const json = foo.toJSON();
-  const byId = (a, b) => a.id - b.id;
+  const byId = (a: any, b: any) => a.id - b.id;
 
   json.bars.sort(byId);
   for (const bar of json.bars) {
@@ -209,7 +205,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       it('should merge complex scopes correctly regardless of their order', async function () {
         const results = await Promise.all(
-          this.scopePermutations.map(scopes => this.Foo.withScope(...scopes).findOne()),
+          this.scopePermutations.map((scopes: any) => this.Foo.withScope(...scopes).findOne()),
         );
         const first = toSortedJson(results.shift());
         for (const result of results) {
@@ -219,7 +215,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       it('should merge complex scopes with findAll options correctly regardless of their order', async function () {
         const results = await Promise.all(
-          this.scopePermutations.map(async ([a, b, c, d]) => {
+          this.scopePermutations.map(async ([a, b, c, d]: string[]) => {
             const x = await this.Foo.withScope(a, b, c).findAll(this.scopes[d]);
 
             return x[0];
@@ -234,7 +230,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       it('should merge complex scopes with findOne options correctly regardless of their order', async function () {
         const results = await Promise.all(
-          this.scopePermutations.map(([a, b, c, d]) =>
+          this.scopePermutations.map(([a, b, c, d]: string[]) =>
             this.Foo.withScope(a, b, c).findOne(this.scopes[d]),
           ),
         );

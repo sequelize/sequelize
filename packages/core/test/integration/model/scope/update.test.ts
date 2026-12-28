@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-const { DataTypes, Op } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('scope', () => {
@@ -60,7 +56,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       it('should be able to unscope destroy', async function () {
         await this.ScopeMe.withoutScope().update({ username: 'ruben' }, { where: {} });
         const rubens = await this.ScopeMe.withoutScope().findAll();
-        expect(rubens.every(r => r.get('username') === 'ruben')).to.be.true;
+        expect(rubens.every((r: any) => r.get('username') === 'ruben')).to.be.true;
       });
 
       it('should be able to apply other scopes', async function () {

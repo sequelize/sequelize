@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-const { DataTypes, Op, Sequelize } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../support');
+import { DataTypes, Op, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('scope', () => {

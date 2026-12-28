@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const { DataTypes, Sequelize } = require('@sequelize/core');
-const Support = require('./support');
+import { DataTypes, ValidationError } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from './support';
 
 describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   describe('#update', () => {
@@ -45,9 +41,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       await Model.sync({ force: true });
       const model = await Model.create({ name: 'World' });
 
-      const error = await expect(model.update({ name: '' })).to.be.rejectedWith(
-        Sequelize.ValidationError,
-      );
+      const error = await expect(model.update({ name: '' })).to.be.rejectedWith(ValidationError);
       expect(error.get('name')[0].message).to.equal('Validation notEmpty on name failed');
     });
 
@@ -67,7 +61,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
       const error = await expect(
         Model.update({ name: '' }, { where: { id: 1 } }),
-      ).to.be.rejectedWith(Sequelize.ValidationError);
+      ).to.be.rejectedWith(ValidationError);
       expect(error.get('name')[0].message).to.equal('Validation notEmpty on name failed');
     });
 
@@ -177,7 +171,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
       it('correctly throws an error using create method ', async function () {
         const error = await expect(this.Project.create({ name: 'nope' })).to.be.rejectedWith(
-          Sequelize.ValidationError,
+          ValidationError,
           'Validation isIn on name failed',
         );
         expect(error).to.have.ownProperty('name');
@@ -212,7 +206,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         await User.sync({ force: true });
 
         const error = await expect(User.create({ id: 'helloworld' })).to.be.rejectedWith(
-          Sequelize.ValidationError,
+          ValidationError,
         );
         expect(error.get('id')[0].message).to.equal('Validation isInt on id failed');
       });
@@ -233,7 +227,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
         const error = await expect(
           User.create({ username: 'helloworldhelloworld' }),
-        ).to.be.rejectedWith(Sequelize.ValidationError);
+        ).to.be.rejectedWith(ValidationError);
         expect(error.get('username')[0].message).to.equal('Username must be an integer!');
       });
 
@@ -255,7 +249,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
         it('should emit an error when we try to enter in a string for the id key with validation arguments', async function () {
           const error = await expect(this.User.create({ id: 'helloworld' })).to.be.rejectedWith(
-            Sequelize.ValidationError,
+            ValidationError,
           );
           expect(error.get('id')[0].message).to.equal('ID must be an integer!');
         });
@@ -270,7 +264,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         it('should emit an error when we try to .save()', async function () {
           const user = this.User.build({ id: 'helloworld' });
 
-          const error = await expect(user.save()).to.be.rejectedWith(Sequelize.ValidationError);
+          const error = await expect(user.save()).to.be.rejectedWith(ValidationError);
           expect(error.get('id')[0].message).to.equal('ID must be an integer!');
         });
       });
@@ -310,9 +304,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       });
 
       it('produce 3 errors', async function () {
-        const error = await expect(this.Project.create({})).to.be.rejectedWith(
-          Sequelize.ValidationError,
-        );
+        const error = await expect(this.Project.create({})).to.be.rejectedWith(ValidationError);
         delete error.stack; // longStackTraces
         expect(error.errors).to.have.length(3);
       });
@@ -346,9 +338,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       });
 
       it('correctly throws an error using create method with default generated messages', async function () {
-        const error = await expect(this.Project.create({})).to.be.rejectedWith(
-          Sequelize.ValidationError,
-        );
+        const error = await expect(this.Project.create({})).to.be.rejectedWith(ValidationError);
         expect(error).to.have.property('name', 'SequelizeValidationError');
         expect(error.message).equal('notNull violation: Project.name cannot be null');
         expect(error.errors).to.be.an('array').and.have.length(1);
@@ -362,7 +352,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       name: {
         type: DataTypes.STRING,
         validate: {
-          customFn(val, next) {
+          customFn(val: any, next: any) {
             if (val !== '2') {
               next("name should equal '2'");
             } else {
@@ -389,7 +379,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       name: {
         type: DataTypes.STRING,
         validate: {
-          async customFn(val) {
+          async customFn(val: any) {
             await User.findAll();
             if (val === 'error') {
               throw new Error('Invalid username');
@@ -401,7 +391,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
     await User.sync();
     const error = await expect(User.build({ name: 'error' }).validate()).to.be.rejected;
-    expect(error).to.be.instanceof(Sequelize.ValidationError);
+    expect(error).to.be.instanceof(ValidationError);
     expect(error.get('name')[0].message).to.equal('Invalid username');
 
     await expect(User.build({ name: 'no error' }).validate()).not.to.be.rejected;
@@ -438,7 +428,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       },
       {
         validate: {
-          xnor() {
+          xnor(this: any) {
             if ((this.field1 === null) === (this.field2 === null)) {
               throw new Error('xnor failed');
             }
@@ -570,7 +560,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: ['iama', 'dummy.com'],
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('raises an error for array on a STRING(20)', async function () {
@@ -584,7 +574,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: ['iama', 'dummy.com'],
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('raises an error for array on a TEXT', async function () {
@@ -598,7 +588,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: ['iama', 'dummy.com'],
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('raises an error for {} on a STRING', async function () {
@@ -612,7 +602,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: { lol: true },
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('raises an error for {} on a STRING(20)', async function () {
@@ -626,7 +616,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: { lol: true },
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('raises an error for {} on a TEXT', async function () {
@@ -640,7 +630,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       User.build({
         email: { lol: true },
       }).validate(),
-    ).to.be.rejectedWith(Sequelize.ValidationError);
+    ).to.be.rejectedWith(ValidationError);
   });
 
   it('does not raise an error for null on a STRING (where null is allowed)', async function () {
@@ -663,12 +653,12 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       salt: DataTypes.STRING,
       password: {
         type: DataTypes.VIRTUAL,
-        set(val) {
+        set(this: any, val: any) {
           this.setDataValue('password', val);
           this.setDataValue('password_hash', this.salt + val);
         },
         validate: {
-          isLongEnough(val) {
+          isLongEnough(val: any) {
             if (val.length < 7) {
               throw new Error('Please choose a longer password');
             }
@@ -696,7 +686,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   it('allows me to add custom validation functions to validator.js', async function () {
-    this.sequelize.Validator.extend('isExactly7Characters', val => {
+    this.sequelize.Validator.extend('isExactly7Characters', (val: any) => {
       return val.length === 7;
     });
 

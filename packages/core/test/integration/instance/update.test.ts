@@ -1,11 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Sequelize, sql } = require('@sequelize/core');
+import type { Model } from '@sequelize/core';
+import { DataTypes, sql, ValidationError } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 
@@ -35,7 +32,7 @@ describe('Model#update', () => {
         type: DataTypes.VIRTUAL,
         allowNull: true,
         validate: { isInt: true },
-        set(val) {
+        set(this: Model, val: any) {
           this.setDataValue('validateSideEffect', val);
           this.setDataValue('validateSideAffected', val * 2);
         },
@@ -148,7 +145,7 @@ describe('Model#update', () => {
       const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
         this.sequelize,
       );
-      const User = sequelize.define('User', { username: DataTypes.STRING });
+      const User = sequelize.define<any>('User', { username: DataTypes.STRING });
 
       await User.sync({ force: true });
       const user = await User.create({ username: 'foo' });
@@ -272,7 +269,7 @@ describe('Model#update', () => {
         email: DataTypes.STRING,
       });
 
-      User.beforeUpdate(instance => {
+      User.beforeUpdate((instance: any) => {
         instance.set('email', 'B');
       });
 
@@ -302,7 +299,7 @@ describe('Model#update', () => {
         email: DataTypes.STRING,
       });
 
-      User.beforeUpdate(instance => {
+      User.beforeUpdate((instance: any) => {
         instance.set('email', 'C');
       });
 
@@ -357,7 +354,7 @@ describe('Model#update', () => {
       const user = await this.User.create({ aNumber: 0 });
 
       const error = await expect(user.update({ validateTest: 'hello' })).to.be.rejectedWith(
-        Sequelize.ValidationError,
+        ValidationError,
       );
 
       expect(error).to.exist;
@@ -382,7 +379,7 @@ describe('Model#update', () => {
         },
       });
 
-      User.beforeUpdate(instance => {
+      User.beforeUpdate((instance: any) => {
         instance.set('email', 'B');
       });
 
@@ -398,7 +395,7 @@ describe('Model#update', () => {
         user0.update({
           name: 'B',
         }),
-      ).to.be.rejectedWith(Sequelize.ValidationError);
+      ).to.be.rejectedWith(ValidationError);
 
       const user = await User.findOne({});
       expect(user.get('email')).to.equal('valid.email@gmail.com');
@@ -416,7 +413,7 @@ describe('Model#update', () => {
         },
       });
 
-      User.beforeUpdate(instance => {
+      User.beforeUpdate((instance: any) => {
         instance.set('email', 'B');
       });
 
@@ -433,7 +430,7 @@ describe('Model#update', () => {
           name: 'B',
           email: 'still.valid.email@gmail.com',
         }),
-      ).to.be.rejectedWith(Sequelize.ValidationError);
+      ).to.be.rejectedWith(ValidationError);
 
       const user = await User.findOne({});
       expect(user.get('email')).to.equal('valid.email@gmail.com');
@@ -539,10 +536,10 @@ describe('Model#update', () => {
       where: { finishedAt: null },
     });
 
-    for (const download of downloads) {
-      expect(download.startedAt instanceof Date).to.be.true;
-      expect(download.canceledAt instanceof Date).to.be.true;
-      expect(download.finishedAt).to.not.be.ok;
+    for (const foundDownload of downloads) {
+      expect(foundDownload.startedAt instanceof Date).to.be.true;
+      expect(foundDownload.canceledAt instanceof Date).to.be.true;
+      expect(foundDownload.finishedAt).to.not.be.ok;
     }
   });
 
@@ -555,7 +552,7 @@ describe('Model#update', () => {
   });
 
   it('supports falsy primary keys', async () => {
-    const Book = current.define('Book', {
+    const Book = current.define<any>('Book', {
       id: {
         type: DataTypes.INTEGER,
         // must have autoIncrement disabled, as mysql treats 0 as "generate next value"

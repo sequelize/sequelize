@@ -1,0 +1,17 @@
+[
+  "packages/core/test/integration/instance.test.ts",
+  "packages/core/test/integration/instance.validations.test.ts",
+  "packages/core/test/integration/instance/destroy.test.ts",
+  "packages/core/test/integration/instance/to-json.test.ts",
+  "packages/core/test/integration/instance/update.test.ts",
+  "packages/core/test/integration/instance/values.test.ts",
+  "packages/core/test/integration/model/scope.test.ts",
+  "packages/core/test/integration/model/scope/aggregate.test.ts",
+  "packages/core/test/integration/model/scope/associations.test.ts",
+  "packages/core/test/integration/model/scope/count.test.ts",
+  "packages/core/test/integration/model/scope/destroy.test.ts",
+  "packages/core/test/integration/model/scope/find-and-count-all.test.ts",
+  "packages/core/test/integration/model/scope/find.test.ts",
+  "packages/core/test/integration/model/scope/merge.test.ts",
+  "packages/core/test/integration/model/scope/update.test.ts"
+]

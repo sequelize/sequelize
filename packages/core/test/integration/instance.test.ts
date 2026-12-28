@@ -1,13 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('./support');
-const { DataTypes, sql, ValidationError } = require('@sequelize/core');
+import { DataTypes, sql, ValidationError } from '@sequelize/core';
+import { expect } from 'chai';
+import { isUUID } from 'validator';
+import * as Support from './support';
 
 const dialect = Support.getTestDialect();
-const isUUID = require('validator').isUUID;
 
 describe(Support.getTestDialectTeaser('Instance'), () => {
   before(function () {
