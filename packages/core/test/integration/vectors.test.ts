@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const { DataTypes } = require('@sequelize/core');
-const Support = require('./support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from './support';
 
 describe(Support.getTestDialectTeaser('Vectors'), () => {
   it('should not allow insert backslash', async function () {

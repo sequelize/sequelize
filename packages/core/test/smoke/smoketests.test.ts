@@ -1,10 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../integration/support');
-const { DataTypes, sql } = require('@sequelize/core');
+/* eslint-disable no-await-in-loop */
+import { DataTypes, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../integration/support';
 
 const dialect = Support.getTestDialect();
 

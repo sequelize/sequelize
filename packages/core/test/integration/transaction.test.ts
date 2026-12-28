@@ -1,24 +1,22 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('./support');
-
-const dialect = Support.getTestDialect();
-const {
+/* eslint-disable no-await-in-loop */
+import type { Sequelize } from '@sequelize/core';
+import {
   DataTypes,
   IsolationLevel,
   Op,
   QueryTypes,
   Transaction,
   TransactionType,
-} = require('@sequelize/core');
-const sinon = require('sinon');
+} from '@sequelize/core';
+import { expect } from 'chai';
+import delay from 'delay';
+import pSettle from 'p-settle';
+import sinon from 'sinon';
+import * as Support from './support';
+
+const dialect = Support.getTestDialect();
 
 const current = Support.sequelize;
-const { default: delay } = require('delay');
-const { default: pSettle } = require('p-settle');
 
 const fromQuery = () => {
   const { dummyTable } = current.dialect.supports.select;
@@ -41,7 +39,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
   describe('constructor', () => {
     it('stores options', function () {
-      const transaction = new Transaction(this.sequelize);
+      const transaction = new Transaction(this.sequelize, {});
       expect(transaction.options).to.deep.include({
         readOnly: false,
         isolationLevel: this.sequelize.options.isolationLevel ?? null,
@@ -50,12 +48,12 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
 
     it('generates an identifier', function () {
-      const transaction = new Transaction(this.sequelize);
+      const transaction = new Transaction(this.sequelize, {});
       expect(transaction.id).to.exist;
     });
 
     it('should call dialect specific generateTransactionId method', function () {
-      const transaction = new Transaction(this.sequelize);
+      const transaction = new Transaction(this.sequelize, {});
       expect(transaction.id).to.exist;
       if (dialect === 'mssql') {
         expect(transaction.id).to.have.lengthOf(20);
@@ -81,10 +79,10 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
 
     it('supports automatically rolling back with a thrown error', async function () {
-      let t;
+      let t: any;
 
       await expect(
-        this.sequelize.transaction(transaction => {
+        this.sequelize.transaction((transaction: Transaction) => {
           t = transaction;
           throw new Error('Yolo');
         }),
@@ -94,10 +92,10 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
 
     it('supports automatically rolling back with a rejection', async function () {
-      let t;
+      let t: any;
 
       await expect(
-        this.sequelize.transaction(async transaction => {
+        this.sequelize.transaction(async (transaction: Transaction) => {
           t = transaction;
           throw new Error('Swag');
         }),
@@ -112,7 +110,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       const afterRollback = sinon.spy();
       let transaction;
 
-      await this.sequelize.transaction(t => {
+      await this.sequelize.transaction((t: Transaction) => {
         transaction = t;
         transaction.afterCommit(afterCommit);
         transaction.afterRollback(afterRollback);
@@ -140,7 +138,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       let transaction;
 
       try {
-        await this.sequelize.transaction(t => {
+        await this.sequelize.transaction((t: Transaction) => {
           transaction = t;
           transaction.afterCommit(afterCommit);
           transaction.afterRollback(afterRollback);
@@ -168,8 +166,8 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       const hook = sinon.spy();
 
       await expect(
-        (async function () {
-          await this.sequelize.transaction(transaction => {
+        (async () => {
+          await this.sequelize.transaction((transaction: Transaction) => {
             transaction.afterCommit(hook);
           });
         })(),
@@ -218,7 +216,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         let secondTransactionGotNearCommit = false;
 
         const firstTransaction = async () => {
-          await this.sequelize.transaction({ isolationLevel }, async t => {
+          await this.sequelize.transaction({ isolationLevel }, async (t: Transaction) => {
             t.afterCommit(hook1);
             await Dots.update(
               { color: 'red' },
@@ -234,7 +232,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
         const secondTransaction = async () => {
           await delay(500);
-          await this.sequelize.transaction({ isolationLevel }, async t => {
+          await this.sequelize.transaction({ isolationLevel }, async (t: Transaction) => {
             t.afterCommit(hook2);
             await Dots.update(
               { color: 'green' },
@@ -323,7 +321,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       .stub(this.sequelize.dialect.connectionManager, 'connect')
       .returns(new Promise(() => {}));
 
-    const transaction = new Transaction(this.sequelize);
+    const transaction = new Transaction(this.sequelize, {});
 
     await expect(transaction.rollback()).to.eventually.be.rejectedWith(
       'Transaction cannot be rolled back because it never started',
@@ -332,7 +330,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
   it('does not allow queries immediately after rollback call', async function () {
     await expect(
-      this.sequelize.startUnmanagedTransaction().then(async t => {
+      this.sequelize.startUnmanagedTransaction().then(async (t: Transaction) => {
         await Promise.all([
           expect(t.rollback()).to.eventually.be.fulfilled,
           expect(this.sequelize.query(`SELECT 1+1${fromQuery()}`, { transaction: t, raw: true }))
@@ -408,7 +406,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       .rejects(new Error('Oh no, an error!'));
 
     await expect(
-      (async function () {
+      (async () => {
         const t = await this.sequelize.startUnmanagedTransaction();
         t.afterCommit(hook);
         await t.commit();
@@ -574,7 +572,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
   if (['mysql', 'mariadb'].includes(dialect)) {
     describe('deadlock handling', () => {
       // Create the `Task` table and ensure it's initialized with 2 rows
-      const getAndInitializeTaskModel = async sequelize => {
+      const getAndInitializeTaskModel = async (sequelize: Sequelize) => {
         const Task = sequelize.define('task', {
           id: {
             type: DataTypes.INTEGER,
@@ -591,9 +589,9 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
       // Lock the row with id of `from`, and then try to update the row
       // with id of `to`
-      const update = async (sequelize, Task, from, to) => {
+      const update = async (sequelize: Sequelize, Task: any, from: any, to: any) => {
         await sequelize
-          .transaction(async transaction => {
+          .transaction(async (transaction: Transaction) => {
             try {
               try {
                 await Task.findAll({
@@ -612,13 +610,13 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
                     transaction,
                   },
                 );
-              } catch (error) {
-                console.log(error.message);
+              } catch (error: any) {
+                console.info(error.message);
               }
 
               await Task.create({ id: 2 }, { transaction });
-            } catch (error) {
-              console.log(error.message);
+            } catch (error: any) {
+              console.info(error.message);
             }
 
             throw new Error('Rollback!');
@@ -667,7 +665,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         await this.sequelize.sync({ force: true });
         await this.sequelize.transaction(
           { isolationLevel: IsolationLevel.READ_COMMITTED },
-          async transaction => {
+          async (transaction: Transaction) => {
             const users0 = await User.findAll({ transaction });
             expect(users0).to.have.lengthOf(0);
             await User.create({ username: 'jan' }); // Create a User outside of the transaction
@@ -711,7 +709,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
           // However, before committing T1 we will also perform an update via T1 on the same rows.
           // This should cause T2 to notice that it can't function anymore, so it detects a deadlock and automatically rolls itself back (and throws an error).
           // Meanwhile, T1 should still be ok.
-          const executionOrder = [];
+          const executionOrder: string[] = [];
           const [t2AttemptData, t1AttemptData] = await pSettle([
             (async () => {
               try {
@@ -764,7 +762,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
             'T1 is not fulfilled, but should have been',
           );
           expect(t2AttemptData.isRejected).to.eq(true, 'T2 is not rejected, but should have been');
-          expect(t2AttemptData.reason.message).to.include(
+          expect((t2AttemptData as any).reason.message).to.include(
             'Deadlock found when trying to get lock; try restarting transaction',
           );
           expect(t1.finished).to.equal('commit');
@@ -813,7 +811,9 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
   if (dialect === 'sqlite3') {
     it('provides persistent transactions', async () => {
-      const sequelize = await Support.createMultiTransactionalTestSequelizeInstance();
+      const sequelize = await Support.createMultiTransactionalTestSequelizeInstance(
+        Support.sequelize,
+      );
       Support.destroySequelizeAfterTest(sequelize);
       const User = sequelize.define('user', {
         username: DataTypes.STRING,
@@ -821,6 +821,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       });
 
       const t1 = await sequelize.startUnmanagedTransaction();
+      // @ts-expect-error -- this option is missing in the types
       await sequelize.sync({ transaction: t1 });
       const t0 = t1;
       await User.create({}, { transaction: t0 });
@@ -842,7 +843,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         expect(t.options.transactionType).to.equal('DEFERRED');
       });
 
-      for (const key of Object.keys(TransactionType)) {
+      for (const key of Object.values(TransactionType)) {
         it(`should allow specification of ${key} type`, async function () {
           const t = await this.sequelize.startUnmanagedTransaction({
             type: key,
@@ -886,6 +887,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
       const newTransactionFunc = async function () {
         const t = await sequelize.startUnmanagedTransaction({
           type: TransactionType.EXCLUSIVE,
+          // @ts-expect-error -- this option is missing in the types
           retry: { match: ['NO_MATCH'] },
         });
         // introduce delay to force the busy state race condition to fail
@@ -1013,7 +1015,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
         await john.setTasks([task1]);
 
-        await this.sequelize.transaction(t1 => {
+        await this.sequelize.transaction((t1: Transaction) => {
           if (current.dialect.supports.lockOuterJoinFailure) {
             return expect(
               User.findOne({
@@ -1065,7 +1067,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
           await john.setTasks([task1]);
 
-          await this.sequelize.transaction(async t1 => {
+          await this.sequelize.transaction(async (t1: Transaction) => {
             const t1John = await User.findOne({
               where: {
                 username: 'John',
@@ -1079,7 +1081,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
             });
 
             // should not be blocked by the lock of the other transaction
-            await this.sequelize.transaction(t2 => {
+            await this.sequelize.transaction((t2: Transaction) => {
               return Task.update(
                 {
                   active: true,
@@ -1185,7 +1187,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
           const t2Jan = await User.findByPk(id, { transaction: t2 });
 
           // Then, we want to see that an attempt to update that row from T2 will be queued until T1 commits.
-          const executionOrder = [];
+          const executionOrder: string[] = [];
           const [t2AttemptData, t1AttemptData] = await pSettle([
             (async () => {
               try {

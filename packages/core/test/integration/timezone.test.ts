@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-const { ConnectionError } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('./support');
+import { ConnectionError } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from './support';
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
@@ -25,9 +21,9 @@ describe(Support.getTestDialectTeaser('Timezone'), () => {
     });
   });
 
-  after(function () {
-    this.sequelizeWithTimezone.close();
-    this.sequelizeWithNamedTimezone.close();
+  after(async function () {
+    await this.sequelizeWithTimezone.close();
+    await this.sequelizeWithNamedTimezone.close();
   });
 
   it('returns the same value for current timestamp', async function () {
