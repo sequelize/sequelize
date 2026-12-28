@@ -29,7 +29,7 @@ const expect = chai.expect;
 
 const packagesDir = path.resolve(__dirname, '..', '..');
 
-const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core']);
+const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core', 'abstract-sqlite']);
 
 chai.use(chaiDatetime);
 chai.use(chaiAsPromised);

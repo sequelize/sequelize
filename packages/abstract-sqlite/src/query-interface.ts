@@ -25,12 +25,12 @@ import {
   noSchemaParameter,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import type { SqliteDialect } from './dialect.js';
+import type { AbstractSqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
 export class SqliteQueryInterface<
-  Dialect extends SqliteDialect = SqliteDialect,
+  Dialect extends AbstractSqliteDialect = AbstractSqliteDialect,
 > extends AbstractQueryInterface<Dialect> {
   readonly #internalQueryInterface: SqliteQueryInterfaceInternal;
 

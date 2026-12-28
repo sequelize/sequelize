@@ -3528,6 +3528,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sequelize/abstract-sqlite@workspace:*, @sequelize/abstract-sqlite@workspace:packages/abstract-sqlite":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/abstract-sqlite@workspace:packages/abstract-sqlite"
+  dependencies:
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
 "@sequelize/cli@workspace:packages/cli":
   version: 0.0.0-use.local
   resolution: "@sequelize/cli@workspace:packages/cli"
@@ -3799,6 +3808,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@sequelize/sqlite3@workspace:packages/sqlite3"
   dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
     "@types/chai": "npm:5.2.3"
