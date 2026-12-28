@@ -423,6 +423,10 @@ describe('Model#reload', () => {
         declare city: string | null;
 
         declare venueId: number | null;
+
+        declare nodeId: number | null;
+
+        declare otherNodeId: number | null;
       }
 
       class Node extends Model<InferAttributes<Node>, InferCreationAttributes<Node>> {
@@ -440,6 +444,13 @@ describe('Model#reload', () => {
       }
 
       sequelize.addModels([User, Post, Comment, Venue, Owner, Node]);
+      // no constraints, as MSSQL rejects two cascading keys to the same table
+      Owner.belongsTo(Node, { as: Node.name, foreignKey: 'nodeId', foreignKeyConstraints: false });
+      Owner.belongsTo(Node, {
+        as: 'otherNode',
+        foreignKey: 'otherNodeId',
+        foreignKeyConstraints: false,
+      });
       await sequelize.sync({ force: true });
 
       Venue.addScope('ownersOfCity', {
@@ -452,6 +463,14 @@ describe('Model#reload', () => {
         // the decorators rename this self-referencing class, so its model name is not "Node"
         include: [
           { association: 'children', on: { groupName: sql.col(`${Node.name}.groupName`) } },
+        ],
+      });
+      Node.addScope('childrenIfInGroup', {
+        include: [
+          {
+            association: 'children',
+            on: { parentId: sql.col(`${Node.name}.id`), [`$${Node.name}.groupName$`]: 'a' },
+          },
         ],
       });
 
@@ -727,6 +746,37 @@ describe('Model#reload', () => {
       }
 
       expect(loadedChild.parentId).to.equal(root.id);
+    });
+
+    it('keeps "$Model.attribute$" pointing at the root in the scope of a self-join', async () => {
+      const { Node } = vars;
+
+      const root = await Node.create({ groupName: 'b' });
+      const child = await Node.create({ parentId: root.id, groupName: 'a' });
+
+      const loaded = await Node.findByPk(child.id, {
+        include: [{ model: Node.withScope('childrenIfInGroup'), as: 'parent' }],
+        rejectOnEmpty: true,
+      });
+
+      expect(loaded.parent?.children).to.have.length(1);
+    });
+
+    it('keeps "$Model.attribute$" pointing at an include aliased like the model', async () => {
+      const { Node, Owner } = vars;
+
+      const sibling = await Node.create({ groupName: 'a' });
+      const scoped = await Node.create({ groupName: 'b' });
+      await Node.create({ parentId: scoped.id });
+      const owner = await Owner.create();
+      await owner.update({ nodeId: sibling.id, otherNodeId: scoped.id });
+
+      const loaded: any = await Owner.findByPk(owner.id, {
+        include: [Node.name, { model: Node.withScope('childrenIfInGroup'), as: 'otherNode' }],
+        rejectOnEmpty: true,
+      });
+
+      expect(loaded.otherNode.children).to.have.length(1);
     });
 
     it('keeps the model name as the alias of a separate include', async () => {
