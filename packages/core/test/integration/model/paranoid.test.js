@@ -52,6 +52,42 @@ describe('Paranoid Model', () => {
     expect(count).to.equal(1);
   });
 
+  it('does not count rows that are not deleted in the limit of restore', async function () {
+    const Account = this.sequelize.define(
+      'Account',
+      { name: DataTypes.STRING },
+      { paranoid: true },
+    );
+
+    await Account.sync({ force: true });
+    await Account.bulkCreate([{ name: 'live' }, { name: 'deleted' }, { name: 'deleted' }]);
+    await Account.destroy({ where: { name: 'deleted' } });
+
+    await Account.restore({ where: {}, limit: 1 });
+    expect(await Account.count()).to.equal(2);
+  });
+
+  it('restores deleted rows if deletedAt has a default value', async function () {
+    const Account = this.sequelize.define(
+      'Account',
+      {
+        name: DataTypes.STRING,
+        deletedAt: { type: DataTypes.DATE, defaultValue: new Date('2000-01-01T00:00:00Z') },
+      },
+      { paranoid: true },
+    );
+
+    await Account.sync({ force: true });
+    await Account.bulkCreate([{ name: 'live' }, { name: 'deleted' }, { name: 'deleted' }]);
+    await Account.destroy({ where: { name: 'deleted' } });
+    expect(await Account.count()).to.equal(1);
+
+    await Account.restore({ where: {}, limit: 1 });
+    expect(await Account.count()).to.equal(2);
+    await Account.restore({ where: {} });
+    expect(await Account.count()).to.equal(3);
+  });
+
   it('should be able to soft delete without timestamps', async function () {
     const Account = this.sequelize.define(
       'Account',

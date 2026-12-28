@@ -3022,12 +3022,19 @@ ${associationOwner._getAssociationDebugList()}`);
     const deletedAtAttribute = modelDefinition.attributes.get(deletedAtAttributeName);
     const deletedAtDefaultValue = deletedAtAttribute.defaultValue ?? null;
 
-    attrValueHash[deletedAtAttribute.columnName || deletedAtAttributeName] = deletedAtDefaultValue;
+    const deletedAtColumnName = deletedAtAttribute.columnName || deletedAtAttributeName;
+    const isDeletedConditions = [{ [deletedAtColumnName]: { [Op.ne]: deletedAtDefaultValue } }];
+    if (deletedAtDefaultValue !== null) {
+      // NULL != value is not true in SQL
+      isDeletedConditions.push({ [deletedAtColumnName]: null });
+    }
+
+    attrValueHash[deletedAtColumnName] = deletedAtDefaultValue;
     options.omitNull = false;
     const result = await this.queryInterface.bulkUpdate(
       this.table,
       attrValueHash,
-      options.where,
+      { [Op.and]: [{ [Op.or]: isDeletedConditions }, options.where] },
       options,
       getObjectFromMap(modelDefinition.attributes),
     );
