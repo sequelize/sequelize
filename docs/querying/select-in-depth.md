@@ -97,8 +97,8 @@ interface Data {
 }
 
 // this will return an array of plain objects with the shape of the "Data" interface
-const data: Data[] = await Post.findAll<Data>({
-  attributes: [[sql`COUNT(${sql.attribute('id')})`, 'postCount']],
+const data: Data[] = await Post.findAll<Post, Data>({
+  attributes: ['authorId', [sql`COUNT(${sql.attribute('id')})`, 'postCount']],
   group: ['authorId'],
   raw: true,
 });
@@ -355,7 +355,8 @@ This will cause the "author" property of each comment to be populated with the a
 Eager-loading produces a single query with multiple joins. This works great for `HasOne` and `BelongsTo` associations,
 but for `HasMany` and `BelongsToMany` associations, it can cause a lot of duplicate data to be returned.
 
-Sequelize will de-duplicate the data, but this can be inefficient. To avoid this, you can use the `separate` option.
+Sequelize will de-duplicate the data, but this can be inefficient. To avoid this with `HasMany` associations, you can use the `separate` option
+(it is not available for `BelongsToMany` associations).
 This option will cause the finder to run two consecutive queries: one to fetch the main model, and another to fetch the associated models.
 
 ```ts
@@ -586,7 +587,7 @@ User.findAll({
 });
 ```
 
-You can remove that subquery, and revert back to a plain JOIN, by using the `subquery: false` option:
+You can remove that subquery, and revert back to a plain JOIN, by using the `subQuery: false` option:
 
 ```ts
 User.findAll({
@@ -596,7 +597,7 @@ User.findAll({
   },
   limit: 2,
   // highlight-next-line
-  subquery: false,
+  subQuery: false,
 });
 ```
 
@@ -616,9 +617,9 @@ User.findAll({
   // highlight-start
   where: {
     id: {
-      [Op.in]: sql`
-        SELECT DISTINCT "projects"."authorId" WHERE "projects"."name" = 'Project 1'
-      `,
+      [Op.in]: sql`(
+        SELECT DISTINCT "projects"."authorId" FROM "projects" WHERE "projects"."name" = 'Project 1'
+      )`,
     },
   },
   // highlight-end
@@ -649,7 +650,7 @@ const author = await Author.findOne({
   include: ['books'],
 });
 
-console.log(JSON.stringify(author[0]));
+console.log(JSON.stringify(author));
 ```
 
 Console output:
@@ -749,24 +750,24 @@ You can also use [raw SQL](./raw-queries.mdx) to order by an expression:
 
 ```ts
 Subtask.findAll({
-  order: [[sql`UPPERCASE(${sql.attribute('title')})`, 'DESC']],
+  order: [[sql`UPPER(${sql.attribute('title')})`, 'DESC']],
 });
 ```
 
 ```sql
-SELECT * FROM subtasks ORDER BY UPPERCASE("title") DESC;
+SELECT * FROM subtasks ORDER BY UPPER("title") DESC;
 ```
 
 You can use [raw SQL](./raw-queries.mdx) inside the `order` array, or as the entire `order` option:
 
 ```ts
 Subtask.findAll({
-  order: sql`UPPERCASE(${sql.attribute('title')}) DESC`,
+  order: sql`UPPER(${sql.attribute('title')}) DESC`,
 });
 ```
 
 ```sql
-SELECT * FROM subtasks ORDER BY UPPERCASE("title") DESC;
+SELECT * FROM subtasks ORDER BY UPPER("title") DESC;
 ```
 
 ### Ordering based on associated models
@@ -818,9 +819,9 @@ you are also able to sort by attributes in the through table.
 For example, assuming we have a Many-to-Many relationship between `Division` and `Department` whose junction model is `DepartmentDivision`, you can do:
 
 ```js
-Company.findAll({
-  include: ['divisions'],
-  order: [['divisions', DepartmentDivision, 'name', 'ASC']],
+Division.findAll({
+  include: ['departments'],
+  order: [['departments', DepartmentDivision, 'name', 'ASC']],
 });
 ```
 
@@ -852,9 +853,8 @@ SELECT * FROM "projects" GROUP BY "name";
 
 :::warning
 
-It's possible to set the `group` option to a string, which will be treated as raw SQL, but this is not recommended. [Use the `sql` tag instead](./raw-queries.mdx).
-
-The ability to treat a non-`sql` tagged string as raw SQL will be removed in a future version of Sequelize.
+It's possible to set the `group` option to a string, but it will be treated as an identifier, not as raw SQL.
+To group by an SQL expression, [use the `sql` tag instead](./raw-queries.mdx).
 
 :::
 

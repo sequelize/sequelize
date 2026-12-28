@@ -30,7 +30,7 @@ try {
       lastName: 'Lincoln',
     });
 
-    await user.setShooter({
+    await user.createShooter({
       firstName: 'John',
       lastName: 'Boothe',
     });
@@ -42,7 +42,8 @@ try {
   // `result` is whatever was returned from the transaction callback (the `user`, in this case)
 } catch {
   // If the execution reaches this line, an error occurred.
-  // The transaction has already been rolled back automatically by Sequelize!
+  // If your callback threw it, the transaction has already been rolled back automatically by Sequelize!
+  // If an `afterCommit` hook threw it, the transaction has already been committed.
 }
 ```
 
@@ -53,9 +54,9 @@ This concept is exclusive to managed transactions.
 
 Sequelize supports 3 behaviors for nested transactions:
 
-- `TransactionMode.reuse` (default): The child block will not do anything, and the transaction created by the parent block will be used inside the child block.
-- [`TransactionMode.savepoint`](#savepoints): A save point will be created inside the parent transaction, and the child block will use this save point.
-- [`TransactionMode.separate`](#concurrent-transactions): A new transaction will be created inside the child block, completely independent of the parent transaction.
+- `TransactionNestMode.reuse` (default): The child block will not do anything, and the transaction created by the parent block will be used inside the child block.
+- [`TransactionNestMode.savepoint`](#savepoints): A save point will be created inside the parent transaction, and the child block will use this save point.
+- [`TransactionNestMode.separate`](#concurrent-transactions): A new transaction will be created inside the child block, completely independent of the parent transaction.
 
 This option can be set by passing the `nestMode` option to [`sequelize.transaction`].
 
@@ -95,7 +96,7 @@ await sequelize.transaction(async parentTransaction => {
     },
   );
 
-  // the save point has been released (or rolled back if the above block threw an error)
+  // the changes made by the child block are now part of the parent transaction
 });
 
 // the transaction has been committed (or rolled back if the above block threw an error)
@@ -106,18 +107,24 @@ await sequelize.transaction(async parentTransaction => {
 If `nestMode` is set to `TransactionNestMode.savepoint`, a save point will be created inside the parent transaction,
 and the child block will use this save point.
 
-If the child block throws an error, the save point will be rolled back, but the parent transaction will continue.  
-If the child block finishes successfully, the save point will be released:
+If the child block finishes successfully, its changes become part of the parent transaction.
+The save point itself is not released, it remains until the parent transaction ends.  
+If the child block throws an error, the save point will be rolled back, and the error is re-thrown in the parent block.
+You must catch it if you want the parent transaction to continue, otherwise the parent transaction will be rolled back too:
 
 ```ts
 await sequelize.transaction(async () => {
   // a transaction has been created here
 
-  await sequelize.transaction({ nestMode: TransactionNestMode.savepoint }, async () => {
-    // a save point has been created here
-  });
+  try {
+    await sequelize.transaction({ nestMode: TransactionNestMode.savepoint }, async () => {
+      // a save point has been created here
+    });
 
-  // the save point has been released (or rolled back if the above block threw an error)
+    // the changes made by the child block are now part of the parent transaction
+  } catch {
+    // the save point has been rolled back, but the parent transaction continues
+  }
 });
 
 // the transaction has been committed (or rolled back if the above block threw an error)
@@ -244,7 +251,7 @@ try {
     { transaction },
   );
 
-  await user.addSibling(
+  await user.createSibling(
     {
       firstName: 'Lisa',
       lastName: 'Simpson',
@@ -405,6 +412,7 @@ The callback passed to `afterCommit` can be `async`. In this case:
 Notes:
 
 - The `afterCommit` hook is not called if the transaction is rolled back.
+- If the callback throws, the call it belongs to ([`sequelize.transaction`] or [`commit`]) rejects, even though the transaction has already been committed.
 - Unlike most hooks, the `afterCommit` hook does not allow modifying the return value of the transaction.
 
 You can use the `afterCommit` hook in conjunction with model hooks to know when an instance is saved and available outside a transaction
@@ -438,7 +446,9 @@ The [`afterTransaction`](pathname:///api/v7/classes/_sequelize_core.index.Transa
 hook can be used to execute code immediately after the transaction has been committed or rolled back.
 
 It works the same way as the previous hooks, but it is called for both commits and rollbacks.
-It is the equivalent of a `finally` block in a `try/catch` statement, but for transactions.
+
+Unlike a `finally` block, it is not guaranteed to run: it is skipped if the commit or rollback itself fails,
+or if a hook that runs before it throws an error. Do not rely on it for cleanup that must always happen.
 
 ## Locks
 
