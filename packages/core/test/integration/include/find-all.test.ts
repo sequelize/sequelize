@@ -40,14 +40,15 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         const [first, second] = await User.findAll({ order: ['id'] });
         await first.setManager(second);
         await second.setManager(first);
+        const type = Support.getTestDialect() === 'mysql' ? 'SIGNED' : 'INTEGER';
 
         const rows = await User.findAll({
           include: ['instruments', { association: 'manager', required: true }],
-          order: [[sql.cast(sql.attribute('$manager.id$'), 'INTEGER'), 'ASC']],
+          order: [[sql.cast(sql.attribute('$manager.id$'), type), 'ASC']],
           limit: 1,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal(['second']);
+        expect(rows.map((row: any) => row.name)).to.deep.equal(['second']);
       });
 
       for (const [kind, source] of [
@@ -64,7 +65,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
             limit: 1,
           });
 
-          expect(rows.map(row => row.get('displayName').toLowerCase())).to.deep.equal(['third']);
+          expect(rows.map((row: any) => row.get('displayName').toLowerCase())).to.deep.equal([
+            'third',
+          ]);
         });
       }
 
@@ -80,7 +83,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           limit: 1,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal(['third']);
+        expect(rows.map((row: any) => row.name)).to.deep.equal(['third']);
       });
 
       if (Support.sequelize.dialect.supports['RIGHT JOIN']) {
@@ -94,7 +97,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
             limit: 1,
           });
 
-          expect(rows.map(row => row.name)).to.deep.equal(['third']);
+          expect(rows.map((row: any) => row.name)).to.deep.equal(['third']);
         });
       }
 
@@ -119,7 +122,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           limit: 2,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal([first.name, 'third']);
+        expect(rows.map((row: any) => row.name)).to.deep.equal([first.name, 'third']);
         expect(rows[0].tags).to.be.empty;
         expect(rows[0].instruments).to.have.length(2);
         expect(rows[0].instruments[0].tags[0].ToolTag).to.be.ok;
@@ -132,7 +135,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           limit: 2,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal(['fourth', 'fifth']);
+        expect(rows.map((row: any) => row.name)).to.deep.equal(['fourth', 'fifth']);
       });
 
       it('counts parents and retains just the matching joined rows', async function () {
@@ -143,9 +146,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           limit: 2,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal(['first', 'second']);
-        expect(rows[0].instruments.map(tool => tool.size).sort()).to.deep.equal([3, 4]);
-        expect(rows[1].instruments.map(tool => tool.size)).to.deep.equal([1]);
+        expect(rows.map((row: any) => row.name)).to.deep.equal(['first', 'second']);
+        expect(rows[0].instruments.map((tool: any) => tool.size).sort()).to.deep.equal([3, 4]);
+        expect(rows[1].instruments.map((tool: any) => tool.size)).to.deep.equal([1]);
       });
 
       it('keeps the same children as the unlimited query when ordering by a mapped field', async function () {
@@ -156,9 +159,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         const all = await this.User.findAll(options);
         const page = await this.User.findAll({ ...options, limit: 2 });
 
-        expect(page.map(row => row.name)).to.deep.equal(['second', 'first']);
-        expect(page.map(row => row.toJSON())).to.deep.equal(
-          all.slice(0, 2).map(row => row.toJSON()),
+        expect(page.map((row: any) => row.name)).to.deep.equal(['second', 'first']);
+        expect(page.map((row: any) => row.toJSON())).to.deep.equal(
+          all.slice(0, 2).map((row: any) => row.toJSON()),
         );
       });
 
@@ -180,8 +183,8 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           limit: 2,
         });
 
-        expect(rows.map(row => row.name)).to.deep.equal(['first', 'second']);
-        expect(rows[0].instruments.map(tool => tool.size)).to.deep.equal([4, 3, 2]);
+        expect(rows.map((row: any) => row.name)).to.deep.equal(['first', 'second']);
+        expect(rows[0].instruments.map((tool: any) => tool.size)).to.deep.equal([4, 3, 2]);
       });
     });
 
