@@ -8,9 +8,9 @@ import type {
   FindOptions,
   InstanceDestroyOptions,
   InstanceUpdateOptions,
+  Model,
   ModelStatic,
 } from '../model';
-import { Model } from '../model';
 import { Op } from '../operators';
 import { isSameKeyValue } from '../utils/check.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
@@ -298,35 +298,30 @@ This option is only available in BelongsTo associations.`);
 
     let associatedInstance: T | null = null;
     if (associatedInstanceOrPk instanceof this.target) {
-      associatedInstance = associatedInstanceOrPk;
-    } else if (associatedInstanceOrPk != null) {
-      const tmpInstance = Object.create(null);
-      // @ts-expect-error -- TODO: what if the target has no primary key?
-      tmpInstance[this.target.primaryKeyAttribute] = associatedInstanceOrPk;
-      associatedInstance = this.target.build(tmpInstance, {
-        isNewRecord: false,
-      });
-    }
-
-    const alreadyAssociated =
-      !oldInstance || !associatedInstance
-        ? false
-        : associatedInstanceOrPk instanceof Model
-          ? associatedInstanceOrPk.equals(oldInstance)
-          : // compare with the built instance, as its primary key has been sanitized
-            isSameKeyValue(
-              // @ts-expect-error -- TODO: what if the target has no primary key?
-              oldInstance.get(this.target.primaryKeyAttribute),
-              // @ts-expect-error -- TODO: what if the target has no primary key?
-              associatedInstance.get(this.target.primaryKeyAttribute),
-            );
-
-    if (alreadyAssociated) {
-      if (associatedInstanceOrPk instanceof Model) {
+      if (oldInstance && associatedInstanceOrPk.equals(oldInstance)) {
         return associatedInstanceOrPk;
       }
 
-      return oldInstance;
+      associatedInstance = associatedInstanceOrPk;
+    } else if (associatedInstanceOrPk != null) {
+      const primaryKey = this.target.primaryKeyAttribute as TargetPrimaryKey;
+      const oldKey = oldInstance?.get(primaryKey);
+
+      // Check the stored key before building, as a custom setter may transform it again.
+      if (oldInstance && isSameKeyValue(oldKey, associatedInstanceOrPk)) {
+        return oldInstance;
+      }
+
+      const tmpInstance = Object.create(null);
+      tmpInstance[primaryKey] = associatedInstanceOrPk;
+      associatedInstance = this.target.build(tmpInstance, {
+        isNewRecord: false,
+      });
+
+      // Building can also normalize the supplied key, e.g. a Uint8Array to a Buffer.
+      if (oldInstance && isSameKeyValue(oldKey, associatedInstance.get(primaryKey))) {
+        return oldInstance;
+      }
     }
 
     if (oldInstance) {

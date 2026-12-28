@@ -1,6 +1,5 @@
 import type { AllowIterable, RequiredBy } from '@sequelize/utils';
 import { EMPTY_ARRAY, EMPTY_OBJECT } from '@sequelize/utils';
-import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors';
 import { col } from '../expression-builders/col.js';
@@ -632,8 +631,7 @@ Add your own primary key to the through model, on different attributes than the 
     return targetPrimaryKeys.every(pk => {
       return associatedObjects.some(instance => {
         // instance[x] instead of instance.get() because the query output is 'raw'
-        // isDeepStrictEqual is used here because the PK can be a non-primitive value, such as a Buffer
-        return isDeepStrictEqual(instance[this.targetKey], pk);
+        return isSameKeyValue(instance[this.targetKey], pk);
       });
     });
   }

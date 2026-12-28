@@ -1,6 +1,7 @@
 import type {
   BelongsToManyAddAssociationsMixin,
   BelongsToManyGetAssociationsMixin,
+  BelongsToManyHasAssociationMixin,
   BelongsToManySetAssociationsMixin,
   HasManySetAssociationsMixin,
   HasOneSetAssociationMixin,
@@ -29,9 +30,9 @@ describe('associations between models with a binary primary key', () => {
 
   setResetMode('destroy');
 
-  const binaryKeyType = ['mysql', 'mariadb', 'ibmi'].includes(dialectName)
+  const binaryKeyType = ['mysql', 'mariadb'].includes(dialectName)
     ? 'BINARY(16)'
-    : dialectName === 'oracle'
+    : ['oracle', 'ibmi'].includes(dialectName)
       ? DataTypes.STRING(16, true)
       : DataTypes.BLOB('tiny');
 
@@ -143,16 +144,18 @@ describe('associations between models with a binary primary key', () => {
       expect(await Summary.count()).to.equal(1);
     });
 
-    it('does not destroy the target when setting the same primary key as a Uint8Array', async () => {
-      const { Article, Summary } = vars;
-      const article = await Article.create({ id: articleId });
-      await Summary.create({ id: targetId, articleId });
+    if (binaryKeyType instanceof DataTypes.BLOB) {
+      it('does not destroy the target when setting the same primary key as a Uint8Array', async () => {
+        const { Article, Summary } = vars;
+        const article = await Article.create({ id: articleId });
+        await Summary.create({ id: targetId, articleId });
 
-      // @ts-expect-error -- the attribute is typed as Buffer, but BLOB accepts any Uint8Array
-      await article.setSummary(new Uint8Array(targetId));
+        // @ts-expect-error -- the attribute is typed as Buffer, but BLOB accepts any Uint8Array
+        await article.setSummary(new Uint8Array(targetId));
 
-      expect(await Summary.count()).to.equal(1);
-    });
+        expect(await Summary.count()).to.equal(1);
+      });
+    }
 
     it('does not destroy the target when setting the same instance again', async () => {
       const { Article, Summary } = vars;
@@ -166,6 +169,34 @@ describe('associations between models with a binary primary key', () => {
   });
 });
 
+describe('hasOne with a custom primary key setter', () => {
+  setResetMode('destroy');
+
+  it('does not apply the setter twice when given the stored key', async () => {
+    const Article = sequelize.define('Article', {});
+    const Summary = sequelize.define('Summary', {
+      id: {
+        type: DataTypes.STRING(64),
+        primaryKey: true,
+        set(value: string) {
+          this.setDataValue('id', `prefix:${value}`);
+        },
+      },
+    });
+    const association = Article.hasOne(Summary, {
+      foreignKey: { name: 'articleId', allowNull: false },
+    });
+    await sequelize.sync({ force: true });
+    const article = await Article.create({});
+    const summary = await Summary.create({ id: 'x', articleId: article.get('id') });
+
+    await association.set(article, summary.get('id'));
+
+    await summary.reload();
+    expect(summary.get('articleId')).to.equal(article.get('id'));
+  });
+});
+
 describe('associations between models whose primary key is 0', () => {
   setResetMode('destroy');
 
@@ -174,6 +205,12 @@ describe('associations between models whose primary key is 0', () => {
       @Attribute(DataTypes.INTEGER)
       @PrimaryKey
       declare id: number;
+
+      @BelongsToMany(() => Tag, { through: 'ArticleTag' })
+      declare tags?: Tag[];
+
+      declare setTags: BelongsToManySetAssociationsMixin<Tag, Tag['id']>;
+      declare hasTag: BelongsToManyHasAssociationMixin<Tag, Tag['id']>;
 
       @HasMany(() => Comment, 'articleId')
       declare comments?: Comment[];
@@ -206,10 +243,25 @@ describe('associations between models whose primary key is 0', () => {
       declare articleId: number;
     }
 
-    sequelize.addModels([Article, Comment, Summary]);
+    class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
+      @Attribute(DataTypes.INTEGER)
+      @PrimaryKey
+      declare id: number;
+    }
+
+    sequelize.addModels([Article, Comment, Summary, Tag]);
     await sequelize.sync({ force: true });
 
-    return { Article, Comment, Summary };
+    return { Article, Comment, Summary, Tag };
+  });
+
+  it('recognizes a belongsToMany target with key 0 when checking for -0', async () => {
+    const { Article, Tag } = vars;
+    const article = await Article.create({ id: 1 });
+    const tag = await Tag.create({ id: 0 });
+    await article.setTags([tag]);
+
+    expect(await article.hasTag(-0)).to.be.true;
   });
 
   it('does not destroy hasMany targets when setting -0', async () => {
