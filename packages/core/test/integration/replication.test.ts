@@ -99,6 +99,22 @@ describe(getTestDialectTeaser('Replication'), () => {
       expectReadCalls();
     });
 
+    it('should read rows for individual update hooks from the primary', async () => {
+      await deps.User.create({ firstName: 'Jane' });
+      deps.writeSpy.resetHistory();
+
+      const beforeUpdate = deps.sandbox.spy();
+      deps.User.hooks.addListener('beforeUpdate', beforeUpdate);
+
+      await deps.User.update(
+        { firstName: 'Janet' },
+        { where: { firstName: 'Jane' }, individualHooks: true },
+      );
+
+      expect(beforeUpdate).to.have.been.calledOnce;
+      expectWriteCalls();
+    });
+
     it('should run read-only transactions on the replica', async () => {
       await deps.sequelize.transaction({ readOnly: true }, async transaction => {
         return deps.User.findAll({ transaction });
