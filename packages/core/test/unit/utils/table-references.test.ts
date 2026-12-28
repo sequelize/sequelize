@@ -62,6 +62,16 @@ describe('renameTableReferences', () => {
     expect(renameTableReferences(value, rename)).to.equal(value);
   });
 
+  it('does not rename the keys of values', () => {
+    const data = { '$posts.city$': 'Utrecht' };
+    const value = {
+      data: { [Op.eq]: data, [Op.or]: [data] },
+      [Op.and]: [{ meta: data }, sql.where(sql.col('data'), Op.contains, data)],
+    };
+
+    expect(renameTableReferences(value, rename)).to.equal(value);
+  });
+
   it('does not rename tables in a literal that contains a subquery', () => {
     const value = sql`${sql.col('posts.city')} = (${sql`SELECT 'Utrecht'`})`;
 
