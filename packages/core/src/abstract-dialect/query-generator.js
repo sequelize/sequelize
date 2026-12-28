@@ -561,20 +561,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       bindParam = createBindParamGenerator(bind);
     }
 
-    if (this.dialect.supports['LIMIT ON UPDATE'] && options.limit) {
-      if (!['mssql', 'db2', 'oracle'].includes(this.dialect.name)) {
-        // TODO: use bind parameter
-        suffix = ` LIMIT ${this.escape(options.limit, options)} `;
-      } else if (this.dialect.name === 'oracle') {
-        // This cannot be set in where clause because rownum will be quoted
-        if (where && ((where.length && where.length > 0) || Object.keys(where).length > 0)) {
-          suffix += ' AND ';
-        } else {
-          suffix += ' WHERE ';
-        }
-
-        suffix += `rownum <= ${this.escape(options.limit)} `;
-      }
+    if (
+      this.dialect.supports['LIMIT ON UPDATE'] &&
+      options.limit &&
+      !['mssql', 'db2', 'oracle'].includes(this.dialect.name)
+    ) {
+      // TODO: use bind parameter
+      suffix = ` LIMIT ${this.escape(options.limit, options)} `;
     }
 
     if (this.dialect.supports.returnValues && options.returning) {
@@ -628,8 +621,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       return { query: '' };
     }
 
+    let whereFragment = this.whereQuery(where, whereOptions);
+    if (this.dialect.name === 'oracle' && options.limit) {
+      // This cannot be set in where clause because rownum will be quoted
+      whereFragment += `${whereFragment ? ' AND' : 'WHERE'} rownum <= ${this.escape(options.limit)} `;
+    }
+
     const query =
-      `${tmpTable}UPDATE ${this.quoteTable(tableName)} SET ${values.join(',')}${outputFragment} ${this.whereQuery(where, whereOptions)}${suffix}`.trim();
+      `${tmpTable}UPDATE ${this.quoteTable(tableName)} SET ${values.join(',')}${outputFragment} ${whereFragment}${suffix}`.trim();
 
     // Used by Postgres upsertQuery and calls to here with options.exception set to true
     const result = { query };
