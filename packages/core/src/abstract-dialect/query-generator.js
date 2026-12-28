@@ -2309,7 +2309,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       query = this.selectQuery(
         through.model.table,
         {
-          attributes: [through.model.primaryKeyField],
+          attributes: [new Literal('MAX(1)')],
           include: _validateIncludedElements({
             model: through.model,
             include: [
@@ -2334,7 +2334,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             ],
           },
           includeIgnoreAttributes: false,
-          limit: 1,
           subQuery: false,
           replacements,
           minifiedAliases,
@@ -2371,19 +2370,23 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         }
       }
 
+      const scopedRequiredChildren = requiredChildren.map(requiredChild => ({
+        ...requiredChild,
+        as: `${childInternalAs}->${requiredChild.as}`,
+      }));
+
       query = this.selectQuery(
         childInclude.model.table,
         {
-          attributes: [targetField],
+          attributes: [new Literal('MAX(1)')],
           include: _validateIncludedElements({
             model: childInclude.model,
-            include: requiredChildren,
+            include: scopedRequiredChildren,
           }).include,
           model: childInclude.model,
           where: new Literal(joinCondition),
           tableAs: minifiedChildAs,
           includeIgnoreAttributes: false,
-          limit: 1,
           subQuery: false,
           replacements,
           minifiedAliases,

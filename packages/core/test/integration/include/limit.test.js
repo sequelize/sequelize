@@ -776,6 +776,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
                   {
                     association: 'leaves',
                     required: true,
+                    where: { '$post.footnotes.leaves.name$': 'l1' },
                   },
                 ],
               },
@@ -848,6 +849,79 @@ describe(Support.getTestDialectTeaser('Include'), () => {
 
       expect(withFalseOn.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
       expect(withFalseOn.every(comment => comment.post === null)).to.equal(true);
+
+      await footnotes[0].destroy();
+      await this.Footnote.create({ name: 'null foreign key', postId: null });
+
+      const withNullableForeignKeyOn = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+                on: literal('1 = 1'),
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(withNullableForeignKeyOn.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withNullableForeignKeyOn[2].post.name).to.equal('post 2');
+    });
+
+    it('supports required nested includes without a primary key', async function () {
+      const Comment = this.sequelize.define(
+        'NoPkComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Post = this.sequelize.define(
+        'NoPkPost',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Footnote = this.sequelize.define(
+        'NoPkFootnote',
+        { name: DataTypes.STRING },
+        { timestamps: false, noPrimaryKey: true },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const post = await Post.create({ name: 'post' });
+      await Comment.create({ name: 'comment', postId: post.id });
+      await Footnote.create({ name: 'footnote', postId: post.id });
+
+      const result = await Comment.findAll({
+        raw: true,
+        include: [
+          {
+            association: 'post',
+            required: false,
+            include: [{ association: 'footnotes', required: true }],
+          },
+        ],
+        limit: 5,
+      });
+
+      expect(result).to.have.length(1);
+      expect(result[0]['post.name']).to.equal('post');
     });
 
     it('uses the belongsTo targetKey for a required nested belongsTo include', async function () {
