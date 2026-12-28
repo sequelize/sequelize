@@ -1,14 +1,12 @@
-'use strict';
-
-const { expect } = require('chai');
-const sinon = require('sinon');
-const {
+import { AggregateError, col, DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import {
   beforeEach2,
   createMultiTransactionalTestSequelizeInstance,
   getTestDialect,
   sequelize,
-} = require('../support');
-const { AggregateError, col, DataTypes, Op } = require('@sequelize/core');
+} from '../support';
 
 const dialect = sequelize.dialect;
 const dialectName = getTestDialect();
@@ -163,7 +161,8 @@ describe('Model', () => {
 
       await Beer.sync({ force: true });
 
-      const quote = identifier => this.customSequelize.queryGenerator.quoteIdentifier(identifier);
+      const quote = (identifier: string) =>
+        this.customSequelize.queryGenerator.quoteIdentifier(identifier);
       const columns = ['style', 'createdAt', 'updatedAt'].map(quote).join(',');
 
       const logging = sinon.spy(sql => {
@@ -325,13 +324,13 @@ describe('Model', () => {
       const users = await this.User.findAll({ order: ['id'] });
       expect(users.length).to.equal(2);
       expect(users[0].username).to.equal('Peter');
-      expect(Number.parseInt(Number(users[0].createdAt) / 5000, 10)).to.be.closeTo(
-        Number.parseInt(Date.now() / 5000, 10),
+      expect(Math.trunc(Number(users[0].createdAt) / 5000)).to.be.closeTo(
+        Math.trunc(Date.now() / 5000),
         1.5,
       );
       expect(users[1].username).to.equal('Paul');
-      expect(Number.parseInt(Number(users[1].createdAt) / 5000, 10)).to.be.closeTo(
-        Number.parseInt(Date.now() / 5000, 10),
+      expect(Math.trunc(Number(users[1].createdAt) / 5000)).to.be.closeTo(
+        Math.trunc(Date.now() / 5000),
         1.5,
       );
     });
@@ -965,7 +964,7 @@ describe('Model', () => {
             };
 
             const vars = beforeEach2(async () => {
-              const Memberships = sequelize.define(
+              const Memberships = sequelize.define<any>(
                 'memberships',
                 {
                   // ID of the member (no foreign key constraint for testing purposes)
@@ -996,13 +995,11 @@ describe('Model', () => {
             it('should insert items with conflictWhere', async () => {
               const { Memberships } = vars;
 
-              const memberships = Array.from({ length: 10 })
-                .fill()
-                .map((_, i) => ({
-                  user_id: i + 1,
-                  foreign_id: i + 20,
-                  time_deleted: null,
-                }));
+              const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                user_id: i + 1,
+                foreign_id: i + 20,
+                time_deleted: null,
+              }));
 
               const results = await Memberships.bulkCreate(memberships, options);
 
@@ -1016,13 +1013,11 @@ describe('Model', () => {
             it('should not conflict with soft deleted memberships', async () => {
               const { Memberships } = vars;
 
-              const memberships = Array.from({ length: 10 })
-                .fill()
-                .map((_, i) => ({
-                  user_id: i + 1,
-                  foreign_id: i + 20,
-                  time_deleted: new Date(),
-                }));
+              const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                user_id: i + 1,
+                foreign_id: i + 20,
+                time_deleted: new Date(),
+              }));
 
               let results = await Memberships.bulkCreate(memberships, options);
 
@@ -1054,13 +1049,11 @@ describe('Model', () => {
             it('should upsert existing memberships', async () => {
               const { Memberships } = vars;
 
-              const memberships = Array.from({ length: 10 })
-                .fill()
-                .map((_, i) => ({
-                  user_id: i + 1,
-                  foreign_id: i + 20,
-                  time_deleted: i % 2 ? new Date() : null,
-                }));
+              const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                user_id: i + 1,
+                foreign_id: i + 20,
+                time_deleted: i % 2 ? new Date() : null,
+              }));
 
               let results = await Memberships.bulkCreate(memberships, options);
 
@@ -1102,7 +1095,7 @@ describe('Model', () => {
               };
 
               const vars = beforeEach2(async () => {
-                const Memberships = sequelize.define(
+                const Memberships = sequelize.define<any>(
                   'memberships',
                   {
                     // ID of the member (no foreign key constraint for testing purposes)
@@ -1133,13 +1126,11 @@ describe('Model', () => {
               it('should insert items with conflictWhere', async () => {
                 const { Memberships } = vars;
 
-                const memberships = Array.from({ length: 10 })
-                  .fill()
-                  .map((_, i) => ({
-                    user_id: i + 1,
-                    foreign_id: i + 20,
-                    time_deleted: null,
-                  }));
+                const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                  user_id: i + 1,
+                  foreign_id: i + 20,
+                  time_deleted: null,
+                }));
 
                 const results = await Memberships.bulkCreate(memberships, options);
 
@@ -1153,13 +1144,11 @@ describe('Model', () => {
               it('should not conflict with soft deleted memberships', async () => {
                 const { Memberships } = vars;
 
-                const memberships = Array.from({ length: 10 })
-                  .fill()
-                  .map((_, i) => ({
-                    user_id: i + 1,
-                    foreign_id: i + 20,
-                    time_deleted: new Date(),
-                  }));
+                const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                  user_id: i + 1,
+                  foreign_id: i + 20,
+                  time_deleted: new Date(),
+                }));
 
                 let results = await Memberships.bulkCreate(memberships, options);
 
@@ -1191,13 +1180,11 @@ describe('Model', () => {
               it('should upsert existing memberships', async () => {
                 const { Memberships } = vars;
 
-                const memberships = Array.from({ length: 10 })
-                  .fill()
-                  .map((_, i) => ({
-                    user_id: i + 1,
-                    foreign_id: i + 20,
-                    time_deleted: i % 2 ? new Date() : null,
-                  }));
+                const memberships = Array.from({ length: 10 }).map((_, i) => ({
+                  user_id: i + 1,
+                  foreign_id: i + 20,
+                  time_deleted: i % 2 ? new Date() : null,
+                }));
 
                 let results = await Memberships.bulkCreate(memberships, options);
 
@@ -1248,7 +1235,7 @@ describe('Model', () => {
       await Model.create({});
 
       if (returning) {
-        expect(instances.map(instance => instance.id)).to.deep.equal([1, 2]);
+        expect(instances.map((instance: any) => instance.id)).to.deep.equal([1, 2]);
       }
 
       const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
@@ -1482,7 +1469,7 @@ describe('Model', () => {
           await this.User.bulkCreate([{ password: 'password' }], { validate: true });
 
           expect.fail();
-        } catch (error) {
+        } catch (error: any) {
           expect(error.errors.length).to.equal(1);
           expect(error.errors[0].message).to.match(/.*always invalid.*/);
         }

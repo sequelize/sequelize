@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('create', () => {
@@ -17,7 +13,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterCreate(product) {
+              afterCreate(product: any) {
                 product.isIncludeCreatedOnAfterCreate = Boolean(product.user && product.user.id);
               },
             },
@@ -31,7 +27,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              beforeCreate(user, options) {
+              beforeCreate(user: any, options: any) {
                 user.createOptions = options;
               },
             },
@@ -159,10 +155,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterCreate(product) {
+              afterCreate(product: any) {
                 product.areIncludesCreatedOnAfterCreate =
                   product.tags &&
-                  product.tags.every(tag => {
+                  product.tags.every((tag: any) => {
                     return Boolean(tag.id);
                   });
               },
@@ -176,7 +172,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterCreate(tag, options) {
+              afterCreate(tag: any, options: any) {
                 tag.createOptions = options;
               },
             },
@@ -331,10 +327,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterCreate(user) {
+              afterCreate(user: any) {
                 user.areIncludesCreatedOnAfterCreate =
                   user.tasks &&
-                  user.tasks.every(task => {
+                  user.tasks.every((task: any) => {
                     return Boolean(task.id);
                   });
               },
@@ -350,7 +346,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterCreate(task, options) {
+              afterCreate(task: any, options: any) {
                 task.createOptions = options;
               },
             },

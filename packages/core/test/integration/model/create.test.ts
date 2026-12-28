@@ -1,17 +1,17 @@
-'use strict';
-
-const range = require('lodash/range');
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
-
-const { default: delay } = require('delay');
-
-const { default: pTimeout, TimeoutError } = require('p-timeout');
+import {
+  DataTypes,
+  Op,
+  Sequelize,
+  sql,
+  UniqueConstraintError,
+  ValidationError,
+} from '@sequelize/core';
+import { expect } from 'chai';
+import delay from 'delay';
+import range from 'lodash/range';
+import pTimeout, { TimeoutError } from 'p-timeout';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const dialect = current.dialect;
@@ -108,7 +108,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             username: 'gottlieb',
           },
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.UniqueConstraintError);
+      ).to.eventually.be.rejectedWith(UniqueConstraintError);
     });
 
     it('should error correctly when defaults contain a unique key and a non-existent field', async function () {
@@ -140,7 +140,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             bar: 121,
           },
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.UniqueConstraintError);
+      ).to.eventually.be.rejectedWith(UniqueConstraintError);
     });
 
     it('should error correctly when defaults contain a unique key and the where clause is complex', async function () {
@@ -174,7 +174,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             username: 'gottlieb',
           },
         }),
-      ).to.be.rejectedWith(Sequelize.UniqueConstraintError);
+      ).to.be.rejectedWith(UniqueConstraintError);
       switch (dialectName) {
         case 'ibmi':
           break;
@@ -446,7 +446,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
     if (current.dialect.supports.transactions) {
       it('should release transaction when meeting errors', async function () {
-        const test = async times => {
+        const test = async (times: number) => {
           if (times > 10) {
             return true;
           }
@@ -461,12 +461,12 @@ describe(Support.getTestDialectTeaser('Model'), () => {
               { milliseconds: 1000 },
             );
           } catch (error) {
-            if (error instanceof Sequelize.ValidationError) {
+            if (error instanceof ValidationError) {
               return test(times + 1);
             }
 
             if (error instanceof TimeoutError) {
-              throw new TypeError(error);
+              throw new TypeError(error.message);
             }
 
             throw error;
@@ -526,7 +526,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           const sequelize = Support.createSingleTestSequelizeInstance({
             pool: { max: 1, acquire: 1000 },
           });
-          const User = sequelize.define('User', {
+          const User = sequelize.define<any>('User', {
             uniqueName: { type: DataTypes.STRING, unique: true },
           });
 
@@ -556,7 +556,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
         });
 
-        User.beforeCreate(instance => {
+        User.beforeCreate((instance: any) => {
           instance.username += ' h.';
         });
 
@@ -570,7 +570,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           names.map(async username => {
             try {
               return await User.findOrCreate({ where: { username } });
-            } catch (error) {
+            } catch (error: any) {
               spy();
               expect(error.message).to.equal(
                 `user#findOrCreate: value used for username was not equal for both the find and the create calls, 'mick' vs 'mick h.'`,
@@ -615,7 +615,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
                   username: 'gottlieb',
                 },
               }),
-            ).to.be.rejectedWith(Sequelize.UniqueConstraintError);
+            ).to.be.rejectedWith(UniqueConstraintError);
 
             expect(error.fields).to.be.ok;
           })(),
@@ -629,7 +629,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
                   username: 'gottlieb',
                 },
               }),
-            ).to.be.rejectedWith(Sequelize.UniqueConstraintError);
+            ).to.be.rejectedWith(UniqueConstraintError);
 
             expect(error.fields).to.be.ok;
           })(),
@@ -747,7 +747,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       await User.create({ email: 'hello@sequelize.com' });
 
       await expect(User.create({ email: 'hello@sequelize.com' })).to.be.rejectedWith(
-        Sequelize.UniqueConstraintError,
+        UniqueConstraintError,
         'Email is already registered.',
       );
     });
@@ -763,7 +763,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
 
       const error = await expect(User.create({ email: 'invalid' })).to.be.rejectedWith(
-        Sequelize.ValidationError,
+        ValidationError,
       );
       expect(error.get('email')).to.be.instanceof(Array);
       expect(error.get('email')[0]).to.exist;
@@ -968,8 +968,8 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           intVal: this.customSequelize.cast('1', type),
         },
         {
-          logging(sql) {
-            expect(sql).to.include(`CAST(${bindParam} AS ${type.toUpperCase()})`);
+          logging(query: string) {
+            expect(query).to.include(`CAST(${bindParam} AS ${type.toUpperCase()})`);
             match = true;
           },
         },
@@ -999,11 +999,11 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           intVal: type,
         },
         {
-          logging(sql) {
+          logging(query: string) {
             if (['mysql', 'mariadb'].includes(dialectName)) {
-              expect(sql).to.contain('CAST(CAST(1-2 AS UNSIGNED) AS SIGNED)');
+              expect(query).to.contain('CAST(CAST(1-2 AS UNSIGNED) AS SIGNED)');
             } else {
-              expect(sql).to.contain('CAST(CAST(1-2 AS INTEGER) AS INTEGER)');
+              expect(query).to.contain('CAST(CAST(1-2 AS INTEGER) AS INTEGER)');
             }
 
             match = true;
@@ -1096,7 +1096,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         const user = await userWithDefaults.create({});
         const user0 = await userWithDefaults.findByPk(user.id);
         const now = new Date();
-        const pad = number => number.toString().padStart(2, '0');
+        const pad = (number: number) => number.toString().padStart(2, '0');
 
         expect(user0.year).to.equal(
           `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}`,
@@ -1118,9 +1118,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         await User.create(
           { myvals: [], mystr: [] },
           {
-            logging(sql) {
+            logging(query: string) {
               test = true;
-              expect(sql).to.contain(
+              expect(query).to.contain(
                 'INSERT INTO "UserWithArrays" ("id","myvals","mystr","createdAt","updatedAt") VALUES (DEFAULT,$1,$2,$3,$4)',
               );
             },
@@ -1146,9 +1146,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         user.mystr = [];
 
         await user.save({
-          logging(sql) {
+          logging(query: string) {
             test = true;
-            expect(sql).to.contain(
+            expect(query).to.contain(
               'UPDATE "UserWithArrays" SET "myvals"=$1,"mystr"=$2,"updatedAt"=$3 WHERE "id" = $4',
             );
           },
@@ -1166,9 +1166,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       await User.sync({ force: true });
       await User.create({ username: 'foo' });
 
-      await expect(User.create({ username: 'foo' })).to.be.rejectedWith(
-        Sequelize.UniqueConstraintError,
-      );
+      await expect(User.create({ username: 'foo' })).to.be.rejectedWith(UniqueConstraintError);
     });
 
     if (dialect.supports.dataTypes.CITEXT) {
@@ -1179,9 +1177,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
         await User.sync({ force: true });
         await User.create({ username: 'foo' });
-        await expect(User.create({ username: 'fOO' })).to.be.rejectedWith(
-          Sequelize.UniqueConstraintError,
-        );
+        await expect(User.create({ username: 'fOO' })).to.be.rejectedWith(UniqueConstraintError);
       });
     }
 
@@ -1201,7 +1197,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         });
 
         await User.sync({ force: true });
-        await expect(User.create({ username: 42 })).to.be.rejectedWith(Sequelize.ValidationError);
+        await expect(User.create({ username: 42 })).to.be.rejectedWith(ValidationError);
       });
     }
 
@@ -1217,9 +1213,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           `CREATE UNIQUE INDEX lower_case_username ON ${this.customSequelize.queryGenerator.quoteTable(User)} ((lower("username")))`,
         );
         await User.create({ username: 'foo' });
-        await expect(User.create({ username: 'foo' })).to.be.rejectedWith(
-          Sequelize.UniqueConstraintError,
-        );
+        await expect(User.create({ username: 'foo' })).to.be.rejectedWith(UniqueConstraintError);
       });
     }
 
@@ -1233,7 +1227,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       const error = await expect(
         UserNull.create({ username: 'foo2', smth: null }),
-      ).to.be.rejectedWith(Sequelize.ValidationError, /notNull violation/);
+      ).to.be.rejectedWith(ValidationError, /notNull violation/);
 
       const smth1 = error.get('smth')[0] || {};
 
@@ -1251,7 +1245,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       await UserNull.create({ username: 'foo', smth: 'foo' });
 
       await expect(UserNull.create({ username: 'foo', smth: 'bar' })).to.be.rejectedWith(
-        Sequelize.UniqueConstraintError,
+        UniqueConstraintError,
       );
     });
 
@@ -1267,7 +1261,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(str2.str).to.equal('http://sequelizejs.org');
 
       const error = await expect(StringIsNullOrUrl.create({ str: '' })).to.be.rejectedWith(
-        Sequelize.ValidationError,
+        ValidationError,
         /Validation isURL on str failed/,
       );
       expect(error.get('str')[0].message).to.match(/Validation isURL on str failed/);
@@ -1329,10 +1323,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       await User.create(
         { name: 'Fluffy Bunny', smth: 'else' },
         {
-          logging(sql) {
-            expect(sql).to.exist;
+          logging(query: string) {
+            expect(query).to.exist;
             test = true;
-            expect(sql.toUpperCase()).to.contain('INSERT');
+            expect(query.toUpperCase()).to.contain('INSERT');
           },
         },
       );
@@ -1363,8 +1357,8 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     });
 
     it('can omit autoincremental columns', async function () {
-      const data = { title: 'Iliad' };
-      const dataTypes = [DataTypes.INTEGER];
+      const data: any = { title: 'Iliad' };
+      const dataTypes: any[] = [DataTypes.INTEGER];
       const sync = [];
       const promises = [];
       const books = [];
@@ -1428,8 +1422,8 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
     it('stores the current date in createdAt', async function () {
       const user = await this.User.create({ username: 'foo' });
-      expect(Number.parseInt(Number(user.createdAt) / 5000, 10)).to.be.closeTo(
-        Number.parseInt(Date.now() / 5000, 10),
+      expect(Math.trunc(Number(user.createdAt) / 5000)).to.be.closeTo(
+        Math.trunc(Date.now() / 5000),
         1.5,
       );
     });
@@ -1677,7 +1671,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     it('should return default value set by the database (create)', async function () {
       const User = this.customSequelize.define('User', {
         name: DataTypes.STRING,
-        code: { type: DataTypes.INTEGER, defaultValue: Sequelize.literal(2020) },
+        code: { type: DataTypes.INTEGER, defaultValue: Sequelize.literal('2020') },
       });
 
       await User.sync({ force: true });
