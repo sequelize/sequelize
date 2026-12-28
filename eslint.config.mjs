@@ -321,6 +321,7 @@ export default [
     rules: {
       // This code is never executed, it's typing only, so these rules make no sense:
       '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-shadow': 'off',
       '@typescript-eslint/no-floating-promises': 'off',
       'chai-friendly/no-unused-expressions': 'off',
       'no-console': 'off',

@@ -69,38 +69,39 @@ function addInclude(findOptions: FindOptions, include: Includeable) {
  *
  * When the join table has additional attributes, these can be passed in the options object:
  *
- * ```js
- * UserProject = sequelize.define('user_project', {
- *   role: DataTypes.STRING
+ * ```ts #through
+ * const UserProject = sequelize.define('UserProject', {
+ *   role: DataTypes.STRING,
  * });
  * User.belongsToMany(Project, { through: UserProject });
  * Project.belongsToMany(User, { through: UserProject });
  * // through is required!
  *
- * user.addProject(project, { through: { role: 'manager' }});
+ * await user.addProject(project, { through: { role: 'manager' } });
  * ```
  *
  * All methods allow you to pass either a persisted instance, its primary key, or a mixture:
  *
- * ```js
+ * ```ts #add-projects
  * const project = await Project.create({ id: 11 });
  * await user.addProjects([project, 12]);
  * ```
  *
  * If you want to set several target instances, but with different attributes you have to set the attributes on the instance, using a property with the name of the through model:
  *
- * ```js
- * p1.UserProjects = {
- *   started: true
- * }
- * user.setProjects([p1, p2], { through: { started: false }}) // The default value is false, but p1 overrides that.
+ * ```ts #through-attributes
+ * project1.UserProject = {
+ *   role: 'manager',
+ * };
+ *
+ * // The default role is 'member', but project1 overrides that.
+ * await user.setProjects([project1, project2], { through: { role: 'member' } });
  * ```
  *
  * Similarly, when fetching through a join table with custom attributes, these attributes will be available as an object with the name of the through model.
- * ```js
+ * ```ts #get-projects
  * const projects = await user.getProjects();
- * const p1 = projects[0];
- * p1.UserProjects.started // Is this project started yet?
+ * const role = projects[0].UserProject?.role; // The role of the user in this project
  * ```
  *
  * In the API reference below, add the name of the association to the method, e.g. for `User.belongsToMany(Project)` the getter will be `user.getProjects()`.
@@ -1202,9 +1203,9 @@ export interface BelongsToManyGetAssociationsMixinOptions<T extends Model> exten
  * The getAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare getRoles: BelongsToManyGetAssociationsMixin<Role>;
+ *   declare getRoles: BelongsToManyGetAssociationsMixin<Role>;
  * }
  *
  * User.belongsToMany(Role, { through: UserRole });
@@ -1237,7 +1238,7 @@ export interface BelongsToManySetAssociationsMixinOptions<TargetModel extends Mo
  * The setAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare setRoles: BelongsToManySetAssociationsMixin<Role, Role['id']>;
  * }
@@ -1270,7 +1271,7 @@ export interface BelongsToManyAddAssociationsMixinOptions<TModel extends Model>
  * The addAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #add-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare addRoles: BelongsToManyAddAssociationsMixin<Role, Role['id']>;
  * }
@@ -1303,7 +1304,7 @@ export interface BelongsToManyAddAssociationMixinOptions<T extends Model>
  * The addAssociation mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #add-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare addRole: BelongsToManyAddAssociationMixin<Role, Role['id']>;
  * }
@@ -1332,7 +1333,7 @@ export interface BelongsToManyCreateAssociationMixinOptions<T extends Model> ext
  * The createAssociation mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare createRole: BelongsToManyCreateAssociationMixin<Role>;
  * }
@@ -1358,7 +1359,7 @@ export interface BelongsToManyRemoveAssociationMixinOptions extends InstanceDest
  * The removeAssociation mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #remove-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare removeRole: BelongsToManyRemoveAssociationMixin<Role, Role['id']>;
  * }
@@ -1385,7 +1386,7 @@ export interface BelongsToManyRemoveAssociationsMixinOptions
  * The removeAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #remove-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare removeRoles: BelongsToManyRemoveAssociationsMixin<Role, Role['id']>;
  * }
@@ -1413,7 +1414,7 @@ export interface BelongsToManyHasAssociationMixinOptions<
  * The hasAssociation mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #has-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare hasRole: BelongsToManyHasAssociationMixin<Role, Role['id']>;
  * }
@@ -1441,7 +1442,7 @@ export interface BelongsToManyHasAssociationsMixinOptions<
  * The removeAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #has-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare hasRoles: BelongsToManyHasAssociationsMixin<Role, Role['id']>;
  * }
@@ -1473,9 +1474,9 @@ export interface BelongsToManyCountAssociationsMixinOptions<T extends Model>
  * The countAssociations mixin applied to models with belongsToMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #count-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *   declare countRoles: Sequelize.BelongsToManyCountAssociationsMixin;
+ *   declare countRoles: BelongsToManyCountAssociationsMixin<Role>;
  * }
  *
  * User.belongsToMany(Role, { through: UserRole });
