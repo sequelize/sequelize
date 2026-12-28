@@ -55,9 +55,16 @@ console.log('All tables dropped!');
 
 ## Database safety check
 
-As shown above, the `sync` and `drop` operations are destructive. Sequelize accepts a `match` option as an additional safety check, which receives a RegExp:
+As shown above, the `sync` and `drop` operations are destructive. Sequelize does not check which database it is connected to,
+so we recommend doing it yourself before calling these methods:
 
 ```js
 // This will run .sync() only if database name ends with '_test'
-sequelize.sync({ force: true, match: /_test$/ });
+// (SQLite uses the "storage" option instead of "database")
+const { database } = sequelize.options.replication.write;
+if (!database?.endsWith('_test')) {
+  throw new Error(`Refusing to drop the tables of database "${database}"`);
+}
+
+await sequelize.sync({ force: true });
 ```

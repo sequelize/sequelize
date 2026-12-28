@@ -8,9 +8,11 @@ import TabItem from '@theme/TabItem';
 
 Sequelize has built-in support for [optimistic locking](https://en.wikipedia.org/wiki/Optimistic_concurrency_control) through a model instance version count.
 
-Whenever Sequelize needs to modify the model,
-it will make sure that the version count on the model instance is equal to the version count in the database.
+Whenever you modify a model instance using its `save` or `update` method,
+Sequelize will make sure that the version count on the model instance is equal to the version count in the database.
 If the counts are different, an `OptimisticLockError` will be thrown.
+
+Static methods such as `Model.update` do not check nor increase the version count.
 
 ## Enabling optimistic locking
 

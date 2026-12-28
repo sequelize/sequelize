@@ -37,12 +37,12 @@ A ❌ means the dialect does not support that DataType.
 | `STRING(100).BINARY`                                                             | ❌                                                              | `VARCHAR(100) BINARY`              | `VARCHAR(100) BINARY`        | ❌                             | `TEXT COLLATE BINARY`      | `VARCHAR(100) BINARY`                                                         | `VARCHAR(100) FOR BIT DATA` | `VARCHAR(100) FOR BIT DATA` | `RAW(100)`                                                                                                            |
 | [`TEXT`](pathname:///api/v7/classes/_sequelize_core.index.unknown.TEXT.html)     | [`TEXT`][postgres-char]                                         | [`TEXT`][mariadb-text]             | [`TEXT`][mysql-text]         | `NVARCHAR(MAX)`                | `TEXT`                     | `TEXT`                                                                        | `CLOB(2147483647)`          | `CLOB(2147483647)`          | [`CLOB`][oracle-lob]                                                                                                  |
 | `TEXT('tiny')`                                                                   | `TEXT`                                                          | [`TINYTEXT`][mariadb-tinytext]     | [`TINYTEXT`][mysql-text]     | `NVARCHAR(256)`                | `TEXT`                     | `TEXT`                                                                        | `VARCHAR(256)`              | `VARCHAR(256)`              | `CLOB`                                                                                                                |
-| `TEXT('medium')`                                                                 | `TEXT`                                                          | [`MEDIUMTEXT`][mariadb-mediumtext] | [`MEDIUMTEXT`][mysql-text]   | `NVARCHAR(MAX)`                | `TEXT`                     | `TEXT`                                                                        | `VARCHAR(16777216)`         | `VARCHAR(16777216)`         | `CLOB`                                                                                                                |
+| `TEXT('medium')`                                                                 | `TEXT`                                                          | [`MEDIUMTEXT`][mariadb-mediumtext] | [`MEDIUMTEXT`][mysql-text]   | `NVARCHAR(MAX)`                | `TEXT`                     | `TEXT`                                                                        | `CLOB(16777216)`            | `CLOB(16777216)`            | `CLOB`                                                                                                                |
 | `TEXT('long')`                                                                   | `TEXT`                                                          | [`LONGTEXT`][mariadb-longtext]     | [`LONGTEXT`][mysql-text]     | `NVARCHAR(MAX)`                | `TEXT`                     | `TEXT`                                                                        | `CLOB(2147483647)`          | `CLOB(2147483647)`          | `CLOB`                                                                                                                |
 | [`CHAR`](pathname:///api/v7/classes/_sequelize_core.index.unknown.CHAR.html)     | [`CHAR(255)`][postgres-char]                                    | [`CHAR(255)`][mariadb-char]        | [`CHAR(255)`][mysql-char]    | [`CHAR(255)`][mssql-char]      | ❌                         | `CHAR(255)`                                                                   | `CHAR(255)`                 | `CHAR(255)`                 | [`CHAR(255)`][oracle-char]                                                                                            |
 | `CHAR(100)`                                                                      | `CHAR(100)`                                                     | `CHAR(100)`                        | `CHAR(100)`                  | `CHAR(100)`                    | ❌                         | `CHAR(100)`                                                                   | `CHAR(100)`                 | `CHAR(100)`                 | `CHAR(100)`                                                                                                           |
 | `CHAR.BINARY`                                                                    | ❌                                                              | `CHAR(255) BINARY`                 | `CHAR(255) BINARY`           | ❌                             | ❌                         | `CHAR(255) BINARY`                                                            | `CHAR(255) FOR BIT DATA`    | `CHAR(255) FOR BIT DATA`    | `RAW(255)`                                                                                                            |
-| `CHAR(100).BINARY`                                                               | ❌                                                              | `CHAR(100) BINARY`                 | `CHAR(100) BINARY`           | ❌                             | ❌                         | `CHAR(100) BINARY`                                                            | `CHAR(255) FOR BIT DATA`    | `CHAR(255) FOR BIT DATA`    | `RAW(100)`                                                                                                            |
+| `CHAR(100).BINARY`                                                               | ❌                                                              | `CHAR(100) BINARY`                 | `CHAR(100) BINARY`           | ❌                             | ❌                         | `CHAR(100) BINARY`                                                            | `CHAR(100) FOR BIT DATA`    | `CHAR(100) FOR BIT DATA`    | `RAW(100)`                                                                                                            |
 | `CITEXT`                                                                         | [`CITEXT`](https://www.postgresql.org/docs/current/citext.html) | ❌                                 | ❌                           | ❌                             | `TEXT COLLATE NOCASE`      | ❌                                                                            | ❌                          | ❌                          | ❌                                                                                                                    |
 | `TSVECTOR`                                                                       | [`TSVECTOR`][postgres-tsvector]                                 | ❌                                 | ❌                           | ❌                             | ❌                         | ❌                                                                            | ❌                          | ❌                          | ❌                                                                                                                    |
 
@@ -57,9 +57,9 @@ For the Oracle dialect, `DataTypes.TEXT` maps to CLOB, which has limitations whe
 
 <DialectTableFilter>
 
-| Sequelize DataType | PostgreSQL                                                                 | MariaDB                         | MySQL                         | MSSQL                                                                                                 | SQLite                           | Snowflake                                                                        | db2       | ibmi       | Oracle                   |
-| ------------------ | -------------------------------------------------------------------------- | ------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------- | --------- | ---------- | ------------------------ |
-| `BOOLEAN`          | [`BOOLEAN`](https://www.postgresql.org/docs/current/datatype-boolean.html) | [`TINYINT(1)`][mariadb-tinyint] | [`TINYINT(1)`][mysql-numeric] | [`BIT`](https://docs.microsoft.com/en-us/sql/t-sql/data-types/bit-transact-sql?view=sql-server-ver15) | [`TINYINT(1)`][sqlite-datatypes] | [`BOOLEAN`](https://docs.snowflake.com/en/sql-reference/data-types-logical.html) | `BOOLEAN` | `SMALLINT` | [`CHAR(1)`][oracle-char] |
+| Sequelize DataType | PostgreSQL                                                                 | MariaDB                         | MySQL                         | MSSQL                                                                                                 | SQLite                        | Snowflake                                                                        | db2       | ibmi       | Oracle                   |
+| ------------------ | -------------------------------------------------------------------------- | ------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------- | --------- | ---------- | ------------------------ |
+| `BOOLEAN`          | [`BOOLEAN`](https://www.postgresql.org/docs/current/datatype-boolean.html) | [`TINYINT(1)`][mariadb-tinyint] | [`TINYINT(1)`][mysql-numeric] | [`BIT`](https://docs.microsoft.com/en-us/sql/t-sql/data-types/bit-transact-sql?view=sql-server-ver15) | [`INTEGER`][sqlite-datatypes] | [`BOOLEAN`](https://docs.snowflake.com/en/sql-reference/data-types-logical.html) | `BOOLEAN` | `SMALLINT` | [`CHAR(1)`][oracle-char] |
 
 </DialectTableFilter>
 
@@ -75,7 +75,7 @@ For the Oracle dialect, `DataTypes.TEXT` maps to CLOB, which has limitations whe
 | `TINYINT.ZEROFILL`                                                                     | ❌                             | `TINYINT ZEROFILL`                                  | `TINYINT ZEROFILL`     | ❌                   | ❌                         | ❌                             | ❌                  | ❌                  | ❌                          |
 | [`SMALLINT`](pathname:///api/v7/classes/_sequelize_core.index.unknown.SMALLINT.html)   | `SMALLINT`                     | [`SMALLINT`](https://mariadb.com/kb/en/smallint/)   | `SMALLINT`             | `SMALLINT`           | `INTEGER`                  | `INTEGER`                      | `SMALLINT`          | `SMALLINT`          | `SMALLINT`                  |
 | `SMALLINT(1)`                                                                          | ❌                             | `SMALLINT(1)`                                       | `SMALLINT(1)`          | ❌                   | ❌                         | ❌                             | ❌                  | ❌                  | `NUMBER(1,0)`               |
-| `SMALLINT.UNSIGNED`                                                                    | `INTEGER`[^ints-2]             | `SMALLINT UNSIGNED`                                 | `SMALLINT UNSIGNED`    | `INTEGER`[^ints-2]   | `INTEGER`                  | `INTEGER`                      | `INTEGER`[^ints-2]  | `INTEGER`[^ints-2]  | `SMALLINT`                  |
+| `SMALLINT.UNSIGNED`                                                                    | `INTEGER`[^ints-2]             | `SMALLINT UNSIGNED`                                 | `SMALLINT UNSIGNED`    | `INT`[^ints-2]       | `INTEGER`                  | `INTEGER`                      | `INTEGER`[^ints-2]  | `INTEGER`[^ints-2]  | `SMALLINT`                  |
 | `SMALLINT.ZEROFILL`                                                                    | ❌                             | `SMALLINT ZEROFILL`                                 | `SMALLINT ZEROFILL`    | ❌                   | ❌                         | ❌                             | ❌                  | ❌                  | ❌                          |
 | [`MEDIUMINT`](pathname:///api/v7/classes/_sequelize_core.index.unknown.MEDIUMINT.html) | `INTEGER`                      | [`MEDIUMINT`](https://mariadb.com/kb/en/mediumint/) | `MEDIUMINT`            | `INTEGER`[^ints-1]   | `INTEGER`                  | `INTEGER`                      | `INTEGER`           | `INTEGER`           | `NUMBER(8)`                 |
 | `MEDIUMINT(1)`                                                                         | ❌                             | `MEDIUMINT(1)`                                      | `MEDIUMINT(1)`         | ❌                   | ❌                         | ❌                             | ❌                  | ❌                  | `NUMBER(8)`                 |
@@ -143,7 +143,7 @@ The types in the following table are typically represented as an [IEEE 754 float
 :::info
 
 Numeric options can be combined:<br/>
-`DataTypes.FLOAT(1, 2).UNSIGNED.ZEROFILL`will result in a column of type `FLOAT(1, 2) UNSIGNED ZEROFILL` in MySQL.
+`DataTypes.FLOAT(3, 2).UNSIGNED.ZEROFILL`will result in a column of type `FLOAT(3, 2) UNSIGNED ZEROFILL` in MySQL.
 
 :::
 
@@ -175,7 +175,7 @@ To avoid any loss of precision, we recommend using [`string`][mdn-string] to rep
 :::info
 
 Numeric options can be combined:<br/>
-`DataTypes.DECIMAL(1, 2).UNSIGNED.ZEROFILL`will result in a column of type `DECIMAL(1, 2) UNSIGNED ZEROFILL` in MySQL.
+`DataTypes.DECIMAL(3, 2).UNSIGNED.ZEROFILL`will result in a column of type `DECIMAL(3, 2) UNSIGNED ZEROFILL` in MySQL.
 
 :::
 
@@ -189,46 +189,41 @@ Numeric options can be combined:<br/>
 | `DATE(6)`                                                                    | `TIMESTAMP(6) WITH TIME ZONE`   | `DATETIME(6)`                                     | `DATETIME(6)`                                                       | `DATETIMEOFFSET(6)`                                                                                   | `TEXT` | `TIMESTAMP(6)`                  | `TIMESTAMP(6)` | `TIMESTAMP(6)` | `TIMESTAMP WITH LOCAL TIME ZONE` |
 | `DATEONLY`                                                                   | `DATE`                          | [`DATE`](https://mariadb.com/kb/en/date/)         | [`DATE`](https://dev.mysql.com/doc/refman/8.0/en/datetime.html)     | [`DATE`](https://docs.microsoft.com/en-us/sql/t-sql/data-types/date-transact-sql)                     | `TEXT` | `DATE`                          | `DATE`         | `DATE`         | `DATE`                           |
 | `TIME`                                                                       | `TIME`                          | [`TIME`](https://mariadb.com/kb/en/time/)         | [`TIME`](https://dev.mysql.com/doc/refman/8.0/en/time.html)         | [`TIME`](https://docs.microsoft.com/en-us/sql/t-sql/data-types/time-transact-sql)                     | `TEXT` | `TIME`                          | `TIME`         | `TIME`         | ❌                               |
-| `TIME(6)`                                                                    | `TIME(6)`                       | `TIME(6)`                                         | `TIME(6)`                                                           | `TIME(6)`                                                                                             | `TEXT` | `TIME(6)`                       | `TIME(6)`      | `TIME(6)`      | ❌                               |
+| `TIME(6)`                                                                    | `TIME(6)`                       | `TIME(6)`                                         | `TIME(6)`                                                           | `TIME(6)`                                                                                             | `TEXT` | `TIME(6)`                       | ❌             | `TIME(6)`      | ❌                               |
 
 </DialectTableFilter>
 
 ### Built-in Default Values for Dates
 
-Along with regular [default values](./defining-models.mdx#default-values), Sequelize provides `DataTypes.NOW`
-which will use the appropriate native SQL function based on your dialect.
-
-<DialectTableFilter>
-
-| Sequelize DataType | PostgreSQL                                                           | MariaDB                                 | MySQL                                                                         | MSSQL                                                                                                          | SQLite | Snowflake | db2            | ibmi  | Oracle                      |
-| ------------------ | -------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------ | --------- | -------------- | ----- | --------------------------- |
-| `NOW`              | [`NOW`](https://www.postgresql.org/docs/8.2/functions-datetime.html) | [`NOW`](https://mariadb.com/kb/en/now/) | [`NOW`](https://dev.mysql.com/doc/refman/8.0/en/date-and-time-functions.html) | [`GETDATE()`](https://docs.microsoft.com/en-us/sql/t-sql/functions/getdate-transact-sql?view=sql-server-ver15) | ❌     | `NOW`     | `CURRENT TIME` | `NOW` | [`SYSDATE`][oracle-sysdate] |
-
-</DialectTableFilter>
+Along with regular [default values](./defining-models.mdx#default-values), Sequelize provides `DataTypes.NOW`,
+which it replaces with the current date when it creates a new instance.
 
 ```javascript
-MyModel.init({
-  myDate: {
-    type: DataTypes.DATE,
-    defaultValue: DataTypes.NOW,
+MyModel.init(
+  {
+    myDate: {
+      type: DataTypes.DATE,
+      defaultValue: DataTypes.NOW,
+    },
   },
-});
+  { sequelize },
+);
 ```
 
 <JsDefaultCaution />
 
 ## UUIDs
 
-For UUIDs, use `DataTypes.UUID`. It becomes the `UUID` data type for PostgreSQL and SQLite, and `CHAR(36)` for MySQL.
+For UUIDs, use `DataTypes.UUID`. It becomes the `UUID` data type for PostgreSQL, `TEXT` for SQLite, and `CHAR(36) BINARY` for MySQL.
 
 You can also use `DataTypes.UUID.V4` and `DataTypes.UUID.V1`
 to limit which version of UUID is accepted by the attribute to v4 or v1 respectively.
 
 <DialectTableFilter>
 
-| Sequelize DataType | PostgreSQL                                                           | MariaDB           | MySQL             | MSSQL                                                                                                                            | SQLite | Snowflake     | db2                     | ibmi                    | Oracle                                                                                                              |
-| ------------------ | -------------------------------------------------------------------- | ----------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------- | ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `UUID`             | [`UUID`](https://www.postgresql.org/docs/current/datatype-uuid.html) | `CHAR(36) BINARY` | `CHAR(36) BINARY` | [`UNIQUEIDENTIFIER`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/uniqueidentifier-transact-sql?view=sql-server-ver16) | `TEXT` | `VARCHAR(36)` | `CHAR(36) FOR BIT DATA` | `CHAR(36) FOR BIT DATA` | [`VARCHAR2(36)`](https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-0DC7FFAA-F03F-4448-8487-F2592496A510) |
+| Sequelize DataType | PostgreSQL                                                           | MariaDB           | MySQL             | MSSQL                                                                                                                            | SQLite | Snowflake     | db2                     | ibmi       | Oracle                                                                                                              |
+| ------------------ | -------------------------------------------------------------------- | ----------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------- | ----------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `UUID`             | [`UUID`](https://www.postgresql.org/docs/current/datatype-uuid.html) | `CHAR(36) BINARY` | `CHAR(36) BINARY` | [`UNIQUEIDENTIFIER`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/uniqueidentifier-transact-sql?view=sql-server-ver16) | `TEXT` | `VARCHAR(36)` | `CHAR(36) FOR BIT DATA` | `CHAR(36)` | [`VARCHAR2(36)`](https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-0DC7FFAA-F03F-4448-8487-F2592496A510) |
 
 </DialectTableFilter>
 
@@ -237,12 +232,15 @@ to limit which version of UUID is accepted by the attribute to v4 or v1 respecti
 Sequelize can generate UUIDs automatically for these attributes, simply use [`sql.uuidV1` or `sql.uuidV4`](../querying/raw-queries.mdx#sqluuidv4--sqluuidv1) as the default value:
 
 ```javascript
-MyModel.init({
-  myUuid: {
-    type: DataTypes.UUID.V4,
-    defaultValue: sql.uuidV4, // Or sql.uuidV1
+MyModel.init(
+  {
+    myUuid: {
+      type: DataTypes.UUID.V4,
+      defaultValue: sql.uuidV4,
+    },
   },
-});
+  { sequelize },
+);
 ```
 
 In supported dialects, Sequelize will set the default value to the appropriate function, as shown in the table below.
@@ -257,12 +255,15 @@ The postgres dialect requires the `uuid-ossp` extension to be enabled to be able
 If this extension is not available, you can force Sequelize to generate the UUIDs itself by using `sql.uuidV1.asJavaScript` instead.
 
 ```javascript
-MyModel.init({
-  myUuid: {
-    type: DataTypes.UUID.V1,
-    defaultValue: sql.uuidV1.asJavaScript,
+MyModel.init(
+  {
+    myUuid: {
+      type: DataTypes.UUID.V1,
+      defaultValue: sql.uuidV1.asJavaScript,
+    },
   },
-});
+  { sequelize },
+);
 ```
 
 ## BLOBs
@@ -284,8 +285,9 @@ The blob datatype allows you to insert data both as strings and buffers. However
 
 :::note
 
-Enums are only available in [PostgreSQL](https://www.postgresql.org/docs/current/datatype-enum.html), [MariaDB](https://mariadb.com/kb/en/enum/), [MySQL](https://dev.mysql.com/doc/refman/8.0/en/enum.html) and Oracle.
-For Oracle, Enums are supported with the help of VARCHAR2(512).
+Only [PostgreSQL](https://www.postgresql.org/docs/current/datatype-enum.html), [MariaDB](https://mariadb.com/kb/en/enum/) and [MySQL](https://dev.mysql.com/doc/refman/8.0/en/enum.html) have a native enum type.
+In the other dialects, `DataTypes.ENUM` uses a string type instead: `NVARCHAR(255)` in MSSQL, `TEXT` in SQLite,
+`VARCHAR(255)` in Snowflake, db2 & ibmi, and `VARCHAR2(512)` in Oracle.
 
 :::
 
@@ -337,7 +339,7 @@ SQL `NULL` value.
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- | ----- | ------ | --------- | --- | ---- | ------ |
 | [`GEOMETRY`](pathname:///api/v7/classes/_sequelize_core.index.unknown.GEOMETRY.html)   | [`GEOMETRY`](https://postgis.net/workshops/postgis-intro/geometries.html) | `GEOMETRY`                                           | `GEOMETRY`                                                                  | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
 | `GEOMETRY('POINT')`                                                                    | `GEOMETRY(POINT)`                                                         | `POINT`                                              | `POINT`                                                                     | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
-| `GEOMETRY('POINT', 4326)`                                                              | `GEOMETRY(POINT,4326)`                                                    | ❌                                                   | ❌                                                                          | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
+| `GEOMETRY('POINT', 4326)`                                                              | `GEOMETRY(POINT,4326)`                                                    | `POINT REF_SYSTEM_ID=4326`                           | `POINT /*!80003 SRID 4326 */`                                               | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
 | `GEOMETRY('POLYGON')`                                                                  | `GEOMETRY(POLYGON)`                                                       | `POLYGON`                                            | `POLYGON`                                                                   | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
 | `GEOMETRY('LINESTRING')`                                                               | `GEOMETRY(LINESTRING)`                                                    | `LINESTRING`                                         | `LINESTRING`                                                                | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
 | [`GEOGRAPHY`](pathname:///api/v7/classes/_sequelize_core.index.unknown.GEOGRAPHY.html) | [`GEOGRAPHY`](https://postgis.net/workshops/postgis-intro/geography.html) | ❌                                                   | ❌                                                                          | ❌    | ❌     | ❌        | ❌  | ❌   | ❌     |
@@ -398,14 +400,14 @@ const range = [new Date(Date.UTC(2016, 0, 1)), new Date(Date.UTC(2016, 1, 1))];
 // '["2016-01-01 00:00:00+00:00", "2016-02-01 00:00:00+00:00")'
 
 // control inclusion
-const range = [
+const rangeWithInclusion = [
   { value: new Date(Date.UTC(2016, 0, 1)), inclusive: false },
   { value: new Date(Date.UTC(2016, 1, 1)), inclusive: true },
 ];
 // '("2016-01-01 00:00:00+00:00", "2016-02-01 00:00:00+00:00"]'
 
 // composite form
-const range = [
+const compositeRange = [
   { value: new Date(Date.UTC(2016, 0, 1)), inclusive: false },
   new Date(Date.UTC(2016, 1, 1)),
 ];
@@ -450,18 +452,21 @@ Timeline.create({ range: [-Infinity, new Date(Date.UTC(2016, 0, 1))] });
 Use the `Range` type provided by Sequelize to properly type your range:
 
 ```typescript
-import { Model, InferAttributes, Range } from '@sequelize/core';
+import { DataTypes, Model, InferAttributes, Range } from '@sequelize/core';
 
 class User extends Model<InferAttributes<User>> {
   declare myDateRange: Range<Date>;
 }
 
-User.init({
-  myDateRange: {
-    type: DataTypes.RANGE(DataTypes.DATE),
-    allowNull: false,
+User.init(
+  {
+    myDateRange: {
+      type: DataTypes.RANGE(DataTypes.DATE),
+      allowNull: false,
+    },
   },
-});
+  { sequelize },
+);
 ```
 
 ### Network Addresses
@@ -547,6 +552,5 @@ to request the addition of a new built-in DataType.
 [oracle-char]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-85E0A0DD-9E90-4AE1-9AD5-93C89FDCFC49
 [oracle-float]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-F579F4B8-EF13-4CAF-9B06-03B076861C41
 [oracle-decimal]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-9401BC04-81C4-4CD5-99E7-C5E25C83F608
-[oracle-sysdate]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-807F8FC5-D72D-4F4D-B66D-B0FE1A8FA7D2
 [oracle-lob]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-1A71C635-188E-4EC9-B821-1DBEC2B45451
 [oracle-integer]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-0BC16006-32F1-42B1-B45E-F27A494963FF

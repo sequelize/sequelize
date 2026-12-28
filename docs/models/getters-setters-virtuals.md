@@ -81,7 +81,8 @@ class User extends Model {
 
 :::caution Static Methods
 
-Static model methods do not interact with the instance of the model, and therefore will ignore any getters or setters defined for the model.
+`Model.update` builds an instance that only contains the new values, in order to validate them. This means that setters are called,
+but that they cannot access the other attributes of the updated rows. If you set the `validate` option to `false`, setters are not called.
 
 ```ts
 class User extends Model {
@@ -92,8 +93,7 @@ class User extends Model {
   }
 }
 
-// This will insert the value as-is, without calling the setter,
-// so it will not be converted to uppercase
+// This will call the setter, so the value will be converted to uppercase
 await User.update(
   {
     username: 'ephys',
@@ -172,7 +172,8 @@ This attribute type takes two arguments:
 - The list of attributes it depends on. This is used to automatically load the dependencies when the attribute included in the attribute list of a query.
 
 ```ts
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, Model } from '@sequelize/core';
+import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 
 class User extends Model {
   @Attribute(DataTypes.STRING)
