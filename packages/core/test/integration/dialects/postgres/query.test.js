@@ -681,7 +681,7 @@ if (dialect.startsWith('postgres')) {
 
     describe('Connection Invalidation', () => {
       if (process.env.DIALECT === 'postgres-native') {
-        // native driver doesn't support statement_timeout or query_timeout
+        // pg-native does not support statement_timeout
         return;
       }
 

@@ -70,6 +70,9 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
     removeColumn: {
       cascade: true,
     },
+    dropTable: {
+      concurrentDropConstraints: false,
+    },
     renameTable: {
       changeSchema: false,
       changeSchemaAndTable: false,

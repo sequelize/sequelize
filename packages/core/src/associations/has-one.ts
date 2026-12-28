@@ -475,7 +475,7 @@ export interface HasOneGetAssociationMixinOptions<T extends Model> extends FindO
  * The getAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare getRole: HasOneGetAssociationMixin<Role>;
  * }
@@ -511,7 +511,7 @@ export interface HasOneSetAssociationMixinOptions<T extends Model>
  * The setAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare setRole: HasOneSetAssociationMixin<Role, Role['id']>;
  * }
@@ -538,9 +538,9 @@ export interface HasOneCreateAssociationMixinOptions<T extends Model>
  * The createAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare createRole: HasOneCreateAssociationMixin<Role>;
+ *   declare createRole: HasOneCreateAssociationMixin<Role>;
  * }
  *
  * User.hasOne(Role);
