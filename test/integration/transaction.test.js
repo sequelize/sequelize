@@ -1151,7 +1151,6 @@ if (current.dialect.supports.transactions) {
                 try {
                   executionOrder.push('Attempting to commit T1');
                   await t1.commit();
-                  executionOrder.push('Done committing T1');
                 } catch {
                   executionOrder.push('Failed to commit T1'); // Shouldn't happen
                 }
@@ -1163,44 +1162,15 @@ if (current.dialect.supports.transactions) {
             expect(t1.finished).to.equal('commit');
             expect(t2.finished).to.equal('commit');
 
-            const expectedExecutionOrder = [
+            expect(executionOrder).to.deep.equal([
               'Begin attempt to update via T2',
               'Begin attempt to read via T1', // 100ms after
               'Done reading via T1', // right after
               'Attempting to commit T1', // 150ms after
-              'Done committing T1', // right after
-              'Done updating via T2', // right after
+              'Done updating via T2', // right after the database committed T1
               'Attempting to commit T2', // 30ms after
               'Done committing T2' // right after
-            ];
-
-            // The order things happen in the database must be the one shown above. However, sometimes it can happen that
-            // the calls in the JavaScript event loop that are communicating with the database do not match exactly this order.
-            // In particular, it is possible that the JS event loop logs `'Done updating via T2'` before logging `'Done committing T1'`,
-            // even though the database committed T1 first (and then rushed to complete the pending update query from T2).
-
-            const anotherAcceptableExecutionOrderFromJSPerspective = [
-              'Begin attempt to update via T2',
-              'Begin attempt to read via T1', // 100ms after
-              'Done reading via T1', // right after
-              'Attempting to commit T1', // 150ms after
-              'Done updating via T2', // right after
-              'Done committing T1', // right after
-              'Attempting to commit T2', // 30ms after
-              'Done committing T2' // right after
-            ];
-
-            const executionOrderOk = Support.isDeepEqualToOneOf(
-              executionOrder,
-              [
-                expectedExecutionOrder,
-                anotherAcceptableExecutionOrderFromJSPerspective
-              ]
-            );
-
-            if (!executionOrderOk) {
-              throw new Error(`Unexpected execution order: ${executionOrder.join(' > ')}`);
-            }
+            ]);
           };
 
           for (let i = 0; i < 3 * Support.getPoolMax(); i++) {
