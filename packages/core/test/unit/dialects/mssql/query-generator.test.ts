@@ -1,14 +1,10 @@
-'use strict';
-
-const Support = require('../../../support');
+import { DataTypes, Op, Sequelize } from '@sequelize/core';
+import { MsSqlDialect, MsSqlQueryGenerator as QueryGenerator } from '@sequelize/mssql';
+import { expect } from 'chai';
+import * as Support from '../../../support';
 
 const expectsql = Support.expectsql;
 const current = Support.sequelize;
-const { DataTypes, Op } = require('@sequelize/core');
-const { MsSqlDialect } = require('@sequelize/mssql');
-const { MsSqlQueryGenerator: QueryGenerator } = require('@sequelize/mssql');
-const { Sequelize } = require('@sequelize/core');
-const expect = require('chai').expect;
 
 if (current.dialect.name === 'mssql') {
   describe('[MSSQL Specific] QueryGenerator', () => {
@@ -133,7 +129,7 @@ if (current.dialect.name === 'mssql') {
 
     describe('useUnicodeStrings', () => {
       it('defaults to true', () => {
-        expect(current.dialect.useUnicodeStrings).to.equal(true);
+        expect(current.dialect).to.have.property('useUnicodeStrings', true);
       });
 
       it('can be disabled through the dialect options', () => {

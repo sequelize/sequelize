@@ -1,19 +1,14 @@
-'use strict';
-
-const each = require('lodash/each');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../../support');
+import { MySqlQueryGenerator } from '@sequelize/mysql';
+import { expect } from 'chai';
+import each from 'lodash/each';
+import * as Support from '../../../support';
+import { createSequelizeInstance } from '../../../support';
 
 const dialect = Support.getTestDialect();
-const { MySqlQueryGenerator } = require('@sequelize/mysql');
-const { createSequelizeInstance } = require('../../../support');
 
 if (dialect === 'mysql') {
   describe('[MYSQL Specific] QueryGenerator', () => {
-    const suites = {
+    const suites: Record<string, any[]> = {
       renameColumnQuery: [
         {
           arguments: ['myTable', 'full_name', { display_name: 'VARCHAR(511)' }],
@@ -143,7 +138,7 @@ if (dialect === 'mysql') {
 
             const queryGenerator = sequelize.queryGenerator;
 
-            const conditions = queryGenerator[suiteTitle](...test.arguments);
+            const conditions = (queryGenerator as any)[suiteTitle](...test.arguments);
             expect(conditions).to.deep.equal(test.expectation);
           });
         }

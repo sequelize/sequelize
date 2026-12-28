@@ -1,9 +1,7 @@
-'use strict';
-
-const { AbstractQuery, DataTypes } = require('@sequelize/core');
-const { sequelize } = require('../support');
-const { expect } = require('chai');
-const { match, stub } = require('sinon');
+import { AbstractQuery, DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import { match, stub } from 'sinon';
+import { sequelize } from '../support';
 
 describe('AbstractQuery', () => {
   describe('_groupJoinData', () => {
@@ -36,19 +34,19 @@ describe('AbstractQuery', () => {
         },
       });
 
-      Team.Player = Team.hasMany(Player, { foreignKey: 'teamId' });
-      Team.Agent = Team.hasMany(Agent, { foreignKey: 'teamId' });
+      const TeamPlayer = Team.hasMany(Player, { foreignKey: 'teamId' });
+      const TeamAgent = Team.hasMany(Agent, { foreignKey: 'teamId' });
 
       const includeOptions = {
         model: Team,
         includeMap: {
           players: {
             model: Player,
-            association: Team.Player,
+            association: TeamPlayer,
           },
           agents: {
             model: Agent,
-            association: Team.Agent,
+            association: TeamAgent,
           },
         },
       };
@@ -121,19 +119,19 @@ describe('AbstractQuery', () => {
         },
       });
 
-      Team.Player = Team.hasMany(Player, { foreignKey: 'teamId' });
-      Team.Agent = Team.hasMany(Agent, { foreignKey: 'teamId' });
+      const TeamPlayer = Team.hasMany(Player, { foreignKey: 'teamId' });
+      const TeamAgent = Team.hasMany(Agent, { foreignKey: 'teamId' });
 
       const includeOptions = {
         model: Team,
         includeMap: {
           players: {
             model: Player,
-            association: Team.Player,
+            association: TeamPlayer,
           },
           agents: {
             model: Agent,
-            association: Team.Agent,
+            association: TeamAgent,
           },
         },
       };
@@ -481,7 +479,8 @@ describe('AbstractQuery', () => {
 
   describe('handleSelectQuery', () => {
     it('restores minified aliases in raw results', () => {
-      const query = new AbstractQuery({}, sequelize, {
+      const query: any = new AbstractQuery({}, sequelize, {
+        plain: false,
         aliasesMapping: new Map([
           ['_0', 'tasks.id'],
           ['_1', 'tasks.title'],
@@ -496,7 +495,8 @@ describe('AbstractQuery', () => {
 
     it('restores magic property names without changing the row prototype', () => {
       const value = { injected: true };
-      const query = new AbstractQuery({}, sequelize, {
+      const query: any = new AbstractQuery({}, sequelize, {
+        plain: false,
         aliasesMapping: new Map([['_0', '__proto__']]),
         raw: true,
       });
@@ -505,7 +505,7 @@ describe('AbstractQuery', () => {
 
       expect(Object.getPrototypeOf(row)).to.equal(Object.prototype);
       expect(Object.hasOwn(row, '__proto__')).to.be.true;
-      expect(Object.getOwnPropertyDescriptor(row, '__proto__').value).to.equal(value);
+      expect(Object.getOwnPropertyDescriptor(row, '__proto__')?.value).to.equal(value);
     });
 
     it('restores minified aliases before grouping joined results', () => {
@@ -517,7 +517,8 @@ describe('AbstractQuery', () => {
       );
       const tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
       const include = { association: tasks, as: 'tasks', model: Task };
-      const query = new AbstractQuery({}, sequelize, {
+      const query: any = new AbstractQuery({}, sequelize, {
+        plain: false,
         aliasesMapping: new Map([
           ['_0', 'tasks.id'],
           ['_1', 'tasks.title'],
@@ -528,6 +529,7 @@ describe('AbstractQuery', () => {
         includeMap: { tasks: include },
         includeNames: ['tasks'],
         model: User,
+        raw: false,
       });
 
       const [user] = query.handleSelectQuery([{ id: 1, _0: 2, _1: 'task' }]);
@@ -612,7 +614,10 @@ describe('AbstractQuery', () => {
 
   describe('logWarnings', () => {
     it('logs the warnings the dialect reports, skipping rows it cannot iterate', async () => {
-      const query = new AbstractQuery({}, sequelize, {});
+      const query: any = new AbstractQuery({}, sequelize, {
+        plain: false,
+        raw: false,
+      });
       stub(query, 'run').resolves([[{ Message: 'first' }], undefined, {}, [{ Message: 'second' }]]);
       const logStub = stub(sequelize, 'log');
 
