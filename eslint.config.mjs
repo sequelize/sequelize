@@ -5,6 +5,8 @@ import chaiFriendly from 'eslint-plugin-chai-friendly';
 import jsdoc from 'eslint-plugin-jsdoc';
 import mocha from 'eslint-plugin-mocha';
 import globals from 'globals';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // These plugins (pulled in by @ephys/eslint-config) still use rule context APIs
 // that were removed in ESLint 10, so their rules are wrapped with @eslint/compat.
@@ -49,6 +51,24 @@ const ephysPreset = basePreset(import.meta.dirname).map(config => {
 
   return result;
 });
+
+const legacyJsTestsFile = 'packages/core/test/legacy-js-tests.json';
+const legacyJsTests = JSON.parse(
+  fs.readFileSync(path.join(import.meta.dirname, legacyJsTestsFile)),
+);
+const removedLegacyJsTests = legacyJsTests.filter(
+  file => !fs.existsSync(path.join(import.meta.dirname, file)),
+);
+if (removedLegacyJsTests.length > 0) {
+  const message = `These files no longer exist. Remove them from ${legacyJsTestsFile}:\n${removedLegacyJsTests.join('\n')}`;
+
+  // Not an error outside CI: it would stop linting in editors and pre-commit hooks while a file is being converted.
+  if (process.env.CI) {
+    throw new Error(message);
+  }
+
+  console.warn(message);
+}
 
 export default [
   {
@@ -331,6 +351,23 @@ export default [
     files: ['**/tsconfig.json'],
     rules: {
       'json/*': ['error', { allowComments: true }],
+    },
+  },
+  {
+    files: ['packages/**/*.test.js'],
+    ignores: legacyJsTests,
+    // prevents disabling the rule below with an eslint-disable comment
+    linterOptions: {
+      noInlineConfig: true,
+    },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Program',
+          message: `Write new tests in TypeScript. Only the legacy files listed in ${legacyJsTestsFile} may remain in JavaScript.`,
+        },
+      ],
     },
   },
   {
