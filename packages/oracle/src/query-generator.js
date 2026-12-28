@@ -700,6 +700,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             updateQuery.query,
             returnedValues.updateReturning,
             '; ',
+            options.conflictFields?.length
+              ? ' IF ( SQL%ROWCOUNT > 1 ) THEN RAISE TOO_MANY_ROWS; END IF; '
+              : '',
             ' IF ( SQL%ROWCOUNT = 0 ) THEN ',
             insertQuery.query,
             ' :isUpdate := 0; ',

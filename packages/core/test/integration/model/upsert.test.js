@@ -7,7 +7,7 @@ const {
   sequelize,
   useFakeTimers,
 } = require('../support');
-const { DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
+const { DatabaseError, DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
 
 const dialectName = sequelize.dialect.name;
 
@@ -1133,6 +1133,25 @@ describe('Model', () => {
             expect(newRow).to.not.eq(null);
             expect(newRow.permissions).to.eq('member');
           });
+
+          for (const returning of [true, false]) {
+            it(`rejects conflictFields that match several rows (returning: ${returning})`, async () => {
+              const { Memberships } = vars;
+              await Memberships.bulkCreate([
+                { user_id: 1, group_id: 1, permissions: 'member' },
+                { user_id: 1, group_id: 2, permissions: 'member' },
+              ]);
+
+              await expect(
+                Memberships.upsert(
+                  { user_id: 1, permissions: 'admin' },
+                  { conflictFields: ['user_id'], returning },
+                ),
+              ).to.be.rejectedWith(DatabaseError);
+
+              expect(await Memberships.count({ where: { permissions: 'member' } })).to.equal(2);
+            });
+          }
 
           it('should use conflictFields as upsertKeys', async () => {
             const { Memberships } = vars;
