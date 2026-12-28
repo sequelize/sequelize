@@ -1,4 +1,5 @@
-import { DataTypes } from '@sequelize/core';
+import type { WhereOptions } from '@sequelize/core';
+import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import { createSequelizeInstance, expectsql, sequelize } from '../../support';
 
@@ -135,6 +136,26 @@ describe('QueryGenerator#insertQuery', () => {
       });
     },
   );
+
+  describe('conflictWhere', () => {
+    const insert = (conflictWhere: WhereOptions) =>
+      queryGenerator.insertQuery('users', { id: 1 }, undefined, {
+        updateOnDuplicate: ['id'],
+        upsertKeys: ['id'],
+        conflictWhere,
+      }).query;
+
+    it('supports a where that only contains operators', () => {
+      expectsql(() => insert({ [Op.or]: [{ a: 1 }, { b: 2 }] }), {
+        default: new Error('missing dialect support for conflictWhere option'),
+        'postgres sqlite3': `INSERT INTO [users] ([id]) VALUES ($sequelize_1) ON CONFLICT ([id]) WHERE [a] = 1 OR [b] = 2 DO UPDATE SET [id]=EXCLUDED.[id];`,
+      });
+    });
+
+    it('ignores an empty where', () => {
+      expect(insert({})).not.to.include('WHERE');
+    });
+  });
 });
 
 describe('QueryGenerator#insertQuery with dates', () => {

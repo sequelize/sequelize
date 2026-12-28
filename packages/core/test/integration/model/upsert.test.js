@@ -7,7 +7,7 @@ const {
   sequelize,
   useFakeTimers,
 } = require('../support');
-const { DataTypes, Sequelize, sql } = require('@sequelize/core');
+const { DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
 
 const dialectName = sequelize.dialect.name;
 
@@ -1161,6 +1161,18 @@ describe('Model', () => {
             const rowCount = await User.count();
 
             expect(rowCount).to.eq(1);
+          });
+
+          it('supports a conflictWhere that only contains operators', async () => {
+            const { User } = vars;
+            const options = { conflictWhere: { [Op.and]: [{ isUnique: true }] } };
+
+            await User.upsert({ name: 'John', isUnique: true, bio: 'before' }, options);
+            await User.upsert({ name: 'John', isUnique: true, bio: 'after' }, options);
+            await User.upsert({ name: 'John', isUnique: false, bio: 'not unique' }, options);
+
+            const users = await User.findAll({ order: ['id'] });
+            expect(users.map(user => user.bio)).to.deep.eq(['after', 'not unique']);
           });
 
           it('allows both unique and non-unique users with the same name', async () => {
