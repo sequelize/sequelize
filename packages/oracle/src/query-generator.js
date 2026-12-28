@@ -18,6 +18,7 @@ import {
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { isPlainObject, pojo } from '@sequelize/utils';
 import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
@@ -647,6 +648,13 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const modelDefinition = model.modelDefinition;
     const rawAttributes = getObjectFromMap(modelDefinition.attributes);
     const updateQuery = this.updateQuery(tableName, updateValues, where, options, rawAttributes);
+    if (updateQuery.query && isWhereEmpty(where)) {
+      const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+      options.bind = insertQuery.bind;
+
+      return `BEGIN ${insertQuery.query} :isUpdate := 0; END;`;
+    }
+
     // This bind is passed so that the insert query starts appending to this same bind array
     options.bind = updateQuery.bind;
     const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
