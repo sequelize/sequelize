@@ -62,7 +62,8 @@ type UpdateOptions = ParameterOptions &
     limit?: number | Literal | null;
 
     /**
-     * Required to use `limit` in postgres and ibmi, as the rows are selected by primary key
+     * Used to select the rows by primary key if `limit` is used in postgres and ibmi.
+     * Defaults to the model registered for the table in that case.
      */
     model?: ModelStatic;
     omitNull?: boolean;

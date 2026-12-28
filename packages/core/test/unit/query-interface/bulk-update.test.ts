@@ -13,7 +13,16 @@ describe('QueryInterface#bulkUpdate', () => {
       { timestamps: false },
     );
 
-    return { User };
+    const Item = sequelize.define(
+      'Item',
+      {
+        name: { type: DataTypes.STRING, columnName: 'label' },
+        code: { type: DataTypes.STRING, columnName: 'name' },
+      },
+      { timestamps: false },
+    );
+
+    return { User, Item };
   });
 
   afterEach(() => {
@@ -74,6 +83,26 @@ describe('QueryInterface#bulkUpdate', () => {
         postgres:
           'UPDATE "Users" SET "firstName"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "firstName" = $sequelize_2 ORDER BY "id" LIMIT 1) AND ("firstName" = $sequelize_2)',
         ibmi: 'UPDATE "Users" SET "firstName"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "firstName" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY) AND ("firstName" = $sequelize_2)',
+      });
+    });
+
+    it('does not use the registered model to parse the where option if the limit option is used', async () => {
+      const { Item } = vars;
+      const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+
+      await sequelize.queryInterface.bulkUpdate(
+        Item.table,
+        { name: 'new' },
+        // this is the "name" column, not the "name" attribute
+        { name: 'old' },
+        // @ts-expect-error -- "limit" is not part of the typings of bulkUpdate
+        { limit: 1 },
+      );
+
+      expectsql(stub.firstCall.args[0], {
+        postgres:
+          'UPDATE "Items" SET "name"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Items" WHERE "name" = $sequelize_2 ORDER BY "id" LIMIT 1) AND ("name" = $sequelize_2)',
+        ibmi: 'UPDATE "Items" SET "name"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Items" WHERE "name" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY) AND ("name" = $sequelize_2)',
       });
     });
   }

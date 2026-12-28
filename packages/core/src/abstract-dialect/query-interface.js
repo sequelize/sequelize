@@ -678,14 +678,6 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       where = cloneDeep(where) ?? {};
     }
 
-    if (options.limit && !options.model && !this.sequelize.dialect.supports['LIMIT ON UPDATE']) {
-      // the primary key is needed to limit the updated rows
-      const quotedTable = this.queryGenerator.quoteTable(tableName);
-      options.model = this.sequelize.models.find(
-        model => this.queryGenerator.quoteTable(model) === quotedTable,
-      );
-    }
-
     const { bind, query } = this.queryGenerator.updateQuery(
       tableName,
       values,

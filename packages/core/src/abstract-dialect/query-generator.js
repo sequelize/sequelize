@@ -629,7 +629,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     if (options.limit && !this.dialect.supports['LIMIT ON UPDATE']) {
-      const modelDefinition = options.model?.modelDefinition;
+      // the registered model is only used to find the primary key, it must not impact how "where" is parsed
+      const quotedTable = this.quoteTable(tableName);
+      const model =
+        options.model ??
+        this.sequelize.models.find(candidate => this.quoteTable(candidate) === quotedTable);
+      const modelDefinition = model?.modelDefinition;
       if (!modelDefinition?.primaryKeysAttributeNames.size) {
         throw new Error(
           'Using LIMIT in updateQuery requires specifying a model with a primary key.',
@@ -643,7 +648,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
       whereFragment = joinSQLFragments([
         `WHERE ${pks.length > 1 ? `(${pkList})` : pkList} IN (`,
-        `SELECT ${pkList} FROM ${this.quoteTable(tableName)}`,
+        `SELECT ${pkList} FROM ${quotedTable}`,
         whereFragment,
         `ORDER BY ${pkList}`,
         this.#internals.addLimitAndOffset({
