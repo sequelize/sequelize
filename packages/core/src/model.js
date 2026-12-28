@@ -3023,10 +3023,10 @@ ${associationOwner._getAssociationDebugList()}`);
     const deletedAtDefaultValue = deletedAtAttribute.defaultValue ?? null;
 
     const deletedAtColumnName = deletedAtAttribute.columnName || deletedAtAttributeName;
-    const isDeletedConditions = [{ [deletedAtColumnName]: { [Op.ne]: deletedAtDefaultValue } }];
+    const isDeletedConditions = [{ [deletedAtAttributeName]: { [Op.ne]: deletedAtDefaultValue } }];
     if (deletedAtDefaultValue !== null) {
       // NULL != value is not true in SQL
-      isDeletedConditions.push({ [deletedAtColumnName]: null });
+      isDeletedConditions.push({ [deletedAtAttributeName]: null });
     }
 
     attrValueHash[deletedAtColumnName] = deletedAtDefaultValue;
