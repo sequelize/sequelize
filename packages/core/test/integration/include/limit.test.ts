@@ -1,17 +1,13 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Include'), () => {
   describe('LIMIT', () => {
     /*
      * shortcut for building simple {name: 'foo'} seed data
      */
-    function build(...args) {
+    function build(...args: any[]) {
       return args.map(arg => ({ name: arg }));
     }
 
@@ -423,7 +419,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 10,
       });
 
-      expect(result.map(post => post.name)).to.deep.equal(['alpha', 'bravo']);
+      expect(result.map((post: any) => post.name)).to.deep.equal(['alpha', 'bravo']);
     });
 
     it('supports 2 required many-to-many association', async function () {

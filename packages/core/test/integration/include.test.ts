@@ -1,18 +1,13 @@
-'use strict';
-
-const omit = require('lodash/omit');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('./support');
-const { and, DataTypes, or, Sequelize } = require('@sequelize/core');
+import { and, DataTypes, or, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import omit from 'lodash/omit';
+import promiseProps from 'p-props';
+import * as Support from './support';
 
 const dialect = Support.getTestDialect();
 const current = Support.sequelize;
-const { default: promiseProps } = require('p-props');
 
-function sortById(a, b) {
+function sortById(a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 }
 
@@ -910,7 +905,7 @@ Instead of specifying a Model, either:
     });
   });
 
-  const createUsersAndItems = async function () {
+  const createUsersAndItems = async function (this: any) {
     const User = this.sequelize.define('User', {});
     const Item = this.sequelize.define('Item', { test: DataTypes.STRING });
 

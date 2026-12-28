@@ -1,12 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Sequelize } = require('@sequelize/core');
-const assert = require('node:assert');
+import type { DataTypeClass } from '@sequelize/core';
+import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import assert from 'node:assert';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 
@@ -77,7 +74,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
           this.sequelize,
         );
         const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define('Group', { name: DataTypes.STRING });
+        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
@@ -193,7 +190,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
           this.sequelize,
         );
         const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define('Group', { name: DataTypes.STRING });
+        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
@@ -259,13 +256,13 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
 
       await this.sequelize.sync({ force: true });
       await expect(Task.create({ title: 'task', userXYZId: 5 })).to.be.rejectedWith(
-        Sequelize.ForeignKeyConstraintError,
+        ForeignKeyConstraintError,
       );
       const task = await Task.create({ title: 'task' });
 
       await expect(
         Task.update({ title: 'taskUpdate', userXYZId: 5 }, { where: { id: task.id } }),
-      ).to.be.rejectedWith(Sequelize.ForeignKeyConstraintError);
+      ).to.be.rejectedWith(ForeignKeyConstraintError);
     });
 
     it('supports passing the primary key instead of an object', async function () {
@@ -379,7 +376,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
           this.sequelize,
         );
         const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define('Group', { name: DataTypes.STRING });
+        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
@@ -640,9 +637,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
         const user = await User.create({ username: 'foo' });
         const task = await Task.create({ title: 'task' });
         await task.setUser(user);
-        await expect(user.destroy()).to.eventually.be.rejectedWith(
-          Sequelize.ForeignKeyConstraintError,
-        );
+        await expect(user.destroy()).to.eventually.be.rejectedWith(ForeignKeyConstraintError);
         const tasks = await Task.findAll();
         expect(tasks).to.have.length(1);
       });
@@ -666,7 +661,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
 
         await expect(
           user.sequelize.queryInterface.update(user, tableName, { id: 999 }, { id: user.id }),
-        ).to.eventually.be.rejectedWith(Sequelize.ForeignKeyConstraintError);
+        ).to.eventually.be.rejectedWith(ForeignKeyConstraintError);
 
         // Should fail due to FK restriction
         const tasks = await Task.findAll();
@@ -854,8 +849,8 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
   describe('association options', () => {
     it('can specify data type for auto-generated relational keys', async function () {
       const User = this.sequelize.define('UserXYZ', { username: DataTypes.STRING });
-      const dataTypes = [DataTypes.INTEGER, DataTypes.STRING];
-      const Tasks = {};
+      const dataTypes: any[] = [DataTypes.INTEGER, DataTypes.STRING];
+      const Tasks = new Map<DataTypeClass, any>();
 
       if (current.dialect.supports.dataTypes.BIGINT) {
         dataTypes.push(DataTypes.BIGINT);
@@ -863,8 +858,9 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
 
       for (const dataType of dataTypes) {
         const tableName = `TaskXYZ_${dataType.getDataTypeId()}`;
-        Tasks[dataType] = this.sequelize.define(tableName, { title: DataTypes.STRING });
-        Tasks[dataType].belongsTo(User, {
+        const Task = this.sequelize.define(tableName, { title: DataTypes.STRING });
+        Tasks.set(dataType, Task);
+        Task.belongsTo(User, {
           foreignKey: { name: 'userId', type: dataType },
           foreignKeyConstraints: false,
         });
@@ -872,7 +868,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
 
       await this.sequelize.sync({ force: true });
       for (const dataType of dataTypes) {
-        expect(Tasks[dataType].getAttributes().userId.type).to.be.an.instanceof(dataType);
+        expect(Tasks.get(dataType).getAttributes().userId.type).to.be.an.instanceof(dataType);
       }
     });
 

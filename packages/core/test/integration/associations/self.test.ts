@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Self'), () => {
   it('supports freezeTableName', async function () {
@@ -79,7 +75,7 @@ describe(Support.getTestDialectTeaser('Self'), () => {
     await mary.setParents([john]);
     await chris.addParent(john);
     const children = await john.getChilds();
-    expect(children.map(v => v.id)).to.have.members([mary.id, chris.id]);
+    expect(children.map((v: any) => v.id)).to.have.members([mary.id, chris.id]);
   });
 
   it('can handle n:m associations with pre-defined through table', async function () {
@@ -128,8 +124,8 @@ describe(Support.getTestDialectTeaser('Self'), () => {
     this.john = john;
 
     await mary.setParents([john], {
-      logging(sql) {
-        if (/INSERT/.test(sql)) {
+      logging(sql: string) {
+        if (sql.includes('INSERT')) {
           count++;
           expect(sql).to.have.string('preexisting_child');
           expect(sql).to.have.string('preexisting_parent');
@@ -138,8 +134,8 @@ describe(Support.getTestDialectTeaser('Self'), () => {
     });
 
     await this.mary.addParent(this.chris, {
-      logging(sql) {
-        if (/INSERT/.test(sql)) {
+      logging(sql: string) {
+        if (sql.includes('INSERT')) {
           count++;
           expect(sql).to.have.string('preexisting_child');
           expect(sql).to.have.string('preexisting_parent');
@@ -148,7 +144,7 @@ describe(Support.getTestDialectTeaser('Self'), () => {
     });
 
     const children = await this.john.getChildren({
-      logging(sql) {
+      logging(sql: string) {
         count++;
         const whereClause = sql.split('FROM')[1];
         // look only in the whereClause
@@ -158,6 +154,6 @@ describe(Support.getTestDialectTeaser('Self'), () => {
     });
 
     expect(count).to.equal(3);
-    expect(children.map(v => v.id)).to.have.members([this.mary.id]);
+    expect(children.map((v: any) => v.id)).to.have.members([this.mary.id]);
   });
 });

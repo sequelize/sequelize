@@ -1,20 +1,17 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Paranoid'), () => {
   beforeEach(async function () {
     const S = this.sequelize;
     const DT = DataTypes;
 
-    const A = (this.A = S.define('A', { name: DT.STRING }, { paranoid: true }));
-    const B = (this.B = S.define('B', { name: DT.STRING }, { paranoid: true }));
-    const C = (this.C = S.define('C', { name: DT.STRING }, { paranoid: true }));
-    const D = (this.D = S.define('D', { name: DT.STRING }, { paranoid: true }));
+    const A = S.define('A', { name: DT.STRING }, { paranoid: true });
+    const B = S.define('B', { name: DT.STRING }, { paranoid: true });
+    const C = S.define('C', { name: DT.STRING }, { paranoid: true });
+    const D = S.define('D', { name: DT.STRING }, { paranoid: true });
+    Object.assign(this, { A, B, C, D });
 
     A.belongsTo(B);
     A.belongsToMany(D, { through: 'a_d' });

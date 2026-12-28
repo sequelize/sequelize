@@ -1,18 +1,18 @@
-'use strict';
-
-const range = require('lodash/range');
-const { expect } = require('chai');
-const { DataTypes, Op, Sequelize } = require('@sequelize/core');
-const dayjs = require('dayjs');
-const sinon = require('sinon');
-const assert = require('node:assert');
-const {
+/* eslint-disable no-await-in-loop */
+import type { Model } from '@sequelize/core';
+import { DataTypes, ForeignKeyConstraintError, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import range from 'lodash/range';
+import assert from 'node:assert';
+import sinon from 'sinon';
+import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   createSingleTransactionalTestSequelizeInstance,
+  sequelize as current,
   destroySequelizeAfterTest,
-  sequelize: current,
-} = require('../support');
+} from '../support';
 
 describe('HasMany', () => {
   describe('Model.associations', () => {
@@ -519,7 +519,7 @@ describe('HasMany', () => {
       if (current.dialect.supports.transactions) {
         it('supports transactions', async function () {
           const sequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
-          const Article = sequelize.define('Article', { title: DataTypes.STRING });
+          const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
           const Label = sequelize.define('Label', { text: DataTypes.STRING });
 
           Article.hasMany(Label);
@@ -624,7 +624,7 @@ describe('HasMany', () => {
       if (current.dialect.supports.transactions) {
         it('supports transactions', async function () {
           const sequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
-          const Article = sequelize.define('Article', { title: DataTypes.STRING });
+          const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
           const Label = sequelize.define('Label', { text: DataTypes.STRING });
 
           Article.hasMany(Label);
@@ -715,7 +715,7 @@ describe('HasMany', () => {
       if (current.dialect.supports.transactions) {
         it('supports transactions', async function () {
           const sequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
-          const Article = sequelize.define('Article', { title: DataTypes.STRING });
+          const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
           const Label = sequelize.define('Label', { text: DataTypes.STRING });
           Article.hasMany(Label);
 
@@ -805,7 +805,7 @@ describe('HasMany', () => {
       destroySequelizeAfterTest(sequelize);
 
       const User = sequelize.define('User', { username: DataTypes.STRING });
-      const Task = sequelize.define('Task', { title: DataTypes.STRING });
+      const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
 
       Task.hasMany(User);
 
@@ -856,7 +856,7 @@ describe('HasMany', () => {
       if (current.dialect.supports.transactions) {
         it('supports transactions', async function () {
           const sequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
-          const Article = sequelize.define('Article', { title: DataTypes.STRING });
+          const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
           const Label = sequelize.define('Label', { text: DataTypes.STRING });
 
           Article.hasMany(Label);
@@ -1165,7 +1165,7 @@ describe('HasMany', () => {
           try {
             tasks = await user.destroy();
           } catch (error) {
-            if (!(error instanceof Sequelize.ForeignKeyConstraintError)) {
+            if (!(error instanceof ForeignKeyConstraintError)) {
               throw error;
             }
 
@@ -1206,7 +1206,7 @@ describe('HasMany', () => {
               { id: user.id },
             );
           } catch (error) {
-            if (!(error instanceof Sequelize.ForeignKeyConstraintError)) {
+            if (!(error instanceof ForeignKeyConstraintError)) {
               throw error;
             }
 
@@ -1261,8 +1261,7 @@ describe('HasMany', () => {
 
     it('can specify data type for auto-generated relational keys', async function () {
       const User = this.sequelize.define('UserXYZ', { username: DataTypes.STRING });
-      const dataTypes = [DataTypes.INTEGER, DataTypes.STRING];
-      const Tasks = {};
+      const dataTypes: any[] = [DataTypes.INTEGER, DataTypes.STRING];
 
       if (current.dialect.supports.dataTypes.BIGINT) {
         dataTypes.push(DataTypes.BIGINT);
@@ -1270,15 +1269,15 @@ describe('HasMany', () => {
 
       for (const dataType of dataTypes) {
         const tableName = `TaskXYZ_${dataType.getDataTypeId()}`;
-        Tasks[dataType] = this.sequelize.define(tableName, { title: DataTypes.STRING });
+        const Task = this.sequelize.define(tableName, { title: DataTypes.STRING });
 
-        User.hasMany(Tasks[dataType], {
+        User.hasMany(Task, {
           foreignKey: { name: 'userId', type: dataType },
           foreignKeyConstraints: false,
         });
 
-        await Tasks[dataType].sync({ force: true });
-        expect(Tasks[dataType].getAttributes().userId.type).to.be.an.instanceof(dataType);
+        await Task.sync({ force: true });
+        expect(Task.getAttributes().userId.type).to.be.an.instanceof(dataType);
       }
     });
 
@@ -1489,11 +1488,11 @@ describe('HasMany', () => {
 
     it('should create nested associations with symmetric getters/setters on FK', async function () {
       // Dummy getter/setter to test they are symmetric
-      function toCustomFormat(string) {
+      function toCustomFormat(string: string) {
         return string && `FORMAT-${string}`;
       }
 
-      function fromCustomFormat(string) {
+      function fromCustomFormat(string: string) {
         return string && string.slice(7);
       }
 
@@ -1501,10 +1500,10 @@ describe('HasMany', () => {
         id: {
           type: DataTypes.STRING,
           primaryKey: true,
-          get() {
+          get(this: Model) {
             return fromCustomFormat(this.getDataValue('id'));
           },
-          set(value) {
+          set(this: Model, value: any) {
             this.setDataValue('id', toCustomFormat(value));
           },
         },
@@ -1517,10 +1516,10 @@ describe('HasMany', () => {
         },
         parent: {
           type: DataTypes.STRING,
-          get() {
+          get(this: Model) {
             return fromCustomFormat(this.getDataValue('parent'));
           },
-          set(value) {
+          set(this: Model, value: any) {
             this.setDataValue('parent', toCustomFormat(value));
           },
         },

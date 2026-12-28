@@ -1,12 +1,8 @@
-'use strict';
-
-const upperFirst = require('lodash/upperFirst');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, sql } = require('@sequelize/core');
+/* eslint-disable no-await-in-loop */
+import { DataTypes, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import upperFirst from 'lodash/upperFirst';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Include'), () => {
   describe('findOne', () => {
@@ -275,37 +271,28 @@ describe(Support.getTestDialectTeaser('Include'), () => {
 
       const [a0, b] = await Promise.all([
         A.create({}),
-        (function (singles) {
-          let promise = Promise.resolve();
-          let previousInstance;
-          let b;
+        (async function (singles) {
+          let previousInstance: any;
+          let firstInstance: any;
 
           for (const model of singles) {
-            const values = {};
+            const values: any = {};
 
             if (model.name === 'g') {
               values.name = 'yolo';
             }
 
-            promise = (async () => {
-              await promise;
-              const instance = await model.create(values);
-              if (previousInstance) {
-                await previousInstance[`set${upperFirst(model.name)}`](instance);
-                previousInstance = instance;
+            const instance = await model.create(values);
+            if (previousInstance) {
+              await previousInstance[`set${upperFirst(model.name)}`](instance);
+            } else {
+              firstInstance = instance;
+            }
 
-                return;
-              }
-
-              previousInstance = b = instance;
-            })();
+            previousInstance = instance;
           }
 
-          promise = promise.then(() => {
-            return b;
-          });
-
-          return promise;
+          return firstInstance;
         })([B, C, D, E, F, G, H]),
       ]);
 

@@ -1,17 +1,23 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, IsolationLevel, Op, Sequelize, sql } = require('@sequelize/core');
-const assert = require('node:assert');
-const sinon = require('sinon');
+/* eslint-disable no-await-in-loop */
+import type { Sequelize } from '@sequelize/core';
+import {
+  AggregateError,
+  DataTypes,
+  ForeignKeyConstraintError,
+  IsolationLevel,
+  Op,
+  sql,
+  ValidationError,
+} from '@sequelize/core';
+import { expect } from 'chai';
+import assert from 'node:assert';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const dialect = Support.getTestDialect();
 
-function emptyRow(sequelize) {
+function emptyRow(sequelize: Sequelize) {
   const { supports } = sequelize.dialect;
 
   return supports['DEFAULT VALUES'] || supports['VALUES ()'] ? {} : { id: 1 };
@@ -50,7 +56,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const Article = sequelize.define('Article', { title: DataTypes.STRING });
+        const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
         const Label = sequelize.define('Label', { text: DataTypes.STRING });
 
         Article.belongsToMany(Label, { through: 'ArticleLabels' });
@@ -1347,7 +1353,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const Article = sequelize.define('Article', { title: DataTypes.STRING });
+        const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
         const Label = sequelize.define('Label', { text: DataTypes.STRING });
 
         Article.belongsToMany(Label, { through: 'ArticleLabels' });
@@ -1671,7 +1677,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         minifyAliases: true,
       });
 
-      expect(tasks.map(task => task.title)).to.deep.equal(['Die trying', 'Get rich']);
+      expect(tasks.map((task: any) => task.title)).to.deep.equal(['Die trying', 'Get rich']);
       expect(tasks[0].userTask.userId).to.equal(this.user.id);
     });
 
@@ -1982,7 +1988,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
           this.sequelize,
         );
         const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Task = sequelize.define('Task', { title: DataTypes.STRING });
+        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
 
         User.belongsToMany(Task, { through: 'UserTasks' });
         Task.belongsToMany(User, { through: 'UserTasks' });
@@ -2023,7 +2029,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       ]);
 
       const userGroups = await UserGroups.findAll();
-      userGroups.sort((a, b) => {
+      userGroups.sort((a: any, b: any) => {
         return a.userId < b.userId ? -1 : 1;
       });
       expect(userGroups[0].userId).to.equal(1);
@@ -2070,8 +2076,8 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       const user = user0;
       const tasks = await user.getTasks();
       expect(tasks).to.have.length(2);
-      expect(tasks.find(item => item.title === 'get started')).to.be.ok;
-      expect(tasks.find(item => item.title === 'get done')).to.be.ok;
+      expect(tasks.find((item: any) => item.title === 'get started')).to.be.ok;
+      expect(tasks.find((item: any) => item.title === 'get done')).to.be.ok;
     });
 
     if (current.dialect.supports.transactions) {
@@ -2080,7 +2086,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
           this.sequelize,
         );
         const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Task = sequelize.define('Task', { title: DataTypes.STRING });
+        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
 
         User.belongsToMany(Task, { through: 'UserTasks' });
         Task.belongsToMany(User, { through: 'UserTasks' });
@@ -2112,8 +2118,8 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Task = sequelize.define('Task', { title: DataTypes.STRING });
+        const User = sequelize.define<any>('User', { username: DataTypes.STRING });
+        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
 
         const UserTask = sequelize.define('UserTask', {
           status: DataTypes.STRING,
@@ -2246,12 +2252,12 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       const tasks = await user.getTasks();
       expect(tasks).to.have.length(2);
       expect(
-        tasks.some(item => {
+        tasks.some((item: any) => {
           return item.title === 'get started';
         }),
       ).to.be.ok;
       expect(
-        tasks.some(item => {
+        tasks.some((item: any) => {
           return item.title === 'get done';
         }),
       ).to.be.ok;
@@ -2331,24 +2337,24 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     it('runs on add', async function () {
       const error = await expect(
         this.project.addParticipant(this.employee, { through: { role: '' } }),
-      ).to.be.rejectedWith(Sequelize.AggregateError);
-      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      ).to.be.rejectedWith(AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(ValidationError);
       expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
 
     it('runs on set', async function () {
       const error = await expect(
         this.project.setParticipants([this.employee], { through: { role: '' } }),
-      ).to.be.rejectedWith(Sequelize.AggregateError);
-      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      ).to.be.rejectedWith(AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(ValidationError);
       expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
 
     it('runs on create', async function () {
       const error = await expect(
         this.project.createParticipant({ name: 'employee 2' }, { through: { role: '' } }),
-      ).to.be.rejectedWith(Sequelize.AggregateError);
-      expect(error.errors[0].errors).to.be.instanceOf(Sequelize.ValidationError);
+      ).to.be.rejectedWith(AggregateError);
+      expect(error.errors[0].errors).to.be.instanceOf(ValidationError);
       expect(error.errors[0].errors.get('role')[0].message).to.equal('too bad');
     });
   });
@@ -3279,8 +3285,8 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         await p1.setOwners([u2]);
 
         const [users, owners] = await Promise.all([p1.getUsers(), p1.getOwners()]);
-        expect(users.map(user => user.name)).to.deep.equal(['u1']);
-        expect(owners.map(owner => owner.name)).to.deep.equal(['u2']);
+        expect(users.map((user: any) => user.name)).to.deep.equal(['u1']);
+        expect(owners.map((owner: any) => owner.name)).to.deep.equal(['u2']);
       });
     });
   });
@@ -3354,9 +3360,9 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         await Promise.all([user1.setTasks([task1]), task2.setUsers([user2])]);
 
         await Promise.all([
-          expect(user1.destroy()).to.have.been.rejectedWith(Sequelize.ForeignKeyConstraintError), // Fails because of
+          expect(user1.destroy()).to.have.been.rejectedWith(ForeignKeyConstraintError), // Fails because of
           // RESTRICT constraint
-          expect(task2.destroy()).to.have.been.rejectedWith(Sequelize.ForeignKeyConstraintError),
+          expect(task2.destroy()).to.have.been.rejectedWith(ForeignKeyConstraintError),
         ]);
       });
 
@@ -3379,7 +3385,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         await Promise.all([user1.setTasks([task1]), task2.setUsers([user2])]);
 
         await Promise.all([
-          expect(user1.destroy()).to.have.been.rejectedWith(Sequelize.ForeignKeyConstraintError), // Fails because of
+          expect(user1.destroy()).to.have.been.rejectedWith(ForeignKeyConstraintError), // Fails because of
           // RESTRICT constraint
           task2.destroy(),
         ]);
