@@ -197,6 +197,43 @@ jobs:
       - name: Extract artifact
         run: tar -xf install-build-node-26.tar
       - run: yarn docs
+  docs-website:
+    name: Build documentation website
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sequelize
+          fetch-depth: 2
+          persist-credentials: false
+      # A problem in the website repository must not block changes that don't touch the documentation
+      - name: Check if the documentation changed
+        id: docs
+        run: |
+          if git -C sequelize diff --quiet HEAD^ HEAD -- docs; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.docs.outputs.changed == 'true'
+        with:
+          repository: sequelize/website
+          path: website
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.docs.outputs.changed == 'true'
+        with:
+          node-version: 24.x
+      - name: Build the website with this documentation
+        if: steps.docs.outputs.changed == 'true'
+        working-directory: website
+        run: |
+          mkdir .sequelize
+          mv ../sequelize .sequelize/v7
+          yarn install --immutable
+          yarn build
   test-typings:
     strategy:
       fail-fast: false
@@ -367,6 +404,7 @@ jobs:
         unit-test,
         test-win,
         docs,
+        docs-website,
         test-typings,
         test-sqlite3,
         test-postgres,

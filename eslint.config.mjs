@@ -354,6 +354,13 @@ export default [
     },
   },
   {
+    files: ['docs/**/_category_.json'],
+    rules: {
+      // Docusaurus requires this file name
+      'unicorn/filename-case': 'off',
+    },
+  },
+  {
     files: ['packages/**/*.test.js'],
     ignores: legacyJsTests,
     // prevents disabling the rule below with an eslint-disable comment
