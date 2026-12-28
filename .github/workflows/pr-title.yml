@@ -38,6 +38,7 @@ jobs:
             mariadb
             mssql
             mysql
+            node-sqlite
             oracle
             postgres
             snowflake

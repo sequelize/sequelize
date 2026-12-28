@@ -22,6 +22,7 @@
     "test-integration-postgres": "nx run-many -t test-integration-postgres",
     "test-integration-postgres-native": "nx run-many -t test-integration-postgres-native",
     "test-integration-sqlite3": "nx run-many -t test-integration-sqlite3",
+    "test-integration-node-sqlite": "nx run-many -t test-integration-node-sqlite",
     "test-integration-mssql": "nx run-many -t test-integration-mssql",
     "test-integration-db2": "nx run-many -t test-integration-db2",
     "test-integration-ibmi": "nx run-many -t test-integration-ibmi",
@@ -68,6 +69,7 @@
     "sscce-postgres": "cross-env DIALECT=postgres yarn sscce",
     "sscce-postgres-native": "cross-env DIALECT=postgres-native yarn sscce",
     "sscce-sqlite3": "cross-env DIALECT=sqlite3 yarn sscce",
+    "sscce-node-sqlite": "cross-env DIALECT=node-sqlite yarn sscce",
     "sscce-mssql": "cross-env DIALECT=mssql yarn sscce",
     "sscce-db2": "cross-env DIALECT=db2 yarn sscce",
     "sscce-oracle": "cross-env DIALECT=oracle yarn sscce"

@@ -6,3 +6,4 @@ export * from './query-generator.js';
 export * from './query-interface.js';
 export type * from './query-interface.types.js';
 export * from './query.js';
+export * from './sync-query.js';

@@ -4,6 +4,7 @@ import { IBMiDialect } from '@sequelize/db2-ibmi';
 import { MariaDbDialect } from '@sequelize/mariadb';
 import { MsSqlDialect } from '@sequelize/mssql';
 import { MySqlDialect } from '@sequelize/mysql';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { OracleDialect } from '@sequelize/oracle';
 import { PostgresDialect } from '@sequelize/postgres';
 import { SnowflakeDialect } from '@sequelize/snowflake';
@@ -109,7 +110,9 @@ export const CONFIG: DialectConfigs = {
   },
 
   sqlite3: {
-    dialect: SqliteDialect,
+    dialect: (env.DIALECT === 'node-sqlite'
+      ? NodeSqliteDialect
+      : SqliteDialect) as typeof SqliteDialect,
     storage: getSqliteDatabasePath('default.sqlite'),
   },
 
