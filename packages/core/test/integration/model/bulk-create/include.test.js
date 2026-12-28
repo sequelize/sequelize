@@ -593,6 +593,38 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(persistedUsers[1].tasks.length).to.equal(2);
       });
 
+      it('should bulkCreate data for BelongsToMany relations with custom sourceKey and targetKey', async function () {
+        const User = this.sequelize.define('User', {
+          username: { type: DataTypes.STRING, allowNull: false, unique: true },
+        });
+
+        const Task = this.sequelize.define('Task', {
+          title: { type: DataTypes.STRING, allowNull: false, unique: true },
+        });
+
+        User.belongsToMany(Task, {
+          through: 'user_task',
+          sourceKey: 'username',
+          targetKey: 'title',
+        });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.bulkCreate(
+          [
+            { username: 'John', tasks: [{ title: 'Get rich' }, { title: 'Die trying' }] },
+            { username: 'Jack', tasks: [{ title: 'Prepare sandwich' }] },
+          ],
+          { include: [Task] },
+        );
+
+        const john = await User.findOne({ where: { username: 'John' }, include: [Task] });
+        const jack = await User.findOne({ where: { username: 'Jack' }, include: [Task] });
+
+        expect(john.tasks.map(task => task.title)).to.have.members(['Get rich', 'Die trying']);
+        expect(jack.tasks.map(task => task.title)).to.deep.equal(['Prepare sandwich']);
+      });
+
       it('should bulkCreate data for polymorphic BelongsToMany relations', async function () {
         const Post = this.sequelize.define(
           'Post',

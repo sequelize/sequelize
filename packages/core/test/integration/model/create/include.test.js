@@ -395,6 +395,39 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(persistedUser.tasks.length).to.equal(2);
       });
 
+      it('should create data for BelongsToMany relations with custom sourceKey and targetKey', async function () {
+        const User = this.sequelize.define('User', {
+          username: { type: DataTypes.STRING, allowNull: false, unique: true },
+        });
+
+        const Task = this.sequelize.define('Task', {
+          title: { type: DataTypes.STRING, allowNull: false, unique: true },
+        });
+
+        User.belongsToMany(Task, {
+          through: 'user_task',
+          sourceKey: 'username',
+          targetKey: 'title',
+        });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.create(
+          { username: 'John', tasks: [{ title: 'Get rich' }, { title: 'Die trying' }] },
+          { include: [Task] },
+        );
+
+        const persistedUser = await User.findOne({
+          where: { username: 'John' },
+          include: [Task],
+        });
+
+        expect(persistedUser.tasks.map(task => task.title)).to.have.members([
+          'Get rich',
+          'Die trying',
+        ]);
+      });
+
       it('should create data for polymorphic BelongsToMany relations', async function () {
         const Post = this.sequelize.define(
           'Post',

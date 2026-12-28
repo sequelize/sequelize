@@ -2771,12 +2771,11 @@ ${associationOwner._getAssociationDebugList()}`);
                   const instance = associationInstanceIndexToInstanceMap[idx];
 
                   const values = {
-                    [include.association.foreignKey]: instance.get(
-                      instance.constructor.primaryKeyAttribute,
-                      { raw: true },
-                    ),
+                    [include.association.foreignKey]: instance.get(include.association.sourceKey, {
+                      raw: true,
+                    }),
                     [include.association.otherKey]: associationInstance.get(
-                      associationInstance.constructor.primaryKeyAttribute,
+                      include.association.targetKey,
                       { raw: true },
                     ),
                     // Include values defined in the association
@@ -4350,14 +4349,12 @@ Instead of specifying a Model, either:
                 if (include.association instanceof BelongsToManyAssociation) {
                   await instance.save(includeOptions);
                   const values0 = {
-                    [include.association.foreignKey]: this.get(
-                      this.constructor.primaryKeyAttribute,
-                      { raw: true },
-                    ),
-                    [include.association.otherKey]: instance.get(
-                      instance.constructor.primaryKeyAttribute,
-                      { raw: true },
-                    ),
+                    [include.association.foreignKey]: this.get(include.association.sourceKey, {
+                      raw: true,
+                    }),
+                    [include.association.otherKey]: instance.get(include.association.targetKey, {
+                      raw: true,
+                    }),
                     // Include values defined in the association
                     ...include.association.through.scope,
                   };
