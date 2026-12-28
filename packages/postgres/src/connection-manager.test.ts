@@ -155,6 +155,7 @@ describe('PostgresConnectionManager#initializeConnection', () => {
 
 describe('PostgresConnectionManager#connect with pg-native', () => {
   const nativeDescriptor = Object.getOwnPropertyDescriptor(pg, 'native')!;
+  const originalSslMode = process.env.PGSSLMODE;
 
   before(() => {
     Object.defineProperty(pg, 'native', {
@@ -163,8 +164,18 @@ describe('PostgresConnectionManager#connect with pg-native', () => {
     });
   });
 
+  beforeEach(() => {
+    delete process.env.PGSSLMODE;
+  });
+
   after(() => {
     Object.defineProperty(pg, 'native', nativeDescriptor);
+
+    if (originalSslMode === undefined) {
+      delete process.env.PGSSLMODE;
+    } else {
+      process.env.PGSSLMODE = originalSslMode;
+    }
   });
 
   async function connect(options: PostgresConnectionOptions) {
@@ -228,6 +239,16 @@ describe('PostgresConnectionManager#connect with pg-native', () => {
         sslrootcert: 'ca.crt',
       },
     });
+  });
+
+  it('accepts an ssl object without sslmode if PGSSLMODE is set', async () => {
+    process.env.PGSSLMODE = 'verify-full';
+
+    await connect({ ssl: { sslrootcert: 'ca.crt' } });
+    expect(await getConnectError({ ssl: { ca: 'ca' } })).to.equal(
+      'These options have no effect with pg-native: ssl.ca.',
+    );
+    expect(await getConnectError({ ssl: true })).to.include('ssl without sslmode');
   });
 
   it('accepts options that are turned off', async () => {

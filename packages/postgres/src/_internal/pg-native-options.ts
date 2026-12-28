@@ -33,7 +33,8 @@ export function assertPgNativeSupportsOptions(options: PostgresConnectionOptions
     withoutEffect.push('connectionTimeoutMillis below 1000');
   }
 
-  const isSslModeMissing = ssl === true || (isAnyObject(ssl) && !ssl.sslmode);
+  const isSslModeMissing =
+    ssl === true || (isAnyObject(ssl) && !ssl.sslmode && !process.env.PGSSLMODE);
 
   if (isSslModeMissing) {
     withoutEffect.push('ssl without sslmode');
