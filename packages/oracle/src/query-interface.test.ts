@@ -1,4 +1,4 @@
-import { DataTypes, Sequelize } from '@sequelize/core';
+import { DataTypes, Sequelize, col, literal } from '@sequelize/core';
 import { OracleDialect } from '@sequelize/oracle';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -49,5 +49,31 @@ describe('OracleQueryInterface#upsert', () => {
 
     expect(sql).to.match(/^BEGIN INSERT INTO "Users"/);
     expect(sql).not.to.contain('UPDATE');
+  });
+
+  it('throws if the "returning" option includes a column without an attribute', async () => {
+    const error = await User.upsert({ email: 'a' }, { returning: [literal('*')] }).catch(
+      (error_: unknown) => error_,
+    );
+
+    expect(error).to.be.instanceOf(Error);
+    expect((error as Error).message).to.contain('the "returning" option includes Literal');
+  });
+
+  it('returns the columns of the "returning" option once, in the order of their binds', async () => {
+    const Item = sequelize.define(
+      'Item',
+      { name: DataTypes.STRING, 1: DataTypes.STRING },
+      { timestamps: false },
+    );
+    const stub = sinon.stub(sequelize, 'queryRaw').resolves([{}, true] as any);
+    await Item.upsert({ id: 1, name: 'a' }, { returning: ['name', 'id', '1', col('name')] });
+
+    const [sql, options] = stub.firstCall.args as [string, any];
+    expect(sql).to.contain(
+      'RETURNING "1", "name", "id" INTO sequelize_returned_1,sequelize_returned_2,sequelize_returned_3;',
+    );
+    expect(sql).to.contain('RETURNING "1", "name", "id" INTO :6,:7,:8;');
+    expect(Object.keys(options.outBindAttributes)).to.deep.equal(['1', 'name', 'id']);
   });
 });

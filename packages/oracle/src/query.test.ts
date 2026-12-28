@@ -3,6 +3,8 @@ import {
   DatabaseError,
   DataTypes,
   ForeignKeyConstraintError,
+  literal,
+  QueryTypes,
   Sequelize,
   UniqueConstraintError,
   UnknownConstraintError,
@@ -149,5 +151,58 @@ describe('OracleQuery#run', () => {
       sql: 'ALTER TABLE "users" DROP CONSTRAINT "unknown"',
       cause: driverError,
     });
+  });
+});
+
+describe('OracleQuery#formatResults', () => {
+  it('sets the parsed values returned by an upsert on the instance', () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Article = sequelize.define(
+      'Article',
+      {
+        metadata: { type: DataTypes.JSON, columnName: 'meta_data' },
+        published: DataTypes.BOOLEAN,
+      },
+      { timestamps: false },
+    );
+    const instance = Article.build({});
+    const query = new OracleQuery({}, sequelize, {
+      model: Article,
+      instance,
+      type: QueryTypes.UPSERT,
+      outBindAttributes: { id: {}, meta_data: {}, published: {} },
+      plain: false,
+      raw: false,
+    });
+
+    query.sql = 'BEGIN … END;';
+
+    const result = query.formatResults({ outBinds: [5, Buffer.from('{"tags":["a"]}'), '1', 0] });
+
+    expect(result).to.deep.eq([instance, true]);
+    expect(instance.get()).to.deep.eq({ id: 5, metadata: { tags: ['a'] }, published: true });
+  });
+
+  it('sets the values returned by an upsert if all of them are null', () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Log = sequelize.define(
+      'Log',
+      { message: DataTypes.STRING },
+      { timestamps: false, noPrimaryKey: true },
+    );
+    const instance = Log.build({ message: literal('NULL') });
+    const query = new OracleQuery({}, sequelize, {
+      model: Log,
+      instance,
+      type: QueryTypes.UPSERT,
+      outBindAttributes: { message: {} },
+      plain: false,
+      raw: false,
+    });
+
+    query.sql = 'BEGIN … END;';
+
+    expect(query.formatResults({ outBinds: [null, 0] })).to.deep.eq([instance, true]);
+    expect(instance.get()).to.deep.eq({ message: null });
   });
 });
