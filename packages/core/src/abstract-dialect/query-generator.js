@@ -628,8 +628,35 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       return { query: '' };
     }
 
+    let whereFragment = this.whereQuery(where, whereOptions);
+    if (options.limit && !this.dialect.supports['LIMIT ON UPDATE']) {
+      const modelDefinition = options.model?.modelDefinition;
+      if (!modelDefinition?.primaryKeysAttributeNames.size) {
+        throw new Error(
+          'Using LIMIT in updateQuery requires specifying a model with a primary key.',
+        );
+      }
+
+      const pks = Array.from(modelDefinition.primaryKeysAttributeNames, attrName =>
+        this.quoteIdentifier(modelDefinition.getColumnName(attrName)),
+      );
+      const pkList = pks.join(', ');
+
+      whereFragment = joinSQLFragments([
+        `WHERE ${pks.length > 1 ? `(${pkList})` : pkList} IN (`,
+        `SELECT ${pkList} FROM ${this.quoteTable(tableName)}`,
+        whereFragment,
+        `ORDER BY ${pkList}`,
+        this.#internals.addLimitAndOffset({
+          limit: options.limit,
+          replacements: options.replacements,
+        }),
+        ')',
+      ]);
+    }
+
     const query =
-      `${tmpTable}UPDATE ${this.quoteTable(tableName)} SET ${values.join(',')}${outputFragment} ${this.whereQuery(where, whereOptions)}${suffix}`.trim();
+      `${tmpTable}UPDATE ${this.quoteTable(tableName)} SET ${values.join(',')}${outputFragment} ${whereFragment}${suffix}`.trim();
 
     // Used by Postgres upsertQuery and calls to here with options.exception set to true
     const result = { query };

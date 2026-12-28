@@ -1352,8 +1352,8 @@ export interface UpdateOptions<TAttributes = any>
   /**
    * How many rows to update
    *
-   * Only for mysql and mariadb,
-   * Implemented as TOP(n) for MSSQL; for sqlite it is supported only when rowid is present
+   * Implemented as TOP(n) for MSSQL; for sqlite it is supported only when rowid is present;
+   * for postgres it requires the model to have a primary key
    */
   limit?: number | Literal | Nullish;
 

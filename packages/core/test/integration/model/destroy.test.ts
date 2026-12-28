@@ -141,6 +141,21 @@ describe('destroy', () => {
       expect(users).to.have.length(1);
       expect(users[0].username).to.equal('foo');
     });
+
+    it('respects the limit option if paranoid is true', async () => {
+      const { ParanoidUser } = vars;
+
+      await ParanoidUser.bulkCreate([
+        { username: 'foo' },
+        { username: 'foo' },
+        { username: 'bar' },
+      ]);
+      const affectedRows = await ParanoidUser.destroy({ where: { username: 'foo' }, limit: 1 });
+
+      expect(affectedRows).to.equal(1);
+      expect(await ParanoidUser.count({ where: { username: 'foo' } })).to.equal(1);
+      expect(await ParanoidUser.count({ where: { username: 'bar' } })).to.equal(1);
+    });
   });
 
   context('test-specific models', () => {

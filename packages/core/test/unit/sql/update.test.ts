@@ -113,11 +113,13 @@ describe('QueryGenerator#updateQuery', () => {
         User.table,
         { username: 'new.username' },
         { username: 'username' },
-        { limit: 1 },
+        { limit: 1, model: User },
       ),
       {
         query: {
-          ibmi: 'UPDATE "Users" SET "username"=$sequelize_1 WHERE "username" = $sequelize_2',
+          postgres:
+            'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" LIMIT 1)',
+          ibmi: 'UPDATE "Users" SET "username"=$sequelize_1 WHERE "id" IN (SELECT "id" FROM "Users" WHERE "username" = $sequelize_2 ORDER BY "id" FETCH NEXT 1 ROWS ONLY)',
           mssql:
             'UPDATE TOP(1) [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2',
           mariadb:
@@ -130,7 +132,6 @@ describe('QueryGenerator#updateQuery', () => {
           snowflake:
             'UPDATE "Users" SET "username"=$sequelize_1 WHERE "username" = $sequelize_2 LIMIT 1',
           oracle: `UPDATE "Users" SET "username"=$sequelize_1 WHERE "username" = $sequelize_2 AND rownum <= 1`,
-          default: 'UPDATE [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2',
         },
         bind: {
           default: { sequelize_1: 'new.username', sequelize_2: 'username' },

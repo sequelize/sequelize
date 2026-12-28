@@ -60,6 +60,11 @@ type UpdateOptions = ParameterOptions &
     returning?: boolean | Array<string | Literal | Col>;
     hasTrigger?: boolean;
     limit?: number | Literal | null;
+
+    /**
+     * Required to use {@link limit} in postgres and ibmi, as the rows are selected by primary key
+     */
+    model?: ModelStatic;
     omitNull?: boolean;
   };
 
