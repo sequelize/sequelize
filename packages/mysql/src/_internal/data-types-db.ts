@@ -46,11 +46,6 @@ export function registerMySqlDbDataTypeParsers(dialect: MySqlDialect) {
     return value.string();
   });
 
-  // bigint
-  dialect.registerDataTypeParser(['LONGLONG'], (value: TypeCastField) => {
-    return value.string();
-  });
-
   dialect.registerDataTypeParser(['GEOMETRY'], (value: TypeCastField) => {
     let buffer = value.buffer();
     // Empty buffer, MySQL doesn't support POINT EMPTY

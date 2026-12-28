@@ -805,6 +805,39 @@ describe('DataTypes', () => {
         await testSimpleInOutRaw(vars.User, 'bigintAttr', 123n, expected);
       });
 
+      it('returns the same rows with and without bind parameters', async () => {
+        const { User } = vars;
+        await User.truncate();
+        await Promise.all(
+          [0n, -1n, 251n, 300n, 9_007_199_254_740_993n, -9_223_372_036_854_775_808n].map(
+            async bigintAttr => User.create({ bigintAttr }),
+          ),
+        );
+
+        const { queryGenerator } = User;
+        const table = queryGenerator.quoteTable(User);
+        const attr = queryGenerator.quoteIdentifier('bigintAttr');
+        const total = queryGenerator.quoteIdentifier('total');
+
+        await Promise.all(
+          [
+            `SELECT * FROM ${table} WHERE ${attr} <> $value ORDER BY ${attr}`,
+            `SELECT * FROM ${table} WHERE ${attr} = $value`,
+            `SELECT COUNT(*) AS ${total}, MAX(${attr}) AS ${attr} FROM ${table} WHERE ${attr} <> $value`,
+          ].map(async query => {
+            const withoutBind = await sequelize.query(query.replace('$value', '7'), {
+              type: QueryTypes.SELECT,
+            });
+            const withBind = await sequelize.query(query, {
+              type: QueryTypes.SELECT,
+              bind: { value: 7 },
+            });
+
+            expect(withBind).to.deep.eq(withoutBind);
+          }),
+        );
+      });
+
       if (dialect.supports.dataTypes.INTS.unsigned) {
         describe(`BIGINT.UNSIGNED`, () => {
           const vars2 = beforeAll2(async () => {
@@ -825,6 +858,12 @@ describe('DataTypes', () => {
             await User.sync({ force: true });
 
             return { User };
+          });
+
+          it('is deserialized as a string when DataType is not specified', async () => {
+            const expected = dialect.name === 'oracle' ? 123 : '123';
+
+            await testSimpleInOutRaw(vars2.User, 'intAttr', 123n, expected);
           });
 
           it('rejects out-of-range numbers', async () => {
@@ -2327,23 +2366,34 @@ export async function testSimpleInOutRaw<M extends Model, Key extends keyof Crea
   outVal: unknown,
   message?: string,
 ): Promise<void> {
+  const roundTrippedValue = await roundTripAttributeValueRaw(model, attributeName, inVal);
+  expect(roundTrippedValue).to.deep.eq(outVal, message);
+}
+
+export async function roundTripAttributeValueRaw<
+  M extends Model,
+  Key extends keyof CreationAttributes<M>,
+>(model: ModelStatic<M>, attributeName: Key, inVal: CreationAttributes<M>[Key]): Promise<unknown> {
   // @ts-expect-error -- we can't guarantee that this model doesn't expect more than one property, but it's just a test util.
   const createdUser = await model.create({ [attributeName]: inVal });
+  // @ts-expect-error -- it's not worth it to type .id for these internal tests.
+  const params = { id: createdUser.id };
 
   const quotedTableName = model.queryGenerator.quoteIdentifier(model.tableName);
   const quotedId = model.queryGenerator.quoteIdentifier('id');
-  const fetchedUser = await model.sequelize.query<any>(
-    `SELECT * FROM ${quotedTableName} WHERE ${quotedId} = :id`,
-    {
-      type: QueryTypes.SELECT,
-      replacements: {
-        // @ts-expect-error -- it's not worth it to type .id for these internal tests.
-        id: createdUser.id,
-      },
-    },
-  );
+  const selectSql = `SELECT * FROM ${quotedTableName} WHERE ${quotedId} =`;
+  const fetchedUsers = await model.sequelize.query<any>(`${selectSql} :id`, {
+    type: QueryTypes.SELECT,
+    replacements: params,
+  });
+  const usersFetchedWithBind = await model.sequelize.query<any>(`${selectSql} $id`, {
+    type: QueryTypes.SELECT,
+    bind: params,
+  });
 
-  expect(fetchedUser[0][attributeName]).to.deep.eq(outVal, message);
+  expect(usersFetchedWithBind).to.deep.eq(fetchedUsers);
+
+  return fetchedUsers[0][attributeName];
 }
 
 /*

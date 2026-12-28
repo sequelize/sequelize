@@ -14,6 +14,7 @@ import type {
 import { DataTypes, GeoJsonType, Model, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeEach2, getTestDialectTeaser, sequelize } from '../support';
+import { roundTripAttributeValueRaw } from './data-types.test';
 
 const dialect = sequelize.dialect;
 
@@ -58,6 +59,12 @@ describe(getTestDialectTeaser('DataTypes'), () => {
       await User.update({ geometry: point2 }, { where: { id: user1.id } });
       const user2 = await User.findOne({ rejectOnEmpty: true });
       expect(user2.geometry).to.deep.include(point2);
+    });
+
+    it('is deserialized as GeoJSON when DataType is not specified', async () => {
+      const point: GeoJsonPoint = { type: 'Point', coordinates: [39.807_222, -76.984_722] };
+      const geometry = await roundTripAttributeValueRaw(vars.User, 'geometry', point);
+      expect(geometry).to.deep.include(point);
     });
 
     it('works with crs field', async () => {
