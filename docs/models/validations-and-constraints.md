@@ -213,7 +213,7 @@ If you did not load every attribute of a model, and you have a model validator t
 it will still run but the attribute will be `undefined`. Make sure your model validator can handle this case
 (for instance, by stopping validation if the attribute is `undefined` and the `isNewRecord` property of the instance is `false`).
 
-The static `Model.update` method also runs model validators, on a new instance that only contains the values that are being updated.
+The static `Model.update` method also runs model validators, on a new instance that only contains the values that are being updated and the default values of the model.
 
 :::
 

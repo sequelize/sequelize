@@ -68,3 +68,6 @@ if (!database?.endsWith('_test')) {
 
 await sequelize.sync({ force: true });
 ```
+
+This only checks the database in the options of Sequelize. It does not cover models that use another database through their `schema` option (in MySQL and MariaDB, a schema is a database),
+nor `beforeConnect` hooks that change the database.

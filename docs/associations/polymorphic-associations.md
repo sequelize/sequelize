@@ -276,5 +276,6 @@ await Comment.destroy({
 
 The other association methods of Article and Video do use the scope. Note that adding an existing comment with `addComment`, `addComments` or `setComments`
 changes both its `targetId` and its `targetModel`, so a comment that belonged to a video is moved to the article.
+`setComments` replaces the comments of the article: comments that are not in the new list are deleted, because `targetId` is not nullable.
 
 :::

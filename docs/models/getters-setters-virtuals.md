@@ -81,7 +81,7 @@ class User extends Model {
 
 :::caution Static Methods
 
-`Model.update` builds an instance that only contains the new values, in order to validate them. This means that setters are called,
+`Model.update` builds an instance that only contains the new values and the default values of the model, in order to validate them. This means that setters are called,
 but that they cannot access the other attributes of the updated rows. If you set the `validate` option to `false`, setters are not called.
 
 ```ts

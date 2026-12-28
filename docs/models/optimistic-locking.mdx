@@ -12,7 +12,8 @@ Whenever you modify a model instance using its `save` or `update` method,
 Sequelize will make sure that the version count on the model instance is equal to the version count in the database.
 If the counts are different, an `OptimisticLockError` will be thrown.
 
-Static methods such as `Model.update` do not check nor increase the version count.
+Static methods such as `Model.update` do not check the version count, and `Model.update` does not increase it either.
+The exception is `Model.update` with the `individualHooks` option, which saves the instances one by one if a hook changed them in different ways.
 
 ## Enabling optimistic locking
 

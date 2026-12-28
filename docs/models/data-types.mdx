@@ -287,7 +287,7 @@ The blob datatype allows you to insert data both as strings and buffers. However
 
 Only [PostgreSQL](https://www.postgresql.org/docs/current/datatype-enum.html), [MariaDB](https://mariadb.com/kb/en/enum/) and [MySQL](https://dev.mysql.com/doc/refman/8.0/en/enum.html) have a native enum type.
 In the other dialects, `DataTypes.ENUM` uses a string type instead: `NVARCHAR(255)` in MSSQL, `TEXT` in SQLite,
-`VARCHAR(255)` in Snowflake, db2 & ibmi, and `VARCHAR2(512)` in Oracle.
+`VARCHAR(255)` in Snowflake, db2 & ibmi, and `VARCHAR2(512)` in Oracle. The length of 255 increases if one of the values is longer.
 
 :::
 
