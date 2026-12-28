@@ -1,17 +1,18 @@
-'use strict';
-
-const forEach = require('lodash/forEach');
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-
-const { DataTypes, Op, Sequelize } = require('@sequelize/core');
-
-const dayjs = require('dayjs');
-const { default: promiseProps } = require('p-props');
+import type { Model } from '@sequelize/core';
+import {
+  ConnectionError,
+  DataTypes,
+  EmptyResultError,
+  Op,
+  QueryError,
+  Sequelize,
+} from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import forEach from 'lodash/forEach';
+import promiseProps from 'p-props';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const dialect = current.dialect;
@@ -86,7 +87,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
     it('should throw on an attempt to fetch no attributes', async function () {
       await expect(this.User.findAll({ attributes: [] })).to.be.rejectedWith(
-        Sequelize.QueryError,
+        QueryError,
         /^Attempted a SELECT query.+without selecting any columns$/,
       );
     });
@@ -1428,7 +1429,7 @@ The following associations are defined on "Worker": "ToDos"`);
           data: 'bar',
           theDate: dayjs().toDate(),
         });
-        this.users = [user].concat(user2);
+        this.users = [user, user2];
       });
 
       it('finds all entries', async function () {
@@ -1501,7 +1502,7 @@ The following associations are defined on "Worker": "ToDos"`);
           {
             active: {
               type: DataTypes.VIRTUAL(DataTypes.BOOLEAN, ['createdAt']),
-              get() {
+              get(this: any) {
                 return this.get('createdAt') > Date.now() - 7 * 24 * 60 * 60 * 1000;
               },
             },
@@ -1537,7 +1538,7 @@ The following associations are defined on "Worker": "ToDos"`);
           },
           url: {
             type: DataTypes.VIRTUAL(DataTypes.STRING, ['path']),
-            get() {
+            get(this: Model) {
               return `https://my-cool-domain.com/${this.get('path')}`;
             },
           },
@@ -1778,6 +1779,7 @@ The following associations are defined on "Worker": "ToDos"`);
           username: DataTypes.STRING(100),
         },
         {
+          // @ts-expect-error -- this option is missing in the types
           rejectOnEmpty: true,
         },
       );
@@ -1790,7 +1792,7 @@ The following associations are defined on "Worker": "ToDos"`);
             username: 'some-username-that-is-not-used-anywhere',
           },
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.EmptyResultError);
+      ).to.eventually.be.rejectedWith(EmptyResultError);
     });
 
     it('throws custom error with initialized', async () => {
@@ -1800,7 +1802,8 @@ The following associations are defined on "Worker": "ToDos"`);
           username: DataTypes.STRING(100),
         },
         {
-          rejectOnEmpty: new Sequelize.ConnectionError('Some Error'), // using custom error instance
+          // @ts-expect-error -- this option is missing in the types
+          rejectOnEmpty: new ConnectionError(new Error('Some Error')), // using custom error instance
         },
       );
 
@@ -1812,7 +1815,7 @@ The following associations are defined on "Worker": "ToDos"`);
             username: 'some-username-that-is-not-used-anywhere-for-sure-this-time',
           },
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.ConnectionError);
+      ).to.eventually.be.rejectedWith(ConnectionError);
     });
 
     it('throws custom error with instance', async () => {
@@ -1822,7 +1825,8 @@ The following associations are defined on "Worker": "ToDos"`);
           username: DataTypes.STRING(100),
         },
         {
-          rejectOnEmpty: Sequelize.ConnectionError, // using custom error instance
+          // @ts-expect-error -- this option is missing in the types
+          rejectOnEmpty: ConnectionError, // using custom error instance
         },
       );
 
@@ -1834,7 +1838,7 @@ The following associations are defined on "Worker": "ToDos"`);
             username: 'some-username-that-is-not-used-anywhere-for-sure-this-time',
           },
         }),
-      ).to.eventually.be.rejectedWith(Sequelize.ConnectionError);
+      ).to.eventually.be.rejectedWith(ConnectionError);
     });
   });
 });

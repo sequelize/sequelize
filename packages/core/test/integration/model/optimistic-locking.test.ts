@@ -1,14 +1,10 @@
-'use strict';
-
-const Support = require('../support');
-const { DataTypes, OptimisticLockError } = require('@sequelize/core');
-const chai = require('chai');
-
-const expect = chai.expect;
+import { DataTypes, OptimisticLockError } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('optimistic locking', () => {
-    let Account;
+    let Account: any;
     beforeEach(async function () {
       Account = this.sequelize.define(
         'Account',
@@ -75,7 +71,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     });
 
     describe('when the version column name differs from the attribute name', () => {
-      let UnderscoredAccount;
+      let UnderscoredAccount: any;
       beforeEach(async function () {
         UnderscoredAccount = this.sequelize.define(
           'UnderscoredAccount',

@@ -1,11 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-const { DataTypes, Sequelize } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import type { Model } from '@sequelize/core';
+import { DataTypes, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
@@ -20,11 +17,11 @@ describe(Support.getTestDialectTeaser('Model'), () => {
               storage: DataTypes.STRING,
               field1: {
                 type: DataTypes.VIRTUAL,
-                set(val) {
+                set(this: Model, val: any) {
                   this.setDataValue('storage', val);
                   this.setDataValue('field1', val);
                 },
-                get() {
+                get(this: Model) {
                   return this.getDataValue('field1');
                 },
               },

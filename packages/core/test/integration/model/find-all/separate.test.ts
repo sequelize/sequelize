@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const current = Support.sequelize;
 
@@ -13,7 +9,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     describe('separate with limit', () => {
       it('should not throw syntax error (union)', async () => {
         // #9813 testcase
-        const Project = current.define('Project', { name: DataTypes.STRING });
+        const Project = current.define<any>('Project', { name: DataTypes.STRING });
         const LevelTwo = current.define('LevelTwo', { name: DataTypes.STRING });
         const LevelThree = current.define('LevelThree', { type: DataTypes.INTEGER });
 

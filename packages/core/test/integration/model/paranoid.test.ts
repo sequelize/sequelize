@@ -1,10 +1,6 @@
-'use strict';
-
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-const chai = require('chai');
-
-const expect = chai.expect;
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const { dialect } = current;
