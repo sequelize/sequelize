@@ -160,7 +160,7 @@ Instance Sequelize hooks can be registered in three ways:
    <DecoratorInfo />
 
    ```typescript
-   import { Sequelize, Model, Hook } from '@sequelize/core';
+   import { Model } from '@sequelize/core';
    import { BeforeFind } from '@sequelize/core/decorators-legacy';
 
    export class MyModel extends Model {
@@ -199,7 +199,7 @@ const myListener = (book, options) => {
   // ...
 };
 
-Book.hooks.addListener('afterCreate', 'yourHookIdentifier', myListener);
+Book.hooks.addListener('afterCreate', myListener, 'yourHookIdentifier');
 
 // Both of these will remove the hook:
 // success-next-line
@@ -213,7 +213,7 @@ Book.hooks.removeListener('afterCreate', 'yourHookIdentifier');
 Hooks added by decorators cannot be removed using the callback instance, but can still be removed if they are named:
 
 ```typescript
-import { Sequelize, Model, Hook } from '@sequelize/core';
+import { Model } from '@sequelize/core';
 import { BeforeFind } from '@sequelize/core/decorators-legacy';
 
 export class MyModel extends Model {
@@ -241,7 +241,7 @@ However, we do not recommend removing hooks added through decorators, as it may 
 Methods added by [Associations](../associations/basics.md) on your model do provide hooks specific to them, but they are built on top
 of regular model methods, which will trigger hooks.
 
-For instance, using the `add` / `set` mixin methods will trigger the `beforeUpdate` and `afterUpdate` hooks.
+For instance, using the `add` mixin method of a HasMany association will trigger the `beforeBulkUpdate` and `afterBulkUpdate` hooks of the target model.
 
 ## `individualHooks`
 
@@ -249,8 +249,8 @@ For instance, using the `add` / `set` mixin methods will trigger the `beforeUpda
 
 Using this option is discouraged for two reasons:
 
-- Unlike the "normal" hook, the data provided to events emitted by `individualHooks` cannot be modified. Only the "bulk" event's data can be modified.
-- This option is slow, as it will need to fetch the instances that need to be destroyed.
+- Changes that listeners make to the instances are not always saved. If a `beforeUpdate` listener changes an attribute that is not part of the `Model.update` call, and the new value is not the same for every instance, that change is lost.
+- This option is slow, as it will need to fetch the instances that need to be updated or destroyed.
 
 Use with care. If you need to react to database changes, consider using your database's triggers and notification system instead.
 
@@ -275,7 +275,7 @@ User.destroy({
 Only **Model methods** trigger hooks. This means there are a number of cases where Sequelize will interact with the database without triggering hooks.
 These include but are not limited to:
 
-- Instances being deleted by the database because of an `ON DELETE CASCADE` constraint, [except if the `hooks` option is true](#hooks-for-cascade-deletes).
+- Instances being deleted by the database because of an `ON DELETE CASCADE` constraint. See [Hooks for cascade deletes](#hooks-for-cascade-deletes).
 - Instances being updated by the database because of a `SET NULL` or `SET DEFAULT` constraint.
 - [Raw queries](../querying/raw-queries.mdx).
 - All QueryInterface methods.
@@ -286,34 +286,20 @@ If you need to react to these events, consider using your database's native and 
 
 As indicated in [Exceptions](#exceptions), Sequelize will not trigger hooks when instances are deleted by the database because of an `ON DELETE CASCADE` constraint.
 
-However, if you set the `hooks` option to `true` when defining your association, Sequelize will trigger the `beforeDestroy` and `afterDestroy` hooks for the deleted instances.
+Setting the `hooks` option to `true` when defining your association does not change this: that option only enables the `beforeAssociate` and `afterAssociate` hooks.
 
-:::caution
-
-Using this option is discouraged for the following reasons:
-
-- This option requires many extra queries. The `destroy` method normally executes a single query.
-  If this option is enabled, an extra `SELECT` query, as well as an extra `DELETE` query for each row returned by the select will be executed.
-- If you do not run this query in a transaction, and an error occurs, you may end up with some rows deleted and some not deleted.
-- This option only works when the _instance_ version of `destroy` is used. The static version will not trigger the hooks, even with `individualHooks`.
-- This option will not work in `paranoid` mode.
-- This option will not work if you only define the association on the model that owns the foreign key. You need to define the reverse association as well.
-
-This option is considered legacy. We highly recommend using your database's triggers and notification system if you need to be notified of database changes.
-
-:::
-
-Here is an example of how to use this option:
+If you need the `beforeDestroy` and `afterDestroy` hooks to be called for the associated instances, destroy them yourself before destroying their parent,
+using the [`individualHooks`](#individualhooks) option:
 
 ```ts
-import { Model } from '@sequelize/core';
-import { HasMany, BeforeDestroy } from '@sequelize/core/decorators-legacy';
+import { Model, Sequelize } from '@sequelize/core';
+import { BeforeDestroy, HasMany } from '@sequelize/core/decorators-legacy';
 
 class User extends Model {
-  // This "hooks" option will cause the "beforeDestroy" and "afterDestroy"
-  // highlight-next-line
-  @HasMany(() => Post, { hooks: true })
-  declare posts: Post[];
+  declare id: number;
+
+  @HasMany(() => Post, 'userId')
+  declare posts?: Post[];
 }
 
 class Post extends Model {
@@ -331,11 +317,17 @@ const sequelize = new Sequelize({
 await sequelize.sync({ force: true });
 
 const user = await User.create();
-const post = await Post.create({ userId: user.id });
+await Post.create({ userId: user.id });
 
-// this will log "Post has been destroyed"
-await user.destroy();
+await sequelize.transaction(async transaction => {
+  // this will log "Post has been destroyed"
+  // highlight-next-line
+  await Post.destroy({ where: { userId: user.id }, individualHooks: true, transaction });
+  await user.destroy({ transaction });
+});
 ```
+
+We highly recommend using your database's triggers and notification system instead if you need to be notified of database changes.
 
 ## Hooks and Transactions
 
@@ -372,8 +364,10 @@ await sequelize.transaction(async transaction => {
 });
 ```
 
-If we had not included the transaction option in our call to `User.update` in the preceding code,
-no change would have occurred, since our newly created user does not exist in the database until the pending transaction
-has been committed.
+By default, `User.update` would also use the transaction if we had not included the transaction option in the preceding code,
+because [managed transactions](../querying/transactions.md#managed-transactions-recommended) are passed automatically to the queries executed inside their callback.
+You must include the option if you use [unmanaged transactions](../querying/transactions.md#unmanaged-transactions)
+or if you [disabled this behavior](../querying/transactions.md#disabling-cls). Otherwise `User.update` cannot see the newly created user, and does not change it,
+since that user does not exist outside of the transaction until the transaction has been committed.
 
 [^find-all]: **findAll**: Note that some methods, such as `Model.findOne`, `Model.findAndCountAll` and association getters will also call `Model.findAll` internally. This will cause the `beforeFind` hook to be called for these methods too.
