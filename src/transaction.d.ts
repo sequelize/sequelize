@@ -96,11 +96,11 @@ export namespace Transaction {
  *
  * Usage:
  * ```js
- * t1 // is a transaction
+ * import { LOCK } from 'sequelize';
+ *
  * Model.findAll({
- *   where: ...,
  *   transaction: t1,
- *   lock: t1.LOCK...
+ *   lock: LOCK.UPDATE
  * });
  * ```
  *
