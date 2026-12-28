@@ -98,7 +98,6 @@ class Sequelize {
    *   omitNull: true,
    *
    *   // a flag for using a native library or not.
-   *   // in the case of 'pg' -- set this to true will allow SSL support
    *   // - default: false
    *   native: true,
    *
