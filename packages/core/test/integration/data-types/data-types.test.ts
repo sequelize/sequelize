@@ -1998,6 +1998,8 @@ describe('DataTypes', () => {
         declare dateArray: Array<string | Date> | null;
         declare stringArray: string[];
         declare arrayOfArrayOfStrings: string[][];
+        declare blobArray: Buffer[];
+        declare arrayOfArrayOfBlobs: Buffer[][];
       }
 
       User.init(
@@ -2009,6 +2011,8 @@ describe('DataTypes', () => {
           dateArray: DataTypes.ARRAY(DataTypes.DATE),
           stringArray: DataTypes.ARRAY(DataTypes.TEXT),
           arrayOfArrayOfStrings: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.TEXT)),
+          blobArray: DataTypes.ARRAY(DataTypes.BLOB),
+          arrayOfArrayOfBlobs: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.BLOB)),
         },
         { sequelize },
       );
@@ -2047,6 +2051,14 @@ describe('DataTypes', () => {
           ['c', 'd'],
         ],
       );
+    });
+
+    it('preserves bytes that are not valid text', async () => {
+      const blob = Buffer.from([0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff]);
+      const empty = Buffer.alloc(0);
+
+      await testSimpleInOut(vars.User, 'blobArray', [blob, empty], [blob, empty]);
+      await testSimpleInOut(vars.User, 'arrayOfArrayOfBlobs', [[blob], [empty]], [[blob], [empty]]);
     });
 
     it(`is deserialized as a parsed array when DataType is not specified`, async () => {

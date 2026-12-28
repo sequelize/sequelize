@@ -1884,8 +1884,8 @@ export class BLOB extends AbstractDataType<AcceptedBlob> {
     return this._getDialect().escapeBuffer(buf);
   }
 
-  getBindParamSql(value: AcceptedBlob, options: BindParamOptions) {
-    return options.bindParam(value);
+  toBindableValue(value: AcceptedBlob): unknown {
+    return value;
   }
 }
 
