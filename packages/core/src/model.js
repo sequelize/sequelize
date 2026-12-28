@@ -1757,6 +1757,20 @@ ${associationOwner._getAssociationDebugList()}`);
     // use a subquery to get the count
     if (options.group && options.countGroupedRows) {
       options.minifyAliases ??= this.sequelize.options.minifyAliases;
+      options.model = this;
+
+      // The attributes of the scope must not be added to the grouped query
+      const { attributes } = options;
+      this._injectScope(options);
+      options.attributes = attributes;
+      this._conformIncludes(options, this);
+
+      if (options.include) {
+        this._expandIncludeAll(options);
+        _validateIncludedElements(options);
+      }
+
+      options = this._paranoidClause(this, options);
 
       const query = removeTrailingSemicolon(
         this.queryGenerator.selectQuery(this.table, options, this),
@@ -1769,7 +1783,7 @@ ${associationOwner._getAssociationDebugList()}`);
         removeUndefined({ transaction: options.transaction, connection: options.connection }),
       );
 
-      const count = Number(result[0][0].count || result[0][0].COUNT);
+      const count = Number(result[0][0].count ?? result[0][0].COUNT);
 
       return count;
     }

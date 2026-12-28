@@ -362,9 +362,50 @@ describe('Model.count', () => {
 
       expect(filteredCount).to.equal(2);
     });
+
+    it('applies the scope and its includes when counting grouped rows', async function () {
+      this.User.addScope('defaultScope', { where: { age: { [Op.lt]: 30 } } }, { override: true });
+      this.User.addScope('withProject', {
+        include: [{ model: this.Project, required: true }],
+      });
+
+      const user = await this.User.create({ username: 'user1', age: 10 });
+      await this.User.bulkCreate([
+        { username: 'user2', age: 20 },
+        { username: 'user3', age: 30 },
+      ]);
+      await this.Project.create({ name: 'project1', userId: user.id });
+
+      const options = { attributes: ['age'], group: ['age'], countGroupedRows: true };
+
+      expect(await this.User.count(options)).to.equal(2);
+      expect(await this.User.withScope('withProject').count(options)).to.equal(1);
+      expect(await this.User.withoutScope().count(options)).to.equal(3);
+    });
   });
 
   context('test-specific models', () => {
+    it('ignores soft-deleted rows when counting grouped rows', async function () {
+      const User = this.sequelize.define('User', { age: DataTypes.INTEGER }, { paranoid: true });
+
+      await User.sync({ force: true });
+      await User.bulkCreate([{ age: 10 }, { age: 20 }, { age: 30 }]);
+      await User.destroy({ where: { age: 10 } });
+
+      const options = { attributes: ['age'], group: ['age'], countGroupedRows: true };
+
+      expect(await User.count(options)).to.equal(2);
+      expect(await User.count({ ...options, where: { age: { [Op.lt]: 30 } } })).to.equal(1);
+      expect(await User.count({ ...options, paranoid: false })).to.equal(3);
+
+      const { count, rows } = await User.findAndCountAll(options);
+      expect(count).to.equal(2);
+      expect(rows).to.have.lengthOf(2);
+
+      await User.destroy({ where: { age: [20, 30] } });
+      expect(await User.count(options)).to.equal(0);
+    });
+
     if (Support.sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
         const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
