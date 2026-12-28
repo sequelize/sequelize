@@ -46,6 +46,7 @@ import {
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
+  ensureSeparateKey,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
@@ -738,12 +739,16 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      if (options.attributes?.length) {
+        if (association instanceof BelongsToManyAssociation) {
+          include.restoreSource = ensureSeparateKey(
+            this,
+            options.attributes,
+            association.sourceKey,
+          );
+        } else if (!flattenDepth(options.attributes, 2).includes(association.sourceKey)) {
+          options.attributes.push(association.sourceKey);
+        }
       }
 
       if (
@@ -1610,7 +1615,7 @@ ${associationOwner._getAssociationDebugList()}`);
 
         const findOptions = {
           ...omit(options, nonCascadingOptions),
-          ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
+          ...omit(include, ['parent', 'association', 'as', 'originalAttributes', 'restoreSource']),
           // The scope of the included model has already been merged into the include options,
           // so the association must not apply the default scope of its target on top of it.
           scope: false,
@@ -1632,6 +1637,12 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }),
     );
+
+    for (const include of options.include) {
+      if (include.restoreSource) {
+        results.forEach(include.restoreSource);
+      }
+    }
 
     return original;
   }

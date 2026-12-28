@@ -768,10 +768,10 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
       ],
     });
 
-    expect(user.projects.map(p => p.id)).to.deep.equal([1]);
+    expect(user.projects.map((p: any) => p.id)).to.deep.equal([1]);
     const [project] = user.projects;
     expect(project.Membership.role).to.equal('member');
-    expect(project.users.map(u => [u.code, u.Membership.role])).to.deep.equal([
+    expect(project.users.map((u: any) => [u.code, u.Membership.role])).to.deep.equal([
       ['a', 'owner'],
       ['b', 'member'],
     ]);
@@ -782,7 +782,7 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
       const transaction = await this.sequelize.startUnmanagedTransaction();
       try {
         await this.Membership.destroy({ where: { projectKey: 1 }, transaction });
-        const find = async paranoid =>
+        const find = async (paranoid: boolean) =>
           this.User.findAll({
             transaction,
             include: [
@@ -798,8 +798,12 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
           });
         const active = await find(true);
         const all = await find(false);
-        expect(active.map(u => u.projects.map(p => p.id))).to.deep.equal([[2], [3], []]);
-        expect(all.map(u => u.projects.map(p => p.id))).to.deep.equal([[1], [1], []]);
+        expect(active.map((u: any) => u.projects.map((p: any) => p.id))).to.deep.equal([
+          [2],
+          [3],
+          [],
+        ]);
+        expect(all.map((u: any) => u.projects.map((p: any) => p.id))).to.deep.equal([[1], [1], []]);
       } finally {
         await transaction.rollback();
       }
@@ -816,7 +820,9 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
     });
 
     expect(logging).to.have.been.calledTwice;
-    expect(users.map(user => user.projects.map(p => [p.id, p.Membership.role]))).to.deep.equal([
+    expect(
+      users.map((user: any) => user.projects.map((p: any) => [p.id, p.Membership.role])),
+    ).to.deep.equal([
       [
         [1, 'owner'],
         [2, 'member'],
@@ -853,7 +859,9 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
 
     expect(logging).to.have.been.calledTwice;
     expect(
-      users.map(user => user.projects.map(p => ({ ...p.toJSON(), tasks: p.tasks.length }))),
+      users.map((user: any) =>
+        user.projects.map((p: any) => ({ ...p.toJSON(), tasks: p.tasks.length })),
+      ),
     ).to.deep.equal([
       [{ title: 'first', link: { role: 'owner' }, tasks: 2 }],
       [{ title: 'first', link: { role: 'member' }, tasks: 2 }],
@@ -876,7 +884,11 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
       order: ['code'],
     });
 
-    expect(users.map(user => user.projects.map(p => p.id))).to.deep.equal([[3], [], []]);
+    expect(users.map((user: any) => user.projects.map((p: any) => p.id))).to.deep.equal([
+      [3],
+      [],
+      [],
+    ]);
     expect(users[0].projects[0]).not.to.have.property('Membership');
   });
 
@@ -894,10 +906,150 @@ describe(Support.getTestDialectTeaser('separate belongsToMany'), () => {
       order: ['code'],
     });
 
-    expect(users.map(user => user.projects.map(p => [p.id, p.tasks.length]))).to.deep.equal([
-      [[1, 2]],
-      [[1, 2]],
-      [],
+    expect(
+      users.map((user: any) => user.projects.map((p: any) => [p.id, p.tasks.length])),
+    ).to.deep.equal([[[1, 2]], [[1, 2]], []]);
+  });
+});
+
+describe(Support.getTestDialectTeaser('belongsToMany source keys'), () => {
+  it('uses the referenced column and custom join conditions before paging', async function () {
+    const User = this.sequelize.define('User', {});
+    const Project = this.sequelize.define('Project', {});
+    const Owner = this.sequelize.define('Owner', {
+      code: { type: DataTypes.STRING, unique: true, columnName: 'owner_code' },
+    });
+    const projects = User.belongsToMany(Project, { through: 'Membership' });
+    const owner = Project.belongsTo(Owner, { as: 'owner', targetKey: 'code', foreignKey: 'code' });
+    await this.sequelize.sync({ force: true });
+    const user = await User.create({});
+    await Owner.bulkCreate([
+      { id: 1, code: 'a' },
+      { id: 2, code: 'b' },
+    ]);
+    await user.addProjects(
+      await Project.bulkCreate([
+        { id: 1, code: 'a' },
+        { id: 2, code: 'b' },
+      ]),
+    );
+
+    const page = async (on?: any) => {
+      const row = await User.findOne({
+        include: [
+          {
+            association: projects,
+            limit: 1,
+            order: ['id'],
+            include: [{ association: owner, required: true, on }],
+          },
+        ],
+      });
+
+      return row.projects.map((project: any) => project.id);
+    };
+
+    expect(await page()).to.deep.equal([1]);
+    expect(await page({ code: sql.col('Project.code'), id: 2 })).to.deep.equal([2]);
+  });
+
+  it('groups by the real foreign key even if excluded or aliased', async function () {
+    const User = this.sequelize.define('User', {});
+    const Project = this.sequelize.define('Project', {});
+    const Link = this.sequelize.define('Link', {
+      id: { type: DataTypes.INTEGER, primaryKey: true },
+      other: DataTypes.INTEGER,
+    });
+    const projects = User.belongsToMany(Project, {
+      through: Link,
+      foreignKey: { name: 'userId', columnName: 'user_id' },
+      otherKey: 'projectId',
+    });
+    await this.sequelize.sync({ force: true });
+    const users = await User.bulkCreate([{ id: 1 }, { id: 2 }]);
+    await Project.bulkCreate([{ id: 1 }, { id: 2 }]);
+    await Link.bulkCreate([
+      { id: 11, userId: 1, projectId: 1, other: 2 },
+      { id: 12, userId: 2, projectId: 2, other: 1 },
+    ]);
+
+    const map = await projects.get(users, { joinTableAttributes: { exclude: ['userId'] } });
+    expect(map.get(1)[0].id).to.equal(1);
+    expect(map.get(1)[0].Link.toJSON()).not.to.have.property('userId');
+    const rows = await User.findAll({
+      order: ['id'],
+      include: [
+        { association: projects, limit: 1, through: { attributes: [['other', 'userId']] } },
+      ],
+    });
+    expect(
+      rows.map((row: any) => row.projects.map((p: any) => [p.id, p.Link.toJSON()])),
+    ).to.deep.equal([[[1, { userId: 2 }]], [[2, { userId: 1 }]]]);
+  });
+
+  it('keeps the real source key when projections rename or replace it', async function () {
+    const User = this.sequelize.define('User', {
+      code: { type: DataTypes.STRING, unique: true },
+      other: DataTypes.STRING,
+    });
+    const Project = this.sequelize.define('Project', {});
+    const projects = User.belongsToMany(Project, { through: 'Link', sourceKey: 'code' });
+    await this.sequelize.sync({ force: true });
+    const [a, b] = await User.bulkCreate([
+      { code: 'a', other: 'b' },
+      { code: 'b', other: 'a' },
+    ]);
+    await a.addProject(await Project.create({ id: 1 }));
+    await b.addProject(await Project.create({ id: 2 }));
+    const rows = await User.findAll({
+      attributes: ['id', ['other', 'code'], ['code', 'original']],
+      include: [{ association: projects, separate: true }],
+      order: ['id'],
+    });
+
+    expect(rows.map((u: any) => [u.code, u.get('original'), u.projects[0].id])).to.deep.equal([
+      ['b', 'a', 1],
+      ['a', 'b', 2],
     ]);
   });
+
+  it('preserves the association name for single-source getters', async function () {
+    const User = this.sequelize.define('User', {});
+    const Project = this.sequelize.define('Project', {});
+    const projects = User.belongsToMany(Project, { through: 'Link' });
+    await this.sequelize.sync({ force: true });
+    const user = await User.create({});
+    await user.addProject(await Project.create({}));
+    const [project] = await user.getProjects({ through: { as: 'custom' } });
+    expect(project.toJSON()).to.have.property(projects.fromTargetToThroughOne.as);
+  });
+
+  it('populates every equivalent date key without duplicating its targets', async function () {
+    const User = this.sequelize.define('User', { id: { type: DataTypes.DATE, primaryKey: true } });
+    const Project = this.sequelize.define('Project', {});
+    const projects = User.belongsToMany(Project, { through: 'Membership' });
+    await this.sequelize.sync({ force: true });
+    const user = await User.create({ id: new Date(123_456_000) });
+    await user.addProject(await Project.create({ id: 1 }));
+    const copy = await User.findOne();
+    const map = await projects.get([user, copy, user], { limit: 2 });
+    expect(map.get(user.id).map((p: any) => p.id)).to.deep.equal([1]);
+    expect(map.get(copy.id).map((p: any) => p.id)).to.deep.equal([1]);
+  });
+
+  if (current.dialect.supports.dataTypes.BIGINT) {
+    it('matches bigint input with the database representation', async function () {
+      const User = this.sequelize.define('User', {
+        id: { type: DataTypes.BIGINT, primaryKey: true },
+      });
+      const Project = this.sequelize.define('Project', {});
+      const projects = User.belongsToMany(Project, { through: 'Membership' });
+      await this.sequelize.sync({ force: true });
+      const user = await User.create({ id: '1' });
+      await user.addProject(await Project.create({ id: 1 }));
+      const map = await projects.get([User.build({ id: 1n }), user]);
+      expect(map.get(1n).map((p: any) => p.id)).to.deep.equal([1]);
+      expect(map.get(user.id).map((p: any) => p.id)).to.deep.equal([1]);
+    });
+  }
 });

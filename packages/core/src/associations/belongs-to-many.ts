@@ -5,6 +5,7 @@ import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.j
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
 import { fn } from '../expression-builders/fn.js';
+import { ensureSeparateKey } from '../model-internals.js';
 import type {
   AttributeNames,
   Attributes,
@@ -21,6 +22,7 @@ import type {
   ModelAttributes,
   ModelOptions,
   ModelStatic,
+  Projectable,
   Transactionable,
   UpdateOptions,
 } from '../model.js';
@@ -52,6 +54,19 @@ import {
   normalizeForeignKeyOptions,
   normalizeInverseAssociation,
 } from './helpers.js';
+
+function groupingKey(value: unknown): unknown {
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+
+  if (Buffer.isBuffer(value)) {
+    return value.toString('hex');
+  }
+
+  // The same BIGINT can be a number, a bigint or a string.
+  return typeof value === 'bigint' || typeof value === 'number' ? String(value) : value;
+}
 
 function addInclude(findOptions: FindOptions, include: Includeable) {
   if (Array.isArray(findOptions.include)) {
@@ -528,9 +543,18 @@ Add your own primary key to the through model, on different attributes than the 
     const through = this.through;
     const many = Array.isArray(instance);
     const result = new Map<any, TargetModel[]>();
+    const groups = new Map<unknown, TargetModel[]>();
+    const values = [];
     if (many) {
       for (const source of instance) {
-        result.set(source.get(this.sourceKey, { raw: true }), []);
+        const value = source.get(this.sourceKey, { raw: true });
+        const key = groupingKey(value);
+        if (!groups.has(key)) {
+          groups.set(key, []);
+          values.push(value);
+        }
+
+        result.set(value, groups.get(key)!);
       }
 
       if (result.size === 0 || options?.limit === 0) {
@@ -547,34 +571,34 @@ Add your own primary key to the through model, on different attributes than the 
     };
 
     const throughAs = options?.through?.as ?? through.model.name;
-    const values = [...result.keys()];
     const grouped = many && (findOptions.limit != null || findOptions.offset);
     const throughWhere = grouped
       ? {}
       : { [this.foreignKey]: many ? values : instance.get(this.sourceKey) };
     Object.assign(throughWhere, through.scope);
 
-    let attributes = options?.joinTableAttributes;
+    const projection: Projectable = removeUndefined({ attributes: options?.joinTableAttributes });
+    let restoreLink;
+    let hideLink = false;
     if (many) {
       // Deduplicate nested joins by the link, as a target can belong to several sources.
       findOptions.throughKey = [...through.model.modelDefinition.primaryKeysAttributeNames].map(
         key => `${throughAs}.${key}`,
       );
 
-      if (
-        Array.isArray(attributes) &&
-        !attributes.some(
-          attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === this.foreignKey,
-        )
-      ) {
-        attributes = [...attributes, this.foreignKey];
+      through.model._expandAttributes(projection);
+      if (Array.isArray(projection.attributes)) {
+        const attributes = [...projection.attributes];
+        hideLink = attributes.length === 0;
+        restoreLink = ensureSeparateKey(through.model, attributes, this.foreignKey, true);
+        projection.attributes = attributes;
       }
     }
 
     const throughInclude = removeUndefined({
       association: this.fromTargetToThroughOne,
-      as: many ? throughAs : options?.through?.as,
-      attributes,
+      as: many ? throughAs : undefined,
+      attributes: projection.attributes,
       required: true,
       paranoid: options?.through?.paranoid ?? true,
       where: options?.through?.where
@@ -622,9 +646,13 @@ Add your own primary key to the through model, on different attributes than the 
     for (const target of targets) {
       const link = target.get(throughAs, { raw: true }) as ThroughModel;
       const key = link.get(this.foreignKey, { raw: true });
-      // Buffers and dates are materialized separately in the two queries.
-      const sourceKey = result.has(key) ? key : values.find(value => isDeepStrictEqual(value, key));
-      result.get(sourceKey)!.push(target);
+      groups.get(groupingKey(key))!.push(target);
+      if (hideLink) {
+        delete target.dataValues[throughAs];
+        Reflect.deleteProperty(target, throughAs);
+      } else {
+        restoreLink?.(link);
+      }
     }
 
     return result;
@@ -1256,7 +1284,7 @@ export interface BelongsToManyGetAssociationsMixinOptions<T extends Model> exten
   schemaDelimiter?: string;
 
   through?: {
-    /** Alias of the join model in the result. */
+    /** Alias of the join model when fetching multiple sources. */
     as?: string;
     where?: WhereOptions;
     paranoid?: boolean;

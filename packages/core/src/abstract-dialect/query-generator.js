@@ -1326,7 +1326,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               }
 
               let alias = `subquery_order_${i}`;
-              if (typeof order === 'string') {
+              if (through?.association && typeof order === 'string') {
                 order =
                   this._getAliasForFieldFromQueryOptions(order, options)?.[0] ??
                   model.modelDefinition.getColumnNameLoose(order);
@@ -2579,7 +2579,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ? topAssociation.identifierField
         : topAssociation.sourceKeyField || topParent.model.primaryKeyField;
       const targetField = isBelongsTo
-        ? topAssociation.sourceKeyField || topInclude.model.primaryKeyField
+        ? topAssociation.targetKeyField
         : topAssociation.identifierField;
 
       const minifiedTopIncludeAs =
@@ -2596,7 +2596,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           include: _validateIncludedElements(topInclude).include,
           model: topInclude.model,
           where: {
-            [Op.and]: [topInclude.where, new Literal(join)],
+            [topInclude.or ? Op.or : Op.and]: [
+              topInclude.where,
+              topInclude.on ?? new Literal(join),
+            ],
           },
           tableAs: minifiedTopIncludeAs,
           includeIgnoreAttributes: false,

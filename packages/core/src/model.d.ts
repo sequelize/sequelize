@@ -3013,6 +3013,11 @@ export abstract class Model<
   /**
    * @private
    */
+  static _expandAttributes(options: Projectable): void;
+
+  /**
+   * @private
+   */
   static _injectDependentVirtualAttributes(attributes: string[]): string[];
 
   /**
