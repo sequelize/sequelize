@@ -20,6 +20,7 @@ import * as DataTypes from '../data-types.js';
 import { ParameterStyle } from '../enums.js';
 import * as sequelizeError from '../errors/index.js';
 import { and } from '../expression-builders/and-or.js';
+import { AssociationPath } from '../expression-builders/association-path.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
@@ -1153,7 +1154,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       quotedAs: null,
       model,
     };
+    const orderAliases = pagination === 'joined' && options.order ? new Map() : undefined;
     const topLevelInfo = {
+      orderAliases,
       names: mainTable,
       options,
       subQuery,
@@ -1224,7 +1227,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
-    attributes.main = this.escapeAttributes(attributes.main, options, mainTable.as);
+    attributes.main = this.escapeAttributes(attributes.main, options, mainTable.as, orderAliases);
     attributes.main = attributes.main || (options.include ? [`${mainTable.quotedAs}.*`] : ['*']);
 
     // If subquery, we add the mainAttributes to the subQuery and set the mainAttributes to select * from subquery
@@ -1486,7 +1489,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Add ORDER to sub or main query
     if (options.order) {
-      const orders = this.getQueryOrders(options, model, subQuery);
+      const orders = this.getQueryOrders(options, model, subQuery, { orderAliases });
       if (orders.mainQueryOrder.length > 0) {
         mainQueryItems.push(` ORDER BY ${orders.mainQueryOrder.join(', ')}`);
       } else if (!subQuery && (options.limit != null || options.offset)) {
@@ -1558,22 +1561,23 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         );
         // Window functions cannot refer to aliases in the SELECT list.
         const order = options.order
-          ? this.getQueryOrders(
-              { ...options, model, attributes: undefined, mainAlias: mainTable.as },
-              model,
-              false,
-            ).mainQueryOrder
+          ? this.getQueryOrders({ ...options, model, mainAlias: mainTable.as }, model, false, {
+              orderAliases,
+              isPage: true,
+            }).mainQueryOrder
           : [];
         const pageJoin = this.#internals.getParentPageJoin(
           keys,
           mainTable.quotedName + mainJoinQueries.join(''),
-          options.where,
+          topLevelInfo.hasRightJoin
+            ? joinWithLogicalOperator([options.where, `${keys[0]} IS NOT NULL`], Op.and)
+            : options.where,
           order,
           limitOrder,
           [mainTable.as, ...options.include.map(include => include.as)],
         );
 
-        mainQueryItems.splice(1, 0, pageJoin);
+        mainQueryItems.splice(topLevelInfo.hasRightJoin ? 2 : 1, 0, pageJoin);
       } else if (subQuery) {
         subQueryItems.push(limitOrder);
       } else {
@@ -1632,7 +1636,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     );
   }
 
-  escapeAttributes(attributes, options, mainTableAs) {
+  escapeAttributes(attributes, options, mainTableAs, orderAliases) {
     const quotedMainTableAs =
       mainTableAs && this.quoteIdentifier(mainTableAs, mainTableAs.startsWith('%'));
 
@@ -1662,6 +1666,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           }
 
           const alias = options.minifiedAliases?.addColumn(mainTableAs, attr[1]) ?? attr[1];
+
+          orderAliases?.set(attr[1], {
+            source: addTable ? `${quotedMainTableAs}.${attr[0]}` : attr[0],
+            alias: this.quoteIdentifier(alias),
+          });
 
           attr = [attr[0], this.quoteIdentifier(alias)].join(' AS ');
         } else {
@@ -1770,6 +1779,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const alias = `${includeAs.externalAs}.${attrAs}`;
         const minifiedAlias = minifiedAliases?.addColumn(includeAs.internalAs, alias) ?? alias;
 
+        topLevelInfo.orderAliases?.set(alias, {
+          source: prefix,
+          alias: this.quoteIdentifier(minifiedAlias, true),
+        });
+
         return joinSQLFragments([prefix, 'AS', this.quoteIdentifier(minifiedAlias, true)]);
       });
       if (include.subQuery && topLevelInfo.subQuery) {
@@ -1794,6 +1808,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
       joinQuery = this.generateJoin(include, topLevelInfo, options);
+    }
+
+    if (joinQuery.join === 'RIGHT OUTER JOIN') {
+      topLevelInfo.hasRightJoin = true;
     }
 
     // handle possible new attributes created in join
@@ -2644,14 +2662,16 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return copy;
   }
 
-  getQueryOrders(options, model, subQuery) {
+  getQueryOrders(options, model, subQuery, { isPage = false, orderAliases } = {}) {
     const mainQueryOrder = [];
     const subQueryOrder = [];
     const mainTableAs = options.tableAs || model?.name;
     const quoteOptions = this._withColumnAliasLookup(options, mainTableAs, model, subQuery);
 
-    if (Array.isArray(options.order)) {
-      for (const rawOrder of options.order) {
+    const orders =
+      orderAliases && options.order instanceof BaseSqlExpression ? [options.order] : options.order;
+    if (Array.isArray(orders)) {
+      for (const rawOrder of orders) {
         const normalizedOrder = Array.isArray(rawOrder) ? rawOrder : [rawOrder];
         const orderEntries = this._splitOrderEntry(normalizedOrder);
 
@@ -2664,9 +2684,27 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             order[0] = parseAttributeSyntax(order[0]);
           }
 
-          order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);
-
           const associationOrderInfo = this._getAssociationOrderInfo(order, model, options);
+          if (orderAliases) {
+            const field = order[0];
+            let name = this.#internals.getSingleIdentifier(field) ?? field;
+            if (field instanceof AssociationPath) {
+              name = [...field.associationPath, field.attributeName].join('.');
+            } else if (associationOrderInfo) {
+              name = `${associationOrderInfo.externalPath}.${associationOrderInfo.attribute}`;
+            }
+
+            const selected = orderAliases.get(name);
+            if (selected) {
+              order.splice(
+                0,
+                associationOrderInfo?.replaceCount ?? 1,
+                new Literal(isPage ? selected.source : selected.alias),
+              );
+            }
+          }
+
+          order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
             const subOrder = [...order];
@@ -2722,7 +2760,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           // Handle case where renamed attributes are used to order by,
           // see https://github.com/sequelize/sequelize/issues/8739
           // need to check if either of the attribute options match the order
-          if (options.attributes && model) {
+          if (!isPage && options.attributes && model) {
             const aliasedAttribute = this._getAliasForFieldFromQueryOptions(order[0], options);
 
             if (aliasedAttribute) {

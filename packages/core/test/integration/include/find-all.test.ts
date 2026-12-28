@@ -19,6 +19,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           size: { type: DataTypes.INTEGER, columnName: 'tool_size' },
         });
         User.hasMany(Tool, { as: 'instruments', foreignKey: 'userId' });
+        User.belongsTo(User, { as: 'manager' });
         await this.sequelize.sync({ force: true });
         await User.bulkCreate(
           ['first', 'second', 'third', 'fourth', 'fifth'].map(name => ({ name })),
@@ -33,6 +34,69 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         ]);
         this.User = User;
       });
+
+      it('orders by a wrapped reference to a required single association', async function () {
+        const { User } = this;
+        const [first, second] = await User.findAll({ order: ['id'] });
+        await first.setManager(second);
+        await second.setManager(first);
+
+        const rows = await User.findAll({
+          include: ['instruments', { association: 'manager', required: true }],
+          order: [[sql.cast(sql.attribute('$manager.id$'), 'INTEGER'), 'ASC']],
+          limit: 1,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal(['second']);
+      });
+
+      for (const [kind, source] of [
+        ['column', 'name'],
+        ['function', sql.fn('upper', sql.col('User.name'))],
+        ['literal', sql`UPPER(${sql.col('User.name')})`],
+      ]) {
+        it(`orders a page by a selected ${kind} alias`, async function () {
+          const rows = await this.User.findAll({
+            attributes: ['id', [source, 'displayName']],
+            include: 'instruments',
+            where: { '$instruments.size$': { [Op.gt]: 0 } },
+            order: [['displayName', 'DESC']],
+            limit: 1,
+          });
+
+          expect(rows.map(row => row.get('displayName').toLowerCase())).to.deep.equal(['third']);
+        });
+      }
+
+      it('orders by a computed alias selected on the include', async function () {
+        const rows = await this.User.findAll({
+          include: {
+            association: 'instruments',
+            attributes: ['id', [sql.fn('abs', sql.attribute('size')), 'magnitude']],
+          },
+          order: [['$instruments.magnitude$', 'DESC']],
+          where: { '$instruments.size$': { [Op.gt]: 0 } },
+          minifyAliases: true,
+          limit: 1,
+        });
+
+        expect(rows.map(row => row.name)).to.deep.equal(['third']);
+      });
+
+      if (Support.sequelize.dialect.supports['RIGHT JOIN']) {
+        it('keeps unmatched right join rows out of the parent page', async function () {
+          const { User } = this;
+          await User.associations.instruments.target.create({ size: 6 });
+          const rows = await User.findAll({
+            include: { association: 'instruments', right: true },
+            where: { '$instruments.size$': { [Op.gt]: 0 } },
+            order: [['$instruments.size$', 'DESC']],
+            limit: 1,
+          });
+
+          expect(rows.map(row => row.name)).to.deep.equal(['third']);
+        });
+      }
 
       it('keeps through rows and nested aliases on the correct path', async function () {
         const { User } = this;

@@ -100,6 +100,28 @@ describe('QueryGenerator#selectQuery', () => {
       });
     });
 
+    if (sequelize.dialect.supports['RIGHT JOIN']) {
+      it('excludes unmatched rows before limiting and after the right join', () => {
+        const { User } = vars;
+        const sql = queryGenerator.selectQuery(
+          User.table,
+          _validateIncludedElements({
+            model: User,
+            attributes: ['id'],
+            include: [{ association: User.associations.projects, attributes: [], right: true }],
+            where: { '$projects.id$': { [Op.gt]: 0 } },
+            limit: 1,
+          }),
+          User,
+        );
+
+        const key = queryGenerator.quoteIdentifiers('User.id');
+        expect(sql).to.include(`${key} IS NOT NULL`);
+        expect(sql.indexOf('RIGHT OUTER JOIN')).to.be.greaterThan(0);
+        expect(sql.indexOf('INNER JOIN')).to.be.greaterThan(sql.indexOf('RIGHT OUTER JOIN'));
+      });
+    }
+
     it('orders the page by the first joined row of each parent', () => {
       const { User } = vars;
       const sql = queryGenerator.selectQuery(

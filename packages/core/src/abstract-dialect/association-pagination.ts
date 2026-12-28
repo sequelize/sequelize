@@ -77,11 +77,11 @@ export function getAssociationPagination(
 
     if (isPlainObject(value) || value instanceof BaseSqlExpression || value instanceof PojoWhere) {
       return Reflect.ownKeys(value).some(key => {
-        if (isAssociationReference(key) && needsJoin(parseAttributeSyntax(key))) {
+        if (isAssociationReference(key) && needsJoin(parseAttributeSyntax(key), isOrder)) {
           return true;
         }
 
-        return needsJoin(Reflect.get(value, key));
+        return needsJoin(Reflect.get(value, key), isOrder);
       });
     }
 
