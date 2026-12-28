@@ -19,9 +19,9 @@ describe('separate include on a binary key', () => {
 
   setResetMode('destroy');
 
-  const binaryKeyType = ['mysql', 'mariadb', 'ibmi'].includes(dialectName)
+  const binaryKeyType = ['mysql', 'mariadb'].includes(dialectName)
     ? 'BINARY(16)'
-    : dialectName === 'oracle'
+    : ['oracle', 'ibmi'].includes(dialectName)
       ? DataTypes.STRING(16, true)
       : DataTypes.BLOB('tiny');
 
