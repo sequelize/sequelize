@@ -6,6 +6,21 @@ const chai = require('chai'),
   Support = require('../../support'),
   combinatorics = require('js-combinatorics');
 
+function toSortedJson(foo) {
+  const json = foo.toJSON();
+  const byId = (a, b) => a.id - b.id;
+
+  json.bars.sort(byId);
+  for (const bar of json.bars) {
+    bar.bazs.sort(byId);
+    for (const baz of bar.bazs) {
+      baz.quxes.sort(byId);
+    }
+  }
+
+  return json;
+}
+
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('scope', () => {
     describe('simple merge', () => {
@@ -143,9 +158,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       it('should merge complex scopes correctly regardless of their order', async function() {
         const results = await Promise.all(this.scopePermutations.map(scopes => this.Foo.scope(...scopes).findOne()));
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
 
@@ -155,20 +170,17 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           return x[0];
         }));
 
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
 
       it('should merge complex scopes with findOne options correctly regardless of their order', async function() {
         const results = await Promise.all(this.scopePermutations.map(([a, b, c, d]) => this.Foo.scope(a, b, c).findOne(this.scopes[d])));
-        const first = results.shift().toJSON();
+        const first = toSortedJson(results.shift());
         for (const result of results) {
-          // flaky test - sometimes it gets to:
-          // - bazs: [ { id: 4, quxes: [ qux7, qux8 ] }, { id: 3, quxes: [ qux5, qux6] ] } ]
-          // + bazs: [ { id: 3, quxes: [ qux5, qux6 ] }, { id: 4, quxes: [ qux7, qux8] ] } ]
-          expect(result.toJSON()).to.deep.equal(first);
+          expect(toSortedJson(result)).to.deep.equal(first);
         }
       });
 
