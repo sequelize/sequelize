@@ -201,7 +201,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ts-version: ['5.8', '5.9', '6.0']
+        # Reduced: only tsrs, a port of the latest TypeScript version
+        ts-version: ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '["tsrs", "5.8", "5.9", "6.0", "7.0", "7.1"]' || '["tsrs"]') }}
     name: TS Typings (${{ matrix.ts-version }})
     runs-on: ubuntu-latest
     needs: lint
@@ -225,10 +226,15 @@ jobs:
           name: install-build-artifact-node-26
       - name: Extract artifact
         run: tar -xf install-build-node-26.tar
-      - name: Install TypeScript
-        run: yarn add typescript@~${{ matrix.ts-version }}
-      - name: Typing Tests
+      - name: Typing Tests (tsrs)
+        if: matrix.ts-version == 'tsrs'
         run: yarn test-typings
+      - name: Install TypeScript
+        if: matrix.ts-version != 'tsrs'
+        run: yarn add typescript@~${{ matrix.ts-version }}
+      - name: Typing Tests (tsc)
+        if: matrix.ts-version != 'tsrs'
+        run: yarn test-typings-tsc
   test-sqlite3:
     strategy:
       fail-fast: false
