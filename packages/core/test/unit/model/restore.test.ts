@@ -77,4 +77,22 @@ describe('Model.restore', () => {
       db2: 'SELECT * FROM FINAL TABLE (UPDATE "UserWithColumnNames" SET "removed"=$sequelize_1 WHERE "removed" IS NOT NULL);',
     });
   });
+
+  if (sequelize.dialect.name === 'oracle') {
+    it('applies the limit to all deleted rows', async () => {
+      const { User, UserWithDefault } = vars;
+
+      await User.restore({ where: {}, limit: 1 });
+      await UserWithDefault.restore({ where: {}, limit: 1 });
+
+      expectsql(stub.firstCall.args[0], {
+        oracle:
+          'UPDATE "Users" SET "deletedAt"=$sequelize_1 WHERE ("deletedAt" IS NOT NULL) AND rownum <= 1',
+      });
+      expectsql(stub.secondCall.args[0], {
+        oracle:
+          'UPDATE "UserWithDefaults" SET "deletedAt"=$sequelize_1 WHERE ("deletedAt" != $sequelize_2 OR "deletedAt" IS NULL) AND rownum <= 1',
+      });
+    });
+  }
 });
