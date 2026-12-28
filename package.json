@@ -55,7 +55,7 @@
     "inflection": "^1.13.4",
     "lodash": "^4.18.1",
     "moment": "^2.31.0",
-    "moment-timezone": "^0.5.43",
+    "moment-timezone": "^0.5.43 || ^0.6.6",
     "pg-connection-string": "^2.6.1",
     "retry-as-promised": "^7.0.4",
     "semver": "^7.8.6",
