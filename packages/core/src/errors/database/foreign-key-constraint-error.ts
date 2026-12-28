@@ -33,6 +33,8 @@ export class ForeignKeyConstraintError extends DatabaseError {
     const parent = options.cause ?? options.parent ?? { sql: '', name: '', message: '' };
 
     super(parent);
+
+    this.message = options.message || parent.message;
     this.name = 'SequelizeForeignKeyConstraintError';
     this.fields = options.fields;
     this.table = options.table;
