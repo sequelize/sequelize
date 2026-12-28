@@ -93,7 +93,8 @@ import { sql } from '@sequelize/core';
 
 interface Data {
   authorId: number;
-  postCount: number;
+  // the type of a count depends on the dialect, PostgreSQL returns it as a string
+  postCount: string;
 }
 
 // this will return an array of plain objects with the shape of the "Data" interface

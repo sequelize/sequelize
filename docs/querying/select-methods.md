@@ -129,7 +129,8 @@ User.findAndCountAll({
 ```
 
 If you include a `HasMany` or `BelongsToMany` association, `count` is the number of rows after the join, even if the include is not `required`.
-A user with two posts is then counted twice. Set the `distinct` option to `true` to count each user only once:
+A user with two posts is then counted twice. Set the `distinct` option to `true` to count each user only once.
+This only works if the primary key has one column: with a composite primary key, `count` only looks at its first column.
 
 ```js
 User.findAndCountAll({

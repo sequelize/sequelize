@@ -216,6 +216,7 @@ is pre-determined by the method used to execute the query:
 - All other methods are in "replacement" mode.
 
 There are a few exceptions: `Model.upsert` is in "replacement" mode in MSSQL and Db2, and `Model.bulkCreate` is in "bind parameter" mode in Oracle.
+Queries that use the `searchPath` option of PostgreSQL are always in "replacement" mode.
 
 This means that, for instance, variables used in `findAll` will be added to the query as replacements:
 
@@ -282,6 +283,8 @@ Using a Model class as an identifier will automatically use the table name of th
 import { Model, sql } from '@sequelize/core';
 
 class User extends Model {}
+
+User.init({}, { sequelize, tableName: 'users' });
 
 await sequelize.query(sql`SELECT * FROM ${sql.identifier(User)}`);
 ```

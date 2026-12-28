@@ -108,7 +108,7 @@ If `nestMode` is set to `TransactionNestMode.savepoint`, a save point will be cr
 and the child block will use this save point.
 
 If the child block finishes successfully, its changes become part of the parent transaction.
-The save point itself is not released, it remains until the parent transaction ends.  
+Sequelize does not release the save point itself.  
 If the child block throws an error, the save point will be rolled back, and the error is re-thrown in the parent block.
 You must catch it if you want the parent transaction to continue, otherwise the parent transaction will be rolled back too:
 
