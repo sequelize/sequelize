@@ -450,9 +450,7 @@ describe('Model.update', () => {
             // eslint-disable-next-line no-await-in-loop
             const locks = await transactionSequelize.query(
               'SELECT 1 FROM pg_locks WHERE NOT granted',
-              {
-                type: QueryTypes.SELECT,
-              },
+              { type: QueryTypes.SELECT, transaction },
             );
             isWaiting = locks.length > 0;
           }
