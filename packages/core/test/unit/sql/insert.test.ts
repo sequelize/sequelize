@@ -1,5 +1,5 @@
-import type { BoundQuery } from '@sequelize/core';
-import { DataTypes, ParameterStyle } from '@sequelize/core';
+import type { BoundQuery, WhereOptions } from '@sequelize/core';
+import { DataTypes, Op, ParameterStyle } from '@sequelize/core';
 import { expect } from 'chai';
 import { createSequelizeInstance, expectsql, sequelize } from '../../support';
 
@@ -136,6 +136,26 @@ describe('QueryGenerator#insertQuery', () => {
       });
     },
   );
+
+  describe('conflictWhere', () => {
+    const insert = (conflictWhere: WhereOptions) =>
+      queryGenerator.insertQuery('users', { id: 1 }, undefined, {
+        updateOnDuplicate: ['id'],
+        upsertKeys: ['id'],
+        conflictWhere,
+      }).query;
+
+    it('supports a where that only contains operators', () => {
+      expectsql(() => insert({ [Op.or]: [{ a: 1 }, { b: 2 }] }), {
+        default: new Error('missing dialect support for conflictWhere option'),
+        'postgres sqlite3': `INSERT INTO [users] ([id]) VALUES ($sequelize_1) ON CONFLICT ([id]) WHERE [a] = 1 OR [b] = 2 DO UPDATE SET [id]=EXCLUDED.[id];`,
+      });
+    });
+
+    it('ignores an empty where', () => {
+      expect(insert({})).not.to.include('WHERE');
+    });
+  });
 });
 
 describe('QueryGenerator#insertQuery with dates', () => {
@@ -365,12 +385,11 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: "INSERT INTO `users` (`user_name`,`pass_word`) VALUES ('testuser','12345');",
           ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "users" ("user_name","pass_word") VALUES ($sequelize_1,$sequelize_2))',
-          snowflake:
+          'snowflake db2':
             'INSERT INTO "users" ("user_name","pass_word") VALUES ($sequelize_1,$sequelize_2);',
           postgres:
             'INSERT INTO "users" ("user_name","pass_word") VALUES ($sequelize_1,$sequelize_2) ON CONFLICT ("user_name") DO UPDATE SET "user_name"=EXCLUDED."user_name","pass_word"=EXCLUDED."pass_word","updated_at"=EXCLUDED."updated_at";',
           mssql: "INSERT INTO [users] ([user_name],[pass_word]) VALUES (N'testuser',N'12345');",
-          db2: 'INSERT INTO "users" ("user_name","pass_word") VALUES (\'testuser\',\'12345\');',
           mariadb:
             'INSERT INTO `users` (`user_name`,`pass_word`) VALUES ($sequelize_1,$sequelize_2) ON DUPLICATE KEY UPDATE `user_name`=VALUES(`user_name`),`pass_word`=VALUES(`pass_word`),`updated_at`=VALUES(`updated_at`);',
           mysql:
@@ -381,7 +400,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         },
         bind: {
           mssql: undefined,
-          db2: undefined,
           oracle: [['testuser', '12345']],
           default: { sequelize_1: 'testuser', sequelize_2: '12345' },
         },
@@ -411,8 +429,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
             'SET IDENTITY_INSERT [ms] ON; INSERT INTO [ms] DEFAULT VALUES;INSERT INTO [ms] ([id]) VALUES (0),(NULL); SET IDENTITY_INSERT [ms] OFF;',
           mysql: 'INSERT INTO `ms` (`id`) VALUES (0),(NULL);',
           mariadb: 'INSERT INTO `ms` (`id`) VALUES (0),(NULL);',
-          postgres: 'INSERT INTO "ms" ("id") VALUES (0),(DEFAULT);',
-          db2: 'INSERT INTO "ms" VALUES (1);INSERT INTO "ms" ("id") VALUES (0),(NULL);',
+          'postgres db2': 'INSERT INTO "ms" ("id") VALUES (0),(DEFAULT);',
           ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "ms" ("id") VALUES (0),(DEFAULT))',
           snowflake: 'INSERT INTO "ms" ("id") VALUES (0),(NULL);',
           sqlite3: 'INSERT INTO `ms` (`id`) VALUES (0),(NULL);',

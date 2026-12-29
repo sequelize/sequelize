@@ -376,19 +376,12 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    *
    * This method returns an array of hashes containing information about all attributes in the table.
    *
-   * ```js
-   * {
-   *    name: {
-   *      type:         'VARCHAR(255)', // this will be 'CHARACTER VARYING' for pg!
-   *      allowNull:    true,
-   *      defaultValue: null
-   *    },
-   *    isBetaMember: {
-   *      type:         'TINYINT(1)', // this will be 'BOOLEAN' for pg!
-   *      allowNull:    false,
-   *      defaultValue: false
-   *    }
-   * }
+   * ```ts #describe-table
+   * const columns = await queryInterface.describeTable('Users');
+   *
+   * columns.name.type; // 'VARCHAR(255)', or 'CHARACTER VARYING(255)' for PostgreSQL
+   * columns.name.allowNull; // true
+   * columns.name.defaultValue; // null
    * ```
    *
    * @param tableName
@@ -491,79 +484,81 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * - PRIMARY KEY
    *
    * @example UNIQUE
-   * ```ts
-   * queryInterface.addConstraint('Users', {
+   * ```ts #unique
+   * await queryInterface.addConstraint('Users', {
    *   fields: ['email'],
    *   type: 'UNIQUE',
-   *   name: 'custom_unique_constraint_name'
+   *   name: 'custom_unique_constraint_name',
    * });
    * ```
    *
    * @example CHECK
-   * ```ts
-   * queryInterface.addConstraint('Users', {
+   * ```ts #check
+   * await queryInterface.addConstraint('Users', {
    *   fields: ['roles'],
    *   type: 'CHECK',
    *   where: {
-   *      roles: ['user', 'admin', 'moderator', 'guest']
-   *   }
+   *     roles: ['user', 'admin', 'moderator', 'guest'],
+   *   },
    * });
    * ```
    *
    * @example Default - MSSQL only
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['roles'],
-   *    type: 'DEFAULT',
-   *    defaultValue: 'guest'
+   * ```ts #default
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['roles'],
+   *   type: 'DEFAULT',
+   *   defaultValue: 'guest',
    * });
    * ```
    *
    * @example Primary Key
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['username'],
-   *    type: 'PRIMARY KEY',
-   *    name: 'custom_primary_constraint_name'
+   * ```ts #primary-key
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['username'],
+   *   type: 'PRIMARY KEY',
+   *   name: 'custom_primary_constraint_name',
    * });
    * ```
    *
    * @example Composite Primary Key
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['first_name', 'last_name'],
-   *    type: 'PRIMARY KEY',
-   *    name: 'custom_primary_constraint_name'
+   * ```ts #composite-primary-key
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['first_name', 'last_name'],
+   *   type: 'PRIMARY KEY',
+   *   name: 'custom_primary_constraint_name',
    * });
    * ```
    *
    * @example Foreign Key
-   * ```ts
-   * queryInterface.addConstraint('Posts', {
+   * ```ts #foreign-key
+   * await queryInterface.addConstraint('Posts', {
    *   fields: ['username'],
    *   type: 'FOREIGN KEY',
    *   name: 'custom_fkey_constraint_name',
-   *   references: { //Required field
+   *   // Required field
+   *   references: {
    *     table: 'target_table_name',
-   *     field: 'target_column_name'
+   *     field: 'target_column_name',
    *   },
-   *   onDelete: 'cascade',
-   *   onUpdate: 'cascade'
+   *   onDelete: 'CASCADE',
+   *   onUpdate: 'CASCADE',
    * });
    * ```
    *
    * @example Composite Foreign Key
-   * ```ts
-   * queryInterface.addConstraint('TableName', {
+   * ```ts #composite-foreign-key
+   * await queryInterface.addConstraint('TableName', {
    *   fields: ['source_column_name', 'other_source_column_name'],
    *   type: 'FOREIGN KEY',
    *   name: 'custom_fkey_constraint_name',
-   *   references: { //Required field
+   *   // Required field
+   *   references: {
    *     table: 'target_table_name',
-   *     fields: ['target_column_name', 'other_target_column_name']
+   *     fields: ['target_column_name', 'other_target_column_name'],
    *   },
-   *   onDelete: 'cascade',
-   *   onUpdate: 'cascade'
+   *   onDelete: 'CASCADE',
+   *   onUpdate: 'CASCADE',
    * });
    * ```
    *
@@ -727,12 +722,10 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * You must use this connection to execute queries
    *
    * @example
-   * ```ts
-   * await this.queryInterface.withoutForeignKeyChecks(options, async connection => {
-   *   const truncateOptions = { ...options, connection };
-   *
+   * ```ts #without-foreign-key-checks
+   * await queryInterface.withoutForeignKeyChecks(async connection => {
    *   for (const model of models) {
-   *     await model.truncate(truncateOptions);
+   *     await model.truncate({ connection });
    *   }
    * });
    * ```

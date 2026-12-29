@@ -87,10 +87,10 @@ describe('QueryGenerator#attributeToSql', () => {
     {
       default: "ENUM('value1', 'value2')",
       'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('value1', 'value2'))`,
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'value1', N'value2'))",
       sqlite3: 'TEXT',
       snowflake: 'VARCHAR(255)',
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2'))`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('value1', 'value2'))`,
     },
   );
 
@@ -99,10 +99,10 @@ describe('QueryGenerator#attributeToSql', () => {
     {
       default: "ENUM('value1', 'value2')",
       'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('value1', 'value2'))`,
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'value1', N'value2'))",
       sqlite3: 'TEXT',
       snowflake: 'VARCHAR(255)',
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2'))`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('value1', 'value2'))`,
     },
     { context: 'createTable' },
   );
@@ -112,10 +112,10 @@ describe('QueryGenerator#attributeToSql', () => {
     {
       default: "ENUM('value1', 'value2')",
       'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('value1', 'value2'))`,
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'value1', N'value2'))",
       sqlite3: 'TEXT',
       snowflake: 'VARCHAR(255)',
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2'))`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('value1', 'value2'))`,
     },
     { context: 'addColumn' },
   );
@@ -124,12 +124,12 @@ describe('QueryGenerator#attributeToSql', () => {
     { type: sequelize.normalizeDataType(DataTypes.ENUM('value1', 'value2')), field: 'foo' },
     {
       default: "ENUM('value1', 'value2')",
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'value1', N'value2'))",
       sqlite3: 'TEXT',
       snowflake: 'VARCHAR(255)',
       db2: `DATA TYPE VARCHAR(255) CHECK ("foo" IN('value1', 'value2'))`,
       ibmi: `VARCHAR(255) ADD CHECK ("foo" IN('value1', 'value2'))`,
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2'))`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('value1', 'value2'))`,
     },
     { context: 'changeColumn' },
   );
@@ -426,11 +426,10 @@ describe('QueryGenerator#attributeToSql', () => {
     {
       default: "ENUM('value1', 'value2') UNIQUE",
       'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('value1', 'value2')) UNIQUE`,
-      // TODO: mssql ignores "unique" on ENUM columns
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'value1', N'value2'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'value1', N'value2')) UNIQUE",
       sqlite3: 'TEXT UNIQUE',
       snowflake: 'VARCHAR(255) UNIQUE',
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('value1', 'value2')) UNIQUE`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('value1', 'value2')) UNIQUE`,
     },
   );
 
@@ -442,7 +441,7 @@ describe('QueryGenerator#attributeToSql', () => {
       mssql: 'BIT NULL UNIQUE',
       sqlite3: 'INTEGER UNIQUE',
       ibmi: 'SMALLINT UNIQUE',
-      oracle: `CHAR(1) CHECK ("foo" IN('1', '0')) UNIQUE`,
+      oracle: `CHAR(1) NULL CHECK ("foo" IN('1', '0')) UNIQUE`,
     },
   );
 
@@ -892,7 +891,7 @@ describe('QueryGenerator#attributeToSql', () => {
       mssql: 'BIT NULL',
       sqlite3: 'INTEGER',
       ibmi: 'SMALLINT',
-      oracle: `CHAR(1) CHECK ("foo" IN('1', '0'))`,
+      oracle: `CHAR(1) NULL CHECK ("foo" IN('1', '0'))`,
     },
   );
 
@@ -921,10 +920,10 @@ describe('QueryGenerator#attributeToSql', () => {
     {
       default: "ENUM('a', 'b')",
       'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('a', 'b'))`,
-      mssql: "NVARCHAR(255) CHECK ([foo] IN(N'a', N'b'))",
+      mssql: "NVARCHAR(255) NULL CHECK ([foo] IN(N'a', N'b'))",
       sqlite3: 'TEXT',
       snowflake: 'VARCHAR(255)',
-      oracle: `VARCHAR2(512) CHECK ("foo" IN('a', 'b'))`,
+      oracle: `VARCHAR2(512) NULL CHECK ("foo" IN('a', 'b'))`,
     },
   );
 
@@ -969,10 +968,64 @@ describe('QueryGenerator#attributeToSql', () => {
         default: 'JSON',
         mssql: 'NVARCHAR(MAX) NULL',
         sqlite3: 'TEXT',
-        oracle: 'BLOB CHECK ("foo" IS JSON)',
+        oracle: 'BLOB NULL CHECK ("foo" IS JSON)',
+      },
+    );
+
+    testSql(
+      {
+        type: sequelize.normalizeDataType(DataTypes.JSON),
+        field: 'foo',
+        allowNull: false,
+        defaultValue: {},
+      },
+      {
+        default: "JSON NOT NULL DEFAULT '{}'",
+        mysql: "JSON NOT NULL DEFAULT (CAST('{}' AS JSON))",
+        mariadb: "JSON NOT NULL DEFAULT '{}'",
+        mssql: "NVARCHAR(MAX) NOT NULL DEFAULT N'{}'",
+        sqlite3: "TEXT NOT NULL DEFAULT '{}'",
+        oracle: 'BLOB NOT NULL CHECK ("foo" IS JSON)',
       },
     );
   }
+
+  testSql(
+    {
+      type: sequelize.normalizeDataType(DataTypes.ENUM('a', 'b')),
+      field: 'foo',
+      allowNull: false,
+      defaultValue: 'a',
+      primaryKey: true,
+      references: { table: 'bar', key: 'id' },
+    },
+    {
+      postgres: `ENUM('a', 'b') NOT NULL DEFAULT 'a' PRIMARY KEY REFERENCES "bar" ("id")`,
+      'mariadb mysql': "ENUM('a', 'b') NOT NULL DEFAULT 'a' PRIMARY KEY REFERENCES `bar` (`id`)",
+      sqlite3: "TEXT NOT NULL DEFAULT 'a' PRIMARY KEY REFERENCES `bar` (`id`)",
+      snowflake: `VARCHAR(255) NOT NULL DEFAULT 'a' PRIMARY KEY REFERENCES "bar" ("id")`,
+      'db2 ibmi': `VARCHAR(255) CHECK ("foo" IN('a', 'b')) NOT NULL DEFAULT 'a' PRIMARY KEY REFERENCES "bar" ("id")`,
+      mssql: `NVARCHAR(255) NOT NULL DEFAULT N'a' CHECK ([foo] IN(N'a', N'b')) PRIMARY KEY REFERENCES [bar] ([id])`,
+      oracle: `VARCHAR2(512) DEFAULT 'a' NOT NULL CHECK ("foo" IN('a', 'b')) PRIMARY KEY REFERENCES "bar" ("id")`,
+    },
+  );
+
+  testSql(
+    {
+      type: sequelize.normalizeDataType(DataTypes.BOOLEAN),
+      field: 'foo',
+      allowNull: false,
+      defaultValue: false,
+    },
+    {
+      default: 'BOOLEAN NOT NULL DEFAULT false',
+      'mariadb mysql': 'TINYINT(1) NOT NULL DEFAULT false',
+      mssql: 'BIT NOT NULL DEFAULT 0',
+      sqlite3: 'INTEGER NOT NULL DEFAULT 0',
+      ibmi: 'SMALLINT NOT NULL DEFAULT 0',
+      oracle: `CHAR(1) DEFAULT 0 NOT NULL CHECK ("foo" IN('1', '0'))`,
+    },
+  );
 
   if (dialectSupports.dataTypes.ARRAY) {
     testSql(

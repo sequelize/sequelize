@@ -20,12 +20,12 @@ type MemoizedParser<T> = ((key: string) => T) & {
  * Parses the attribute syntax (the syntax of keys in WHERE POJOs) into its "BaseExpression" representation.
  *
  * @example
- * ```ts
- * parseAttribute('id') // => attribute('id')
- * parseAttribute('$user.id$') // => association(['user'], 'id')
- * parseAttribute('json.key') // => jsonPath(attribute('json'), ['key'])
- * parseAttribute('name::number') // => cast(attribute('name'), 'number')
- * parseAttribute('json.key::number') // => cast(jsonPath(attribute('json'), ['key']), 'number')
+ * ```ts #parse-attribute-syntax
+ * parseAttributeSyntax('id'); // => attribute('id')
+ * parseAttributeSyntax('$user.id$'); // => association(['user'], 'id')
+ * parseAttributeSyntax('json.key'); // => jsonPath(attribute('json'), ['key'])
+ * parseAttributeSyntax('name::number'); // => cast(attribute('name'), 'number')
+ * parseAttributeSyntax('json.key::number'); // => cast(jsonPath(attribute('json'), ['key']), 'number')
  * ```
  *
  * @param attribute The syntax to parse

@@ -2,4 +2,6 @@
 
 import { AbstractQuery } from '@sequelize/core';
 
-export class OracleQuery extends AbstractQuery {}
+export class OracleQuery extends AbstractQuery {
+  formatResults(data: object): unknown;
+}

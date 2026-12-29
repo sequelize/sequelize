@@ -12,11 +12,13 @@ import {
 import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { isError } from '@sequelize/utils';
+import type { ConnectionOptions as TlsConnectionOptions } from 'node:tls';
 import type { ClientConfig } from 'pg';
 import * as Pg from 'pg';
 import type { TypeParser as PgTypeParser } from 'pg-types';
 import { parse as parseArray } from 'postgres-array';
 import semver from 'semver';
+import { assertPgNativeSupportsOptions } from './_internal/pg-native-options.js';
 import type { PostgresDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:pg');
@@ -51,6 +53,24 @@ export interface PostgresConnection extends AbstractConnection, Pg.Client {
   _ending?: boolean;
 }
 
+/**
+ * The SSL options of libpq. They only have an effect with the `native` option.
+ *
+ * @see https://www.postgresql.org/docs/current/libpq-ssl.html
+ */
+export interface PostgresNativeSslOptions {
+  sslmode?: 'disable' | 'allow' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
+
+  /** The path of the client certificate. */
+  sslcert?: string;
+
+  /** The path of the key of the client certificate. */
+  sslkey?: string;
+
+  /** The path of the certificates of the trusted certificate authorities. */
+  sslrootcert?: string;
+}
+
 export interface PostgresConnectionOptions extends Omit<
   ClientConfig,
   'types' | 'connectionString'
@@ -83,6 +103,12 @@ export interface PostgresConnectionOptions extends Omit<
    * Maximum wait time for lock requests in milliseconds. Added in pg v8.8.0.
    */
   lock_timeout?: number;
+
+  /**
+   * `pg` uses the options of `tls.connect`.
+   * With the `native` option, use the options of libpq instead, such as `{ sslmode: 'require' }`.
+   */
+  ssl?: boolean | (TlsConnectionOptions & PostgresNativeSslOptions);
 }
 
 export class PostgresConnectionManager extends AbstractConnectionManager<
@@ -114,6 +140,10 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
   }
 
   async connect(config: ConnectionOptions<PostgresDialect>): Promise<PostgresConnection> {
+    if (this.dialect.options.native) {
+      assertPgNativeSupportsOptions(config);
+    }
+
     const connectionConfig: ClientConfig = {
       port: 5432,
       ...config,

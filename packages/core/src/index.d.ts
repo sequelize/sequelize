@@ -2,8 +2,12 @@
  * This package contains the core functionality of Sequelize.
  * Values can be imported as follows:
  *
- * ```js
- * import { Model, DataTypes } from '@sequelize/core';
+ * ```ts #index +imports
+ * import { DataTypes, Model } from '@sequelize/core';
+ *
+ * class User extends Model {}
+ *
+ * User.init({ username: DataTypes.STRING }, { sequelize });
  * ```
  *
  * The documentation is available at https://sequelize.org/docs/v7/

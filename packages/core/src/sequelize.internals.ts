@@ -244,18 +244,21 @@ export interface EphemeralSequelizeOptions<Dialect extends AbstractDialect> {
    * Use {@link @sequelize/core!importModels} to load models dynamically:
    *
    * @example
-   * ```ts
-   * import { User } from './models/user.js';
-   *
+   * ```ts #models
    * new Sequelize({
+   *   dialect: PostgresDialect,
    *   models: [User],
    * });
    * ```
    *
    * @example
-   * ```ts
+   * ```ts #import-models +imports
+   * import { importModels, Sequelize } from '@sequelize/core';
+   * import { PostgresDialect } from '@sequelize/postgres';
+   *
    * new Sequelize({
-   *   models: await importModels(__dirname + '/*.model.ts'),
+   *   dialect: PostgresDialect,
+   *   models: await importModels(`${__dirname}/*.model.ts`),
    * });
    * ```
    */

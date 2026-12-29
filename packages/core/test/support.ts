@@ -29,7 +29,16 @@ const expect = chai.expect;
 
 const packagesDir = path.resolve(__dirname, '..', '..');
 
-const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core']);
+/**
+ * Values of the DIALECT environment variable that share the expectations of another dialect.
+ */
+const DIALECT_VARIANTS: Record<string, DialectName> = {
+  'better-sqlite3': 'sqlite3',
+  'node-sqlite': 'sqlite3',
+  'postgres-native': 'postgres',
+};
+
+const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core', 'abstract-sqlite']);
 
 chai.use(chaiDatetime);
 chai.use(chaiAsPromised);
@@ -165,13 +174,10 @@ export function getTestDialectClass(): Class<AbstractDialect> {
 }
 
 export function getTestDialect(): DialectName {
-  let envDialect = process.env.DIALECT || '';
+  const envDialect = process.env.DIALECT || '';
+  const testDialect = DIALECT_VARIANTS[envDialect] ?? envDialect;
 
-  if (envDialect === 'postgres-native') {
-    envDialect = 'postgres';
-  }
-
-  if (!getSupportedDialects().includes(envDialect)) {
+  if (!getSupportedDialects().includes(testDialect)) {
     throw new Error(
       `The DIALECT environment variable was set to ${JSON.stringify(envDialect)}, which is not a supported dialect. Set it to one of ${getSupportedDialects()
         .map(d => JSON.stringify(d))
@@ -179,17 +185,14 @@ export function getTestDialect(): DialectName {
     );
   }
 
-  return envDialect as DialectName;
+  return testDialect;
 }
 
 export function getTestDialectTeaser(moduleName: string): string {
-  let dialect: string = getTestDialect();
+  const dialect = getTestDialect();
+  const variant = process.env.DIALECT || dialect;
 
-  if (process.env.DIALECT === 'postgres-native') {
-    dialect = 'postgres-native';
-  }
-
-  return `[${dialect.toUpperCase()}] ${moduleName}`;
+  return `[${variant.toUpperCase()}] ${moduleName}`;
 }
 
 export function getPoolMax(): number {
@@ -248,8 +251,9 @@ export function expectPerDialect<Out>(
   }
 
   // Expectations are looked up by key, as null and undefined are valid expected values.
-  const isDefault = !(sequelize.dialect.name in expectations);
-  const expectationKey = isDefault ? 'default' : (sequelize.dialect.name as DialectName);
+  const dialectName = getTestDialect();
+  const isDefault = !(dialectName in expectations);
+  const expectationKey = isDefault ? 'default' : dialectName;
   if (!(expectationKey in expectations)) {
     throw new Error(
       `No expectation was defined for ${sequelize.dialect.name} and the 'default' expectation has not been defined.`,
@@ -468,8 +472,8 @@ export function expectsql(
   }
 
   const dialect = sequelize.dialect;
-  const usedExpectationName =
-    dialect.name in expectations ? (dialect.name as DialectName) : 'default';
+  const dialectName = getTestDialect();
+  const usedExpectationName = dialectName in expectations ? dialectName : 'default';
 
   let expectation = expectations[usedExpectationName];
   if (expectation == null) {
@@ -519,8 +523,8 @@ export function expectsql(
 
   if ('bind' in assertions) {
     let bind;
-    if (sequelize.dialect.name in assertions.bind) {
-      bind = assertions.bind[sequelize.dialect.name as DialectName];
+    if (dialectName in assertions.bind) {
+      bind = assertions.bind[dialectName];
     } else if ('default' in assertions.bind) {
       bind = assertions.bind.default;
     } else {

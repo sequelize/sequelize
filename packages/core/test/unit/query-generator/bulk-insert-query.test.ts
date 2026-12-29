@@ -13,7 +13,7 @@ const dialect = getTestDialect();
 
 const BIND = { parameterStyle: ParameterStyle.BIND };
 // see supports.inserts.bulkInsertParameterStyles
-const inlinesValues = { mssql: undefined, db2: undefined };
+const inlinesValues = { mssql: undefined };
 
 const rows = [{ name: 'foo' }, { name: 'bar' }];
 const twoStrings = { sequelize_1: 'foo', sequelize_2: 'bar' };
@@ -57,7 +57,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-          db2: `INSERT INTO "myTable" ("name") VALUES ('foo'),('bar');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
         },
@@ -109,7 +108,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'';DROP TABLE myTable;'),(N'bar');`,
-          db2: `INSERT INTO "myTable" ("name") VALUES ('foo'';DROP TABLE myTable;'),('bar');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
         },
@@ -149,7 +147,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           mssql: `INSERT INTO [myTable] ([name]) VALUES (N'{"info":"Look ma a \\" quote"}'),(N'{"info":"Look ma another \\" quote"}');`,
-          db2: `INSERT INTO "myTable" ("name") VALUES ('{"info":"Look ma a \\" quote"}'),('{"info":"Look ma another \\" quote"}');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
         },
@@ -199,7 +196,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name],[birthday]) VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4);`,
           mssql: `INSERT INTO [myTable] ([name],[birthday]) VALUES (N'foo',N'2011-03-27 10:01:55.000 +00:00'),(N'bar',N'2012-03-27 10:01:55.000 +00:00');`,
-          db2: `INSERT INTO "myTable" ("name","birthday") VALUES ('foo','2011-03-27 10:01:55.000'),('bar','2012-03-27 10:01:55.000');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","birthday") VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4))`,
           oracle: `INSERT INTO "myTable" ("name","birthday") VALUES (:1,:2)`,
         },
@@ -248,7 +244,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name],[foo]) VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4);`,
           mssql: `INSERT INTO [myTable] ([name],[foo]) VALUES (N'foo',1),(N'bar',2);`,
-          db2: `INSERT INTO "myTable" ("name","foo") VALUES ('foo',1),('bar',2);`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","foo") VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4))`,
           oracle: `INSERT INTO "myTable" ("name","foo") VALUES (:1,:2)`,
         },
@@ -296,7 +291,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name],[value]) VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4);`,
           mssql: `INSERT INTO [myTable] ([name],[value]) VALUES (N'foo',1),(N'bar',0);`,
-          db2: `INSERT INTO "myTable" ("name","value") VALUES ('foo',true),('bar',false);`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","value") VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4))`,
           oracle: `INSERT INTO "myTable" ("name","value") VALUES (:1,:2)`,
         },
@@ -358,7 +352,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name],[foo],[nullValue]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3),($sequelize_4,$sequelize_5,$sequelize_6);`,
           mssql: `INSERT INTO [myTable] ([name],[foo],[nullValue]) VALUES (N'foo',1,NULL),(N'bar',NULL,NULL);`,
-          db2: `INSERT INTO "myTable" ("name","foo","nullValue") VALUES ('foo',1,NULL),('bar',NULL,NULL);`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","foo","nullValue") VALUES ($sequelize_1,$sequelize_2,$sequelize_3),($sequelize_4,$sequelize_5,$sequelize_6))`,
           oracle: `INSERT INTO "myTable" ("name","foo","nullValue") VALUES (:1,:2,:3)`,
         },
@@ -404,7 +397,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         query: {
           default: `INSERT INTO [myTable] ([name],[foo],[nullValue]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3),($sequelize_4,$sequelize_5,$sequelize_6);`,
           mssql: `INSERT INTO [myTable] ([name],[foo],[nullValue]) VALUES (N'foo',1,NULL),(N'bar',NULL,NULL);`,
-          db2: `INSERT INTO "myTable" ("name","foo","nullValue") VALUES ('foo',1,NULL),('bar',NULL,NULL);`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","foo","nullValue") VALUES ($sequelize_1,$sequelize_2,$sequelize_3),($sequelize_4,$sequelize_5,$sequelize_6))`,
           oracle: `INSERT INTO "myTable" ("name","foo","nullValue") VALUES (:1,:2,:3)`,
         },
@@ -451,9 +443,8 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         {
           query: {
             default: `INSERT INTO [myTable] ([id],[name]) VALUES (NULL,'foo'),(NULL,'bar');`,
-            postgres: `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,'foo'),(DEFAULT,'bar');`,
+            'postgres db2': `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,'foo'),(DEFAULT,'bar');`,
             mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-            db2: `INSERT INTO "myTable" ("name") VALUES ('foo'),('bar');`,
             ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,'foo'),(DEFAULT,'bar'))`,
             oracle: `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,:1) RETURNING "id" INTO :2`,
           },
@@ -482,10 +473,9 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         {
           query: {
             default: `INSERT INTO [myTable] ([id],[name]) VALUES ($sequelize_1,$sequelize_2),($sequelize_3,$sequelize_4);`,
-            postgres: `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,$sequelize_1),(DEFAULT,$sequelize_2);`,
+            'postgres db2': `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,$sequelize_1),(DEFAULT,$sequelize_2);`,
             ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,$sequelize_1),(DEFAULT,$sequelize_2))`,
             mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-            db2: `INSERT INTO "myTable" ("name") VALUES ('foo'),('bar');`,
             oracle: `INSERT INTO "myTable" ("id","name") VALUES (DEFAULT,:1) RETURNING "id" INTO :2`,
           },
           bind: {
@@ -496,6 +486,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
               sequelize_4: 'bar',
             },
             postgres: twoStrings,
+            db2: twoStrings,
             ibmi: twoStrings,
             ...inlinesValues,
             oracle: oracleTwoStrings,
@@ -543,7 +534,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
             sqlite3:
               'INSERT OR IGNORE INTO `myTable` (`name`) VALUES ($sequelize_1),($sequelize_2);',
             mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-            db2: `INSERT INTO "myTable" ("name") VALUES ('foo'),('bar');`,
             ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
             oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
           },
@@ -577,7 +567,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
           'postgres sqlite3': `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2) ON CONFLICT ([name]) DO UPDATE SET [name]=EXCLUDED.[name];`,
           'mysql mariadb': `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2) ON DUPLICATE KEY UPDATE [name]=VALUES([name]);`,
           mssql: `INSERT INTO [myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-          db2: `INSERT INTO "myTable" ("name") VALUES ('foo'),('bar');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
         },
@@ -607,7 +596,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
           default: `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           'postgres sqlite3': `INSERT INTO [myTable] ([name]) VALUES ($sequelize_1),($sequelize_2) RETURNING *;`,
           mssql: `INSERT INTO [myTable] ([name]) OUTPUT INSERTED.* VALUES (N'foo'),(N'bar');`,
-          db2: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ('foo'),('bar'));`,
+          db2: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2));`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "myTable" ("name") VALUES (:1)`,
         },
@@ -677,7 +666,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
           default: `INSERT INTO [mySchema].[myTable] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           sqlite3: 'INSERT INTO `mySchema.myTable` (`name`) VALUES ($sequelize_1),($sequelize_2);',
           mssql: `INSERT INTO [mySchema].[myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-          db2: `INSERT INTO "mySchema"."myTable" ("name") VALUES ('foo'),('bar');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "mySchema"."myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "mySchema"."myTable" ("name") VALUES (:1)`,
         },
@@ -721,7 +709,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
           default: `INSERT INTO [mySchema].[MyModels] ([name]) VALUES ($sequelize_1),($sequelize_2);`,
           sqlite3: 'INSERT INTO `mySchema.MyModels` (`name`) VALUES ($sequelize_1),($sequelize_2);',
           mssql: `INSERT INTO [mySchema].[MyModels] ([name]) VALUES (N'foo'),(N'bar');`,
-          db2: `INSERT INTO "mySchema"."MyModels" ("name") VALUES ('foo'),('bar');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "mySchema"."MyModels" ("name") VALUES ($sequelize_1),($sequelize_2))`,
           oracle: `INSERT INTO "mySchema"."MyModels" ("name") VALUES (:1)`,
         },
@@ -760,7 +747,6 @@ describe('QueryGenerator#bulkInsertQuery', () => {
             sqlite3:
               'INSERT INTO `mySchema.myTable` (`name`) VALUES ($sequelize_1),($sequelize_2);',
             mssql: `INSERT INTO [mySchema].[myTable] ([name]) VALUES (N'foo'),(N'bar');`,
-            db2: `INSERT INTO "mySchema"."myTable" ("name") VALUES ('foo'),('bar');`,
             ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "mySchema"."myTable" ("name") VALUES ($sequelize_1),($sequelize_2))`,
             oracle: `INSERT INTO mySchema.myTable (name) VALUES (:1)`,
           },
@@ -786,7 +772,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         ).query,
       {
         default: `INSERT INTO [Users] ([id],[firstName]) VALUES (5,'a'),(NULL,'b');`,
-        postgres: `INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b');`,
+        'postgres db2': `INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b');`,
         ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b'))`,
         mssql: `SET IDENTITY_INSERT [Users] ON; INSERT INTO [Users] ([id],[firstName]) VALUES (5,N'a'),(NULL,N'b'); SET IDENTITY_INSERT [Users] OFF;`,
         oracle: new Error(
@@ -809,8 +795,60 @@ describe('QueryGenerator#bulkInsertQuery', () => {
         ).query,
       {
         default: new Error(`'1),(DEFAULT' is not a valid integer`),
-        // Db2 does not pass the attribute types to escape(), but still escapes the value
-        db2: `INSERT INTO "Users" ("id","firstName") VALUES ('1),(DEFAULT','a');`,
+      },
+    );
+  });
+
+  it('inserts the default value of auto-increment attributes set to null', () => {
+    const AutoIncrementModel = sequelize.define(
+      'AutoIncrementModel',
+      { day: DataTypes.DATEONLY },
+      { timestamps: false },
+    );
+
+    expectsql(
+      queryGenerator.bulkInsertQuery(
+        AutoIncrementModel.table,
+        [{ id: null }, { id: null }],
+        {},
+        AutoIncrementModel.fieldRawAttributesMap,
+      ).query,
+      {
+        default: 'INSERT INTO [AutoIncrementModels] ([id]) VALUES (NULL),(NULL);',
+        'postgres db2': 'INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT);',
+        mssql:
+          'INSERT INTO [AutoIncrementModels] DEFAULT VALUES;INSERT INTO [AutoIncrementModels] DEFAULT VALUES;',
+        oracle: 'INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT) RETURNING "id" INTO :1',
+        ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT))',
+      },
+    );
+  });
+
+  it('inserts the default value of auto-increment attributes set to null with returning', () => {
+    const AutoIncrementModel = sequelize.define(
+      'AutoIncrementModel',
+      { day: DataTypes.DATEONLY },
+      { timestamps: false },
+    );
+
+    expectsql(
+      queryGenerator.bulkInsertQuery(
+        AutoIncrementModel.table,
+        [{ id: null }, { id: null }],
+        { returning: true },
+        AutoIncrementModel.fieldRawAttributesMap,
+      ).query,
+      {
+        default: 'INSERT INTO [AutoIncrementModels] ([id]) VALUES (NULL),(NULL);',
+        postgres:
+          'INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT) RETURNING "id", "day";',
+        sqlite3:
+          'INSERT INTO `AutoIncrementModels` (`id`) VALUES (NULL),(NULL) RETURNING `id`, `day`;',
+        mssql:
+          'INSERT INTO [AutoIncrementModels] OUTPUT INSERTED.[id], INSERTED.[day] DEFAULT VALUES;INSERT INTO [AutoIncrementModels] OUTPUT INSERTED.[id], INSERTED.[day] DEFAULT VALUES;',
+        oracle: 'INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT) RETURNING "id" INTO :1',
+        db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT));',
+        ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT))',
       },
     );
   });

@@ -75,6 +75,9 @@ export type DialectSupports = {
   /** does the dialect support topLevelOrderBy (ORDER BY clause) to get desired results */
   topLevelOrderByRequired: boolean;
 
+  /** Whether identifiers can be quoted with square brackets, in addition to the identifier delimiter of the dialect */
+  bracketQuotedIdentifiers: boolean;
+
   /** features specific to autoIncrement values */
   autoIncrement: {
     /** does the dialect require modification of insert queries when inserting auto increment fields */
@@ -293,6 +296,10 @@ export type DialectSupports = {
     changeSchema: boolean;
     changeSchemaAndTable: boolean;
   };
+  createTable: {
+    /** Whether "CREATE TABLE" can declare the unique keys of the table */
+    uniqueKeys: boolean;
+  };
   createSchema: {
     authorization: boolean;
     charset: boolean;
@@ -369,6 +376,7 @@ export abstract class AbstractDialect<
     returnValues: false,
     returnIntoValues: false,
     topLevelOrderByRequired: false,
+    bracketQuotedIdentifiers: false,
     autoIncrement: {
       identityInsert: false,
       defaultValue: true,
@@ -532,6 +540,9 @@ export abstract class AbstractDialect<
     renameTable: {
       changeSchema: true,
       changeSchemaAndTable: true,
+    },
+    createTable: {
+      uniqueKeys: true,
     },
     createSchema: {
       authorization: false,

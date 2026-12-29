@@ -47,6 +47,7 @@ export class OracleDialect extends AbstractDialect<OracleDialectOptions, OracleC
       bulkInsertParameterStyles: {
         [ParameterStyle.REPLACEMENT]: false,
       },
+      conflictFields: true,
     },
     indexViaAlter: false,
     dataTypes: {
