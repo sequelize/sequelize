@@ -12,7 +12,7 @@ import {
 import { expect } from 'chai';
 import assert from 'node:assert';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const current = Support.sequelize;
 const dialect = Support.getTestDialect();

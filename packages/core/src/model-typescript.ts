@@ -1,6 +1,15 @@
 import type { PartialBy } from '@sequelize/utils';
 import { isPlainObject } from '@sequelize/utils';
 import { inspect } from 'node:util';
+import { isDecoratedModel } from './decorators/shared/model.js';
+import { and } from './expression-builders/and-or.js';
+import {
+  legacyBuildAddAnyHook,
+  legacyBuildAddHook,
+  legacyBuildHasHook,
+  legacyBuildRemoveHook,
+  legacyBuildRunHook,
+} from './hooks-legacy.js';
 import type {
   AbstractQueryGenerator,
   AbstractQueryInterface,
@@ -19,16 +28,7 @@ import type {
   NormalizedAttributeOptions,
   Sequelize,
   TableNameWithSchema,
-} from '.';
-import { isDecoratedModel } from './decorators/shared/model.js';
-import { and } from './expression-builders/and-or.js';
-import {
-  legacyBuildAddAnyHook,
-  legacyBuildAddHook,
-  legacyBuildHasHook,
-  legacyBuildRemoveHook,
-  legacyBuildRunHook,
-} from './hooks-legacy.js';
+} from './index.js';
 import {
   ModelDefinition,
   getModelDefinition,

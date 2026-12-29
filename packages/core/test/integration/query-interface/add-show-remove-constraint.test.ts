@@ -1,6 +1,6 @@
 import { AggregateError, DataTypes, Op, UnknownConstraintError } from '@sequelize/core';
 import { assert, expect } from 'chai';
-import { getTestDialect, sequelize } from '../support';
+import { getTestDialect, sequelize } from '../support.js';
 
 const queryInterface = sequelize.queryInterface;
 const dialect = getTestDialect();

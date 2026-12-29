@@ -1,7 +1,7 @@
 import type { ReferentialAction } from '@sequelize/core';
 import { DataTypes, Deferrable } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect, sequelize } from '../support';
+import { getTestDialect, sequelize } from '../support.js';
 
 const dialect = getTestDialect();
 

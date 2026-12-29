@@ -13,7 +13,7 @@ import type {
 import { Model } from '@sequelize/core';
 import { BelongsToMany } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 describe('belongsToMany Mixins', () => {
   setResetMode('destroy');

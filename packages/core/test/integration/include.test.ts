@@ -1,8 +1,8 @@
 import { and, DataTypes, or, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import omit from 'lodash/omit';
+import omit from 'lodash/omit.js';
 import promiseProps from 'p-props';
-import * as Support from './support';
+import * as Support from './support.js';
 
 const dialect = Support.getTestDialect();
 const current = Support.sequelize;

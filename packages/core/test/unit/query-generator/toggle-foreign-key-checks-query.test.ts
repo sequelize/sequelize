@@ -1,4 +1,4 @@
-import { expectsql, getTestDialect, sequelize } from '../../support';
+import { expectsql, getTestDialect, sequelize } from '../../support.js';
 
 const dialectName = getTestDialect();
 const queryGenerator = sequelize.queryGenerator;

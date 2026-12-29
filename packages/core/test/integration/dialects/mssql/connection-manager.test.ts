@@ -6,7 +6,7 @@ import {
 } from '@sequelize/core';
 import type { MsSqlDialect } from '@sequelize/mssql';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialectName = Support.getTestDialect();
 

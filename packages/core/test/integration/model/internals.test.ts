@@ -1,7 +1,7 @@
 import type { Transactionable } from '@sequelize/core';
 import { setTransactionFromCls } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { expect } from 'chai';
-import { beforeAll2, createSequelizeInstance, getTestDialect } from '../../support';
+import { beforeAll2, createSequelizeInstance, getTestDialect } from '../../support.js';
 
 const dialectName = getTestDialect();
 

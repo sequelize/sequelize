@@ -2,7 +2,7 @@ import { Sequelize } from '@sequelize/core';
 import { MsSqlDialect, MsSqlQuery as Query } from '@sequelize/mssql';
 import { expect } from 'chai';
 import * as tedious from 'tedious';
-import * as Support from '../../../support';
+import * as Support from '../../../support.js';
 
 const dialect = Support.getTestDialect();
 const sequelize = Support.sequelize;

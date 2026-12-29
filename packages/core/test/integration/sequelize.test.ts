@@ -1,8 +1,8 @@
 import { ConnectionError, DataTypes, literal, Transaction } from '@sequelize/core';
 import { assert, expect } from 'chai';
-import cloneDeep from 'lodash/cloneDeep';
+import cloneDeep from 'lodash/cloneDeep.js';
 import sinon from 'sinon';
-import { CONFIG } from '../config/config';
+import { CONFIG } from '../config/config.js';
 import {
   allowDeprecationsInSuite,
   beforeAll2,
@@ -14,7 +14,7 @@ import {
   getTestDialect,
   getTestDialectTeaser,
   rand,
-} from './support';
+} from './support.js';
 
 const dialect = getTestDialect();
 const quote = (identifier: string) => current.queryGenerator.quoteIdentifier(identifier);

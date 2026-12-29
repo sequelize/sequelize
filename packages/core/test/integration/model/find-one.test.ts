@@ -2,7 +2,7 @@ import { DataTypes, EmptyResultError, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import pMap from 'p-map';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const current = Support.sequelize;
 const dialect = current.dialect;

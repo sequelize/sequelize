@@ -3,7 +3,7 @@ import type { MsSqlDialect } from '@sequelize/mssql';
 import type { PostgresDialect } from '@sequelize/postgres';
 import type { SnowflakeDialect } from '@sequelize/snowflake';
 import { expect } from 'chai';
-import { createSequelizeInstance, getTestDialect, sequelize } from '../support';
+import { createSequelizeInstance, getTestDialect, sequelize } from '../support.js';
 
 const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;

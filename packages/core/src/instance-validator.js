@@ -1,13 +1,11 @@
-'use strict';
-
 import { promisify } from 'node:util';
-import { AbstractDataType } from './abstract-dialect/data-types';
-import { validateDataType } from './abstract-dialect/data-types-utils';
-import { BelongsToAssociation } from './associations/belongs-to';
-import * as SequelizeError from './errors';
+import { validateDataType } from './abstract-dialect/data-types-utils.js';
+import { AbstractDataType } from './abstract-dialect/data-types.js';
+import { BelongsToAssociation } from './associations/belongs-to.js';
+import * as SequelizeError from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import { getAllOwnKeys } from './utils/object';
-import { Validator } from './utils/validator-extras';
+import { getAllOwnKeys } from './utils/object.js';
+import { Validator } from './utils/validator-extras.js';
 
 /**
  * Instance Validator.

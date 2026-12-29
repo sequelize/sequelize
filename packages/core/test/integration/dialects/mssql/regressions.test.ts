@@ -1,8 +1,8 @@
 import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import times from 'lodash/times';
+import times from 'lodash/times.js';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

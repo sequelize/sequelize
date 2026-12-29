@@ -3,7 +3,7 @@ import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, PrimaryKey, Table, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 describe('ModelRepository#destroy', () => {
   const vars = beforeAll2(() => {

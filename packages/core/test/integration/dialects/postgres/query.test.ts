@@ -3,7 +3,7 @@ import { DatabaseError, DataTypes, Op, sql } from '@sequelize/core';
 import type { PostgresDialect } from '@sequelize/postgres';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

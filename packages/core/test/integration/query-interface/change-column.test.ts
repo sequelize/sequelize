@@ -2,8 +2,8 @@
 import type { AbstractQueryInterface } from '@sequelize/core';
 import { AggregateError, DatabaseError, DataTypes, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import isEqual from 'lodash/isEqual';
-import * as Support from '../support';
+import isEqual from 'lodash/isEqual.js';
+import * as Support from '../support.js';
 
 const dialect = Support.getTestDialect();
 

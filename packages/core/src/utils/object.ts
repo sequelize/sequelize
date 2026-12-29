@@ -1,6 +1,6 @@
 import type { ReadonlyMapLike } from '@sequelize/utils';
 import { SetView, combinedIterator, isPlainObject, map, pojo } from '@sequelize/utils';
-import cloneDeepWith from 'lodash/cloneDeepWith';
+import cloneDeepWith from 'lodash/cloneDeepWith.js';
 import { getComplexKeys } from './where.js';
 
 export const EMPTY_SET = new SetView<never>(new Set());

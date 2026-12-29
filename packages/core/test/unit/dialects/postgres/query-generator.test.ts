@@ -1,8 +1,8 @@
 import { PostgresQueryGenerator as QueryGenerator } from '@sequelize/postgres';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import each from 'lodash/each';
-import * as Support from '../../../support';
+import each from 'lodash/each.js';
+import * as Support from '../../../support.js';
 
 const dialect = Support.getTestDialect();
 
