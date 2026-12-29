@@ -1,7 +1,5 @@
-'use strict';
-
-const { expect } = require('chai');
-const { DataTypes, Op } = require('@sequelize/core');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
 
 describe('Model scope with associations', () => {
   beforeEach(async function () {
@@ -410,8 +408,12 @@ describe('Model scope with associations', () => {
         await this.sequelize.sync({ force: true });
 
         await Promise.all([
-          Parent.create({ name: 'parent1' }).then(parent => parent.createChild({ name: 'child1' })),
-          Parent.create({ name: 'parent2' }).then(parent => parent.createChild({ name: 'child2' })),
+          Parent.create({ name: 'parent1' }).then((parent: any) =>
+            parent.createChild({ name: 'child1' }),
+          ),
+          Parent.create({ name: 'parent2' }).then((parent: any) =>
+            parent.createChild({ name: 'child2' }),
+          ),
         ]);
 
         const parent = await Parent.withScope('testScope1').findOne({

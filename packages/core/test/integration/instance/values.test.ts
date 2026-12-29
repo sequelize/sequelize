@@ -1,12 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
+import type { Model } from '@sequelize/core';
+import { Col, DataTypes, Fn } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const dialect = Support.getTestDialect();
-const { Col, DataTypes, Fn } = require('@sequelize/core');
 
 describe(Support.getTestDialectTeaser('DAO'), () => {
   describe('Values', () => {
@@ -226,7 +223,7 @@ describe(Support.getTestDialectTeaser('DAO'), () => {
         const Product = this.sequelize.define('Product', {
           price: {
             type: DataTypes.FLOAT,
-            get() {
+            get(this: Model) {
               return this.dataValues.price * 100;
             },
           },
@@ -244,12 +241,12 @@ describe(Support.getTestDialectTeaser('DAO'), () => {
           last: { type: DataTypes.STRING },
           tags: {
             type: DataTypes.STRING,
-            get(field) {
+            get(this: Model, field: any) {
               const val = this.getDataValue(field);
 
               return JSON.parse(val);
             },
-            set(val, field) {
+            set(this: Model, val: any, field: any) {
               this.setDataValue(field, JSON.stringify(val));
             },
           },
@@ -376,9 +373,9 @@ describe(Support.getTestDialectTeaser('DAO'), () => {
         const User = this.sequelize.define('User', {
           name: { type: DataTypes.STRING },
         });
-        let changed;
+        let changed: any;
 
-        User.afterUpdate(instance => {
+        User.afterUpdate((instance: any) => {
           changed = instance.changed();
         });
 

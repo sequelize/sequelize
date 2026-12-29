@@ -1,12 +1,11 @@
-'use strict';
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import sinon from 'sinon';
+import * as Support from '../support';
 
-const chai = require('chai');
-
-const expect = chai.expect;
-const sinon = require('sinon');
-const dayjs = require('dayjs');
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+dayjs.extend(utc);
 
 const current = Support.sequelize;
 

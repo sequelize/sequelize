@@ -53,21 +53,27 @@ const ephysPreset = basePreset(import.meta.dirname).map(config => {
 });
 
 const legacyJsTestsFile = 'packages/core/test/legacy-js-tests.json';
-const legacyJsTests = JSON.parse(
-  fs.readFileSync(path.join(import.meta.dirname, legacyJsTestsFile)),
-);
-const removedLegacyJsTests = legacyJsTests.filter(
-  file => !fs.existsSync(path.join(import.meta.dirname, file)),
-);
-if (removedLegacyJsTests.length > 0) {
-  const message = `These files no longer exist. Remove them from ${legacyJsTestsFile}:\n${removedLegacyJsTests.join('\n')}`;
+const legacyJsTests = readTestFileList(legacyJsTestsFile);
 
-  // Not an error outside CI: it would stop linting in editors and pre-commit hooks while a file is being converted.
-  if (process.env.CI) {
-    throw new Error(message);
+const legacyThisTestsFile = 'packages/core/test/legacy-this-tests.json';
+const legacyThisTests = readTestFileList(legacyThisTestsFile);
+
+function readTestFileList(listFile) {
+  const files = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, listFile)));
+  const removedFiles = files.filter(file => !fs.existsSync(path.join(import.meta.dirname, file)));
+
+  if (removedFiles.length > 0) {
+    const message = `These files no longer exist. Remove them from ${listFile}:\n${removedFiles.join('\n')}`;
+
+    // Not an error outside CI: it would stop linting in editors and pre-commit hooks while a file is being converted.
+    if (process.env.CI) {
+      throw new Error(message);
+    }
+
+    console.warn(message);
   }
 
-  console.warn(message);
+  return files;
 }
 
 export default [
@@ -373,6 +379,20 @@ export default [
         {
           selector: 'Program',
           message: `Write new tests in TypeScript. Only the legacy files listed in ${legacyJsTestsFile} may remain in JavaScript.`,
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/**/*.test.ts'],
+    ignores: legacyThisTests,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.name=/^(it|before|beforeEach|after|afterEach)$/] > FunctionExpression MemberExpression[object.type="ThisExpression"]:not([computed=false][property.name=/^(currentTest|retries|skip|slow|test|timeout)$/]):not(CallExpression[callee.name=/^(it|before|beforeEach|after|afterEach)$/] > FunctionExpression :matches(FunctionExpression, FunctionDeclaration) MemberExpression)',
+          message: `Properties of the Mocha context have no types. Use variables or \`beforeEach2\` instead. Only the legacy files listed in ${legacyThisTestsFile} may still use them.`,
         },
       ],
     },
