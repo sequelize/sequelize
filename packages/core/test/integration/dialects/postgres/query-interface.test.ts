@@ -1,7 +1,7 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import uniq from 'lodash/uniq';
-import * as Support from '../../support';
+import uniq from 'lodash/uniq.js';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

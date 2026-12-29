@@ -18,7 +18,7 @@ import {
   getTestDialect,
   getTestDialectTeaser,
   sequelize as sharedSequelize,
-} from '../support';
+} from '../support.js';
 
 const dialectName = getTestDialect();
 const queryGenerator = sharedSequelize.queryGenerator;

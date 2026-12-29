@@ -26,12 +26,7 @@
     "test-unit": {
       "cache": true,
       "dependsOn": ["build"],
-      "inputs": [
-        "default",
-        "^prod",
-        "{workspaceRoot}/.mocharc.jsonc",
-        "{workspaceRoot}/test/register-esbuild.js"
-      ]
+      "inputs": ["default", "^prod", "{workspaceRoot}/.mocharc.jsonc"]
     }
   },
   "workspaceLayout": {

@@ -3,4 +3,5 @@
 export * from './abstract-sqlite.js';
 export * from './connection-manager.js';
 export * from './dialect.js';
+export * from './open-flags.js';
 export * from './query.js';

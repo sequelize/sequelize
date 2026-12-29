@@ -118,9 +118,9 @@ To use Thick mode in a Sequelize v7 application, you must manually initialize th
 3. Call `initOracleClient()` at the very beginning of your application entry point as shown below:
 
    ```ts
-   const oracledb = require('oracledb');
-   const { Sequelize } = require('@sequelize/core');
-   const { OracleDialect } = require('@sequelize/oracle');
+   import oracledb from 'oracledb';
+   import { Sequelize } from '@sequelize/core';
+   import { OracleDialect } from '@sequelize/oracle';
 
    // 1. Manually initialize the Oracle Client (Required for Thick Mode)
    try {

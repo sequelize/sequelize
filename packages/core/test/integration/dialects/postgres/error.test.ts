@@ -1,7 +1,7 @@
 import { DataTypes, ExclusionConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
-import * as Support from '../../support';
+import each from 'lodash/each.js';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

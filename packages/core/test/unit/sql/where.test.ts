@@ -14,7 +14,7 @@ import { DataTypes, JSON_NULL, Model, Op, SQL_NULL, and, json, or, sql } from '@
 import type { FormatWhereOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
 import { expect } from 'chai';
 import { expectTypeOf } from 'expect-type';
-import attempt from 'lodash/attempt';
+import attempt from 'lodash/attempt.js';
 import util from 'node:util';
 import {
   allowDeprecationsInSuite,
@@ -24,7 +24,7 @@ import {
   expectsql,
   getTestDialectTeaser,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const { literal, col, where, fn, cast, attribute } = sql;
 

@@ -1,7 +1,7 @@
 import { DataTypes, Op, Sequelize } from '@sequelize/core';
 import { MsSqlDialect, MsSqlQueryGenerator as QueryGenerator } from '@sequelize/mssql';
 import { expect } from 'chai';
-import * as Support from '../../../support';
+import * as Support from '../../../support.js';
 
 const expectsql = Support.expectsql;
 const current = Support.sequelize;

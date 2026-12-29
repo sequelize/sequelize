@@ -7,7 +7,7 @@ import type {
   InferCreationAttributes,
 } from '@sequelize/core';
 import { DataTypes, GeoJsonType, Model, sql } from '@sequelize/core';
-import { sequelize } from '../_setup';
+import { sequelize } from '../_setup.js';
 
 export const dataTypes = [
   DataTypes.STRING(255), // #line string

@@ -3,7 +3,7 @@ import { BelongsToManyAssociation, Model } from '@sequelize/core';
 import { BelongsTo, BelongsToMany, HasMany, HasOne } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import assert from 'node:assert';
-import { resetSequelizeInstance, sequelize, typeTest } from '../../support';
+import { resetSequelizeInstance, sequelize, typeTest } from '../../support.js';
 
 const CANNOT_INHERIT_ASSOCIATION_ERROR =
   /Models that use @HasOne, @HasMany, or @BelongsToMany associations cannot be inherited from/;

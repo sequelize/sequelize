@@ -2,7 +2,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model, sql } from '@sequelize/core';
 import { Attribute, Default, HasMany, PrimaryKey, Unique } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support';
+import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support.js';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;
