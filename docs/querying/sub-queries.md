@@ -21,6 +21,7 @@ import {
   DataTypes,
   InferCreationAttributes,
   InferAttributes,
+  NonAttribute,
 } from '@sequelize/core';
 import {
   Attribute,
@@ -28,7 +29,7 @@ import {
   PrimaryKey,
   NotNull,
   HasMany,
-} from '@sequelize/decorators-legacy';
+} from '@sequelize/core/decorators-legacy';
 import { SqliteDialect } from '@sequelize/sqlite3';
 
 class Post extends Model<InferAttributes<Post>, InferCreationAttributes<Post>> {
@@ -70,6 +71,8 @@ class Reaction extends Model {
 const sequelize = new Sequelize({
   dialect: SqliteDialect,
   storage: ':memory:',
+  // an in-memory database only exists as long as its connection is open
+  pool: { max: 1, idle: Infinity },
   models: [Post, Reaction],
 });
 ```
@@ -84,15 +87,17 @@ import { sql, Op } from '@sequelize/core';
 Post.findAll({
   where: {
     id: {
-      [Op.in]: sql`
+      [Op.in]: sql`(
         SELECT DISTINCT "postId"
         FROM "reactions" AS "reaction"
         WHERE "reaction"."type" = 'Laugh'
-      `,
+      )`,
     },
   },
 });
 ```
+
+Sequelize inserts the sub-query as-is, so you must write the parentheses around it yourself.
 
 And thanks to the flexibility of the `sql` tag, you can customize the sub-query to your needs:
 
@@ -102,11 +107,11 @@ import { sql, Op } from '@sequelize/core';
 function postHasReactionOfType(type: ReactionType) {
   return {
     id: {
-      [Op.in]: sql`
+      [Op.in]: sql`(
         SELECT DISTINCT "postId"
         FROM "reactions" AS "reaction"
         WHERE "reaction"."type" = ${type}
-      `,
+      )`,
     },
   };
 }

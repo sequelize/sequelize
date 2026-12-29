@@ -198,7 +198,7 @@ await User.create({
 });
 
 // This also works (no matter where the foreign key is)
-await User.create({
+const user = await User.create({
   name: 'Mary Read',
 });
 
