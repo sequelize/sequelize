@@ -535,44 +535,50 @@ export async function findInstancesWithoutRow(
   options: Pick<FindOptions, 'connection' | 'transaction' | 'logging'>,
 ): Promise<Set<Model>> {
   const model = instances[0].constructor as ModelStatic;
-  const getText = (instance: Model) => {
-    const value = instance.get(key, { raw: true });
-
-    return Buffer.isBuffer(value) ? value.toString('hex') : String(value);
+  const findOptions: FindOptions & Hookable = {
+    ...options,
+    attributes: [key],
+    paranoid: false,
+    hooks: false,
+    rejectOnEmpty: false,
+    useMaster: true,
   };
-
-  const findKeys = async (keyInstances: Model[]) => {
-    if (keyInstances.length === 0) {
-      return new Set<string>();
+  const findRows = async (value: unknown) =>
+    model.withoutScope().findAll({ ...findOptions, where: { [key]: value } });
+  const getKey = (instance: Model) => instance.get(key, { raw: true });
+  const getText = (instance: Model) => {
+    const value: unknown = getKey(instance);
+    if (Buffer.isBuffer(value)) {
+      return value.toString('hex');
     }
 
-    const findOptions: FindOptions & Hookable = {
-      ...options,
-      attributes: [key],
-      where: { [key]: keyInstances.map(instance => instance.get(key, { raw: true })) },
-      paranoid: false,
-      hooks: false,
-    };
-    const rows = await model.withoutScope().findAll(findOptions);
-
-    return new Set(rows.map(getText));
+    return value instanceof Date ? value.toISOString() : String(value);
   };
 
-  const toLowerCase = (keys: Set<string>) => new Set([...keys].map(text => text.toLowerCase()));
+  const instancesWithKey = instances.filter(instance => getKey(instance) != null);
+  if (instancesWithKey.length === 0) {
+    return new Set(instances);
+  }
 
-  const existingKeys = await findKeys(
-    instances.filter(instance => instance.get(key, { raw: true }) != null),
-  );
-  const instancesWithoutRow = instances.filter(instance => !existingKeys.has(getText(instance)));
+  const rows = await findRows(instancesWithKey.map(getKey));
+  if (rows.length === 0) {
+    return new Set(instances);
+  }
 
-  const lowerCaseKeys = toLowerCase(existingKeys);
-  const similarKeys = toLowerCase(
-    await findKeys(
-      instancesWithoutRow.filter(instance => lowerCaseKeys.has(getText(instance).toLowerCase())),
-    ),
+  const existingKeys = new Set(rows.map(getText));
+  const instancesWithRow = new Set(
+    instancesWithKey.filter(instance => existingKeys.has(getText(instance))),
+  );
+  await Promise.all(
+    instancesWithKey
+      .filter(instance => !instancesWithRow.has(instance))
+      .map(async instance => {
+        const matchingRows = await findRows(getKey(instance));
+        if (matchingRows.length > 0) {
+          instancesWithRow.add(instance);
+        }
+      }),
   );
 
-  return new Set(
-    instancesWithoutRow.filter(instance => !similarKeys.has(getText(instance).toLowerCase())),
-  );
+  return new Set(instances.filter(instance => !instancesWithRow.has(instance)));
 }

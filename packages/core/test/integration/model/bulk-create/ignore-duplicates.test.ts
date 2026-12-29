@@ -1,4 +1,10 @@
-import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  ModelOptions,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes, Model, UniqueConstraintError, sql } from '@sequelize/core';
 import {
   Attribute,
@@ -10,6 +16,7 @@ import {
   Unique,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support.js';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
@@ -323,6 +330,69 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
     expect(users.map(user => user.id)).to.deep.equal([null, null]);
   });
+
+  const { CITEXT, DECIMAL } = sequelize.dialect.supports.dataTypes;
+  const date = (milliseconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, milliseconds));
+  for (const { name, type, stored, sent, isSupported } of [
+    { name: 'STRING', type: DataTypes.STRING(20), stored: 'a', sent: ['b'], isSupported: true },
+    {
+      name: 'DATE',
+      type: DataTypes.DATE(3),
+      stored: date(1),
+      sent: [date(1), date(2)],
+      isSupported: true,
+    },
+    {
+      name: 'DECIMAL',
+      type: DataTypes.DECIMAL(10, 2),
+      stored: '123.40',
+      sent: ['123.4', '5'],
+      isSupported: DECIMAL,
+    },
+    {
+      name: 'CITEXT',
+      type: DataTypes.CITEXT,
+      stored: 'Äa',
+      sent: ['ÄA', 'äa'],
+      isSupported: CITEXT,
+    },
+  ]) {
+    if (!isSupported) {
+      continue;
+    }
+
+    it(`only links skipped instances to rows that the database finds by their ${name} key`, async () => {
+      const Target: ModelStatic<any> = sequelize.define(
+        'Target',
+        { key: { type, primaryKey: true }, name: { type: DataTypes.STRING, unique: true } },
+        { rejectOnEmpty: true, timestamps: false } as ModelOptions,
+      );
+      const Source: ModelStatic<any> = sequelize.define('Source', {}, { timestamps: false });
+      Source.belongsTo(Target, { as: 'target', foreignKey: 'targetKey' });
+      await sequelize.sync({ force: true });
+      await Target.create({ key: stored, name: 'old' });
+
+      const select = sinon.spy(sequelize.queryInterface, 'select');
+      try {
+        await Source.bulkCreate(
+          sent.map(key => ({ target: { key, name: 'old' } })),
+          { ignoreDuplicates: true, include: ['target'] },
+        );
+        expect(select.args.length).to.be.greaterThan(0);
+        for (const args of select.args) {
+          expect(args[2]).to.have.property('useMaster', true);
+        }
+      } finally {
+        select.restore();
+      }
+
+      const sources = await Source.findAll({ order: ['id'] });
+      const isLinked = await Promise.all(
+        sent.map(async key => (await Target.count({ where: { key } })) > 0),
+      );
+      expect(sources.map(source => source.targetKey !== null)).to.deep.equal(isLinked);
+    });
+  }
 
   if (!returnValues) {
     it('does not set generated primary keys if the database skipped a record', async () => {
