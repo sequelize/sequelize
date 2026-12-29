@@ -156,6 +156,11 @@ const nonCascadingOptions = [
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 
 /**
+ * New instances whose "before" hooks are running, as these hooks can replace the primary key.
+ */
+const instancesWithReplaceablePrimaryKey = new WeakSet();
+
+/**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
  * Model instances operate with the concept of a `dataValues` property, which stores the actual values represented by the
@@ -3867,7 +3872,11 @@ Instead of specifying a Model, either:
 
         // If attempting to set primary key and primary key is already defined, return
         const primaryKeyNames = modelDefinition.primaryKeysAttributeNames;
-        if (originalValue && primaryKeyNames.has(key)) {
+        if (
+          originalValue &&
+          primaryKeyNames.has(key) &&
+          !instancesWithReplaceablePrimaryKey.has(this)
+        ) {
           return this;
         }
 
@@ -4171,9 +4180,22 @@ Instead of specifying a Model, either:
       );
     }
 
+    const runBeforeInsert = async callback => {
+      if (!wasNewRecord) {
+        return callback();
+      }
+
+      instancesWithReplaceablePrimaryKey.add(this);
+      try {
+        await callback();
+      } finally {
+        instancesWithReplaceablePrimaryKey.delete(this);
+      }
+    };
+
     // Validate
     if (options.validate) {
-      await this.validate(options);
+      await runBeforeInsert(async () => this.validate(options));
     }
 
     // Run before hook
@@ -4187,8 +4209,10 @@ Instead of specifying a Model, either:
         ignoreChanged = without(ignoreChanged, updatedAtAttr);
       }
 
-      await this.constructor.hooks.runAsync(`before${hook}`, this, options);
-      await this.constructor.hooks.runAsync(`beforeSave`, this, options);
+      await runBeforeInsert(async () => {
+        await this.constructor.hooks.runAsync(`before${hook}`, this, options);
+        await this.constructor.hooks.runAsync(`beforeSave`, this, options);
+      });
       if (options.defaultFields && !this.isNewRecord) {
         afterHookValues = pick(this.dataValues, difference(this.changed(), ignoreChanged));
 

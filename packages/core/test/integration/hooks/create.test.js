@@ -155,6 +155,45 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         expect(hookCalled).to.equal(1);
       });
 
+      for (const hook of ['beforeValidate', 'afterValidate', 'beforeCreate', 'beforeSave']) {
+        it(`${hook} (primary key)`, async function () {
+          const Country = this.sequelize.define('Country', {
+            code: { type: DataTypes.STRING(10), primaryKey: true },
+          });
+          await Country.sync({ force: true });
+
+          Country.hooks.addListener(hook, country => {
+            country.code = country.code.toLowerCase();
+          });
+
+          const country = await Country.create({ code: 'BE' });
+          expect(country.code).to.equal('be');
+
+          const foundCountry = await Country.findOne({ rejectOnEmpty: true });
+          expect(foundCountry.code).to.equal('be');
+        });
+
+        it(`${hook} (primary key of a persisted instance)`, async function () {
+          const Country = this.sequelize.define('Country', {
+            code: { type: DataTypes.STRING(10), primaryKey: true },
+            name: DataTypes.STRING,
+          });
+          await Country.sync({ force: true });
+          const country = await Country.create({ code: 'BE', name: 'Belgium' });
+
+          Country.hooks.addListener(hook, instance => {
+            instance.code = instance.code.toLowerCase();
+          });
+
+          await country.update({ name: 'Belgique' });
+          expect(country.code).to.equal('BE');
+
+          const foundCountry = await Country.findOne({ rejectOnEmpty: true });
+          expect(foundCountry.code).to.equal('BE');
+          expect(foundCountry.name).to.equal('Belgique');
+        });
+      }
+
       it('beforeSave', async function () {
         let hookCalled = 0;
 
