@@ -6,6 +6,7 @@
     "inlineSources": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
     "allowJs": false,
     "declaration": true,
     "declarationMap": true,
