@@ -825,6 +825,51 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         expect(foreignKey).to.have.property('updateAction', 'CASCADE');
       });
 
+      it('should retain the foreign key of a primary key after another column is changed', async function () {
+        await this.queryInterface.createTable('level', {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+        });
+
+        await this.queryInterface.createTable('level_details', {
+          level_id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            references: {
+              key: 'id',
+              table: 'level',
+            },
+            onDelete: 'CASCADE',
+          },
+          name: {
+            type: DataTypes.STRING,
+            allowNull: true,
+          },
+        });
+
+        await this.queryInterface.changeColumn('level_details', 'name', {
+          type: DataTypes.STRING,
+          allowNull: false,
+        });
+
+        const foreignKeys = await this.queryInterface.showConstraints('level_details', {
+          constraintType: 'FOREIGN KEY',
+        });
+        expect(foreignKeys).to.have.length(1);
+        expect(foreignKeys[0].columnNames).to.deep.equal(['level_id']);
+        expect(foreignKeys[0].referencedTableName).to.equal('level');
+        expect(foreignKeys[0].referencedColumnNames).to.deep.equal(['id']);
+        expect(foreignKeys[0].deleteAction).to.equal('CASCADE');
+
+        const primaryKeys = await this.queryInterface.showConstraints('level_details', {
+          constraintType: 'PRIMARY KEY',
+        });
+        expect(primaryKeys).to.have.length(1);
+        expect(primaryKeys[0].columnNames).to.deep.equal(['level_id']);
+      });
+
       it('should change columns with foreign key constraints without data loss', async function () {
         await this.queryInterface.createTable('users', {
           id: {

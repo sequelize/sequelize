@@ -286,7 +286,8 @@ export class SqliteQueryInterface<
 
       for (const attribute of attributes) {
         const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
-        if (/\bPRIMARY KEY\b/.test(type)) {
+        const isPrimaryKey = /\bPRIMARY KEY\b/.test(type);
+        if (isPrimaryKey) {
           data.push({
             constraintSchema: '',
             constraintName: 'PRIMARY',
@@ -295,7 +296,9 @@ export class SqliteQueryInterface<
             tableName: constraintTableName,
             columnNames: [column],
           });
-        } else if (/\bREFERENCES\b/.test(type)) {
+        }
+
+        if (/\bREFERENCES\b/.test(type)) {
           const deleteAction = type.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
           const updateAction = type.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, referencedTableName, referencedColumnNames] =
@@ -314,7 +317,7 @@ export class SqliteQueryInterface<
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
-        } else if (/\bUNIQUE\b/.test(type)) {
+        } else if (!isPrimaryKey && /\bUNIQUE\b/.test(type)) {
           data.push({
             constraintSchema: '',
             constraintName: 'UNIQUE',
@@ -323,7 +326,7 @@ export class SqliteQueryInterface<
             tableName: constraintTableName,
             columnNames: [column],
           });
-        } else if (/\bCHECK\b/.test(type)) {
+        } else if (!isPrimaryKey && /\bCHECK\b/.test(type)) {
           const definition = type.match(/CHECK (.+)/);
 
           data.push({
