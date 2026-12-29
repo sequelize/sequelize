@@ -609,38 +609,44 @@ ${associationOwner._getAssociationDebugList()}`);
     addAllIncludes(this, includes);
   }
 
+  static _mapIncludeAttributes(include) {
+    include.model._expandAttributes(include);
+
+    include.originalAttributes = include.model._injectDependentVirtualAttributes(
+      include.attributes,
+    );
+
+    include = mapFinderOptions(include, include.model);
+
+    if (include.attributes.length > 0) {
+      each(include.model.primaryKeys, (attr, key) => {
+        // Include the primary key if it's not already included - take into account that the pk might be aliased (due to a .field prop)
+        if (
+          !include.attributes.some(includeAttr => {
+            if (attr.field !== key) {
+              return (
+                Array.isArray(includeAttr) &&
+                includeAttr[0] === attr.field &&
+                includeAttr[1] === key
+              );
+            }
+
+            return includeAttr === key;
+          })
+        ) {
+          include.attributes.unshift(key);
+        }
+      });
+    }
+
+    return include;
+  }
+
   static _validateIncludedElement(include, tableNames, options) {
     tableNames[include.model.table] = true;
 
     if (include.attributes && !options.raw) {
-      include.model._expandAttributes(include);
-
-      include.originalAttributes = include.model._injectDependentVirtualAttributes(
-        include.attributes,
-      );
-
-      include = mapFinderOptions(include, include.model);
-
-      if (include.attributes.length > 0) {
-        each(include.model.primaryKeys, (attr, key) => {
-          // Include the primary key if it's not already included - take into account that the pk might be aliased (due to a .field prop)
-          if (
-            !include.attributes.some(includeAttr => {
-              if (attr.field !== key) {
-                return (
-                  Array.isArray(includeAttr) &&
-                  includeAttr[0] === attr.field &&
-                  includeAttr[1] === key
-                );
-              }
-
-              return includeAttr === key;
-            })
-          ) {
-            include.attributes.unshift(key);
-          }
-        });
-      }
+      include = this._mapIncludeAttributes(include);
     } else {
       include = mapFinderOptions(include, include.model);
     }
@@ -703,7 +709,13 @@ ${associationOwner._getAssociationDebugList()}`);
           : include.association.source;
     }
 
+    const hasExplicitAttributes = Boolean(include.attributes);
+
     model._injectScope(include);
+
+    if (include.attributes && !hasExplicitAttributes && !options.raw) {
+      include = this._mapIncludeAttributes(include);
+    }
 
     // This check should happen after injecting the scope, since the scope may contain a .attributes
     if (!include.attributes) {

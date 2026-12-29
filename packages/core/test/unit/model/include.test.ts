@@ -211,7 +211,7 @@ describe('_validateIncludedElements', () => {
         include: [{ model: scopeVars.Project.withScope('attr'), as: 'projects' }],
       });
 
-      expect(options.include[0]).to.have.property('attributes').which.deep.equals(['baz']);
+      expect(options.include[0]).to.have.property('attributes').which.deep.equals(['id', 'baz']);
     });
 
     it('merges where with the where from a scoped model', () => {
