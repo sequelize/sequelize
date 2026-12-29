@@ -1,16 +1,13 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
-const {
+import { DataTypes } from '@sequelize/core';
+import type { SqliteDialect } from '@sequelize/sqlite3';
+import { expect } from 'chai';
+import {
   beforeEach2,
   createSequelizeInstance,
   getSqliteDatabasePath,
   unlinkIfExists,
-} = require('../../../support');
+} from '../../../support';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 const dbFile = getSqliteDatabasePath('dao.sqlite');
@@ -20,7 +17,7 @@ describe('[SQLITE Specific] DAOFactory', () => {
     return;
   }
 
-  function deleteTempFiles() {
+  async function deleteTempFiles() {
     return unlinkIfExists(dbFile);
   }
 
@@ -29,11 +26,11 @@ describe('[SQLITE Specific] DAOFactory', () => {
   const vars = beforeEach2(async () => {
     await deleteTempFiles();
 
-    const sequelize = createSequelizeInstance({
+    const sequelize = createSequelizeInstance<SqliteDialect>({
       storage: dbFile,
     });
 
-    const User = sequelize.define('User', {
+    const User = sequelize.define<any>('User', {
       age: DataTypes.INTEGER,
       name: DataTypes.STRING,
       bio: DataTypes.TEXT,
@@ -43,7 +40,7 @@ describe('[SQLITE Specific] DAOFactory', () => {
     return { sequelize, User };
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     return vars.sequelize.close();
   });
 
@@ -57,16 +54,14 @@ describe('[SQLITE Specific] DAOFactory', () => {
       expect(user.bio).to.equal('noot noot');
 
       const users = await User.findAll();
-      const usernames = users.map(user => {
-        return user.name;
-      });
+      const usernames = users.map(u => u.name);
       expect(usernames).to.contain('John Wayne');
     });
 
     it('should allow the creation of an object with options as attribute', async () => {
       const { sequelize } = vars;
 
-      const Person = sequelize.define('Person', {
+      const Person = sequelize.define<any>('Person', {
         name: DataTypes.STRING,
         options: DataTypes.TEXT,
       });
@@ -85,7 +80,7 @@ describe('[SQLITE Specific] DAOFactory', () => {
     it('should allow the creation of an object with a boolean (true) as attribute', async () => {
       const { sequelize } = vars;
 
-      const Person = sequelize.define('Person', {
+      const Person = sequelize.define<any>('Person', {
         name: DataTypes.STRING,
         has_swag: DataTypes.BOOLEAN,
       });
@@ -103,7 +98,7 @@ describe('[SQLITE Specific] DAOFactory', () => {
     it('should allow the creation of an object with a boolean (false) as attribute', async () => {
       const { sequelize } = vars;
 
-      const Person = sequelize.define('Person', {
+      const Person = sequelize.define<any>('Person', {
         name: DataTypes.STRING,
         has_swag: DataTypes.BOOLEAN,
       });

@@ -1,12 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, Op, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes, Op, sql } = require('@sequelize/core');
 
 if (dialect === 'sqlite3') {
   describe('[SQLITE Specific] DAO', () => {

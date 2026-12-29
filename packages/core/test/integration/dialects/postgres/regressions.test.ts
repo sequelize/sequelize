@@ -1,18 +1,13 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
-async function getEnumNames(sequelize, table) {
+async function getEnumNames(sequelize: any, table: string) {
   const enums = await sequelize.queryInterface.pgListEnums(table);
 
-  return enums.map(enumType => enumType.enum_name).sort();
+  return enums.map((enumType: any) => enumType.enum_name).sort();
 }
 
 if (dialect.startsWith('postgres')) {
@@ -68,7 +63,7 @@ if (dialect.startsWith('postgres')) {
       await Media.sync();
 
       const enums = await this.sequelize.queryInterface.pgListEnums(Media.table);
-      const enumRow = enums.find(enumType => enumType.enum_name === enumTypeName);
+      const enumRow = enums.find((enumType: any) => enumType.enum_name === enumTypeName);
       expect(enumRow.enum_value).to.deep.equal(['image', 'video', 'audio']);
     });
 

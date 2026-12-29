@@ -1,12 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] associations', () => {
@@ -195,7 +191,7 @@ if (dialect.startsWith('postgres')) {
           const customers = delivery.system.location.customers;
           expect(customers).to.not.be.undefined;
           expect(customers).to.have.length(2);
-          expect(customers.map(customer => customer.id)).to.have.members([
+          expect(customers.map((customer: any) => customer.id)).to.have.members([
             this.firstCustomer.id,
             this.secondCustomer.id,
           ]);
@@ -244,7 +240,7 @@ if (dialect.startsWith('postgres')) {
 
           const nestedCustomers = locations[0].customers ?? [];
           expect(nestedCustomers.length).to.be.greaterThan(0);
-          expect(nestedCustomers.map(entry => entry.id)).to.include(this.firstCustomer.id);
+          expect(nestedCustomers.map((entry: any) => entry.id)).to.include(this.firstCustomer.id);
         });
 
         it('supports deeply nested includes with repeated alias chains', async function () {
@@ -444,17 +440,17 @@ if (dialect.startsWith('postgres')) {
           });
 
           expect(customers).to.have.length(2);
-          expect(customers[0].locations?.[0]?.customers?.map(customer => customer.id)).to.include(
-            this.firstCustomer.id,
-          );
+          expect(
+            customers[0].locations?.[0]?.customers?.map((customer: any) => customer.id),
+          ).to.include(this.firstCustomer.id);
           expect(
             customers[0].locations?.[0]?.customers?.[0]?.locations?.[0]?.customers?.map(
-              customer => customer.id,
+              (customer: any) => customer.id,
             ),
           ).to.include(this.firstCustomer.id);
           expect(
             customers[0].locations?.[0]?.customers?.[0]?.locations?.[0]?.customers?.map(
-              customer => customer.id,
+              (customer: any) => customer.id,
             ),
           ).to.include(this.secondCustomer.id);
         });

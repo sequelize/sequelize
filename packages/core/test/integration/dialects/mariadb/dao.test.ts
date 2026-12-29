@@ -1,8 +1,6 @@
-'use strict';
-
-const { expect } = require('chai');
-const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
@@ -15,7 +13,7 @@ describe('[MariaDB Specific] DAO', () => {
     this.User = this.sequelize.define('User', {
       username: DataTypes.STRING,
       email: DataTypes.STRING,
-      location: DataTypes.GEOMETRY(),
+      location: DataTypes.GEOMETRY,
     });
 
     await this.User.sync({ force: true });
@@ -91,7 +89,7 @@ describe('[MariaDB Specific] DAO', () => {
       location: point,
     });
 
-    expect(newUser.location).to.deep.eql(point);
+    expect(newUser.location).to.deep.equal(point);
   });
 
   it('should update geometry correctly', async function () {
@@ -108,7 +106,7 @@ describe('[MariaDB Specific] DAO', () => {
     await User.update({ location: point2 }, { where: { username: oldUser.username } });
 
     const updatedUser = await User.findOne({ where: { username: oldUser.username } });
-    expect(updatedUser.location).to.deep.eql(point2);
+    expect(updatedUser.location).to.deep.equal(point2);
   });
 
   it('should read geometry correctly', async function () {
@@ -118,6 +116,6 @@ describe('[MariaDB Specific] DAO', () => {
     const user0 = await User.create({ username: 'user', email: 'foo@bar.com', location: point });
 
     const user = await User.findOne({ where: { username: user0.username } });
-    expect(user.location).to.deep.eql(point);
+    expect(user.location).to.deep.equal(point);
   });
 });

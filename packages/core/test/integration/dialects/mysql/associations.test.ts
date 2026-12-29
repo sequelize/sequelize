@@ -1,15 +1,11 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes } = require('@sequelize/core');
 
-if (dialect === 'mariadb') {
-  describe('[MariaDB Specific] Associations', () => {
+if (dialect === 'mysql') {
+  describe('[MYSQL Specific] Associations', () => {
     describe('many-to-many', () => {
       describe('where tables have the same prefix', () => {
         it('should create a table wp_table1wp_table2s', async function () {
@@ -68,6 +64,46 @@ if (dialect === 'mariadb') {
         await this.sequelize.sync({ force: true });
         await this.User.bulkCreate(users);
         await this.Task.bulkCreate(tasks);
+      });
+
+      describe('addDAO / getModel', () => {
+        beforeEach(async function () {
+          this.user = null;
+          this.task = null;
+
+          const _users = await this.User.findAll();
+          const _tasks = await this.Task.findAll();
+          this.user = _users[0];
+          this.task = _tasks[0];
+        });
+
+        it('should correctly add an association to the dao', async function () {
+          expect(await this.user.getTasks()).to.have.length(0);
+          await this.user.addTask(this.task);
+          expect(await this.user.getTasks()).to.have.length(1);
+        });
+      });
+
+      describe('removeDAO', () => {
+        beforeEach(async function () {
+          this.user = null;
+          this.tasks = null;
+
+          const _users = await this.User.findAll();
+          const _tasks = await this.Task.findAll();
+          this.user = _users[0];
+          this.tasks = _tasks;
+        });
+
+        it('should correctly remove associated objects', async function () {
+          expect(await this.user.getTasks()).to.have.length(0);
+          await this.user.setTasks(this.tasks);
+          expect(await this.user.getTasks()).to.have.length(this.tasks.length);
+          await this.user.removeTask(this.tasks[0]);
+          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 1);
+          await this.user.removeTasks([this.tasks[1], this.tasks[2]]);
+          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 3);
+        });
       });
     });
   });

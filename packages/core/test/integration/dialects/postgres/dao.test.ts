@@ -1,13 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../../support');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
-const { DataTypes, Op } = require('@sequelize/core');
 
 describe('[POSTGRES Specific] DAO', () => {
   if (dialect !== 'postgres') {
@@ -33,7 +29,7 @@ describe('[POSTGRES Specific] DAO', () => {
       acceptable_marks: { type: DataTypes.RANGE(DataTypes.DECIMAL), defaultValue: [0.65, 1] },
       available_amount: DataTypes.RANGE,
       holidays: DataTypes.ARRAY(DataTypes.RANGE(DataTypes.DATE)),
-      location: DataTypes.GEOMETRY(),
+      location: DataTypes.GEOMETRY,
     });
 
     await this.User.sync({ force: true });
@@ -700,7 +696,7 @@ describe('[POSTGRES Specific] DAO', () => {
         where: { username: 'user1' },
         include: [HstoreSubmodel],
       });
-      expect(user.hasOwnProperty('hstoreSubmodels')).to.be.ok;
+      expect(Object.hasOwn(user, 'hstoreSubmodels')).to.be.ok;
       expect(user.hstoreSubmodels.length).to.equal(1);
       expect(user.hstoreSubmodels[0].someValue).to.deep.equal(submodelValue);
     });
@@ -914,7 +910,7 @@ describe('[POSTGRES Specific] DAO', () => {
       const holidayDate = await HolidayDate.create({ period });
       await user0.setHolidayDates([holidayDate]);
       const user = await this.User.findOne({ where: { username: 'user' }, include: [HolidayDate] });
-      expect(user.hasOwnProperty('holidayDates')).to.be.ok;
+      expect(Object.hasOwn(user, 'holidayDates')).to.be.ok;
       expect(user.holidayDates.length).to.equal(1);
       expect(user.holidayDates[0].period.length).to.equal(2);
       expect(user.holidayDates[0].period[0].value).to.equalTime(period[0]);
