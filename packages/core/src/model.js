@@ -612,7 +612,7 @@ ${associationOwner._getAssociationDebugList()}`);
   static _mapIncludeAttributes(include) {
     include.model._expandAttributes(include);
 
-    include.originalAttributes = include.model._injectDependentVirtualAttributes(
+    include.originalAttributes ??= include.model._injectDependentVirtualAttributes(
       include.attributes,
     );
 
@@ -713,8 +713,13 @@ ${associationOwner._getAssociationDebugList()}`);
 
     model._injectScope(include);
 
-    if (include.attributes && !hasExplicitAttributes && !options.raw) {
+    if (include.limit && include.separate === undefined) {
+      include.separate = true;
+    }
+
+    if (include.attributes && !hasExplicitAttributes && !include.separate && !options.raw) {
       include = this._mapIncludeAttributes(include);
+      include.hasScopeAttributes = true;
     }
 
     // This check should happen after injecting the scope, since the scope may contain a .attributes
@@ -734,10 +739,6 @@ ${associationOwner._getAssociationDebugList()}`);
         : include.association.scope;
     }
 
-    if (include.limit && include.separate === undefined) {
-      include.separate = true;
-    }
-
     if (include.separate === true) {
       if (!(include.association instanceof HasManyAssociation)) {
         throw new TypeError('Only HasMany associations support include.separate');
@@ -751,6 +752,14 @@ ${associationOwner._getAssociationDebugList()}`);
         !flattenDepth(options.attributes, 2).includes(association.sourceKey)
       ) {
         options.attributes.push(association.sourceKey);
+      }
+
+      if (
+        !options.separate &&
+        options.originalAttributes?.length > 0 &&
+        !flattenDepth(options.originalAttributes, 2).includes(association.sourceKey)
+      ) {
+        options.originalAttributes.push(association.sourceKey);
       }
 
       if (
@@ -4011,6 +4020,10 @@ Instead of specifying a Model, either:
     const include = this._options.includeMap[key];
     const association = include.association;
     const primaryKeyAttribute = include.model.primaryKeyAttribute;
+    const attributes =
+      include.hasScopeAttributes && !options.comesFromDatabase
+        ? undefined
+        : include.originalAttributes;
     const childOptions = {
       isNewRecord: this.isNewRecord,
       include: include.include,
@@ -4018,12 +4031,12 @@ Instead of specifying a Model, either:
       includeMap: include.includeMap,
       includeValidated: true,
       raw: options.raw,
-      attributes: include.originalAttributes,
+      attributes,
       comesFromDatabase: options.comesFromDatabase,
     };
     let isEmpty;
 
-    if (include.originalAttributes === undefined || include.originalAttributes.length > 0) {
+    if (attributes === undefined || attributes.length > 0) {
       if (association.isSingleAssociation) {
         if (Array.isArray(value)) {
           value = value[0];

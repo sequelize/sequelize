@@ -2123,6 +2123,35 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       ]);
     });
 
+    it('does not expose the primary key of an include with limited attributes after a reload', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        { title: DataTypes.STRING },
+        { timestamps: false, scopes: { onlyTitle: { attributes: ['title'] } } },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const { id } = await User.create({ name: 'User 1' });
+      await Task.create({ title: 'Task 1', userId: id });
+
+      for (const include of [
+        { model: Task.withScope('onlyTitle'), as: 'tasks' },
+        { model: Task, as: 'tasks', attributes: ['title'] },
+      ]) {
+        const user = await User.findByPk(id, { include: [include], rejectOnEmpty: true });
+
+        await user.reload();
+        expect(user.get({ plain: true }).tasks).to.deep.equal([{ title: 'Task 1' }]);
+
+        await user.reload();
+        expect(user.get({ plain: true }).tasks).to.deep.equal([{ title: 'Task 1' }]);
+      }
+    });
+
     it('should allow through model to be paranoid', async function () {
       const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
       const Customer = this.sequelize.define(
