@@ -173,7 +173,9 @@ export class SqliteQueryInterface<
       if (defaultSql !== null) {
         // SQLite omits the parentheses that expressions require. Names and quoted text can't have them:
         // DEFAULT "a" is the string 'a', DEFAULT ("a") is an error.
-        const isExpression = !/^(?:[+-]?[\w.]+|(["'`])(?:(?!\1).|\1\1)*\1)$/s.test(defaultSql);
+        const isExpression = !/^(?:[+-]?[\w.$\u0080-\uFFFF]+|(["'`])(?:(?!\1).|\1\1)*\1)$/s.test(
+          defaultSql,
+        );
         Object.assign(columns[name], {
           defaultValue: literal(isExpression ? `(${defaultSql})` : defaultSql),
         });

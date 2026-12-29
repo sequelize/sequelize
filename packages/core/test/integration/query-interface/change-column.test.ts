@@ -908,7 +908,7 @@ describe('QueryInterface#changeColumn', () => {
   if (dialect === 'sqlite3') {
     it('keeps the default values of the other columns when the table is recreated', async () => {
       await sequelize.queryRaw(
-        "CREATE TABLE `events` (`id` INTEGER PRIMARY KEY, `title` TEXT DEFAULT 'it''s on', `keyword` TEXT DEFAULT 'CURRENT_TIMESTAMP', `status` TEXT DEFAULT \"draft\", `createdAt` TEXT DEFAULT CURRENT_TIMESTAMP, `year` INTEGER DEFAULT (1000 + 1000), `active` TINYINT(1) DEFAULT 1, `price` INTEGER, `obsolete` INTEGER)",
+        "CREATE TABLE `events` (`id` INTEGER PRIMARY KEY, `title` TEXT DEFAULT 'it''s on', `keyword` TEXT DEFAULT 'CURRENT_TIMESTAMP', `status` TEXT DEFAULT \"draft\", `place` TEXT DEFAULT café, `createdAt` TEXT DEFAULT CURRENT_TIMESTAMP, `year` INTEGER DEFAULT (1000 + 1000), `active` TINYINT(1) DEFAULT 1, `price` INTEGER, `obsolete` INTEGER)",
       );
 
       await queryInterface.changeColumn('events', 'price', { type: DataTypes.STRING });
@@ -922,6 +922,7 @@ describe('QueryInterface#changeColumn', () => {
         title: "it's on",
         keyword: 'CURRENT_TIMESTAMP',
         status: 'draft',
+        place: 'café',
         year: 2000,
         active: 1,
         price: null,
