@@ -17,7 +17,15 @@ import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model';
+import type {
+  Attributes,
+  Filterable,
+  FindOptions,
+  Hookable,
+  Model,
+  ModelStatic,
+  Transactionable,
+} from './model';
 import type { ModelDefinition } from './model-definition.js';
 import type { Sequelize } from './sequelize';
 import { isDevEnv } from './utils/check.js';
@@ -512,4 +520,41 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   }
 
   return alignedRows;
+}
+
+/**
+ * Returns the instances whose key does not reference an existing row.
+ *
+ * @param instances instances of the same model
+ * @param key the name of the referenced attribute
+ * @param options
+ */
+export async function findInstancesWithoutRow(
+  instances: Model[],
+  key: string,
+  options: Pick<FindOptions, 'connection' | 'transaction' | 'logging'>,
+): Promise<Set<Model>> {
+  const instancesWithKey = instances.filter(instance => instance.get(key, { raw: true }) != null);
+  if (instancesWithKey.length === 0) {
+    return new Set(instances);
+  }
+
+  const getText = (instance: Model) => {
+    const value = instance.get(key, { raw: true });
+
+    return Buffer.isBuffer(value) ? value.toString('hex') : String(value).toLowerCase();
+  };
+
+  const model = instances[0].constructor as ModelStatic;
+  const findOptions: FindOptions & Hookable = {
+    ...options,
+    attributes: [key],
+    where: { [key]: instancesWithKey.map(instance => instance.get(key, { raw: true })) },
+    paranoid: false,
+    hooks: false,
+  };
+  const rows = await model.withoutScope().findAll(findOptions);
+  const existingKeys = new Set(rows.map(getText));
+
+  return new Set(instances.filter(instance => !existingKeys.has(getText(instance))));
 }
