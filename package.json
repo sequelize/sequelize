@@ -14,9 +14,10 @@
     "test:format:prettier": "prettier --check .",
     "test:format:examples": "node dev/sync-examples.mjs --check-outdated",
     "test-typings": "nx run-many -t test-typings",
+    "test-typings-tsc": "yarn workspaces foreach --all --exclude @sequelize/monorepo exec tsc --noEmit && yarn workspace @sequelize/core exec tsc -b test/tsconfig.json",
     "test-exports": "nx run-many -t test-exports",
-    "test-unit": "yarn test-unit-esm && nx run-many -t test-unit",
-    "test-unit-esm": "mocha test/esm-named-exports.test.js",
+    "test-unit": "nx run-many -t test-unit",
+    "test-require": "mocha --no-config test/require-esm.test.cjs",
     "test-integration-mariadb": "nx run-many -t test-integration-mariadb",
     "test-integration-mysql": "nx run-many -t test-integration-mysql",
     "test-integration-postgres": "nx run-many -t test-integration-postgres",
@@ -64,7 +65,7 @@
     "stop-oracle": "bash dev/oracle/oldest/stop.sh; bash dev/oracle/latest/stop.sh",
     "stop-all": "concurrently \"npm:stop-*(!all)\"",
     "----------------------------------------- SSCCEs ------------------------------------------": "",
-    "sscce": "ts-node sscce.ts",
+    "sscce": "node --import @oxc-node/core/register sscce.ts",
     "sscce-mariadb": "cross-env DIALECT=mariadb yarn sscce",
     "sscce-mysql": "cross-env DIALECT=mysql yarn sscce",
     "sscce-postgres": "cross-env DIALECT=postgres yarn sscce",
@@ -83,6 +84,7 @@
     "@ephys/eslint-config-typescript": "21.0.1",
     "@eslint/compat": "2.1.1",
     "@nx/js": "24.1.1",
+    "@oxc-node/core": "1.3.0",
     "@sequelize/utils": "workspace:*",
     "@types/chai": "5.2.3",
     "@types/lodash": "4.17.28",
@@ -91,7 +93,6 @@
     "chai": "6.3.0",
     "concurrently": "10.1.0",
     "cross-env": "10.1.0",
-    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-chai-expect": "4.1.1",
     "eslint-plugin-chai-friendly": "1.2.1",
@@ -105,12 +106,10 @@
     "markdownlint-cli": "0.50.1",
     "mocha": "12.0.3",
     "node-gyp": "13.2.0",
-    "node-hook": "1.0.0",
     "nx": "24.1.1",
     "prettier": "3.10.3",
     "prettier-plugin-organize-imports": "4.3.0",
-    "source-map-support": "0.5.21",
-    "ts-node": "10.9.2",
+    "tsrs": "7.1.0",
     "typedoc": "0.28.20",
     "typedoc-plugin-mdn-links": "5.1.1",
     "typedoc-plugin-missing-exports": "4.1.4",
@@ -130,9 +129,6 @@
   "dependenciesMeta": {
     "better-sqlite3": {
       "built": false
-    },
-    "esbuild": {
-      "built": true
     },
     "ibm_db": {
       "built": true

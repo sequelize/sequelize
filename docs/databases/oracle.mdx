@@ -55,7 +55,7 @@ The following options are accepted by the OracleDialect:
 | `username`                    | Oracle database user to authenticate as                                                                                                                                                      |
 | `password`                    | The password of that Oracle database user                                                                                                                                                    |
 | `port`                        | The port number to connect to. (Default: 1521)                                                                                                                                               |
-| `host`                        | The hostname of the database to connect to. (Default: localhost)                                                                                                                             |
+| `host`                        | The hostname of the database to connect to. If it is not set, `database` is used as the connect string.                                                                                      |
 | `connectString`               | The connectString of the database instance to connect to.                                                                                                                                    |
 | `appContext`                  | An array of application context entries for the connection, where each entry is [namespace, name, value].                                                                                    |
 | `accessToken`                 | The access token to connect to OCI IAM or Microsoft Azure token based authentication.                                                                                                        |
@@ -118,9 +118,9 @@ To use Thick mode in a Sequelize v7 application, you must manually initialize th
 3. Call `initOracleClient()` at the very beginning of your application entry point as shown below:
 
    ```ts
-   const oracledb = require('oracledb');
-   const { Sequelize } = require('@sequelize/core');
-   const { OracleDialect } = require('@sequelize/oracle');
+   import oracledb from 'oracledb';
+   import { Sequelize } from '@sequelize/core';
+   import { OracleDialect } from '@sequelize/oracle';
 
    // 1. Manually initialize the Oracle Client (Required for Thick Mode)
    try {

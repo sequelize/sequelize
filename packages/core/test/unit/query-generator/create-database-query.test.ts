@@ -1,6 +1,6 @@
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 const dialectName = sequelize.dialect.name;
 

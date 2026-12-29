@@ -6,8 +6,8 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, sequelize, setResetMode } from '../support';
-import { testSimpleInOut } from './data-types.test';
+import { beforeEach2, sequelize, setResetMode } from '../support.js';
+import { testSimpleInOut } from './data-types.test.js';
 
 const dialect = sequelize.dialect;
 

@@ -1,5 +1,5 @@
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 describe('QueryGenerator#listTablesQuery', () => {
   const queryGenerator = sequelize.queryGenerator;

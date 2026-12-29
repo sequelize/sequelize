@@ -1,5 +1,5 @@
 import { IsolationLevel } from '@sequelize/core';
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 const notSupportedError = new Error(`Isolation levels are not supported by ${dialect.name}.`);

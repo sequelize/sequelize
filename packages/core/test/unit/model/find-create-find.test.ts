@@ -1,7 +1,7 @@
 import { EmptyResultError, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('Model#findCreateFind', () => {
   const vars = beforeAll2(() => {

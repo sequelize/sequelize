@@ -1,6 +1,6 @@
-import type { Deferrable } from '../deferrable';
-import type { QueryRawOptions } from '../sequelize';
-import type { IsolationLevel } from '../transaction';
+import type { Deferrable } from '../deferrable.js';
+import type { QueryRawOptions } from '../sequelize.js';
+import type { IsolationLevel } from '../transaction.js';
 import type {
   AddConstraintQueryOptions,
   BulkDeleteQueryOptions,
@@ -17,7 +17,7 @@ import type {
   ShowConstraintsQueryOptions,
   StartTransactionQueryOptions,
   TruncateTableQueryOptions,
-} from './query-generator.types';
+} from './query-generator.types.js';
 
 export interface DatabaseDescription {
   name: string;

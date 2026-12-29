@@ -15,8 +15,9 @@ import {
 } from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
-import { EagerLoadingError } from './errors';
+import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import type { ModelDefinition } from './model-definition.js';
 import type {
   Attributes,
   Filterable,
@@ -25,9 +26,8 @@ import type {
   Model,
   ModelStatic,
   Transactionable,
-} from './model';
-import type { ModelDefinition } from './model-definition.js';
-import type { Sequelize } from './sequelize';
+} from './model.js';
+import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
 // TODO: strictly type this file during the TS migration of model.js

@@ -10,7 +10,7 @@ import {
   Unique,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support';
+import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support.js';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;

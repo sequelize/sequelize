@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support';
+import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support.js';
 
 describe('QueryInterface#changeColumn', () => {
   if (getTestDialect() === 'sqlite3') {

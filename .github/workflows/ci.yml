@@ -97,11 +97,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
-      - name: ESM / CJS export equivalence
-        run: yarn test-unit-esm
+      - name: Load the packages with require()
+        if: ${{ contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) }}
+        run: yarn test-require
       - name: Unit tests (validator.js)
         run: yarn nx run @sequelize/validator.js:test-unit
       - name: Unit tests (utils)
@@ -238,7 +236,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ts-version: ['5.8', '5.9', '6.0']
+        # Reduced: only tsrs, a port of the latest TypeScript version
+        ts-version: ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '["tsrs", "5.8", "5.9", "6.0", "7.0", "7.1"]' || '["tsrs"]') }}
     name: TS Typings (${{ matrix.ts-version }})
     runs-on: ubuntu-latest
     needs: lint
@@ -262,10 +261,15 @@ jobs:
           name: install-build-artifact-node-26
       - name: Extract artifact
         run: tar -xf install-build-node-26.tar
-      - name: Install TypeScript
-        run: yarn add typescript@~${{ matrix.ts-version }}
-      - name: Typing Tests
+      - name: Typing Tests (tsrs)
+        if: matrix.ts-version == 'tsrs'
         run: yarn test-typings
+      - name: Install TypeScript
+        if: matrix.ts-version != 'tsrs'
+        run: yarn add typescript@~${{ matrix.ts-version }}
+      - name: Typing Tests (tsc)
+        if: matrix.ts-version != 'tsrs'
+        run: yarn test-typings-tsc
   test-sqlite3:
     strategy:
       fail-fast: false
@@ -286,9 +290,6 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
       - name: Integration Tests (sqlite3)
         run: yarn nx run @sequelize/core:test-integration-sqlite3
       - name: Integration Tests (node-sqlite)
@@ -342,9 +343,6 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
       - name: Install pg-native
         run: yarn workspace @sequelize/core add pg-native
         if: matrix.native
@@ -384,8 +382,9 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
+      # The Db2 driver of ibm_db needs libxml2.so.2, which ubuntu-latest no longer provides
       - name: Provide libxml2.so.2 for the Db2 driver
+        if: matrix.dialect == 'db2'
         run: ./dev/db2/provide-libxml2.sh
       - run: yarn start-${{ matrix.dialect }}-${{ matrix.database-version }}
       - name: Integration Tests
