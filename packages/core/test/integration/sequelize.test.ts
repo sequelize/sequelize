@@ -1,27 +1,25 @@
-'use strict';
-
-const cloneDeep = require('lodash/cloneDeep');
-const { assert, expect } = require('chai');
-const { ConnectionError, DataTypes, literal, Transaction } = require('@sequelize/core');
-const {
+import { ConnectionError, DataTypes, literal, Transaction } from '@sequelize/core';
+import { assert, expect } from 'chai';
+import cloneDeep from 'lodash/cloneDeep';
+import sinon from 'sinon';
+import { CONFIG } from '../config/config';
+import {
   allowDeprecationsInSuite,
   beforeAll2,
   beforeEach2,
   createMultiTransactionalTestSequelizeInstance,
   createSequelizeInstance,
   createSingleTestSequelizeInstance,
+  sequelize as current,
   getTestDialect,
   getTestDialectTeaser,
   rand,
-  sequelize: current,
-} = require('./support');
-const sinon = require('sinon');
-const { CONFIG } = require('../config/config');
+} from './support';
 
 const dialect = getTestDialect();
-const quote = identifier => current.queryGenerator.quoteIdentifier(identifier);
+const quote = (identifier: string) => current.queryGenerator.quoteIdentifier(identifier);
 
-const badUsernameConfig = {
+const badUsernameConfig: Record<string, any> = {
   postgres: {
     user: 'bad_user',
   },
@@ -42,7 +40,7 @@ const badUsernameConfig = {
       ...CONFIG.mssql.authentication,
       type: 'default',
       options: {
-        ...CONFIG.mssql.authentication.options,
+        ...CONFIG.mssql.authentication?.options,
         userName: 'bad_user',
       },
     },
@@ -55,7 +53,7 @@ const badUsernameConfig = {
   },
 };
 
-const noPasswordConfig = {
+const noPasswordConfig: Record<string, any> = {
   postgres: {
     password: null,
   },
@@ -76,7 +74,7 @@ const noPasswordConfig = {
       ...CONFIG.mssql.authentication,
       type: 'default',
       options: {
-        ...CONFIG.mssql.authentication.options,
+        ...CONFIG.mssql.authentication?.options,
         password: '',
       },
     },
@@ -89,7 +87,7 @@ const noPasswordConfig = {
   },
 };
 
-const badAddressConfig = {
+const badAddressConfig: Record<string, any> = {
   postgres: {
     port: 9999,
   },
@@ -142,8 +140,6 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         it('triggers the actual adapter error', async function () {
           const error = await expect(this.sequelizeWithInvalidConnection.authenticate()).to.be
             .rejected;
-
-          console.log(error.message);
 
           expect(
             error.message.includes('connect ECONNREFUSED') ||
@@ -255,10 +251,12 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
     it('overwrites global rowFormat options', () => {
       const sequelize = createSingleTestSequelizeInstance({
+        // @ts-expect-error -- this option is missing in the types
         define: { rowFormat: 'compact' },
       });
+      // @ts-expect-error -- this option is missing in the types
       const DAO = sequelize.define('foo', { bar: DataTypes.STRING }, { rowFormat: 'default' });
-      expect(DAO.options.rowFormat).to.equal('default');
+      expect(DAO.options).to.have.property('rowFormat', 'default');
     });
 
     it('inherits global collate option', () => {
@@ -271,10 +269,11 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
     it('inherits global rowFormat option', () => {
       const sequelize = createSingleTestSequelizeInstance({
+        // @ts-expect-error -- this option is missing in the types
         define: { rowFormat: 'default' },
       });
       const DAO = sequelize.define('foo', { bar: DataTypes.STRING });
-      expect(DAO.options.rowFormat).to.equal('default');
+      expect(DAO.options).to.have.property('rowFormat', 'default');
     });
 
     it('uses the passed tableName', async function () {
@@ -285,7 +284,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
       );
       await Photo.sync({ force: true });
       const result = await this.sequelize.queryInterface.listTables();
-      const tableNames = result.map(v => v.tableName);
+      const tableNames = result.map((v: any) => v.tableName);
 
       expect(tableNames).to.include('photos');
     });
@@ -355,7 +354,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         try {
           await User2.sync();
           expect.fail();
-        } catch (error) {
+        } catch (error: any) {
           switch (dialect) {
             case 'postgres': {
               assert(
@@ -371,12 +370,6 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
             case 'mssql': {
               expect(error.message).to.include("Login failed for user 'SA'.");
-
-              break;
-            }
-
-            case 'db2': {
-              expect(error.message).to.include('A communication error has been detected');
 
               break;
             }
@@ -472,7 +465,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         return { spy, sequelize, User };
       });
 
-      afterEach(() => {
+      afterEach(async () => {
         return vars.sequelize.close();
       });
 
@@ -501,7 +494,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
   describe('define', () => {
     describe('table', () => {
-      const attributeList = [
+      const attributeList: any[] = [
         { id: { type: DataTypes.INTEGER, primaryKey: true } },
         { id: { type: DataTypes.STRING, allowNull: true, primaryKey: true } },
         {
@@ -548,7 +541,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           return { sequelizeWithTransaction };
         });
 
-        after(() => {
+        after(async () => {
           return vars.sequelizeWithTransaction.close();
         });
 
@@ -566,13 +559,13 @@ describe(getTestDialectTeaser('Sequelize'), () => {
               { timestamps: false },
             );
 
-            const count = async transaction => {
+            const count = async (transaction?: Transaction) => {
               const sql = vars.sequelizeWithTransaction.queryGenerator.selectQuery(
                 'TransactionTests',
                 { attributes: [[literal('count(*)'), 'cnt']] },
               );
 
-              const result = await vars.sequelizeWithTransaction.query(sql, {
+              const result: any = await vars.sequelizeWithTransaction.query(sql, {
                 plain: true,
                 transaction,
               });
@@ -602,15 +595,16 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             );
             const aliasesMapping = new Map([['_0', 'cnt']]);
 
-            const count = async transaction => {
+            const count = async (transaction?: Transaction) => {
               const sql = vars.sequelizeWithTransaction.queryGenerator.selectQuery(
                 'TransactionTests',
                 { attributes: [[literal('count(*)'), 'cnt']] },
               );
 
-              const result = await vars.sequelizeWithTransaction.query(sql, {
+              const result: any = await vars.sequelizeWithTransaction.query(sql, {
                 plain: true,
                 transaction,
+                // @ts-expect-error -- this option is missing in the types
                 aliasesMapping,
               });
 
@@ -642,7 +636,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         }
 
         it('supports nested transactions using savepoints', async () => {
-          const User = vars.sequelizeWithTransaction.define('Users', {
+          const User = vars.sequelizeWithTransaction.define<any>('Users', {
             username: DataTypes.STRING,
           });
 
@@ -716,7 +710,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         });
 
         it('supports rolling back a nested transaction', async () => {
-          const User = vars.sequelizeWithTransaction.define('Users', {
+          const User = vars.sequelizeWithTransaction.define<any>('Users', {
             username: DataTypes.STRING,
           });
 

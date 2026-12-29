@@ -1,17 +1,15 @@
-'use strict';
-
-const { expect } = require('chai');
-const {
+import {
   DatabaseError,
   DataTypes,
   ForeignKeyConstraintError,
-  Sequelize,
+  QueryTypes,
   sql,
   UniqueConstraintError,
-} = require('@sequelize/core');
-const sinon = require('sinon');
-const dayjs = require('dayjs');
-const {
+} from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import sinon from 'sinon';
+import {
   allowDeprecationsInSuite,
   beforeEach2,
   createSequelizeInstance,
@@ -19,16 +17,16 @@ const {
   destroySequelizeAfterTest,
   getTestDialect,
   getTestDialectTeaser,
-  sequelize,
-} = require('../support');
+  sequelize as sharedSequelize,
+} from '../support';
 
 const dialectName = getTestDialect();
-const queryGenerator = sequelize.queryGenerator;
+const queryGenerator = sharedSequelize.queryGenerator;
 
-const { dummyTable } = sequelize.dialect.supports.select;
+const { dummyTable } = sharedSequelize.dialect.supports.select;
 const fromQuery = () => (dummyTable ? ` FROM ${dummyTable}` : '');
 
-const dateLiteral = str => {
+const dateLiteral = (str: string) => {
   if (dialectName === 'oracle') {
     return `to_date('${str}','YYYY-MM-DD HH24:MI:SS')`;
   }
@@ -40,10 +38,6 @@ describe(getTestDialectTeaser('Sequelize'), () => {
   allowDeprecationsInSuite(['SEQUELIZE0023']);
 
   describe('query', () => {
-    afterEach(() => {
-      console.log.restore?.();
-    });
-
     beforeEach(async function () {
       this.User = this.sequelize.define('User', {
         username: {
@@ -72,13 +66,13 @@ describe(getTestDialectTeaser('Sequelize'), () => {
     describe('QueryTypes', () => {
       it('RAW', async function () {
         await this.sequelize.query(this.insertQuery, {
-          type: Sequelize.QueryTypes.RAW,
+          type: QueryTypes.RAW,
         });
 
         const [rows, count] = await this.sequelize.query(
           `SELECT * FROM ${queryGenerator.quoteIdentifier(this.User.tableName)};`,
           {
-            type: Sequelize.QueryTypes.RAW,
+            type: QueryTypes.RAW,
           },
         );
 
@@ -115,7 +109,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
               },
             },
           ),
-        ).to.be.rejectedWith(Sequelize.UniqueConstraintError);
+        ).to.be.rejectedWith(UniqueConstraintError);
         expect(spy.callCount).to.eql(['db2', 'ibmi'].includes(dialectName) ? 1 : 3);
       });
     });
@@ -154,6 +148,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         });
 
         await sequelize.query(`select 1${fromQuery()};`, {
+          // @ts-expect-error -- this option is missing in the types
           queryLabel: 'tricky select',
         });
         expect(logger.calledOnce).to.be.true;
@@ -169,6 +164,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         });
 
         await sequelize.query(`select 1${fromQuery()};`, {
+          // @ts-expect-error -- this option is missing in the types
           queryLabel: '',
         });
         expect(logger.calledOnce).to.be.true;
@@ -183,6 +179,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         });
 
         await sequelize.query(`select 1${fromQuery()};`, {
+          // @ts-expect-error -- this option is missing in the types
           queryLabel: 'tricky select',
         });
         expect(logger.calledOnce).to.be.true;
@@ -223,13 +220,13 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           return { sequelize, User };
         });
 
-        afterEach(() => {
+        afterEach(async () => {
           return vars.sequelize.close();
         });
 
         it('add parameters in log sql', async () => {
-          let createSql;
-          let updateSql;
+          let createSql: any;
+          let updateSql: any;
 
           const user = await vars.User.create(
             {
@@ -243,7 +240,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             },
           );
 
-          user.username = 'li';
+          user.set('username', 'li');
 
           await user.save({
             logging: s => {
@@ -281,7 +278,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         });
 
         it('add parameters in log sql when use bind value', async () => {
-          let logSql;
+          let logSql: any;
           let typeCast = dialectName === 'postgres' ? '::text' : '';
           if (['db2'].includes(dialectName)) {
             typeCast = '::VARCHAR';
@@ -311,7 +308,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         `select * from ${queryGenerator.quoteIdentifier(this.User.tableName)}`,
       );
       expect(
-        users.map(u => {
+        users.map((u: any) => {
           return u.username;
         }),
       ).to.include('john');
@@ -329,7 +326,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         `select * from ${queryGenerator.quoteIdentifier(this.User.tableName)}`,
       );
       expect(
-        users.map(u => {
+        users.map((u: any) => {
           return u.username;
         }),
       ).to.include('john');
@@ -356,7 +353,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         { raw: true, nest: true },
       );
       expect(
-        users.map(u => {
+        users.map((u: any) => {
           return u.user;
         }),
       ).to.deep.equal([{ username: 'john' }]);
@@ -371,7 +368,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
         const users = await this.sequelize.query('CALL foo()');
         expect(
-          users.map(u => {
+          users.map((u: any) => {
             return u.username;
           }),
         ).to.include('john');
@@ -384,7 +381,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
 
         try {
           await sequelize.query('DROP PROCEDURE foo');
-        } catch (error) {
+        } catch (error: any) {
           // DB2 does not support DROP PROCEDURE IF EXISTS
           // -204 means "FOO" does not exist
           // https://www.ibm.com/docs/en/db2-for-zos/11?topic=sec-204
@@ -398,7 +395,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
         );
 
         const users = await sequelize.query('CALL foo()');
-        expect(users.map(u => u.username)).to.include('john');
+        expect(users.map((u: any) => u.username)).to.include('john');
       });
     }
 
@@ -484,19 +481,19 @@ describe(getTestDialectTeaser('Sequelize'), () => {
       });
 
       it('emits raw errors if requested', async function () {
-        const sql = 'SELECT 1 FROM NotFoundTable';
-
-        await expect(this.sequelize.query(sql, { rawErrors: false })).to.eventually.be.rejectedWith(
-          DatabaseError,
-        );
+        const query = 'SELECT 1 FROM NotFoundTable';
 
         await expect(
-          this.sequelize.query(sql, { rawErrors: true }),
+          this.sequelize.query(query, { rawErrors: false }),
+        ).to.eventually.be.rejectedWith(DatabaseError);
+
+        await expect(
+          this.sequelize.query(query, { rawErrors: true }),
         ).to.eventually.be.rejected.and.not.be.an.instanceOf(DatabaseError);
       });
 
       it('emits full stacktraces for generic database error', async function () {
-        let error = null;
+        let error: any = null;
         try {
           await this.sequelize.query(
             `select * from ${queryGenerator.quoteIdentifier(this.User.tableName)} where ${queryGenerator.quoteIdentifier('unknown_column')} = 1`,
@@ -521,7 +518,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           query = `INSERT INTO ${queryGenerator.quoteIdentifier(this.User.tableName)} (username, email_address, ${queryGenerator.quoteIdentifier('createdAt')}, ${queryGenerator.quoteIdentifier('updatedAt')}) VALUES ('duplicate', 'duplicate@gmail.com', '2012-01-01 10:10:10', '2012-01-01 10:10:10')`;
         }
 
-        let error = null;
+        let error: any = null;
         try {
           // Insert 1 row
           await this.sequelize.query(query);
@@ -536,7 +533,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
       });
 
       it('emits full stacktraces for constraint validation error', async function () {
-        let error = null;
+        let error: any = null;
         try {
           let query;
           if (['db2', 'ibmi'].includes(dialectName)) {
@@ -743,16 +740,16 @@ describe(getTestDialectTeaser('Sequelize'), () => {
     // dialects in which the following values will be returned as bigints instead of ints
     const isBigInt = dialectName === 'mysql';
     it('dot separated attributes when doing a raw query without nest', async function () {
-      const sql = `select 1 as ${queryGenerator.quoteIdentifier('foo.bar.baz')}${fromQuery()}`;
+      const query = `select 1 as ${queryGenerator.quoteIdentifier('foo.bar.baz')}${fromQuery()}`;
 
-      const results = await this.sequelize.query(sql, { raw: true, nest: false });
+      const results = await this.sequelize.query(query, { raw: true, nest: false });
       expect(results[0]).to.deep.equal([{ 'foo.bar.baz': isBigInt ? '1' : 1 }]);
     });
 
     it('destructs dot separated attributes when doing a raw query using nest', async function () {
-      const sql = `select 1 as ${queryGenerator.quoteIdentifier('foo.bar.baz')}${fromQuery()}`;
+      const query = `select 1 as ${queryGenerator.quoteIdentifier('foo.bar.baz')}${fromQuery()}`;
 
-      const result = await this.sequelize.query(sql, { raw: true, nest: true });
+      const result = await this.sequelize.query(query, { raw: true, nest: true });
       expect(result).to.deep.equal([{ foo: { bar: { baz: isBigInt ? '1' : 1 } } }]);
     });
 
@@ -773,7 +770,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             `select :one as ${queryGenerator.quoteIdentifier('foo')}, :two as ${queryGenerator.quoteIdentifier('bar')}${fromQuery()}`,
             { raw: true, replacements: { one: 1, two: 2 } },
           )
-          .then(obj => obj[0]),
+          .then((obj: any) => obj[0]),
       ).to.eventually.deep.equal(expected);
     });
 
@@ -785,7 +782,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             `select :one as ${queryGenerator.quoteIdentifier('foo')}, :two as ${queryGenerator.quoteIdentifier('bar')}, '00:00' as ${queryGenerator.quoteIdentifier('baz')}${fromQuery()}`,
             { raw: true, replacements: { one: 1, two: 2 } },
           )
-          .then(obj => obj[0]),
+          .then((obj: any) => obj[0]),
       ).to.eventually.deep.equal(expected);
     });
 
@@ -799,7 +796,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             `select :one as ${queryGenerator.quoteIdentifier('foo')}, :two as ${queryGenerator.quoteIdentifier('bar')}, :one as ${queryGenerator.quoteIdentifier('baz')}${fromQuery()}`,
             { raw: true, replacements: { one: 1, two: 2 } },
           )
-          .then(obj => obj[0]),
+          .then((obj: any) => obj[0]),
       ).to.eventually.deep.equal(expected);
     });
 
@@ -811,7 +808,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             `select :one as ${queryGenerator.quoteIdentifier('foo')}, :two as ${queryGenerator.quoteIdentifier('bar')}${fromQuery()}`,
             { raw: true, replacements: { one: 1, two: null } },
           )
-          .then(obj => obj[0]),
+          .then((obj: any) => obj[0]),
       ).to.eventually.deep.equal(expected);
     });
 
@@ -844,7 +841,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           {
             type: this.sequelize.QueryTypes.SELECT,
             bind: [1, 2],
-            logging(s) {
+            logging(s: string) {
               logSql = s;
             },
           },
@@ -865,7 +862,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           {
             raw: true,
             bind: { one: 1, two: 2 },
-            logging(s) {
+            logging(s: string) {
               logSql = s;
             },
           },
@@ -889,16 +886,12 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             {
               raw: true,
               bind: { one: 1, two: 2 },
-              logging(s) {
+              logging(s: string) {
                 logSql = s;
               },
             },
           );
-          if (dialectName === 'ibmi') {
-            expect(result[0]).to.deep.equal([{ FOO: 1, BAR: 2, BAZ: 1 }]);
-          } else {
-            expect(result[0]).to.deep.equal([{ foo: 1, bar: 2, baz: 1 }]);
-          }
+          expect(result[0]).to.deep.equal([{ foo: 1, bar: 2, baz: 1 }]);
 
           if (dialectName === 'postgres') {
             expect(logSql).to.include('$1');
@@ -929,7 +922,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
           {
             raw: true,
             bind: [1],
-            logging(s) {
+            logging(s: string) {
               logSql = s;
             },
           },
@@ -1000,7 +993,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
               raw: true,
               replacements: { one: 1, two: 2 },
             })
-            .then(obj => obj[0]),
+            .then((obj: any) => obj[0]),
         ).to.eventually.deep.equal([{ foo: 1, bar: 2, baz: 1000 }]);
       });
 
@@ -1010,7 +1003,7 @@ describe(getTestDialectTeaser('Sequelize'), () => {
             .query(
               'WITH RECURSIVE t(n) AS ( VALUES (1) UNION ALL SELECT n+1 FROM t WHERE n < 100) SELECT sum(n) FROM t',
             )
-            .then(obj => obj[0]),
+            .then((obj: any) => obj[0]),
         ).to.eventually.deep.equal([{ sum: '5050' }]);
       });
     }

@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-const { DataTypes } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../support');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const dialect = Support.getTestDialect();
 const current = Support.sequelize;
@@ -12,7 +8,7 @@ const current = Support.sequelize;
 if (current.dialect.supports.tmpTableTrigger) {
   describe(Support.getTestDialectTeaser('Model'), () => {
     describe('trigger', () => {
-      let User;
+      let User: any;
       let triggerQuery =
         'create trigger User_ChangeTracking on [users] for insert,update, delete \n' +
         'as\n' +

@@ -1,18 +1,20 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { ConstraintChecking, DataTypes, Deferrable, Sequelize } = require('@sequelize/core');
+import type { Transaction } from '@sequelize/core';
+import {
+  ConstraintChecking,
+  DataTypes,
+  Deferrable,
+  ForeignKeyConstraintError,
+} from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 if (Support.sequelize.dialect.supports.constraints.deferrable) {
   describe(Support.getTestDialectTeaser('Sequelize'), () => {
     describe('Deferrable', () => {
-      const describeDeferrableTest = (title, defineModels) => {
+      const describeDeferrableTest = (title: string, defineModels: any) => {
         describe(title, () => {
           beforeEach(function () {
-            this.run = async function (deferrable, options) {
+            this.run = async function (deferrable: any, options: any) {
               options ||= {};
 
               const taskTableName = options.taskTableName || `tasks_${Support.rand()}`;
@@ -29,7 +31,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
                 taskTableName,
               });
 
-              return this.sequelize.transaction(transactionOptions, async t => {
+              return this.sequelize.transaction(transactionOptions, async (t: Transaction) => {
                 const task0 = await Task.create(
                   { title: 'a task', user_id: -1 },
                   { transaction: t },
@@ -49,7 +51,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
           describe('NOT', () => {
             it('does not allow the violation of the foreign key constraint', async function () {
               await expect(this.run(Deferrable.NOT)).to.eventually.be.rejectedWith(
-                Sequelize.ForeignKeyConstraintError,
+                ForeignKeyConstraintError,
               );
             });
           });
@@ -67,7 +69,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
                 this.run(Deferrable.INITIALLY_IMMEDIATE, {
                   constraintChecking: undefined,
                 }),
-              ).to.eventually.be.rejectedWith(Sequelize.ForeignKeyConstraintError);
+              ).to.eventually.be.rejectedWith(ForeignKeyConstraintError);
             });
 
             it('allows the violation of the foreign key constraint if the transaction deferred only the foreign key constraint', async function () {
@@ -96,7 +98,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
 
       describeDeferrableTest(
         'set in define',
-        async ({ deferrable, sequelize, taskTableName, userTableName }) => {
+        async ({ deferrable, sequelize, taskTableName, userTableName }: any) => {
           const User = sequelize.define(
             'User',
             { name: DataTypes.STRING },
@@ -131,7 +133,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
 
       describeDeferrableTest(
         'set in addConstraint',
-        async ({ deferrable, sequelize, taskTableName, userTableName }) => {
+        async ({ deferrable, sequelize, taskTableName, userTableName }: any) => {
           const User = sequelize.define(
             'User',
             { name: DataTypes.STRING },
