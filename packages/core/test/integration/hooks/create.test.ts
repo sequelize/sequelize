@@ -157,7 +157,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           });
           await Country.sync({ force: true });
 
-          Country.hooks.addListener(hook, country => {
+          Country.hooks.addListener(hook, (country: any) => {
             country.code = country.code.toLowerCase();
           });
 
@@ -176,7 +176,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           await Country.sync({ force: true });
           const country = await Country.create({ code: 'BE', name: 'Belgium' });
 
-          Country.hooks.addListener(hook, instance => {
+          Country.hooks.addListener(hook, (instance: any) => {
             instance.code = instance.code.toLowerCase();
           });
 
@@ -189,6 +189,37 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         });
       }
 
+      it('can replace the primary key after a nested validation', async function () {
+        const Country = this.sequelize.define('Country', {
+          code: { type: DataTypes.STRING(10), primaryKey: true },
+        });
+        await Country.sync({ force: true });
+
+        Country.hooks.addListener('beforeCreate', async (country: any) => {
+          await country.validate();
+          country.code = 'be';
+        });
+
+        const country = await Country.create({ code: 'BE' });
+        expect(country.code).to.equal('be');
+      });
+
+      it('cannot replace the primary key if the instance was saved in the meantime', async function () {
+        const Country = this.sequelize.define('Country', {
+          code: { type: DataTypes.STRING(10), primaryKey: true },
+        });
+        await Country.sync({ force: true });
+
+        const country = Country.build({ code: 'BE' });
+        Country.hooks.addListener('beforeValidate', async (instance: any) => {
+          await instance.save({ hooks: false, validate: false });
+          instance.code = 'be';
+        });
+
+        await country.validate();
+        expect(country.code).to.equal('BE');
+      });
+
       for (const hooks of [true, false]) {
         it(`does not let validators replace the primary key (hooks: ${hooks})`, async function () {
           const Country = this.sequelize.define(
@@ -196,7 +227,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
             { code: { type: DataTypes.STRING(10), primaryKey: true } },
             {
               validate: {
-                replaceCode() {
+                replaceCode(this: any) {
                   this.code = 'be';
                 },
               },

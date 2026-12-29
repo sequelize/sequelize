@@ -514,10 +514,10 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   return alignedRows;
 }
 
-const instancesWithReplaceablePrimaryKey = new WeakSet<Model>();
+const primaryKeyReplacementWindows = new WeakMap<Model, number>();
 
 export function canReplacePrimaryKey(instance: Model): boolean {
-  return instancesWithReplaceablePrimaryKey.has(instance);
+  return instance.isNewRecord && (primaryKeyReplacementWindows.get(instance) ?? 0) > 0;
 }
 
 /**
@@ -536,10 +536,10 @@ export async function runWithReplaceablePrimaryKey(
     return;
   }
 
-  instancesWithReplaceablePrimaryKey.add(instance);
+  primaryKeyReplacementWindows.set(instance, (primaryKeyReplacementWindows.get(instance) ?? 0) + 1);
   try {
     await runHooks();
   } finally {
-    instancesWithReplaceablePrimaryKey.delete(instance);
+    primaryKeyReplacementWindows.set(instance, primaryKeyReplacementWindows.get(instance)! - 1);
   }
 }
