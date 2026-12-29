@@ -1430,7 +1430,7 @@ await queryInterface.bulkDelete('users', { where: { name: 'Zoe' }, transaction }
 ```
 
 Most calls that use the previous signature throw an error, but do not rely on it.
-If you only pass two parameters, and the columns in your condition have the same name as an option, such as `limit`, the call **deletes all rows**.
+If you only pass two parameters, and the columns in your condition have the same name as an option, such as `instance`, the condition is ignored and the call can **delete all rows**.
 
 To delete all rows on purpose, use `queryInterface.bulkDelete('users')`.
 
