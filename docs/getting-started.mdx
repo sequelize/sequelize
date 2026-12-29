@@ -105,10 +105,7 @@ in your project.
 Sequelize makes use of the the [`exports`](https://nodejs.org/api/packages.html#exports) `package.json` field.
 You may need to update your `tsconfig.json` configuration to make sure TypeScript's module resolution supports it.
 
-At time of writing (TS 5.4), this can be done in two ways:
-
-- Set [`moduleResolution`](https://www.typescriptlang.org/tsconfig#moduleResolution) to `node16`, `nodenext`, or `bundler`,
-- or set [`resolvePackageJsonExports`](https://www.typescriptlang.org/tsconfig#resolvePackageJsonExports) to `true`.
+To do this, set [`moduleResolution`](https://www.typescriptlang.org/tsconfig#moduleResolution) to `node16`, `nodenext`, or `bundler`.
 
 :::
 

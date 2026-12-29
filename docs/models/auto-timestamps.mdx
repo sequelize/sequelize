@@ -160,7 +160,7 @@ be configured automatically by Sequelize.
 
 ```typescript
 import { Model, InferCreationAttributes, InferAttributes, CreationOptional } from '@sequelize/core';
-import { ColumnName } from '@sequelize/core/decorators-legacy';
+import { ColumnName, DeletedAt } from '@sequelize/core/decorators-legacy';
 
 class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   // sets the Database name to 'created_at'
@@ -175,6 +175,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
 
   // for Paranoid Models
   // sets the Database name to 'deleted_at'
+  @DeletedAt
   // highlight-next-line
   @ColumnName('deleted_at')
   declare deletedAt: Date | null;
@@ -186,7 +187,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
 
 ```javascript
 import { Model } from '@sequelize/core';
-import { ColumnName } from '@sequelize/core/decorators-legacy';
+import { ColumnName, DeletedAt } from '@sequelize/core/decorators-legacy';
 
 class User extends Model {
   // sets the Database name to 'created_at'
@@ -201,6 +202,7 @@ class User extends Model {
 
   // for Paranoid Models
   // sets the Database name to 'deleted_at'
+  @DeletedAt
   // highlight-next-line
   @ColumnName('deleted_at')
   deletedAt;

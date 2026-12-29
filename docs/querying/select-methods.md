@@ -117,13 +117,26 @@ console.log(rows);
 ### Interactions with the `include` option
 
 The `findAndCountAll` utility function supports includes.
-Only includes that are marked as `required` will have an impact on `count`.
+Includes that are marked as `required` filter the records, so they have an impact on `count`.
 
 For example, if you want to find and count all users who have a profile, you could write the following:
 
 ```js
 User.findAndCountAll({
   include: [{ model: Profile, required: true }],
+  limit: 3,
+});
+```
+
+If you include a `HasMany` or `BelongsToMany` association, `count` is the number of rows after the join, even if the include is not `required`.
+A user with two posts is then counted twice. Set the `distinct` option to `true` to count each user only once.
+This only works if the primary key has one column: with a composite primary key, `count` only looks at its first column.
+
+```js
+User.findAndCountAll({
+  include: ['posts'],
+  // highlight-next-line
+  distinct: true,
   limit: 3,
 });
 ```

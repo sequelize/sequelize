@@ -57,9 +57,9 @@ Project.init(
           },
         };
       },
-      sequelize,
-      modelName: 'project',
     },
+    sequelize,
+    modelName: 'project',
   },
 );
 ```
@@ -100,7 +100,7 @@ const DeletedProjects = Project.scope('deleted');
 await DeletedProjects.findAll();
 
 // The above is equivalent to:
-await Project.findAll({
+await Project.withoutScope().findAll({
   where: {
     deleted: true,
   },
@@ -152,7 +152,7 @@ Generated SQL:
 SELECT * FROM projects WHERE active = true AND deleted = true
 ```
 
-When invoking several scopes, keys from subsequent scopes will overwrite previous ones (similarly to [Object.assign](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/assign)), except for `where` and `include`, which will be merged. Consider two scopes:
+When invoking several scopes, keys from subsequent scopes will overwrite previous ones (similarly to [Object.assign](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/assign)), except for `where`, `include` and options whose value is an array in both scopes (such as `order`), which will be merged. Consider two scopes:
 
 ```js
 YourMode.addScope('scope1', {
@@ -181,7 +181,7 @@ Using `.scope('scope1', 'scope2')` will yield the following WHERE clause:
 WHERE firstName = 'bob' AND age > 20 AND age < 30 LIMIT 10
 ```
 
-Note how `limit` is overwritten by `scope2`, while `firstName` and both conditions on `age` are preserved. The `limit`, `offset`, `order`, `paranoid`, `lock` and `raw` options are overwritten, while `where` options are merged using the `AND` operator. The merge strategy for `include` will be discussed later on.
+Note how `limit` is overwritten by `scope2`, while `firstName` and both conditions on `age` are preserved. The `limit`, `offset`, `paranoid`, `lock` and `raw` options are overwritten, while `where` options are merged using the `AND` operator, and `order` is combined if both scopes use an array: the orders of `scope1` come first, followed by those of `scope2`. The merge strategy for `include` will be discussed later on.
 
 Note that `attributes` keys of multiple applied scopes are merged in such a way that `attributes.exclude` are always preserved. This allows merging several scopes and never leaking sensitive attributes in final scope.
 
@@ -201,7 +201,7 @@ Generated where clause:
 WHERE deleted = true AND firstName = 'john'
 ```
 
-Here the `deleted` scope is merged with the finder. If we were to pass `where: { firstName: 'john', deleted: false }` to the finder, the `deleted` scope would be overwritten.
+Here the `deleted` scope is merged with the finder. If we were to pass `where: { firstName: 'john', deleted: false }` to the finder, both conditions on `deleted` would be combined with `AND`, and the query would not return anything. To replace the condition of a scope, remove the scope instead.
 
 ### Merging includes
 

@@ -18,6 +18,7 @@ pooling within the same invocation** and **avoid pooling across invocations** (i
 connections at the end):
 
 ```js
+const { setTimeout: sleep } = require('node:timers/promises');
 const { Sequelize } = require('@sequelize/core');
 
 let sequelize = null;
@@ -64,26 +65,34 @@ async function loadSequelize() {
   return sequelize;
 }
 
-module.exports.handler = async function (event, callback) {
-  // re-use the sequelize instance across invocations to improve performance
-  if (!sequelize) {
+async function closeConnections() {
+  const { pool } = sequelize;
+
+  // `destroyAllNow()` only closes idle connections, so wait for any in-progress queries to finish
+  while (pool.waiting > 0 || pool.available < pool.size) {
+    await sleep(10);
+  }
+
+  // do not use `sequelize.close()` here: the instance cannot open new connections after that
+  await pool.destroyAllNow();
+}
+
+module.exports.handler = async function (event, context) {
+  // re-use the sequelize instance across invocations to improve performance,
+  // unless a previous invocation left a connection in use
+  if (!sequelize || sequelize.pool.available < sequelize.pool.size) {
     sequelize = await loadSequelize();
   } else {
-    // restart connection pool to ensure connections are not re-used across invocations
-    sequelize.connectionManager.initPools();
-
-    // restore `getConnection()` if it has been overwritten by `close()`
-    if (sequelize.connectionManager.hasOwnProperty('getConnection')) {
-      delete sequelize.connectionManager.getConnection;
-    }
+    // close idle connections that the previous invocation left open (e.g. because it timed out)
+    // to ensure they are not re-used across invocations
+    await sequelize.pool.destroyAllNow();
   }
 
   try {
     return await doSomethingWithSequelize(sequelize);
   } finally {
     // close any opened connections during the invocation
-    // this will wait for any in-progress queries to finish before closing the connections
-    await sequelize.connectionManager.close();
+    await closeConnections();
   }
 };
 ```
@@ -580,22 +589,24 @@ class Sequelize {
   async query(sql, options) {
     // (...)
 
-    const connection = await this.connectionManager.getConnection(options);
+    const connection = await this.pool.acquire({
+      useMaster: options.useMaster,
+      type: options.type === 'SELECT' ? 'read' : 'write',
+    });
     const query = new this.dialect.Query(connection, this, options);
 
     try {
       return await query.run(sql, bindParameters);
     } finally {
-      await this.connectionManager.releaseConnection(connection);
+      this.pool.release(connection);
     }
   }
 }
 ```
 
-The field `this.connectionManager` is an instance of a dialect-specific `ConnectionManager` class.
-All dialect-specific managers inherit from an abstract `ConnectionManager` class which initializes
-the connection pool and configures it to invoke the dialect-specific class' `connect()` method
-everytime a new connection needs to be created. The following snippet shows a simplification of the
+The field `this.pool` is the connection pool. `sequelize` configures it to invoke the `connect()`
+method of the dialect-specific `ConnectionManager` class everytime a new connection needs to be
+created. The following snippet shows a simplification of the
 `mysql` dialect `connect()` method:
 
 **mysql/connection-manager.js**
@@ -698,7 +709,7 @@ race condition with `{ min: 1, max: 1 }` can result with in a `ETIMEDOUT` error:
    1. The event loop enters the `poll` phase and the `handleOnce()` method continues.
    1. The Lambda handler is invoked.
    1. The Lambda handler invokes `Model.count()` which invokes `sequelize.js`'s `query()` which
-      invokes `connectionManager.getConnection()`.
+      invokes `pool.acquire()`.
    1. The connection pool initializes a `setTimeout(..., config.pool.acquire)` for `Model.count()`
       and invokes `mysql/connection-manager.js`'s `connect()` to create a new connection.
    1. `mysql2/connection.js` creates the TCP socket and initializes a `setTimeout()` for failing
@@ -718,7 +729,7 @@ race condition with `{ min: 1, max: 1 }` can result with in a `ETIMEDOUT` error:
    1. The event loop enters the `poll` phase and the `handleOnce()` method continues.
    1. The Lambda handler is invoked.
    1. The Lambda handler invokes `Model.count()` which invokes `sequelize.js`'s `query()` which
-      invokes `connectionManager.getConnection()`.
+      invokes `pool.acquire()`.
    1. The connection pool initializes a `setTimeout(..., config.pool.acquire)` for `Model.count()`
       and since `{ max : 1 }` it waits for the pending `connect()` promise to complete.
    1. The event loop skips the `check` phase since there are no pending immediates.

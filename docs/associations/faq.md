@@ -26,6 +26,7 @@ Any association can be self-referencing. For example, a `Person` model can have 
 ```ts
 class Person extends Model<InferAttributes<Person>, InferCreationAttributes<Person>> {
   @BelongsToMany(() => Person, {
+    through: 'PersonChild',
     // highlight-start
     inverse: {
       as: 'parents',
@@ -71,6 +72,7 @@ class Person extends Model {
 
 class DrivingLicense extends Model {
   @Attribute({
+    type: DataTypes.INTEGER,
     columnName: 'owner_id',
   })
   declare ownerId: number;
