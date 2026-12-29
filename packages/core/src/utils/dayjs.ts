@@ -41,6 +41,32 @@ export function isValidTimeZone(tz: string) {
   return status;
 }
 
+const offsetFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Returns the UTC offset of the time zone at the given moment, in minutes.
+ * It is not always a whole number: before time zones were standardised, many offsets included seconds.
+ *
+ * @param time The moment, in milliseconds since the Unix epoch
+ * @param timeZone The name of the time zone
+ */
+export function getTimeZoneOffset(time: number, timeZone: string): number {
+  let format = offsetFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' });
+    offsetFormats.set(timeZone, format);
+  }
+
+  const match = /([+-])(\d\d):(\d\d)(?::(\d\d))?$/.exec(format.format(time));
+  if (!match) {
+    return 0;
+  }
+
+  const minutes = Number(match[2]) * 60 + Number(match[3]) + Number(match[4] ?? 0) / 60;
+
+  return match[1] === '-' ? -minutes : minutes;
+}
+
 const UTC_OFFSET_PATTERN = /^([+-])(\d\d):(\d\d)$/;
 
 export function normalizeTimeZone(tz: string): string {

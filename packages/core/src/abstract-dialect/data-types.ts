@@ -17,7 +17,7 @@ import { assertIsGeoJson } from '../geo-json.js';
 import type { ModelStatic, Rangable, RangePart } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
 import { makeBufferFromTypedArray } from '../utils/buffer.js';
-import { isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
+import { getTimeZoneOffset, isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
 import { doNotUseRealDataType } from '../utils/deprecations.js';
 import { joinSQLFragments } from '../utils/join-sql-fragments';
 import { Validator } from '../utils/validator-extras';
@@ -1505,46 +1505,42 @@ export class DATE extends AbstractDataType<AcceptedDate> {
     return false;
   }
 
-  protected _applyTimezone(date: AcceptedDate) {
+  #getUtcOffset(date: AcceptedDate): number {
     const timezone = this._getDialect().sequelize.options.timezone;
-
-    if (timezone) {
-      if (isValidTimeZone(timezone)) {
-        const milliseconds = dayjs(date).millisecond();
-
-        return dayjs(date)
-          .subtract(milliseconds, 'millisecond')
-          .tz(timezone)
-          .add(milliseconds, 'millisecond');
-      }
-
-      // dayjs(date).utcOffset(timezone) converts through the time zone of the process,
-      // and is off by the daylight saving shift close to a change of that time zone.
-      // This shifts the date in UTC instead, then sets the offset without converting again.
-      // Only format the result: its toDate() is not the input date unless the process runs in UTC.
-      const offset = parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
-
-      return shiftToUtcOffset(date, offset);
+    if (!timezone || !dayjs(date).isValid()) {
+      return dayjs(date).utcOffset();
     }
 
-    return dayjs(date);
+    if (isValidTimeZone(timezone)) {
+      return getTimeZoneOffset(dayjs(date).valueOf(), timezone);
+    }
+
+    return parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
+  }
+
+  protected _applyTimezone(date: AcceptedDate) {
+    return shiftToUtcOffset(date, this.#getUtcOffset(date));
   }
 
   toBindableValue(date: AcceptedDate) {
-    const zonedDate = this._applyTimezone(date);
-    const offset = zonedDate.utcOffset();
-
     // Z here means current timezone, _not_ UTC
-    return (
-      Number.isInteger(offset) ? zonedDate : shiftToUtcOffset(date, Math.round(offset))
-    ).format('YYYY-MM-DD HH:mm:ss.SSS Z');
+    return shiftToUtcOffset(date, Math.round(this.#getUtcOffset(date))).format(
+      'YYYY-MM-DD HH:mm:ss.SSS Z',
+    );
   }
 }
 
+// dayjs(date).utcOffset(offset) converts through the time zone of the process,
+// and is off by the daylight saving shift close to a change of that time zone.
+// This shifts the date in UTC instead, then sets the offset without converting again.
+// Only format the result: its toDate() is not the input date unless the process runs in UTC.
 function shiftToUtcOffset(date: AcceptedDate, offset: number) {
   const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
 
-  return dayjs(date).utc().add(offset, 'minute').utcOffset(dayjsOffset, true);
+  return dayjs(date)
+    .utc()
+    .add(Math.round(offset * 60), 'second')
+    .utcOffset(dayjsOffset, true);
 }
 
 const LOW_YEAR_PREFIX = /^00\d{2}(?=-)/;

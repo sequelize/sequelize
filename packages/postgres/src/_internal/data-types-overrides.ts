@@ -14,7 +14,7 @@ import { PostgresQueryGenerator } from '../query-generator';
 import { stringifyHstore } from './hstore.js';
 import { buildRangeParser, stringifyRange } from './range.js';
 
-const OFFSET_SECONDS_PATTERN = /([+-])\d{2}:\d{2}:(\d{2})$/;
+const OFFSET_SECONDS_PATTERN = /([+-])\d{2}:\d{2}:([0-5]\d)$/;
 
 function removeUnsupportedIntegerOptions(
   dataType: BaseTypes.BaseIntegerDataType,

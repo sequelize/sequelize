@@ -15,6 +15,12 @@ describe('DATE#parseDatabaseValue', () => {
     );
   });
 
+  it('does not accept more than 59 offset seconds', () => {
+    expect(
+      Number.isNaN((type.parseDatabaseValue('2022-07-01 12:00:00+00:00:99') as Date).getTime()),
+    ).to.equal(true);
+  });
+
   it('parses a UTC offset without seconds', () => {
     expect(type.parseDatabaseValue('2022-07-01 08:00:00.123-04')).to.deep.equal(
       new Date('2022-07-01T12:00:00.123Z'),

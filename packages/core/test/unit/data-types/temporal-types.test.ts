@@ -249,6 +249,18 @@ describe('DataTypes.DATE', () => {
         expect(monroviaType.toBindableValue(new Date('1960-07-01T12:00:00.123Z'))).to.match(
           /^1960-07-01 (11:16:00\.123 -00:44|11:15:30\.123)$/,
         );
+
+        const parisType = DataTypes.DATE(3).toDialectDataType(
+          createSequelizeInstance({ timezone: 'Europe/Paris' }).dialect,
+        );
+
+        for (const milliseconds of ['000', '123']) {
+          const date = new Date(`1900-03-04T05:06:07.${milliseconds}Z`);
+          expect(parisType.toBindableValue(date)).to.be.oneOf([
+            `1900-03-04 05:15:07.${milliseconds} +00:09`,
+            `1900-03-04 05:15:28.${milliseconds}`,
+          ]);
+        }
       });
     }
   });
