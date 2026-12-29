@@ -644,6 +644,18 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
           expect(id.autoIncrement).to.be.false;
         });
 
+        for (const columnName of ['x$AUTOINCREMENT', 'AUTOINCREMENT$x', 'éAUTOINCREMENT']) {
+          it(`is not confused with a column named ${columnName}`, async function () {
+            await this.sequelize.query(
+              `CREATE TABLE \`bars\` (\`id\` TEXT PRIMARY KEY, ${columnName} TEXT, \`obsolete\` INTEGER);`,
+            );
+            await this.queryInterface.removeColumn('bars', 'obsolete');
+
+            const { id } = await this.queryInterface.describeTable('bars');
+            expect(id.autoIncrement).to.be.false;
+          });
+        }
+
         it('is removed if the primary key is changed to a type that does not support it', async function () {
           await this.queryInterface.changeColumn('foos', 'id', { type: DataTypes.STRING });
 

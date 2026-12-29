@@ -14,8 +14,10 @@ export function isPartialIndex(index: IndexDescription): boolean {
 const QUOTED_OR_COMMENT_REGEX =
   /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g;
 
+const AUTOINCREMENT_REGEX = /(?<![\w$\u0080-\uFFFF])AUTOINCREMENT(?![\w$\u0080-\uFFFF])/i;
+
 export function hasAutoIncrement(createTableSql: string): boolean {
-  return /\bAUTOINCREMENT\b/i.test(createTableSql.replaceAll(QUOTED_OR_COMMENT_REGEX, ' '));
+  return AUTOINCREMENT_REGEX.test(createTableSql.replaceAll(QUOTED_OR_COMMENT_REGEX, ' '));
 }
 
 export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal {
