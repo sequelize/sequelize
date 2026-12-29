@@ -2,7 +2,7 @@ import type { AllowIterable, RequiredBy } from '@sequelize/utils';
 import { EMPTY_ARRAY, EMPTY_OBJECT } from '@sequelize/utils';
 import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
-import { AssociationError } from '../errors';
+import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
 import { fn } from '../expression-builders/fn.js';
 import type {
@@ -23,9 +23,9 @@ import type {
   ModelStatic,
   Transactionable,
   UpdateOptions,
-} from '../model';
-import { Op } from '../operators';
-import type { Sequelize } from '../sequelize';
+} from '../model.js';
+import { Op } from '../operators.js';
+import type { Sequelize } from '../sequelize.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
 import { camelize, singularize, upperFirst } from '../utils/string.js';
@@ -37,12 +37,12 @@ import type {
   MultiAssociationAccessors,
   MultiAssociationOptions,
   NormalizedAssociationOptions,
-} from './base';
-import { MultiAssociation } from './base';
+} from './base.js';
+import { MultiAssociation } from './base.js';
 import type { BelongsToAssociation } from './belongs-to.js';
 import { HasManyAssociation } from './has-many.js';
 import { HasOneAssociation } from './has-one.js';
-import type { AssociationStatic, MaybeForwardedModelStatic } from './helpers';
+import type { AssociationStatic, MaybeForwardedModelStatic } from './helpers.js';
 import {
   AssociationSecret,
   defineAssociation,
@@ -51,7 +51,7 @@ import {
   normalizeBaseAssociationOptions,
   normalizeForeignKeyOptions,
   normalizeInverseAssociation,
-} from './helpers';
+} from './helpers.js';
 
 function addInclude(findOptions: FindOptions, include: Includeable) {
   if (Array.isArray(findOptions.include)) {

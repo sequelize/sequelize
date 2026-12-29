@@ -13,7 +13,7 @@ import { timeZoneToOffsetString } from '@sequelize/core/_non-semver-use-at-your-
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isError } from '@sequelize/utils';
-import * as MariaDb from 'mariadb';
+import type * as MariaDb from 'mariadb';
 import semver from 'semver';
 import type { MariaDbDialect } from './dialect.js';
 
@@ -78,11 +78,12 @@ export class MariaDbConnectionManager extends AbstractConnectionManager<
   MariaDbDialect,
   MariaDbConnection
 > {
-  readonly #lib: MariaDbModule;
+  #lib: MariaDbModule | undefined;
 
-  constructor(dialect: MariaDbDialect) {
-    super(dialect);
-    this.#lib = dialect.options.mariaDbModule ?? MariaDb;
+  async #loadLib(): Promise<MariaDbModule> {
+    this.#lib ??= this.dialect.options.mariaDbModule ?? (await import('mariadb'));
+
+    return this.#lib;
   }
 
   #typeCast(field: MariaDb.FieldInfo, next: MariaDb.TypeCastNextFunction): MariaDb.TypeCastResult {
@@ -138,8 +139,10 @@ export class MariaDbConnectionManager extends AbstractConnectionManager<
       }
     }
 
+    const lib = await this.#loadLib();
+
     try {
-      const connection = await this.#lib.createConnection(connectionConfig);
+      const connection = await lib.createConnection(connectionConfig);
       this.sequelize.setDatabaseVersion(semver.coerce(connection.serverVersion())!.version);
 
       debug('connection acquired');

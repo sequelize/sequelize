@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 describe(Support.getTestDialectTeaser('Alias'), () => {
   it('should uppercase the first letter in alias getter, but not in eager loading', async function () {

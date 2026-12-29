@@ -13,7 +13,7 @@ import {
   createMultiTransactionalTestSequelizeInstance,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
 const dialect = sequelize.dialect;
 

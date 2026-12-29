@@ -3,7 +3,7 @@ import type { Model } from '@sequelize/core';
 import { DataTypes, ForeignKeyConstraintError, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import assert from 'node:assert';
 import sinon from 'sinon';
 import {
@@ -12,7 +12,7 @@ import {
   createSingleTransactionalTestSequelizeInstance,
   sequelize as current,
   destroySequelizeAfterTest,
-} from '../support';
+} from '../support.js';
 
 describe('HasMany', () => {
   describe('Model.associations', () => {

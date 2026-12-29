@@ -1,5 +1,5 @@
 import { DataTypes, sql } from '@sequelize/core';
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
 

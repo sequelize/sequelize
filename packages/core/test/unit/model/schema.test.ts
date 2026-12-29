@@ -6,7 +6,7 @@ import {
   beforeAll2,
   getTestDialectTeaser,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe(`${getTestDialectTeaser('Model')}Schemas`, () => {
   allowDeprecationsInSuite(['SEQUELIZE0009']);

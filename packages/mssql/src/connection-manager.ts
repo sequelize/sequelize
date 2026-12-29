@@ -12,10 +12,11 @@ import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-o
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isError, splitObject } from '@sequelize/utils';
-import * as Tedious from 'tedious';
+import type * as Tedious from 'tedious';
 import { AsyncQueue } from './_internal/async-queue.js';
 import type { InlinedTediousOptions } from './_internal/connection-options.js';
 import { INLINED_OPTION_NAMES } from './_internal/connection-options.js';
+import { loadTedious } from './_internal/load-tedious.js';
 import { ASYNC_QUEUE } from './_internal/symbols.js';
 import type { MsSqlDialect } from './dialect.js';
 
@@ -40,13 +41,6 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
   MsSqlDialect,
   MsSqlConnection
 > {
-  readonly #lib: TediousModule;
-
-  constructor(dialect: MsSqlDialect) {
-    super(dialect);
-    this.#lib = dialect.options.tediousModule ?? Tedious;
-  }
-
   async connect(connectionOptions: ConnectionOptions<MsSqlDialect>): Promise<MsSqlConnection> {
     const [inlinedOptions, regularOptions] = splitObject(connectionOptions, INLINED_OPTION_NAMES);
 
@@ -55,9 +49,11 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
       options: removeUndefined(inlinedOptions),
     };
 
+    const { Connection } = await loadTedious(this.dialect);
+
     try {
       return await new Promise((resolve, reject) => {
-        const connection: MsSqlConnection = new this.#lib.Connection(
+        const connection: MsSqlConnection = new Connection(
           tediousConfig as Tedious.ConnectionConfiguration,
         ) as MsSqlConnection;
         if (connection.state === connection.STATE.INITIALIZED) {

@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../integration/support';
+import * as Support from '../integration/support.js';
 
 const dialect = Support.getTestDialect();
 

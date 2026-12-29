@@ -1,9 +1,9 @@
 import { DataTypes, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import groupBy from 'lodash/groupBy';
-import invokeMap from 'lodash/invokeMap';
-import property from 'lodash/property';
-import * as Support from '../../support';
+import groupBy from 'lodash/groupBy.js';
+import invokeMap from 'lodash/invokeMap.js';
+import property from 'lodash/property.js';
+import * as Support from '../../support.js';
 
 const current = Support.sequelize;
 

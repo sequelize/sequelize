@@ -1,7 +1,7 @@
 import { AbstractQuery, DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import { match, stub } from 'sinon';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 describe('AbstractQuery', () => {
   describe('_groupJoinData', () => {

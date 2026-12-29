@@ -1,7 +1,7 @@
 import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

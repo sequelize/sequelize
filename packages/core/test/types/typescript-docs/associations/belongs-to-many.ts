@@ -15,7 +15,7 @@ import type {
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
-import { Role, sequelize, UserRole } from '../_setup';
+import { Role, sequelize, UserRole } from '../_setup.js';
 
 export function getRoles() {
   // #region get-associations

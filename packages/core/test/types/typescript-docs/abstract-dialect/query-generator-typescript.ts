@@ -1,4 +1,4 @@
-import { sequelize } from '../_setup';
+import { sequelize } from '../_setup.js';
 
 const { queryGenerator } = sequelize;
 

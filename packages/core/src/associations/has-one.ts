@@ -10,21 +10,21 @@ import type {
   InstanceUpdateOptions,
   Model,
   ModelStatic,
-} from '../model';
-import { Op } from '../operators';
+} from '../model.js';
+import { Op } from '../operators.js';
 import { getModelClass, isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
 import { upperFirst } from '../utils/string.js';
-import type { AssociationOptions, SingleAssociationAccessors } from './base';
-import { Association } from './base';
+import type { AssociationOptions, SingleAssociationAccessors } from './base.js';
+import { Association } from './base.js';
 import { BelongsToAssociation } from './belongs-to.js';
-import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers';
+import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers.js';
 import {
   defineAssociation,
   mixinMethods,
   normalizeBaseAssociationOptions,
   normalizeInverseAssociation,
-} from './helpers';
+} from './helpers.js';
 
 /**
  * One-to-one association.

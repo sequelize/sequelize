@@ -6,7 +6,7 @@ import {
   ForeignKeyConstraintError,
 } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 if (Support.sequelize.dialect.supports.constraints.deferrable) {
   describe(Support.getTestDialectTeaser('Sequelize'), () => {

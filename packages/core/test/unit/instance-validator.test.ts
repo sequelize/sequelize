@@ -3,7 +3,7 @@ import { DataTypes, ValidationError as SequelizeValidationError } from '@sequeli
 import { InstanceValidator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/instance-validator.js';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   beforeEach(function () {

@@ -1,7 +1,7 @@
 import { DataTypes, JSON_NULL, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

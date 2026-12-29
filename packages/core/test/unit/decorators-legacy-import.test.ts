@@ -14,23 +14,10 @@ import path from 'node:path';
  * They run against the built `lib/` output, like the rest of the suite.
  */
 
-const packageRoot = path.resolve(__dirname, '..', '..');
+const packageRoot = path.resolve(import.meta.dirname, '..', '..');
 
 describe('decorators-legacy first import', () => {
-  it('can be imported before @sequelize/core without a TDZ error (CJS)', () => {
-    const output = execFileSync(
-      process.execPath,
-      [
-        '-e',
-        `require('@sequelize/core/decorators-legacy'); const { Model, Sequelize } = require('@sequelize/core'); if (Sequelize.Model !== Model) { process.exit(2); } console.log('ok');`,
-      ],
-      { cwd: packageRoot, encoding: 'utf8' },
-    );
-
-    expect(output.trim()).to.equal('ok');
-  });
-
-  it('can be imported before @sequelize/core without a TDZ error (ESM)', () => {
+  it('can be imported before @sequelize/core without a TDZ error', () => {
     const output = execFileSync(
       process.execPath,
       [

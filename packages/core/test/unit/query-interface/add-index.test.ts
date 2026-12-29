@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('QueryInterface#addIndex', () => {
   if (sequelize.dialect.name === 'snowflake') {

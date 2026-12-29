@@ -1,47 +1,46 @@
-'use strict';
-
 import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import isPlainObject from 'lodash/isPlainObject';
-import map from 'lodash/map';
+import defaults from 'lodash/defaults.js';
+import isPlainObject from 'lodash/isPlainObject.js';
+import map from 'lodash/map.js';
 import { retryAsPromised as retry } from 'retry-as-promised';
+import packageJson from '../package.json' with { type: 'json' };
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
 import { AbstractQueryGenerator } from './abstract-dialect/query-generator.js';
-import { AbstractQueryInterface } from './abstract-dialect/query-interface';
+import { AbstractQueryInterface } from './abstract-dialect/query-interface.js';
 import { AbstractQuery } from './abstract-dialect/query.js';
 import { Association } from './associations/base.js';
-import { BelongsToAssociation } from './associations/belongs-to';
-import { BelongsToManyAssociation } from './associations/belongs-to-many';
-import { HasManyAssociation } from './associations/has-many';
-import { HasOneAssociation } from './associations/has-one';
-import * as DataTypes from './data-types';
-import { ConstraintChecking, Deferrable } from './deferrable';
+import { BelongsToManyAssociation } from './associations/belongs-to-many.js';
+import { BelongsToAssociation } from './associations/belongs-to.js';
+import { HasManyAssociation } from './associations/has-many.js';
+import { HasOneAssociation } from './associations/has-one.js';
+import * as DataTypes from './data-types.js';
+import { ConstraintChecking, Deferrable } from './deferrable.js';
 import { IndexHints, ParameterStyle, QueryTypes, TableHints } from './enums.js';
-import * as SequelizeErrors from './errors';
+import * as SequelizeErrors from './errors/index.js';
 import { and, or } from './expression-builders/and-or.js';
-import { AssociationPath } from './expression-builders/association-path';
-import { Attribute } from './expression-builders/attribute';
+import { AssociationPath } from './expression-builders/association-path.js';
+import { Attribute } from './expression-builders/attribute.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Cast, cast } from './expression-builders/cast.js';
 import { Col, col } from './expression-builders/col.js';
 import { Fn, fn } from './expression-builders/fn.js';
-import { Identifier } from './expression-builders/identifier';
-import { JsonPath } from './expression-builders/json-path';
+import { Identifier } from './expression-builders/identifier.js';
+import { JsonPath } from './expression-builders/json-path.js';
 import { JSON_NULL, SQL_NULL } from './expression-builders/json-sql-null.js';
 import { json } from './expression-builders/json.js';
-import { List } from './expression-builders/list';
+import { List } from './expression-builders/list.js';
 import { Literal, literal } from './expression-builders/literal.js';
-import { sql } from './expression-builders/sql';
-import { Value } from './expression-builders/value';
+import { sql } from './expression-builders/sql.js';
+import { Value } from './expression-builders/value.js';
 import { Where, where } from './expression-builders/where.js';
 import { GeoJsonType } from './geo-json.js';
 import { importModels } from './import-models.js';
-import { Model } from './model';
 import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
 import { ManualOnDelete } from './model-repository.types.js';
-import { Op } from './operators';
-import { SequelizeTypeScript } from './sequelize-typescript';
+import { Model } from './model.js';
+import { Op } from './operators.js';
+import { SequelizeTypeScript } from './sequelize-typescript.js';
 import {
   COMPLETES_TRANSACTION,
   IsolationLevel,
@@ -50,7 +49,7 @@ import {
   TransactionNestMode,
   TransactionType,
 } from './transaction.js';
-import * as Deprecations from './utils/deprecations';
+import * as Deprecations from './utils/deprecations.js';
 import {
   noGetDialect,
   noGetQueryInterface,
@@ -58,12 +57,11 @@ import {
   noSequelizeIsDefined,
   noSequelizeModel,
   noSequelizeRandom,
-} from './utils/deprecations';
-import { isModelStatic, isSameInitialModel } from './utils/model-utils';
-import { injectReplacements, mapBindParameters } from './utils/sql';
-import { withSqliteForeignKeysOff } from './utils/sql.js';
-import { useInflection } from './utils/string';
-import { Validator } from './utils/validator-extras';
+} from './utils/deprecations.js';
+import { isModelStatic, isSameInitialModel } from './utils/model-utils.js';
+import { injectReplacements, mapBindParameters, withSqliteForeignKeysOff } from './utils/sql.js';
+import { useInflection } from './utils/string.js';
+import { Validator } from './utils/validator-extras.js';
 
 export { and, or } from './expression-builders/and-or.js';
 
@@ -793,15 +791,7 @@ Sequelize.prototype.validate = Sequelize.prototype.authenticate;
 /**
  * Sequelize version number.
  */
-// To avoid any errors on startup when this field is unused, only resolve it as needed.
-// this is to prevent any potential issues on startup with unusual environments (eg, bundled code)
-// where relative paths may fail that are unnecessary.
-Object.defineProperty(Sequelize, 'version', {
-  enumerable: true,
-  get() {
-    return require('../package.json').version;
-  },
-});
+Object.defineProperty(Sequelize, 'version', { enumerable: true, value: packageJson.version });
 
 /**
  * Operators symbols to be used for querying data

@@ -12,7 +12,7 @@ import { expect } from 'chai';
 import delay from 'delay';
 import pSettle from 'p-settle';
 import sinon from 'sinon';
-import * as Support from './support';
+import * as Support from './support.js';
 
 const dialect = Support.getTestDialect();
 

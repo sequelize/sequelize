@@ -7,7 +7,7 @@ Sequelize is a monorepo ORM for Node.js supporting 9+ databases. Key architectur
 - **Packages**: Core ORM (`@sequelize/core`) + dialect-specific packages (`@sequelize/postgres`, `@sequelize/mysql`, etc.)
 - **Dialect Pattern**: Each database has its own package with `dialect.ts`, `query-generator.js`, `query-interface.js`, and `connection-manager.ts`
 - **Model System**: Legacy models use `model.js` with TypeScript definitions, but **all new code should be written in TypeScript**
-- **Build System**: Uses esbuild via `build-packages.mjs` to compile TypeScript to both CommonJS and ESM
+- **Build System**: Uses `tsc` via `build-packages.mjs` to compile TypeScript to ES modules
 - **TypeScript Migration**: Project is actively migrating from JavaScript to TypeScript - prefer `.ts` files for all new implementations
 
 ## Development Workflow
@@ -73,7 +73,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 describe('Model#newFeature', () => {
   // Skip entire suite if feature is not supported
@@ -176,8 +176,8 @@ packages/{dialect}/
 
 ### Build & Export System
 
-- Dual CommonJS/ESM exports via `exports` field in package.json
-- TypeScript compiled to `lib/` directory with both `.d.ts` and `.d.mts` files
+- All packages are ES modules only, with their entry points in the `exports` field of package.json
+- TypeScript compiled to `lib/` directory, with `.d.ts` files
 - Legacy decorators exported separately as `@sequelize/core/decorators-legacy`
 
 ## Common Gotchas

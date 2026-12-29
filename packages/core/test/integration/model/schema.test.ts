@@ -1,6 +1,6 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import { createSingleTestSequelizeInstance, sequelize as current } from '../support';
+import { createSingleTestSequelizeInstance, sequelize as current } from '../support.js';
 
 const SCHEMA_ONE = 'schema_one';
 const SCHEMA_TWO = 'schema_two';

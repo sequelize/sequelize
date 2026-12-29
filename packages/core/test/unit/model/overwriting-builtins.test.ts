@@ -7,7 +7,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('Model', () => {
   // TODO [>=8]: throw if an attribute has the same name as a built-in Model method.
