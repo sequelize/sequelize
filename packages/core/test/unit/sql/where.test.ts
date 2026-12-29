@@ -1190,6 +1190,46 @@ Caused by: "undefined" cannot be escaped`),
       );
     });
 
+    describe('Op.isDistinctFrom', () => {
+      testSql(
+        { intAttr1: { [Op.isDistinctFrom]: 1 } },
+        {
+          default: '[intAttr1] IS DISTINCT FROM 1',
+          'mysql mariadb': 'NOT ([intAttr1] <=> 1)',
+          oracle: 'DECODE("intAttr1", 1, 0, 1) = 1',
+        },
+      );
+
+      testSql(
+        { nullableIntAttr: { [Op.isDistinctFrom]: null } },
+        {
+          default: '[nullableIntAttr] IS DISTINCT FROM NULL',
+          'mysql mariadb': 'NOT ([nullableIntAttr] <=> NULL)',
+          oracle: 'DECODE("nullableIntAttr", NULL, 0, 1) = 1',
+        },
+      );
+    });
+
+    describe('Op.isNotDistinctFrom', () => {
+      testSql(
+        { intAttr1: { [Op.isNotDistinctFrom]: 1 } },
+        {
+          default: '[intAttr1] IS NOT DISTINCT FROM 1',
+          'mysql mariadb': '[intAttr1] <=> 1',
+          oracle: 'DECODE("intAttr1", 1, 1, 0) = 1',
+        },
+      );
+
+      testSql(
+        { nullableIntAttr: { [Op.isNotDistinctFrom]: null } },
+        {
+          default: '[nullableIntAttr] IS NOT DISTINCT FROM NULL',
+          'mysql mariadb': '[nullableIntAttr] <=> NULL',
+          oracle: 'DECODE("nullableIntAttr", NULL, 1, 0) = 1',
+        },
+      );
+    });
+
     describe('Op.not', () => {
       testSql(
         { [Op.not]: {} },

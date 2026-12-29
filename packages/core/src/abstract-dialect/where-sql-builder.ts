@@ -84,6 +84,8 @@ export class WhereSqlBuilder {
     [Op.lt]: '<',
     [Op.is]: 'IS',
     [Op.isNot]: 'IS NOT',
+    [Op.isDistinctFrom]: 'IS DISTINCT FROM',
+    [Op.isNotDistinctFrom]: 'IS NOT DISTINCT FROM',
     [Op.in]: 'IN',
     [Op.notIn]: 'NOT IN',
     [Op.like]: 'LIKE',
@@ -401,6 +403,52 @@ export class WhereSqlBuilder {
 
   protected [Op.isNot](...args: Parameters<WhereSqlBuilder[typeof Op.is]>): string {
     return this[Op.is](...args);
+  }
+
+  protected [Op.isDistinctFrom](
+    ...args: Parameters<WhereSqlBuilder['formatBinaryOperation']>
+  ): string {
+    return this.#nullSafeComparison(true, ...args);
+  }
+
+  protected [Op.isNotDistinctFrom](
+    ...args: Parameters<WhereSqlBuilder['formatBinaryOperation']>
+  ): string {
+    return this.#nullSafeComparison(false, ...args);
+  }
+
+  // `=` and `!=` yield NULL when either side is NULL. These two operators do not.
+  #nullSafeComparison(
+    distinct: boolean,
+    left: Expression,
+    leftDataType: NormalizedDataType | undefined,
+    operator: symbol,
+    right: Expression,
+    rightDataType: NormalizedDataType | undefined,
+    options: FormatWhereOptions,
+  ): string {
+    const name = this.#dialect.name;
+    if (name === 'mysql' || name === 'mariadb' || name === 'oracle') {
+      const leftSql = this.#queryGenerator.escape(left, {
+        ...options,
+        type: this.#getEscapeType(left, leftDataType, rightDataType),
+      });
+      const rightSql = this.#queryGenerator.escape(right, {
+        ...options,
+        type: this.#getEscapeType(right, rightDataType, leftDataType),
+      });
+      if (name === 'oracle') {
+        // DECODE treats two NULLs as equal, which is what these operators mean.
+        return distinct
+          ? `DECODE(${leftSql}, ${rightSql}, 0, 1) = 1`
+          : `DECODE(${leftSql}, ${rightSql}, 1, 0) = 1`;
+      }
+      const same = `${leftSql} <=> ${rightSql}`;
+
+      return distinct ? `NOT (${same})` : same;
+    }
+
+    return this.formatBinaryOperation(left, leftDataType, operator, right, rightDataType, options);
   }
 
   protected [Op.is](

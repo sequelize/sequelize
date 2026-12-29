@@ -194,6 +194,24 @@ SELECT * FROM "posts" WHERE "authorId" IS NOT NULL;
 </TabItem>
 </Tabs>
 
+### IS DISTINCT FROM
+
+`Op.ne` against NULL is not a comparison: `NULL != 5` is NULL, so a row whose column is NULL is dropped from a "not equal to 5" filter. `Op.isDistinctFrom` is the null-safe form. NULL is distinct from every non-NULL value, and not distinct from NULL. `Op.isNotDistinctFrom` is the other direction.
+
+MySQL and MariaDB render it with `<=>`. Oracle renders it with `DECODE`, which also treats two NULLs as equal. Every other dialect uses `IS DISTINCT FROM` and `IS NOT DISTINCT FROM`.
+
+```ts
+Post.findAll({
+  where: {
+    authorId: { [Op.isDistinctFrom]: null },
+  },
+});
+```
+
+```sql
+SELECT * FROM "posts" WHERE "authorId" IS DISTINCT FROM NULL;
+```
+
 ### Comparison Operators
 
 `Op.gt`, `Op.gte`, `Op.lt`, `Op.lte` are the comparison operators. They respectively mean:
