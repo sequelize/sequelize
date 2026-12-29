@@ -8,4 +8,4 @@ docker compose -p sequelize-db2-latest up -d
 
 HEALTHCHECK_TIMEOUT=600 ./../../wait-until-healthy.sh sequelize-db2-latest
 
-DIALECT=db2 ts-node ../../check-connection.ts
+DIALECT=db2 node --import @oxc-node/core/register ../../check-connection.ts
