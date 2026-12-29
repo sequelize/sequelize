@@ -1,19 +1,14 @@
-'use strict';
-
-const each = require('lodash/each');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../../support');
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import each from 'lodash/each';
+import * as Support from '../../../support';
+import { createSequelizeInstance } from '../../../support';
 
 const dialect = Support.getTestDialect();
-const dayjs = require('dayjs');
-const { createSequelizeInstance } = require('../../../support');
 
 if (dialect === 'sqlite3') {
   describe('[SQLITE Specific] QueryGenerator', () => {
-    const suites = {
+    const suites: Record<string, any[]> = {
       bulkInsertQuery: [
         {
           arguments: ['myTable', [{ name: 'foo' }, { name: 'bar' }]],
@@ -172,7 +167,7 @@ if (dialect === 'sqlite3') {
 
             const queryGenerator = sequelize.dialect.queryGenerator;
 
-            const conditions = queryGenerator[suiteTitle](...test.arguments);
+            const conditions = (queryGenerator as any)[suiteTitle](...test.arguments);
             expect(conditions).to.deep.equal(test.expectation);
           });
         }

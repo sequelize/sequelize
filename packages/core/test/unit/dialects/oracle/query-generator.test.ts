@@ -1,24 +1,17 @@
-'use strict';
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import each from 'lodash/each';
+import * as oracledb from 'oracledb';
+import * as Support from '../../../support';
 
-const each = require('lodash/each');
-
-const chai = require('chai');
-const oracledb = require('oracledb');
-
-const expect = chai.expect;
-const { DataTypes } = require('@sequelize/core');
-const Support = require('../../../support');
-
-const dialect = Support.getTestDialect();
-
-if (dialect.startsWith('oracle')) {
+if (Support.getTestDialect() === 'oracle') {
   describe('[Oracle Specific] QueryGenerator', () => {
     Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
     const sequelize = Support.createSequelizeInstance();
     const dialect = sequelize.dialect;
     const integerDialect = new DataTypes.INTEGER().toDialectDataType(dialect);
 
-    const suites = {
+    const suites: Record<string, any[]> = {
       changeColumnQuery: [
         {
           arguments: [
@@ -104,7 +97,7 @@ if (dialect.startsWith('oracle')) {
               test.arguments[1] = test.arguments[1](newSequelize);
             }
 
-            const conditions = queryGenerator[suiteTitle](...test.arguments);
+            const conditions = (queryGenerator as any)[suiteTitle](...test.arguments);
             expect(conditions).to.deep.equal(test.expectation);
             if (test.expectBind) {
               const args = test.arguments;

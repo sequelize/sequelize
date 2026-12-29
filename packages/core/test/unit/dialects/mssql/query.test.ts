@@ -1,23 +1,20 @@
-'use strict';
-
-const { MsSqlQuery: Query } = require('@sequelize/mssql');
-const { MsSqlDialect } = require('@sequelize/mssql');
-const { Sequelize } = require('@sequelize/core');
-const Support = require('../../../support');
+import { Sequelize } from '@sequelize/core';
+import { MsSqlDialect, MsSqlQuery as Query } from '@sequelize/mssql';
+import { expect } from 'chai';
+import * as tedious from 'tedious';
+import * as Support from '../../../support';
 
 const dialect = Support.getTestDialect();
 const sequelize = Support.sequelize;
-const expect = require('chai').expect;
-const tedious = require('tedious');
 
-const connectionStub = { lib: tedious };
+const connectionStub: any = { lib: tedious };
 
-let query;
+let query: any;
 
 if (dialect === 'mssql') {
   describe('[MSSQL Specific] Query', () => {
     beforeEach(() => {
-      const options = {
+      const options: any = {
         transaction: { name: 'transactionName' },
         isolationLevel: 'REPEATABLE_READ',
         logging: false,
@@ -124,7 +121,11 @@ if (dialect === 'mssql') {
           dialect: MsSqlDialect,
           useUnicodeStrings: false,
         });
-        const queryWithoutUnicode = new Query(connectionStub, sequelizeWithoutUnicode, {});
+        const queryWithoutUnicode: any = new Query(
+          connectionStub,
+          sequelizeWithoutUnicode,
+          {} as any,
+        );
 
         expect(queryWithoutUnicode.getSQLTypeFromJsType('foo', TYPES)).to.eql({
           type: TYPES.VarChar,

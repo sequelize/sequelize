@@ -96,5 +96,10 @@
   "packages/core/test/integration/transaction.test.ts",
   "packages/core/test/integration/trigger.test.ts",
   "packages/core/test/integration/vectors.test.ts",
-  "packages/core/test/smoke/smoketests.test.ts"
+  "packages/core/test/smoke/smoketests.test.ts",
+  "packages/core/test/unit/dialects/mssql/query-generator.test.ts",
+  "packages/core/test/unit/dialects/postgres/query-generator.test.ts",
+  "packages/core/test/unit/hooks.test.ts",
+  "packages/core/test/unit/instance-validator.test.ts",
+  "packages/core/test/unit/query.test.ts"
 ]

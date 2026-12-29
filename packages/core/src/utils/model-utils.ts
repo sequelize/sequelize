@@ -4,14 +4,15 @@ import type { TableNameWithSchema } from '../abstract-dialect/query-interface.js
 import type { Model, ModelStatic } from '../model';
 import { ModelDefinition } from '../model-definition.js';
 
-// Cached because isModelStatic runs on hot paths, see the lazy require below.
-let cachedModelClass: typeof Model | undefined;
+let modelClass: typeof Model | undefined;
+
+// model.js registers its class here, because importing it in this file would be circular.
+export function setModelClass(model: typeof Model): void {
+  modelClass = model;
+}
 
 export function getModelClass(): typeof Model {
-  // Cyclic import: a static import of Model here breaks the module load order.
-  cachedModelClass ??= require('../model').Model as typeof Model;
-
-  return cachedModelClass;
+  return modelClass!;
 }
 
 /**
@@ -20,7 +21,9 @@ export function getModelClass(): typeof Model {
  * @param val The value whose type will be checked
  */
 export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> {
-  return typeof val === 'function' && val.prototype instanceof getModelClass();
+  return (
+    modelClass !== undefined && typeof val === 'function' && val.prototype instanceof modelClass
+  );
 }
 
 /**

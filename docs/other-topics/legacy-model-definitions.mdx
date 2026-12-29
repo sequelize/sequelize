@@ -67,11 +67,11 @@ User.init(
 );
 
 // Once init has been called, the model also becomes available through sequelize.models
-console.log(User === sequelize.models.User); // true
+console.log(User === sequelize.models.get('User')); // true
 ```
 
 </TabItem>
-<TabItem value="js" label="JavaScript (CJS)">
+<TabItem value="js" label="JavaScript">
 
 ```javascript
 import { Sequelize, DataTypes, Model } from '@sequelize/core';
@@ -100,7 +100,7 @@ User.init(
 );
 
 // Once init has been called, the model also becomes available through sequelize.models
-console.log(User === sequelize.models.User); // true
+console.log(User === sequelize.models.get('User')); // true
 ```
 
 </TabItem>
@@ -112,6 +112,7 @@ Internally, `sequelize.define` calls `Model.init`, so both approaches are equiva
 
 ```js
 import { Sequelize, DataTypes } from '@sequelize/core';
+import { SqliteDialect } from '@sequelize/sqlite3';
 
 const sequelize = new Sequelize({ dialect: SqliteDialect });
 
@@ -134,7 +135,7 @@ const User = sequelize.define(
 );
 
 // The model is also available through sequelize.models
-console.log(User === sequelize.models.User); // true
+console.log(User === sequelize.models.get('User')); // true
 ```
 
 ## With TypeScript
@@ -159,14 +160,11 @@ Some attribute definitions don't actually need to be provided to `Model.init`, t
   } from '@sequelize/core';
 
   class Project extends Model<InferAttributes<Project>, InferCreationAttributes<Project>> {
-    id: number;
-    userId: ForeignKey<number>;
+    declare id: number;
+    declare userId: ForeignKey<number>;
   }
 
-  // this configures the `userId` attribute.
-  Project.belongsTo(User);
-
-  // therefore, `userId` doesn't need to be specified here.
+  // `userId` doesn't need to be specified here.
   Project.init(
     {
       id: {
@@ -177,6 +175,9 @@ Some attribute definitions don't actually need to be provided to `Model.init`, t
     },
     { sequelize },
   );
+
+  // because this configures the `userId` attribute.
+  Project.belongsTo(User);
   ```
 
 - Timestamp attributes managed by Sequelize (by default, `createdAt`, `updatedAt`, and `deletedAt`) don't need to be configured using `Model.init`,
@@ -186,9 +187,9 @@ Some attribute definitions don't actually need to be provided to `Model.init`, t
   import { Model, InferAttributes, InferCreationAttributes, DataTypes } from '@sequelize/core';
 
   class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
-    id: number;
-    createdAt: Date;
-    updatedAt: Date;
+    declare id: number;
+    declare createdAt: Date;
+    declare updatedAt: Date;
   }
 
   User.init(

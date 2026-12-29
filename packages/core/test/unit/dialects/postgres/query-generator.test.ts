@@ -1,15 +1,10 @@
-'use strict';
-
-const each = require('lodash/each');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const { PostgresQueryGenerator: QueryGenerator } = require('@sequelize/postgres');
-const Support = require('../../../support');
+import { PostgresQueryGenerator as QueryGenerator } from '@sequelize/postgres';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import each from 'lodash/each';
+import * as Support from '../../../support';
 
 const dialect = Support.getTestDialect();
-const dayjs = require('dayjs');
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryGenerator', () => {
@@ -17,7 +12,7 @@ if (dialect.startsWith('postgres')) {
 
     describe('createFunction()', () => {
       it('wraps a plpgsql body in BEGIN ... END', function () {
-        const queryGenerator = new QueryGenerator(this.sequelize.dialect);
+        const queryGenerator: any = new QueryGenerator(this.sequelize.dialect);
 
         expect(
           queryGenerator.createFunction(
@@ -33,7 +28,7 @@ if (dialect.startsWith('postgres')) {
       });
 
       it('does not wrap a sql body in BEGIN ... END and emits the language in lowercase', function () {
-        const queryGenerator = new QueryGenerator(this.sequelize.dialect);
+        const queryGenerator: any = new QueryGenerator(this.sequelize.dialect);
 
         expect(
           queryGenerator.createFunction(
@@ -49,7 +44,7 @@ if (dialect.startsWith('postgres')) {
       });
     });
 
-    const suites = {
+    const suites: Record<string, any[]> = {
       changeColumnQuery: [
         {
           arguments: [
@@ -415,7 +410,7 @@ if (dialect.startsWith('postgres')) {
               test.arguments[1] = test.arguments[1](newSequelize);
             }
 
-            const conditions = queryGenerator[suiteTitle](...test.arguments);
+            const conditions = (queryGenerator as any)[suiteTitle](...test.arguments);
             expect(conditions).to.deep.equal(test.expectation);
           });
         }
