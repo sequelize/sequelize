@@ -226,6 +226,30 @@ describe('DataTypes.DATE', () => {
           snowflake: '2022-07-01 08:13:14.123',
         });
       });
+
+      it('uses the offset of the time zone for dates before 1970', () => {
+        const toBindableValue = (timezone: string, date: string) =>
+          DataTypes.DATE(3)
+            .toDialectDataType(createSequelizeInstance({ timezone }).dialect)
+            .toBindableValue(new Date(date));
+
+        expect(toBindableValue('America/New_York', '1950-07-01T12:00:00.123Z')).to.match(
+          /^1950-07-01 08:00:00\.123( -04:00)?$/,
+        );
+        expect(toBindableValue('Etc/UTC', '1950-07-01T12:00:00.123Z')).to.match(
+          /^1950-07-01 12:00:00\.123( \+00:00)?$/,
+        );
+      });
+
+      it('rounds offsets with seconds to whole minutes, for the same moment', () => {
+        const monroviaType = DataTypes.DATE(3).toDialectDataType(
+          createSequelizeInstance({ timezone: 'Africa/Monrovia' }).dialect,
+        );
+
+        expect(monroviaType.toBindableValue(new Date('1960-07-01T12:00:00.123Z'))).to.match(
+          /^1960-07-01 (11:16:00\.123 -00:44|11:15:30\.123)$/,
+        );
+      });
     }
   });
 });

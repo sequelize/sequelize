@@ -1510,7 +1510,12 @@ export class DATE extends AbstractDataType<AcceptedDate> {
 
     if (timezone) {
       if (isValidTimeZone(timezone)) {
-        return dayjs(date).tz(timezone);
+        const milliseconds = dayjs(date).millisecond();
+
+        return dayjs(date)
+          .subtract(milliseconds, 'millisecond')
+          .tz(timezone)
+          .add(milliseconds, 'millisecond');
       }
 
       // dayjs(date).utcOffset(timezone) converts through the time zone of the process,
@@ -1518,18 +1523,28 @@ export class DATE extends AbstractDataType<AcceptedDate> {
       // This shifts the date in UTC instead, then sets the offset without converting again.
       // Only format the result: its toDate() is not the input date unless the process runs in UTC.
       const offset = parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
-      const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
 
-      return dayjs(date).utc().add(offset, 'minute').utcOffset(dayjsOffset, true);
+      return shiftToUtcOffset(date, offset);
     }
 
     return dayjs(date);
   }
 
   toBindableValue(date: AcceptedDate) {
+    const zonedDate = this._applyTimezone(date);
+    const offset = zonedDate.utcOffset();
+
     // Z here means current timezone, _not_ UTC
-    return this._applyTimezone(date).format('YYYY-MM-DD HH:mm:ss.SSS Z');
+    return (
+      Number.isInteger(offset) ? zonedDate : shiftToUtcOffset(date, Math.round(offset))
+    ).format('YYYY-MM-DD HH:mm:ss.SSS Z');
   }
+}
+
+function shiftToUtcOffset(date: AcceptedDate, offset: number) {
+  const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
+
+  return dayjs(date).utc().add(offset, 'minute').utcOffset(dayjsOffset, true);
 }
 
 const LOW_YEAR_PREFIX = /^00\d{2}(?=-)/;

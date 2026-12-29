@@ -14,6 +14,8 @@ import { PostgresQueryGenerator } from '../query-generator';
 import { stringifyHstore } from './hstore.js';
 import { buildRangeParser, stringifyRange } from './range.js';
 
+const OFFSET_SECONDS_PATTERN = /([+-])\d{2}:\d{2}:(\d{2})$/;
+
 function removeUnsupportedIntegerOptions(
   dataType: BaseTypes.BaseIntegerDataType,
   dialect: AbstractDialect,
@@ -130,6 +132,14 @@ export class DATE extends BaseTypes.DATE {
 
       if (lower === '-infinity') {
         return Number.NEGATIVE_INFINITY;
+      }
+
+      const offsetSeconds = OFFSET_SECONDS_PATTERN.exec(value);
+      if (offsetSeconds) {
+        const milliseconds = Number(offsetSeconds[2]) * 1000;
+        const time = new Date(value.slice(0, -3)).getTime();
+
+        return new Date(offsetSeconds[1] === '-' ? time + milliseconds : time - milliseconds);
       }
     }
 
