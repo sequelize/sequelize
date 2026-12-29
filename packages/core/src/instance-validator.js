@@ -6,6 +6,7 @@ import { validateDataType } from './abstract-dialect/data-types-utils';
 import { BelongsToAssociation } from './associations/belongs-to';
 import * as SequelizeError from './errors';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { runWithReplaceablePrimaryKey } from './model-internals.js';
 import { getAllOwnKeys } from './utils/object';
 import { Validator } from './utils/validator-extras';
 
@@ -106,10 +107,12 @@ export class InstanceValidator {
    * @private
    */
   async _validateAndRunHooks() {
-    await this.modelInstance.constructor.hooks.runAsync(
-      'beforeValidate',
-      this.modelInstance,
-      this.options,
+    await runWithReplaceablePrimaryKey(this.modelInstance, async () =>
+      this.modelInstance.constructor.hooks.runAsync(
+        'beforeValidate',
+        this.modelInstance,
+        this.options,
+      ),
     );
 
     try {
@@ -124,10 +127,12 @@ export class InstanceValidator {
       throw newError || error;
     }
 
-    await this.modelInstance.constructor.hooks.runAsync(
-      'afterValidate',
-      this.modelInstance,
-      this.options,
+    await runWithReplaceablePrimaryKey(this.modelInstance, async () =>
+      this.modelInstance.constructor.hooks.runAsync(
+        'afterValidate',
+        this.modelInstance,
+        this.options,
+      ),
     );
 
     return this.modelInstance;

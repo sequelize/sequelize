@@ -513,3 +513,33 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
 
   return alignedRows;
 }
+
+const instancesWithReplaceablePrimaryKey = new WeakSet<Model>();
+
+export function canReplacePrimaryKey(instance: Model): boolean {
+  return instancesWithReplaceablePrimaryKey.has(instance);
+}
+
+/**
+ * Runs hooks that can replace the primary key of the instance, if it is a new instance.
+ *
+ * @param instance
+ * @param runHooks
+ */
+export async function runWithReplaceablePrimaryKey(
+  instance: Model,
+  runHooks: () => Promise<void>,
+): Promise<void> {
+  if (!instance.isNewRecord) {
+    await runHooks();
+
+    return;
+  }
+
+  instancesWithReplaceablePrimaryKey.add(instance);
+  try {
+    await runHooks();
+  } finally {
+    instancesWithReplaceablePrimaryKey.delete(instance);
+  }
+}

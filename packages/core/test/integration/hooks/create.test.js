@@ -194,6 +194,26 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         });
       }
 
+      for (const hooks of [true, false]) {
+        it(`does not let validators replace the primary key (hooks: ${hooks})`, async function () {
+          const Country = this.sequelize.define(
+            'Country',
+            { code: { type: DataTypes.STRING(10), primaryKey: true } },
+            {
+              validate: {
+                replaceCode() {
+                  this.code = 'be';
+                },
+              },
+            },
+          );
+          await Country.sync({ force: true });
+
+          const country = await Country.create({ code: 'BE' }, { hooks });
+          expect(country.code).to.equal('BE');
+        });
+      }
+
       it('beforeSave', async function () {
         let hookCalled = 0;
 

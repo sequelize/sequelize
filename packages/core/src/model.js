@@ -47,10 +47,12 @@ import { InstanceValidator } from './instance-validator';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
+  canReplacePrimaryKey,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
+  runWithReplaceablePrimaryKey,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals';
@@ -154,11 +156,6 @@ const nonCascadingOptions = [
  * Do not expose.
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
-
-/**
- * New instances whose "before" hooks are running, as these hooks can replace the primary key.
- */
-const instancesWithReplaceablePrimaryKey = new WeakSet();
 
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
@@ -3872,11 +3869,7 @@ Instead of specifying a Model, either:
 
         // If attempting to set primary key and primary key is already defined, return
         const primaryKeyNames = modelDefinition.primaryKeysAttributeNames;
-        if (
-          originalValue &&
-          primaryKeyNames.has(key) &&
-          !instancesWithReplaceablePrimaryKey.has(this)
-        ) {
+        if (originalValue && primaryKeyNames.has(key) && !canReplacePrimaryKey(this)) {
           return this;
         }
 
@@ -4180,22 +4173,9 @@ Instead of specifying a Model, either:
       );
     }
 
-    const runBeforeInsert = async callback => {
-      if (!wasNewRecord) {
-        return callback();
-      }
-
-      instancesWithReplaceablePrimaryKey.add(this);
-      try {
-        await callback();
-      } finally {
-        instancesWithReplaceablePrimaryKey.delete(this);
-      }
-    };
-
     // Validate
     if (options.validate) {
-      await runBeforeInsert(async () => this.validate(options));
+      await this.validate(options);
     }
 
     // Run before hook
@@ -4209,7 +4189,7 @@ Instead of specifying a Model, either:
         ignoreChanged = without(ignoreChanged, updatedAtAttr);
       }
 
-      await runBeforeInsert(async () => {
+      await runWithReplaceablePrimaryKey(this, async () => {
         await this.constructor.hooks.runAsync(`before${hook}`, this, options);
         await this.constructor.hooks.runAsync(`beforeSave`, this, options);
       });
