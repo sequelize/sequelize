@@ -1,10 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-const { DataTypes } = require('@sequelize/core');
-
-const expect = chai.expect;
-const Support = require('../support');
+import type { Model } from '@sequelize/core';
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('attributes', () => {
@@ -42,7 +39,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             score: DataTypes.INTEGER,
             test_value: {
               type: DataTypes.INTEGER,
-              set(v) {
+              set(this: Model, v: any) {
                 callCount++;
                 this.setDataValue('test_value', v + 1);
               },

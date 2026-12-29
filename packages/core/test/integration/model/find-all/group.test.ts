@@ -1,11 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-
-const { DataTypes, Sequelize } = require('@sequelize/core');
+import { DataTypes, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const current = Support.sequelize;
 
@@ -13,12 +8,12 @@ describe(Support.getTestDialectTeaser('Model'), () => {
   describe('findAll', () => {
     describe('group', () => {
       it('should correctly group with attributes, #3009', async () => {
-        const Post = current.define('Post', {
+        const Post = current.define<any>('Post', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           name: { type: DataTypes.STRING, allowNull: false },
         });
 
-        const Comment = current.define('Comment', {
+        const Comment = current.define<any>('Comment', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           text: { type: DataTypes.STRING, allowNull: false },
         });
@@ -50,12 +45,12 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
 
       it('should not add primary key when grouping using a belongsTo association', async () => {
-        const Post = current.define('Post', {
+        const Post = current.define<any>('Post', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           name: { type: DataTypes.STRING, allowNull: false },
         });
 
-        const Comment = current.define('Comment', {
+        const Comment = current.define<any>('Comment', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           text: { type: DataTypes.STRING, allowNull: false },
         });
@@ -85,8 +80,8 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           order: [['postId']],
         });
 
-        expect(posts[0].get().hasOwnProperty('id')).to.equal(false);
-        expect(posts[1].get().hasOwnProperty('id')).to.equal(false);
+        expect(Object.hasOwn(posts[0].get(), 'id')).to.equal(false);
+        expect(Object.hasOwn(posts[1].get(), 'id')).to.equal(false);
         expect(Number.parseInt(posts[0].get('comment_count'), 10)).to.equal(3);
         expect(Number.parseInt(posts[1].get('comment_count'), 10)).to.equal(2);
       });

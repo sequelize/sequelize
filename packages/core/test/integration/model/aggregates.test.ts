@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const dialect = Support.sequelize.dialect;
 
@@ -53,7 +49,7 @@ describe('Model', () => {
     });
   });
 
-  for (const methodName of ['min', 'max']) {
+  for (const methodName of ['min', 'max'] as const) {
     describe(methodName, () => {
       beforeEach(async function () {
         this.UserWithAge = this.sequelize.define('UserWithAge', {
@@ -90,7 +86,7 @@ describe('Model', () => {
       it('allows sql logging', async function () {
         let test = false;
         await this.UserWithAge[methodName]('age', {
-          logging(sql) {
+          logging(sql: string) {
             test = true;
             expect(sql).to.exist;
             expect(sql.toUpperCase()).to.include('SELECT');

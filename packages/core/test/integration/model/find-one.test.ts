@@ -1,13 +1,8 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-
-const { DataTypes, Op, Sequelize } = require('@sequelize/core');
-const { default: pMap } = require('p-map');
+import { DataTypes, EmptyResultError, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import pMap from 'p-map';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const dialect = current.dialect;
@@ -105,7 +100,7 @@ describe('Model.findOne', () => {
 
         await pMap(
           tasks,
-          entry => {
+          async entry => {
             return entry();
           },
           {
@@ -172,7 +167,7 @@ describe('Model.findOne', () => {
 
         await this.UserPrimary.findOne({
           where: { specialkey: 'awesome' },
-          logging(sql) {
+          logging(sql: string) {
             test = true;
             expect(sql).to.match(
               /WHERE ["[`|]UserPrimary["\]`|]\.["[`|]specialkey["\]`|] = N?'awesome'/,
@@ -248,7 +243,7 @@ describe('Model.findOne', () => {
 
         await this.User.findOne({
           where: { username: 'foo' },
-          logging(sql) {
+          logging(sql: string) {
             test = true;
             expect(sql).to.exist;
             expect(sql.toUpperCase()).to.include('SELECT');
@@ -262,7 +257,7 @@ describe('Model.findOne', () => {
         const user = await this.User.findOne({ limit: 10 });
         // it returns an object instead of an array
         expect(Array.isArray(user)).to.not.be.ok;
-        expect(user.dataValues.hasOwnProperty('username')).to.be.ok;
+        expect(Object.hasOwn(user.dataValues, 'username')).to.be.ok;
       });
 
       it('finds entries via primary keys', async function () {
@@ -352,7 +347,7 @@ describe('Model.findOne', () => {
         await Promise.all(
           permutations.map(async perm => {
             const user = await this.User.findByPk(perm, {
-              logging(s) {
+              logging(s: string) {
                 expect(s).to.include(0);
                 count++;
               },
@@ -444,7 +439,7 @@ describe('Model.findOne', () => {
         this.Task = this.sequelize.define('Task', { title: DataTypes.STRING });
         this.Worker = this.sequelize.define('Worker', { name: DataTypes.STRING });
 
-        this.init = async function (callback) {
+        this.init = async function (callback: any) {
           await this.sequelize.sync({ force: true });
           const worker = await this.Worker.create({ name: 'worker' });
           const task = await this.Task.create({ title: 'homework' });
@@ -915,8 +910,8 @@ The following associations are defined on "Worker": "ToDos"`);
               expect(tag).to.exist;
               expect(tag.products.length).to.equal(2);
             })(),
-            tags[1].getProducts().then(products => {
-              expect(products.length).to.equal(3);
+            tags[1].getProducts().then((tagProducts: any) => {
+              expect(tagProducts.length).to.equal(3);
             }),
             (async () => {
               const product = await this.Product.findOne({
@@ -929,8 +924,8 @@ The following associations are defined on "Worker": "ToDos"`);
               expect(product).to.exist;
               expect(product.tags.length).to.equal(2);
             })(),
-            products[1].getTags().then(tags => {
-              expect(tags.length).to.equal(1);
+            products[1].getTags().then((productTags: any) => {
+              expect(productTags.length).to.equal(1);
             }),
           ]);
         });
@@ -1039,7 +1034,7 @@ The following associations are defined on "Worker": "ToDos"`);
             },
             rejectOnEmpty: true,
           }),
-        ).to.eventually.be.rejectedWith(Sequelize.EmptyResultError);
+        ).to.eventually.be.rejectedWith(EmptyResultError);
       });
 
       it('throws error when record not found by findByPk', async function () {
@@ -1047,7 +1042,7 @@ The following associations are defined on "Worker": "ToDos"`);
           this.User.findByPk(2, {
             rejectOnEmpty: true,
           }),
-        ).to.eventually.be.rejectedWith(Sequelize.EmptyResultError);
+        ).to.eventually.be.rejectedWith(EmptyResultError);
       });
 
       it('throws error when record not found by find', async function () {
@@ -1058,7 +1053,7 @@ The following associations are defined on "Worker": "ToDos"`);
             },
             rejectOnEmpty: true,
           }),
-        ).to.eventually.be.rejectedWith(Sequelize.EmptyResultError);
+        ).to.eventually.be.rejectedWith(EmptyResultError);
       });
 
       it('works from model options', async () => {
@@ -1068,6 +1063,7 @@ The following associations are defined on "Worker": "ToDos"`);
             username: DataTypes.STRING(100),
           },
           {
+            // @ts-expect-error -- this option is missing in the types
             rejectOnEmpty: true,
           },
         );
@@ -1080,7 +1076,7 @@ The following associations are defined on "Worker": "ToDos"`);
               username: 'some-username-that-is-not-used-anywhere',
             },
           }),
-        ).to.eventually.be.rejectedWith(Sequelize.EmptyResultError);
+        ).to.eventually.be.rejectedWith(EmptyResultError);
       });
 
       it('override model options', async () => {
@@ -1090,6 +1086,7 @@ The following associations are defined on "Worker": "ToDos"`);
             username: DataTypes.STRING(100),
           },
           {
+            // @ts-expect-error -- this option is missing in the types
             rejectOnEmpty: true,
           },
         );

@@ -1,13 +1,11 @@
-'use strict';
-
-const { expect } = require('chai');
-const { createSingleTestSequelizeInstance, sequelize: current } = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import { createSingleTestSequelizeInstance, sequelize as current } from '../support';
 
 const SCHEMA_ONE = 'schema_one';
 const SCHEMA_TWO = 'schema_two';
 
-let locationId;
+let locationId: any;
 
 describe('Model', () => {
   if (!current.dialect.supports.schemas) {

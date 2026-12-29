@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { col, DataTypes, fn, sql } = require('@sequelize/core');
+import { col, DataTypes, fn, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const current = Support.sequelize;
 
@@ -99,7 +95,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
                 minifyAliases,
               });
 
-              expect(users.map(user => user.get('upperName'))).to.deep.equal(['EVE', 'BOB']);
+              expect(users.map((user: any) => user.get('upperName'))).to.deep.equal(['EVE', 'BOB']);
             });
           }
         }

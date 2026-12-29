@@ -1,13 +1,11 @@
-'use strict';
-
-const { expect } = require('chai');
-const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 const SEARCH_PATH_ONE = 'schema_one,public';
 const SEARCH_PATH_TWO = 'schema_two,public';
 
-let locationId;
+let locationId: any;
 
 describe('SearchPath in Model Methods', () => {
   if (!Support.sequelize.dialect.supports.searchPath) {
@@ -22,7 +20,7 @@ describe('SearchPath in Model Methods', () => {
     return { sequelize };
   });
 
-  after(() => {
+  after(async () => {
     return vars.sequelize.close();
   });
 
@@ -496,14 +494,14 @@ describe('SearchPath in Model Methods', () => {
 
       await Promise.all([
         await rnt.update({ bar: 'x.1' }, { searchPath: SEARCH_PATH_ONE }),
-        Restaurant.create({ foo: 'one', bar: '2' }, { searchPath: SEARCH_PATH_ONE }).then(rnt =>
-          rnt.update({ bar: 'x.2' }, { searchPath: SEARCH_PATH_ONE }),
+        Restaurant.create({ foo: 'one', bar: '2' }, { searchPath: SEARCH_PATH_ONE }).then(
+          (created: any) => created.update({ bar: 'x.2' }, { searchPath: SEARCH_PATH_ONE }),
         ),
-        Restaurant.create({ foo: 'two', bar: '1' }, { searchPath: SEARCH_PATH_TWO }).then(rnt =>
-          rnt.update({ bar: 'x.1' }, { searchPath: SEARCH_PATH_TWO }),
+        Restaurant.create({ foo: 'two', bar: '1' }, { searchPath: SEARCH_PATH_TWO }).then(
+          (created: any) => created.update({ bar: 'x.1' }, { searchPath: SEARCH_PATH_TWO }),
         ),
-        Restaurant.create({ foo: 'two', bar: '2' }, { searchPath: SEARCH_PATH_TWO }).then(rnt =>
-          rnt.update({ bar: 'x.2' }, { searchPath: SEARCH_PATH_TWO }),
+        Restaurant.create({ foo: 'two', bar: '2' }, { searchPath: SEARCH_PATH_TWO }).then(
+          (created: any) => created.update({ bar: 'x.2' }, { searchPath: SEARCH_PATH_TWO }),
         ),
       ]);
 

@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 const dialect = current.dialect;
@@ -339,7 +335,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             // The ORDER BY is ignored because of injection sql string.
             // sort manually by first name to consistently test the result.
 
-            const sortedEvents = events.sort((a, b) =>
+            const sortedEvents = events.sort((a: any, b: any) =>
               a.get('data').name.first.localeCompare(b.get('data').name.first),
             );
 

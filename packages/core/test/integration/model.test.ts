@@ -1,18 +1,14 @@
-'use strict';
-
-const afterLodash = require('lodash/after');
-const once = require('lodash/once');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('./support');
-const { AggregateError, DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
+import type { Model } from '@sequelize/core';
+import { AggregateError, DataTypes, Op, sql, UniqueConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import dayjs from 'dayjs';
+import afterLodash from 'lodash/after';
+import once from 'lodash/once';
+import sinon from 'sinon';
+import * as Support from './support';
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
-const sinon = require('sinon');
-const dayjs = require('dayjs');
 
 // ⚠️ Do not add tests to this file. Tests should be added to the new test suite in test/integration/model/<method-name>.ts
 
@@ -257,7 +253,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       await User.sync({ force: true });
       const indexes = (await this.sequelize.queryInterface.showIndex(User.table)).filter(
-        index => !index.primary,
+        (index: any) => !index.primary,
       );
 
       expect(indexes).to.have.length(1);
@@ -323,7 +319,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             User.create({ username: 'tobi', email: 'tobi@tobi.me' }),
             User.create({ username: 'tobi', email: 'tobi@tobi.me' }),
           ]),
-        ).to.be.rejectedWith(Sequelize.UniqueConstraintError, 'User and email must be unique');
+        ).to.be.rejectedWith(UniqueConstraintError, 'User and email must be unique');
       });
 
       // If you use migrations to create unique indexes that have explicit names and/or contain fields
@@ -373,7 +369,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             User.create({ user_id: 1, email: 'tobi@tobi.me' }),
             User.create({ user_id: 1, email: 'tobi@tobi.me' }),
           ]),
-        ).to.be.rejectedWith(Sequelize.UniqueConstraintError, 'User and email must be unique');
+        ).to.be.rejectedWith(UniqueConstraintError, 'User and email must be unique');
       });
     }
 
@@ -417,7 +413,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         try {
           await this.sequelize.sync();
           expect.fail();
-        } catch (error) {
+        } catch (error: any) {
           expect(error.message).to.include(
             "The storage engine for the table doesn't support descending indexes",
           );
@@ -461,7 +457,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     });
 
     it('should allow the user to specify indexes in options', async function () {
-      const indices = [
+      const indices: any[] = [
         {
           name: 'a_b_uniq',
           unique: true,
@@ -700,10 +696,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       const Product = this.sequelize.define('ProductWithSettersAndGetters1', {
         price: {
           type: DataTypes.INTEGER,
-          get() {
+          get(this: Model) {
             return `answer = ${this.getDataValue('price')}`;
           },
-          set(v) {
+          set(this: Model, v: any) {
             return this.setDataValue('price', v + 42);
           },
         },
@@ -979,10 +975,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     it('allows sql logging', async function () {
       let test = false;
       await this.UserWithAge.sum('age', {
-        logging(sql) {
+        logging(query: string) {
           test = true;
-          expect(sql).to.exist;
-          expect(sql.toUpperCase()).to.include('SELECT');
+          expect(query).to.exist;
+          expect(query.toUpperCase()).to.include('SELECT');
         },
       });
       expect(test).to.true;
@@ -1024,13 +1020,13 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         await UserPublic.withSchema('special').sync({ force: true });
 
         let table = await this.sequelize.queryInterface.describeTable('Publics', {
-          logging(sql) {
-            if (dialectName === 'sqlite3' && sql.includes('TABLE_INFO')) {
+          logging(query: string) {
+            if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
               test++;
-              expect(sql).to.not.contain('special');
+              expect(query).to.not.contain('special');
             } else if (dialectName !== 'postgres') {
               test++;
-              expect(sql).to.not.contain('special');
+              expect(query).to.not.contain('special');
             }
           },
         });
@@ -1043,13 +1039,13 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         table = await this.sequelize.queryInterface.describeTable(
           { tableName: 'Publics', schema: 'special' },
           {
-            logging(sql) {
-              if (dialectName === 'sqlite3' && sql.includes('TABLE_INFO')) {
+            logging(query: string) {
+              if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
                 test++;
-                expect(sql).to.contain('special');
+                expect(query).to.contain('special');
               } else if (dialectName !== 'postgres') {
                 test++;
-                expect(sql).to.contain('special');
+                expect(query).to.contain('special');
               }
             },
           },
@@ -1091,33 +1087,33 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           force: true,
           logging: afterLodash(
             2,
-            once(sql => {
+            once(query => {
               test = true;
               switch (dialectName) {
                 case 'postgres':
                 case 'db2':
                 case 'ibmi':
                 case 'oracle': {
-                  expect(sql).to.match(/REFERENCES\s+"prefix"\."UserPubs" \("id"\)/);
+                  expect(query).to.match(/REFERENCES\s+"prefix"\."UserPubs" \("id"\)/);
 
                   break;
                 }
 
                 case 'mssql': {
-                  expect(sql).to.match(/REFERENCES\s+\[prefix]\.\[UserPubs] \(\[id]\)/);
+                  expect(query).to.match(/REFERENCES\s+\[prefix]\.\[UserPubs] \(\[id]\)/);
 
                   break;
                 }
 
                 case 'mysql':
                 case 'mariadb': {
-                  expect(sql).to.match(/REFERENCES\s+`prefix`\.`UserPubs` \(`id`\)/);
+                  expect(query).to.match(/REFERENCES\s+`prefix`\.`UserPubs` \(`id`\)/);
 
                   break;
                 }
 
                 default: {
-                  expect(sql).to.match(/REFERENCES\s+`prefix\.UserPubs` \(`id`\)/);
+                  expect(query).to.match(/REFERENCES\s+`prefix\.UserPubs` \(`id`\)/);
                 }
               }
             }),
@@ -1134,7 +1130,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         await UserPublicSync.create(
           { age: 3 },
           {
-            logging: UserPublic => {
+            logging: (UserPublic: string) => {
               logged++;
               expect(this.UserSpecialSync.table).to.deep.equal({
                 tableName: 'UserSpecials',
@@ -1172,26 +1168,26 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         const UserSpecial = await this.UserSpecialSync.withSchema('special').create(
           { age: 3 },
           {
-            logging(UserSpecial) {
+            logging(query: string) {
               logged++;
               switch (dialectName) {
                 case 'postgres':
                 case 'db2':
                 case 'ibmi':
                 case 'oracle': {
-                  expect(UserSpecial).to.include('INSERT INTO "special"."UserSpecials"');
+                  expect(query).to.include('INSERT INTO "special"."UserSpecials"');
 
                   break;
                 }
 
                 case 'sqlite3': {
-                  expect(UserSpecial).to.include('INSERT INTO `special.UserSpecials`');
+                  expect(query).to.include('INSERT INTO `special.UserSpecials`');
 
                   break;
                 }
 
                 case 'mssql': {
-                  expect(UserSpecial).to.include('INSERT INTO [special].[UserSpecials]');
+                  expect(query).to.include('INSERT INTO [special].[UserSpecials]');
 
                   break;
                 }
@@ -1199,7 +1195,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
                 case 'mysql':
                 case 'mariadb':
                 default: {
-                  expect(UserSpecial).to.include('INSERT INTO `special`.`UserSpecials`');
+                  expect(query).to.include('INSERT INTO `special`.`UserSpecials`');
 
                   break;
                 }
@@ -1211,7 +1207,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         await UserSpecial.update(
           { age: 5 },
           {
-            logging(user) {
+            logging(user: string) {
               logged++;
               switch (dialectName) {
                 case 'postgres':
@@ -1266,20 +1262,20 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         await DblUser.create(
           { age: 3 },
           {
-            logging(sql) {
+            logging(query: string) {
               test++;
-              expect(sql).to.exist;
-              expect(sql).to.include('INSERT INTO `hello__UserSpecialDblUnderscores`');
+              expect(query).to.exist;
+              expect(query).to.include('INSERT INTO `hello__UserSpecialDblUnderscores`');
             },
           },
         );
         await User.create(
           { age: 3 },
           {
-            logging(sql) {
+            logging(query: string) {
               test++;
-              expect(sql).to.exist;
-              expect(sql).to.include('INSERT INTO `hello_UserSpecialUnderscores`');
+              expect(query).to.exist;
+              expect(query).to.include('INSERT INTO `hello_UserSpecialUnderscores`');
             },
           },
         );
@@ -1352,7 +1348,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(foreignKeys[0].referencedColumnNames).to.deep.eq(['id']);
     });
 
-    function definePostReferencingMissingTable(context) {
+    function definePostReferencingMissingTable(context: any) {
       const Post = context.sequelize.define('post', {
         title: DataTypes.STRING,
         authorId: DataTypes.INTEGER,
@@ -1440,7 +1436,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     it('works with comments', async function () {
       // Test for a case where the comment was being moved to the end of the table when there was also a reference on the column, see #1521
       const Member = this.sequelize.define('Member', {});
-      const idColumn = {
+      const idColumn: any = {
         type: DataTypes.INTEGER,
         primaryKey: true,
         autoIncrement: false,
@@ -1684,12 +1680,12 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           type: DataTypes.STRING,
           allowNull: false,
           columnName: 'data',
-          get() {
+          get(this: Model) {
             const val = this.getDataValue('username');
 
             return val.slice(0, Math.max(0, val.length - 1));
           },
-          set(val) {
+          set(this: Model, val: any) {
             if (val.includes('!')) {
               throw new Error('val should not include a "!"');
             }
@@ -1746,10 +1742,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         roles: {
           type: DataTypes.STRING,
           allowNull: false,
-          get() {
+          get(this: Model) {
             return this.getDataValue('roles').split(',');
           },
-          set(val) {
+          set(this: Model, val: any) {
             this.setDataValue('roles', val.join(','));
           },
         },

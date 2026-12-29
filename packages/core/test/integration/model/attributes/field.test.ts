@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { DataTypes, Sequelize } = require('@sequelize/core');
+import { DataTypes, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 const dialect = Support.getTestDialect();
 
@@ -398,10 +394,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         });
 
         expect(users).to.have.length(1);
-        for (const user of users) {
-          expect(user.get('name')).to.be.ok;
-          expect(user.get('tasks')[0].get('title')).to.equal('DoDat');
-          expect(user.get('tasks')[0].get('comments')).to.be.ok;
+        for (const foundUser of users) {
+          expect(foundUser.get('name')).to.be.ok;
+          expect(foundUser.get('tasks')[0].get('title')).to.equal('DoDat');
+          expect(foundUser.get('tasks')[0].get('comments')).to.be.ok;
         }
       });
 

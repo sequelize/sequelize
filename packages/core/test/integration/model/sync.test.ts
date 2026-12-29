@@ -1,15 +1,13 @@
-'use strict';
-
-const { expect } = require('chai');
-const { DataTypes, Deferrable, Model, UniqueConstraintError } = require('@sequelize/core');
-const isEqual = require('lodash/isEqual');
-const sinon = require('sinon');
-const {
+import { DataTypes, Deferrable, Model, UniqueConstraintError } from '@sequelize/core';
+import { expect } from 'chai';
+import isEqual from 'lodash/isEqual';
+import sinon from 'sinon';
+import {
   createSingleTestSequelizeInstance,
   getTestDialect,
   getTestDialectTeaser,
   sequelize,
-} = require('../support');
+} from '../support';
 
 const dialect = getTestDialect();
 
@@ -230,7 +228,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       });
 
       await sequelize.sync({ alter: true });
-      const data = await testSync.describe();
+      const data: any = await testSync.describe();
       expect(data).to.have.ownProperty('age');
       if (dialect === 'sqlite3') {
         // sqlite3 does not have a text type with a configurable max width. It uses TEXT which is unlimited.
@@ -242,7 +240,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
   }
 
   it('does not alter table if data type does not change', async () => {
-    const testSync = sequelize.define('testSync', {
+    const testSync = sequelize.define<any>('testSync', {
       name: DataTypes.STRING,
       age: DataTypes.STRING,
     });
@@ -760,7 +758,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
     // mssql refuses cyclic references unless ON DELETE and ON UPDATE is set to NO ACTION
     const mssqlConstraints =
-      dialect === 'mssql' ? { onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } : null;
+      dialect === 'mssql' ? ({ onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } as const) : null;
 
     // These models both have a foreign key that references the other model.
     // Sequelize should be able to create them.
@@ -787,9 +785,10 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
   describe('with cyclic associations', () => {
     // mssql refuses cyclic references unless ON DELETE and ON UPDATE is set to NO ACTION
-    const noAction = dialect === 'mssql' ? { onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } : null;
+    const noAction =
+      dialect === 'mssql' ? ({ onDelete: 'NO ACTION', onUpdate: 'NO ACTION' } as const) : null;
 
-    function defineCyclicModels(attributes) {
+    function defineCyclicModels(attributes?: any) {
       const User = sequelize.define('User', { ...attributes }, { timestamps: false });
       const Team = sequelize.define('Team', {}, { timestamps: false });
 
@@ -799,12 +798,14 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       return { User, Team };
     }
 
-    async function getForeignKeyColumns(model) {
+    async function getForeignKeyColumns(model: any) {
       const constraints = await sequelize.queryInterface.showConstraints(model, {
         constraintType: 'FOREIGN KEY',
       });
 
-      return constraints.flatMap(constraint => constraint.columnNames).sort();
+      return constraints
+        .flatMap(constraint => constraint.columnNames ?? [])
+        .sort((a, b) => a.localeCompare(b));
     }
 
     it('keeps columns that are not in the model if alter is not set', async () => {
@@ -994,7 +995,8 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
       expect(aFks).to.have.length(1);
       expect(aFks[0].deferrable).to.eq(Deferrable.INITIALLY_IMMEDIATE);
 
-      A.modelDefinition.rawAttributes.bId.references.deferrable = Deferrable.INITIALLY_DEFERRED;
+      (A.modelDefinition.rawAttributes.bId.references as any).deferrable =
+        Deferrable.INITIALLY_DEFERRED;
       A.modelDefinition.refreshAttributes();
       await sequelize.sync({ alter: true });
 
@@ -1014,7 +1016,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
       const User = sequelize.define('User', {}, { schema });
       const BelongsToUser = sequelize.define('BelongsToUser', {}, { schema });
-      BelongsToUser.belongsTo(User, { foreignKey: { targetKey: 'id', allowNull: false } });
+      BelongsToUser.belongsTo(User, { targetKey: 'id', foreignKey: { allowNull: false } });
       await sequelize.sync({ alter: true });
       await sequelize.sync({ alter: true });
 
@@ -1069,12 +1071,12 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
   }
 });
 
-async function getNonPrimaryIndexes(model) {
+async function getNonPrimaryIndexes(model: any) {
   return (await sequelize.queryInterface.showIndex(model.table))
     .filter(r => !r.primary)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function getIndexFields(index) {
-  return index.fields.map(field => field.attribute).sort();
+function getIndexFields(index: any) {
+  return index.fields.map((field: any) => field.attribute).sort();
 }
