@@ -10,6 +10,44 @@ Upgrading from Sequelize v5? [Check out our 'Upgrade to v6' guide](/docs/v6/othe
 
 :::
 
+## Changes that do not cause an error
+
+Most breaking changes cause an error, so you will find them by running your application and its tests.
+The changes in this section do not, so check these first.
+
+:::danger
+
+Do not use `sequelize.sync({ alter: true })` on an existing database before you have checked the names of your foreign keys and your `DataTypes.FLOAT` attributes.
+It can drop your foreign key columns, and permanently round your numbers.
+
+:::
+
+These changes can delete data, or save something else than before:
+
+| Change                                                                                                                        | What to look for in your code                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Generated foreign keys and associations have other names](#generated-associations-and-foreign-keys-are-camelcase-by-default) | Associations without the `foreignKey` or `as` option, and names such as `UserId` in `create`, `update` and raw SQL                                    |
+| [`DataTypes.FLOAT` has a lower precision](#datatypes-rewrite)                                                                 | `DataTypes.FLOAT`, if you use PostgreSQL, SQL Server or Db2                                                                                           |
+| [Queries and nested transactions use the current transaction](#nested-transactions-reuse-the-parent-transaction)              | Calls to `sequelize.transaction` inside the callback of another transaction, and queries in these callbacks that do not have the `transaction` option |
+| [Association setters delete models](#association-setters-delete-models-if-the-foreign-key-is-not-nullable)                    | The `set` and `remove` methods of `HasOne` and `HasMany` associations whose foreign key is not nullable                                               |
+| [New foreign keys use `ON DELETE CASCADE`](#foreign-keys-that-are-not-nullable-use-on-delete-cascade-by-default)              | `belongsTo` with `allowNull: false`, and without `onDelete`                                                                                           |
+| [`null` is saved as the JSON `null`](#changed-behavior-of-the-json-null)                                                      | `DataTypes.JSON` and `DataTypes.JSONB` attributes that are nullable                                                                                   |
+
+These changes can give other results:
+
+| Change                                                                                                                                 | What to look for in your code                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [The conditions of the default scope are combined with those of the query](#where-clauses-of-scopes-are-merged-using-the-and-operator) | `defaultScope` with a `where` option                                               |
+| [`Op.not` with a boolean does not match `NULL`](#opnot-always-produces-not-x-instead-of--x-or-is-not-x)                                | `[Op.not]: true` and `[Op.not]: false`                                             |
+| [Empty `Op.or` and `Op.not` are ignored](#changes-to-empty-or--not-operators)                                                          | Conditions that your code builds from a list or from user input                    |
+| [JSON values are compared with their type](#json-extraction-does-not-unquote-by-default)                                               | Conditions on JSON attributes                                                      |
+| [`sequelize.models` is not an object anymore](#sequelizemodels-is-a-set-instead-of-an-object)                                          | `sequelize.models.` and `Object.keys(sequelize.models)`, such as in `models/index` |
+| [Dates are strings if you use `raw: true`](#datatypes-rewrite)                                                                         | `raw: true`, and `sequelize.query`                                                 |
+| [Queries with a `limit` are ordered by primary key](#queries-with-a-limit-or-offset-are-ordered-by-primary-key)                        | `limit`, `offset` and `findOne` without `order`                                    |
+| [Some hooks do not run, or run in another order](#changes-to-when-hooks-run)                                                           | `Model.truncate`, `beforeSave` and `afterSave`                                     |
+| [The `deferrable` option of transactions is ignored](#the-deferrable-option-of-transactions-has-been-renamed)                          | `deferrable` in the options of a transaction                                       |
+| [SQLite uses a file by default](#sqlite-uses-a-file-by-default)                                                                        | SQLite without the `storage` option, for instance in tests                         |
+
 ## Main Breaking Changes
 
 ### Main project renamed to @sequelize/core
@@ -119,13 +157,47 @@ const sequelize = new Sequelize({
 ### Minimum supported engine versions
 
 Sequelize v7 only supports the versions of Node.js, and databases that were not EOL at the time of release.[^issue-1]  
-Sequelize v7 also supports versions of TypeScript that were released in the past year prior to the time of release.
+Sequelize v7 also supports each version of TypeScript for at least one year after its release. After that, a minor release of Sequelize can drop support for it.
 
-This means Sequelize v7 supports **Node ^22.18.0 || >= 24.0.0**, and **TypeScript >= 5.0**.
+This means Sequelize v7 supports **Node ^22.18.0 || >= 24.0.0**, and **TypeScript >= 6.0**.
 
 Head to our [Versioning Policy page](/releases) to see exactly which databases are supported by Sequelize v7.
 
 [^issue-1]: https://github.com/sequelize/meetings/issues/5
+
+### SQLite uses a file by default
+
+_Pull Request [#17222]_
+
+In Sequelize 6, SQLite used an in-memory database if you did not set the `storage` option.
+In Sequelize 7, it uses the file `sequelize.sqlite` in the current working directory, so your data is still there the next time you run your code.
+
+See [Temporary Storages](../databases/sqlite.mdx#temporary-storages) to learn how to configure an in-memory database.
+
+### `sequelize.models` is a set instead of an object
+
+_Pull Request [#17077]_
+
+Models are not properties of `sequelize.models` anymore, and `Object.keys(sequelize.models)` returns an empty array.
+If your code uses these keys to call the `associate` method of each model, that method is not called anymore:
+
+```js
+// Before
+const User = sequelize.models.User;
+
+for (const name of Object.keys(sequelize.models)) {
+  sequelize.models[name].associate?.(sequelize.models);
+}
+
+// After
+const User = sequelize.models.getOrThrow('User');
+
+for (const model of sequelize.models) {
+  model.associate?.(sequelize.models);
+}
+```
+
+Your `associate` methods receive this set too, so they need the same change.
 
 ### Blocking access to `/lib`
 
@@ -158,12 +230,73 @@ _Pull Request [#15292]_
 :::info
 
 [CLS Transactions](../querying/transactions.md#disabling-cls) are now enabled by default.
-You can use the [`disableClsTransactions`](pathname:///api/v7/interfaces/_sequelize_core.index.Options.html#disableClsTransactions) global option to disable them.
+You can use the [`disableClsTransactions`](pathname:///api/v7/interfaces/_sequelize_core.index._internal_.PersistedSequelizeOptions.html#disableclstransactions) global option to disable them.
 
 :::
 
 Sequelize's CLS implementation has been migrated to use Node's built-in AsyncLocalStorage. This means you do not need to install the `continuation-local-storage` or `cls-hooked` packages anymore,
 and that the `Sequelize.useCLS` method has been removed.
+
+### Nested transactions reuse the parent transaction
+
+_Pull Requests [#15292], [#16143]_
+
+In Sequelize 6, a query was only part of a transaction if you passed the `transaction` option (unless you had configured CLS).
+In Sequelize 7, all queries inside the callback of `sequelize.transaction` are part of that transaction, and are rolled back with it.
+Set the `transaction` option to `null` for queries that must not be part of it, such as a log entry that you want to keep:
+
+```ts
+await sequelize.transaction(async () => {
+  await Log.create({ message: 'Trying to create a user' }, { transaction: null });
+  await User.create({ name: 'Zoe' });
+});
+```
+
+Calling `sequelize.transaction` inside that callback has changed too.
+In Sequelize 6, it created a savepoint if you passed the `transaction` option, and a separate transaction if you did not.
+In Sequelize 7, it **reuses the parent transaction**. If the nested block throws an error and you catch it, the changes that block already made are not rolled back anymore:
+
+```ts
+await sequelize.transaction(async () => {
+  try {
+    await sequelize.transaction(async () => {
+      await User.create({ name: 'Zoe' });
+      throw new Error('Something went wrong');
+    });
+  } catch {
+    // Sequelize 7 still saves this user when the parent transaction is committed
+  }
+});
+```
+
+Use the `nestMode` option to choose another behavior, or the `defaultTransactionNestMode` option to change it everywhere:
+
+```ts
+import { Sequelize, TransactionNestMode } from '@sequelize/core';
+
+const sequelize = new Sequelize({
+  /* options */
+  defaultTransactionNestMode: TransactionNestMode.savepoint,
+});
+```
+
+See [Nested Transactions](../querying/transactions.md#nested-transactions) to learn more.
+
+### The `deferrable` option of transactions has been renamed
+
+_Pull Request [#15962]_
+
+This option is now called `constraintChecking`. If you do not update your code, the option is ignored and your constraints are not deferred:
+
+```ts
+// Before
+await sequelize.transaction({ deferrable: Deferrable.SET_DEFERRED }, async () => {});
+
+// After
+await sequelize.transaction({ constraintChecking: ConstraintChecking.DEFERRED }, async () => {});
+```
+
+`Deferrable.SET_DEFERRED` and `Deferrable.SET_IMMEDIATE` have been removed. `Deferrable` is now only used to define constraints.
 
 ### Unmanaged transactions
 
@@ -238,6 +371,9 @@ and new ones have been added. You can find the new API in the [Custom Data Types
 
 Other changes:
 
+- `DataTypes.FLOAT` is now a single-precision number in PostgreSQL, SQL Server and Db2. It used to be a double-precision number.
+  Use `DataTypes.DOUBLE` to keep the precision you had. If you do not, new tables will round numbers to about 7 digits,
+  and `sequelize.sync({ alter: true })` will convert your existing columns, which permanently rounds the numbers in them.
 - Which SQL Data Type corresponds to each Sequelize Data Type has also been changed. Refer to [our list of Data Types](../models/data-types.mdx) for an up-to-date description.
 - Type validation is now enabled by default. The `typeValidation` sequelize option has been renamed to `noTypeValidation`.
 - Integer Data Types will throw an error if they receive a JavaScript number bigger than `MAX_SAFE_INTEGER` or smaller than `MIN_SAFE_INTEGER`.
@@ -245,8 +381,9 @@ Other changes:
 - `DataTypes.NUMBER` has been removed (it had no real use).
 - `DataTypes['DOUBLE PRECISION']` has been removed, use `DataTypes.DOUBLE` instead.
 - `DataTypes.JSONTYPE` has been removed, use `DataTypes.JSON` instead.
-- Dates are now returned as strings instead of JavaScript dates if no Sequelize Data Type is associated to that column.
-  This is usually the case when executing raw queries without specifying a model, or when the attribute does not have a corresponding attribute in the model definition.
+- Dates are now returned as strings instead of JavaScript dates, unless Sequelize creates a model instance from the result.
+  This is the case for raw queries that do not specify a model, but also for **finders that use `raw: true`**. The format of the string depends on the database, and is not always ISO 8601.
+  If you need JavaScript dates and plain objects, remove `raw: true` and call `instance.get({ plain: true })`.
 - `DataTypes.BOOLEAN` only accepts `true` & `false` (and `null` for nullable columns).
 - String DataTypes (`STRING`, `CITEXT`, `TEXT`, `CHAR`) only accept strings. Other values will not be stringified anymore.
 - `DataTypes.DECIMAL` is now intended to be an "unconstrained decimal", and throws in dialects that do not support such a Data Type.
@@ -304,6 +441,37 @@ and the above example now results in `2022-11-06T00:00:00.000Z` no matter the ti
 Note that dates with a time part, but no time zone offset, are still parsed as local time, as we follow
 the `Date` object's behavior.
 Read the [MDN documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_time_string_format) for more information.
+
+### Association setters delete models if the foreign key is not nullable
+
+_Pull Request [#15840]_
+
+If the foreign key of a `HasOne` or `HasMany` association is not nullable, the associated model cannot exist without its parent.
+In Sequelize 6, removing it from the association caused a validation error. In Sequelize 7, the associated model is **deleted**:
+
+```ts
+// The foreign key of Post is not nullable, and the user has two posts: post1 and post2.
+// Sequelize 6 throws an error, Sequelize 7 deletes post2.
+await user.setPosts([post1]);
+```
+
+This is the case for the `set` method of `HasOne`, and for the `set` and `remove` methods of `HasMany`.
+
+### Foreign keys that are not nullable use `ON DELETE CASCADE` by default
+
+_Pull Request [#14280]_
+
+In Sequelize 6, a `BelongsTo` association whose foreign key was not nullable used `ON DELETE NO ACTION`, so the database refused to delete a model that others still belonged to.
+In Sequelize 7, it uses `ON DELETE CASCADE`: the database deletes these other models too.
+
+This only changes the tables and columns that Sequelize 7 creates. A new database can therefore behave differently from your existing one.
+Use the `onDelete` option, which is now part of the `foreignKey` option, to keep the previous behavior:
+
+```ts
+Post.belongsTo(User, {
+  foreignKey: { name: 'userId', allowNull: false, onDelete: 'NO ACTION' },
+});
+```
 
 ### Association names are now unique
 
@@ -448,7 +616,8 @@ _Pull Requests [#14619], [#18689]_
 - A few bugs in how indexes were named have been fixed. This means your index names could change.
 - `sync()` does not add missing indexes to tables that already exist anymore, unless the `alter` option is used.
   If you add an index to a model whose table already exists, use `sync({ alter: true })` or a migration to create it.
-  ``
+- The unique key of an attribute that uses `unique: true` has another name, such as `users_email_unique`.
+  `sync({ alter: true })` adds it to existing tables, but does not remove the old one. Rename the old one in a migration to avoid having both.
 
 ### Proper schema support for MySQL
 
@@ -525,7 +694,11 @@ In Sequelize 6, the `Op.not` operator would produce `<> x`, `IS NOT x` or `NOT (
 
 Starting with Sequelize 7, it will always produce `NOT (x)`. You need to use `Op.isNot` and `Op.ne` if you want to produce `IS NOT x` and `<> x` respectively:
 
-While this is a breaking change, your queries should remain valid as writing `{ [Op.not]: 1 }`
+If the value is `true` or `false`, the result is different too. In Sequelize 6, `{ active: { [Op.not]: true } }` produced `active IS NOT true`,
+which also matches the rows in which `active` is `NULL`. In Sequelize 7, it produces `NOT (active = true)`, which does not match them.
+Use `Op.isNot` to keep the previous behavior.
+
+For other values, your queries should remain valid as writing `{ [Op.not]: 1 }`
 will be interpreted as `{ [Op.not]: { [Op.eq]: 1 } }` and will result in `NOT (x = 1)` instead of `x != 1`,
 and writing `{ [Op.not]: null }` will be interpreted as `{ [Op.not]: { [Op.is]: null } }`
 and will result in `NOT (x IS NULL)` instead of `x IS NOT NULL`.
@@ -588,6 +761,9 @@ await User.create({
 });
 ```
 
+The rows that Sequelize 6 saved still contain the SQL `NULL` value. If you do not set `nullJsonStringification` to `'sql'`, or convert these rows,
+the same column will contain both values.
+
 Similarly, comparing a column against `null` should now be done in two different ways
 depending on whether you want to compare against the SQL `NULL` value or the JSON `'null'` value.
 See the [JSON querying](../querying/json.mdx#json-null-vs-sql-null) documentation.
@@ -641,6 +817,8 @@ User.findAll({
   },
 });
 ```
+
+Because the value is not unquoted, its type matters too. For instance, `{ jsonAttribute: { age: '9' } }` does not match the JSON number `9` anymore, use `{ jsonAttribute: { age: 9 } }` instead.
 
 ### Numeric JSON keys are not array indexes anymore
 
@@ -775,6 +953,33 @@ Because generated foreign key names are inferred from the association name,
 this means that foreign keys are now in camelCase by default too.  
 For instance, the association `Project.belongsTo(User)` now has the name `user` and the generated foreign key is `userId`.
 
+In two cases, the foreign key has a completely different name:
+
+- The foreign key of a `HasOne` association does not use the `as` option anymore:
+  `User.hasOne(Post, { as: 'mainPost' })` uses `userId` instead of `mainPostId`.
+- The foreign key ends with the name of the target key:
+  `Post.belongsTo(User, { as: 'author', targetKey: 'email' })` uses `authorEmail` instead of `authorId`.
+
+The column has the same name as the foreign key, so an existing database does not match your models anymore.
+Queries then fail because the column does not exist, and `sequelize.sync({ alter: true })` **drops the old column** and adds a new, empty one.
+
+To keep using your current columns, set their names explicitly:
+
+```ts
+Project.belongsTo(User, { foreignKey: { name: 'userId', columnName: 'UserId' } });
+
+Post.belongsToMany(Tag, {
+  through: 'PostTags',
+  foreignKey: { name: 'postId', columnName: 'PostId' },
+  otherKey: { name: 'tagId', columnName: 'TagId' },
+});
+```
+
+You can also rename the columns in a migration.
+
+In both cases, replace the old names in your own code. For instance, `Project.create({ UserId: 1 })` does not give an error, but saves the project without its user.
+If you cannot change the name of an attribute, use it as the foreign key: `Project.belongsTo(User, { foreignKey: 'UserId' })`.
+
 ## Minor Breaking changes
 
 These are less likely to impact you, but you should still be aware of them.
@@ -784,6 +989,23 @@ These are less likely to impact you, but you should still be aware of them.
 - `QueryInterface` has been renamed to `AbstractQueryInterface`.
 - `ModelColumnAttributeOptions` has been renamed to `AttributeOptions`.
 - `SequelizeMethod` has been renamed to `BaseSqlExpression`
+
+### Queries with a `limit` or `offset` are ordered by primary key
+
+_Pull Request [#16547]_
+
+Without an `ORDER BY` clause, the database can return other rows each time you execute a query that has a limit.
+In Sequelize 7, queries that use `limit` or `offset`, including `findOne`, are ordered by primary key if you do not set the `order` option.
+
+If this makes a query slower, set the `order` option to attributes that match your index.
+
+### Changes to when hooks run
+
+_Pull Requests [#15131], [#15934]_
+
+- `Model.truncate` does not run the `beforeBulkDestroy` and `afterBulkDestroy` hooks anymore.
+- `beforeSave` hooks always run after `beforeCreate` and `beforeUpdate` hooks, and `afterSave` hooks always run after `afterCreate` and `afterUpdate` hooks.
+  In Sequelize 6, the order depended on which hook you added first.
 
 ### Attribute `references` option
 
@@ -1051,6 +1273,32 @@ Using `.scope('scope1', 'scope2')` will now yield:
 WHERE firstName = 'bob' AND age > 20 AND age < 30 LIMIT 10
 ```
 
+This also applies to the `where` option of the query. In Sequelize 6, a query could override a condition of the default scope. In Sequelize 7, both conditions apply:
+
+```ts
+const User = sequelize.define(
+  'User',
+  { status: DataTypes.STRING },
+  { defaultScope: { where: { status: 'active' } } },
+);
+
+await User.findAll({ where: { status: 'archived' } });
+```
+
+```sql
+-- Sequelize 6
+WHERE status = 'archived'
+
+-- Sequelize 7, this does not match any row
+WHERE status = 'active' AND status = 'archived'
+```
+
+Use `withoutScope` to ignore the default scope:
+
+```ts
+await User.withoutScope().findAll({ where: { status: 'archived' } });
+```
+
 **Note**: The flag `whereMergeStrategy` was introduced in the v6.18.0 to switch between these two behaviors. This flag has been dropped because only the `and` merging option is supported in Sequelize v7.
 
 ### Transaction afterCommit hook
@@ -1103,11 +1351,11 @@ Both `Op.or` and `Op.not` used to produce `'0=1'` if their object or array was e
 
 ```ts
 User.findAll({
-  where: or([]),
+  where: { [Op.or]: [] },
 });
 
 User.findAll({
-  where: not({}),
+  where: { [Op.not]: {} },
 });
 ```
 
@@ -1166,6 +1414,22 @@ The `sql` tag automatically escapes values, so you don't need to worry about SQL
 - For PostgreSQL, it is now called `pgModule` and expects a module compatible with the `pg` package.
 - For Snowflake, it is now called `snowflakeSdkModule` and expects a module compatible with the `snowflake-sdk` package.
 - For SQLite, it is now called `sqlite3Module` and expects a module compatible with the `sqlite3` package.
+
+### `queryInterface.bulkDelete` takes its condition from the `where` option
+
+_Pull Requests [#15934], [#18711]_
+
+The second parameter of `queryInterface.bulkDelete` was the condition, it is now the options object. The previous signature throws an error, so you need to update your seeders:
+
+```ts
+// Before
+await queryInterface.bulkDelete('users', { name: 'Zoe' }, { transaction });
+
+// After
+await queryInterface.bulkDelete('users', { where: { name: 'Zoe' }, transaction });
+```
+
+To delete all rows, use `queryInterface.bulkDelete('users')`.
 
 ### `queryInterface.changeColumn` and the `unique` option
 
@@ -1264,17 +1528,26 @@ stop working in a future major release.
   - `where`
 - The `quoteIdentifiers` option in the sequelize constructor could be set to false to skip quoting of table names and attributes in postgres. This is potentially unsafe and therefore deprecated.
 
+[#14280]: https://github.com/sequelize/sequelize/pull/14280
 [#14352]: https://github.com/sequelize/sequelize/pull/14352
 [#14447]: https://github.com/sequelize/sequelize/pull/14447
 [#14505]: https://github.com/sequelize/sequelize/pull/14505
-[#14280]: https://github.com/sequelize/sequelize/pull/14280
 [#14619]: https://github.com/sequelize/sequelize/pull/14619
-[#15431]: https://github.com/sequelize/sequelize/pull/15431
+[#15108]: https://github.com/sequelize/sequelize/pull/15108
+[#15131]: https://github.com/sequelize/sequelize/pull/15131
+[#15292]: https://github.com/sequelize/sequelize/pull/15292
 [#15374]: https://github.com/sequelize/sequelize/pull/15374
 [#15375]: https://github.com/sequelize/sequelize/pull/15375
-[#15108]: https://github.com/sequelize/sequelize/pull/15108
-[#15292]: https://github.com/sequelize/sequelize/pull/15292
+[#15431]: https://github.com/sequelize/sequelize/pull/15431
 [#15598]: https://github.com/sequelize/sequelize/pull/15598
+[#15840]: https://github.com/sequelize/sequelize/pull/15840
+[#15934]: https://github.com/sequelize/sequelize/pull/15934
+[#15962]: https://github.com/sequelize/sequelize/pull/15962
+[#16143]: https://github.com/sequelize/sequelize/pull/16143
 [#16514]: https://github.com/sequelize/sequelize/pull/16514
+[#16547]: https://github.com/sequelize/sequelize/pull/16547
+[#17077]: https://github.com/sequelize/sequelize/pull/17077
+[#17222]: https://github.com/sequelize/sequelize/pull/17222
 [#18540]: https://github.com/sequelize/sequelize/pull/18540
 [#18689]: https://github.com/sequelize/sequelize/pull/18689
+[#18711]: https://github.com/sequelize/sequelize/pull/18711
