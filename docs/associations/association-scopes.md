@@ -94,11 +94,11 @@ class Game extends Model {
   @BelongsToMany(() => Person, {
     through: {
       model: GameAuthor,
-      foreignKey: 'gameId',
-      otherKey: 'personId',
       // highlight-next-line
       scope: { role: 'programmer' },
     },
+    foreignKey: 'gameId',
+    otherKey: 'personId',
   })
   programmers;
 
@@ -106,11 +106,11 @@ class Game extends Model {
   @BelongsToMany(() => Person, {
     through: {
       model: GameAuthor,
-      foreignKey: 'gameId',
-      otherKey: 'personId',
       // highlight-next-line
       scope: { role: 'designer' },
     },
+    foreignKey: 'gameId',
+    otherKey: 'personId',
   })
   designers;
 }

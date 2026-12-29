@@ -4,24 +4,15 @@ import type { AbstractDialect, BindParamOptions } from '@sequelize/core';
 import type { AcceptedDate } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
+import utc from 'dayjs/plugin/utc.js';
 
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 type Lib = typeof import('oracledb');
 
 dayjs.extend(utc);
 
-// legacy support
-let Moment: any;
-try {
-  // eslint-disable-next-line import/no-extraneous-dependencies
-  Moment = require('moment');
-} catch {
-  /* ignore */
-}
-
 function isMoment(value: any): boolean {
-  return Moment?.isMoment(value) ?? false;
+  return value?._isAMomentObject != null;
 }
 
 export class STRING extends BaseTypes.STRING {

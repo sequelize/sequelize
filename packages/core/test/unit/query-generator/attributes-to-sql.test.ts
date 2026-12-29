@@ -1,4 +1,4 @@
-import { expectPerDialect, sequelize } from '../../support';
+import { expectPerDialect, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
 

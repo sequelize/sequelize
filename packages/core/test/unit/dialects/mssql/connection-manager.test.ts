@@ -4,7 +4,7 @@ import { MsSqlDialect } from '@sequelize/mssql';
 import { assert, expect } from 'chai';
 import sinon from 'sinon';
 import { Connection as TediousConnection } from 'tedious';
-import { getTestDialect } from '../../../support';
+import { getTestDialect } from '../../../support.js';
 
 const dialect = getTestDialect();
 

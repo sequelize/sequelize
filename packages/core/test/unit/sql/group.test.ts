@@ -1,7 +1,7 @@
 import type { TableName } from '@sequelize/core';
 import { DataTypes, sql } from '@sequelize/core';
-import type { SqlExpectations } from '../../support';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import type { SqlExpectations } from '../../support.js';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
 

@@ -1,4 +1,4 @@
-import { ConnectionError } from '../connection-error';
+import { ConnectionError } from '../connection-error.js';
 
 /**
  * Thrown when acquiring a connection from the Sequelize Pool times out.

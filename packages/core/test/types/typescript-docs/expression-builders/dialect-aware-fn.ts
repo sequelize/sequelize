@@ -1,5 +1,5 @@
 import { DataTypes, sql } from '@sequelize/core';
-import { sequelize } from '../_setup';
+import { sequelize } from '../_setup.js';
 
 export function asJavaScript() {
   // #region as-java-script

@@ -139,9 +139,7 @@ MyModel.findAll({
 });
 
 // @ts-expect-error -- no attribute
-MyModel.findAll({
-  where: [1, 2],
-});
+MyModel.findAll({ where: [1, 2] });
 
 MyModel.findAll({
   // @ts-expect-error -- no attribute

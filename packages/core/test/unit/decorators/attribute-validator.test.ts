@@ -1,7 +1,7 @@
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, ValidateAttribute } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('@ValidateAttribute legacy decorator', () => {
   it('can add an attribute validator', async () => {

@@ -16,14 +16,13 @@ import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-ris
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
-  EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { isPlainObject, pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 

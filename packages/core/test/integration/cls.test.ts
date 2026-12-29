@@ -14,7 +14,7 @@ import {
   createMultiTransactionalTestSequelizeInstance,
   sequelize,
   setResetMode,
-} from './support';
+} from './support.js';
 
 describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () => {
   if (!sequelize.dialect.supports.transactions) {

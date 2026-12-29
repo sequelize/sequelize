@@ -8,6 +8,8 @@ Here is an example of a utility method that requests a Model Class, and returns 
 
 ```typescript
 import {
+  Sequelize,
+  DataTypes,
   ModelStatic,
   NormalizedAttributeOptions,
   Model,
@@ -15,6 +17,7 @@ import {
   InferCreationAttributes,
   CreationOptional,
 } from '@sequelize/core';
+import { Attribute, AutoIncrement, PrimaryKey } from '@sequelize/core/decorators-legacy';
 import { SqliteDialect } from '@sequelize/sqlite3';
 
 /**
@@ -68,18 +71,21 @@ Here is an example of a utility function that requests a Model Class, and the na
 
 ```typescript
 import {
+  Sequelize,
+  DataTypes,
   ModelStatic,
   NormalizedAttributeOptions,
   Model,
   InferAttributes,
   InferCreationAttributes,
   CreationOptional,
-  Attributes,
+  AttributeNames,
 } from '@sequelize/core';
+import { Attribute, AutoIncrement, PrimaryKey } from '@sequelize/core/decorators-legacy';
 
 export function getAttributeMetadata<M extends Model>(
   model: ModelStatic<M>,
-  attributeName: keyof Attributes<M>,
+  attributeName: AttributeNames<M>,
 ): NormalizedAttributeOptions {
   const attribute = model.modelDefinition.attributes.get(attributeName);
   if (attribute == null) {

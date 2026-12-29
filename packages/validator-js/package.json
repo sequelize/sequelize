@@ -17,9 +17,9 @@
     "url": "https://github.com/sequelize/sequelize/issues"
   },
   "scripts": {
-    "test-typings": "tsc --noEmit",
+    "test-typings": "tsrs --noEmit",
     "test-unit": "yarn mocha \"test/**/*.test.[tj]s\"",
-    "mocha": "mocha -r ../../test/register-esbuild.js",
+    "mocha": "mocha",
     "build": "../../build-packages.mjs validator-js"
   },
   "main": "./lib/index.js",

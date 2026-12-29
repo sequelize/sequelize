@@ -1,5 +1,5 @@
 import { Deferrable, Op } from '@sequelize/core';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 const notSupportedError = new Error(

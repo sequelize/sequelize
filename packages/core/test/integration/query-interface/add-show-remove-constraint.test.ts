@@ -16,7 +16,7 @@ import {
   createSingleTransactionalTestSequelizeInstance,
   getTestDialect,
   sequelize,
-} from '../support';
+} from '../support.js';
 
 const queryInterface = sequelize.queryInterface;
 const dialect = getTestDialect();

@@ -12,7 +12,7 @@ import { timeZoneToOffsetString } from '@sequelize/core/_non-semver-use-at-your-
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { isError } from '@sequelize/utils';
 import { isNodeError } from '@sequelize/utils/node';
-import * as MySql2 from 'mysql2';
+import MySql2 from 'mysql2';
 import assert from 'node:assert';
 import { promisify } from 'node:util';
 import type { MySqlDialect } from './dialect.js';

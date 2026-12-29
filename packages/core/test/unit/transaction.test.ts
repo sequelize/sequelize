@@ -1,7 +1,7 @@
 import { IsolationLevel, TransactionNestMode } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialect, sequelize } from '../support';
+import { beforeAll2, getTestDialect, sequelize } from '../support.js';
 
 const dialectName = getTestDialect();
 

@@ -1,5 +1,5 @@
 import { DataTypes, literal } from '@sequelize/core';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 const limitNotSupportedError = new Error(
