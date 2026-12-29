@@ -69,7 +69,7 @@ await sequelize.authenticate();
 
 ### Sequelize is published as ECMAScript modules
 
-_Pull Request [#PRNUM]_
+_Pull Request [#18861]_
 
 All packages of Sequelize v7 are [ECMAScript modules](https://nodejs.org/api/esm.html) (ESM), and there is no CommonJS version anymore.
 Nothing changes if your application uses `import`, or if you bundle it.
@@ -1574,3 +1574,4 @@ stop working in a future major release.
 [#18540]: https://github.com/sequelize/sequelize/pull/18540
 [#18689]: https://github.com/sequelize/sequelize/pull/18689
 [#18711]: https://github.com/sequelize/sequelize/pull/18711
+[#18861]: https://github.com/sequelize/sequelize/pull/18861
