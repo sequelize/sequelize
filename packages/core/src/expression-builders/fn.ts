@@ -31,9 +31,9 @@ export class Fn extends BaseSqlExpression {
  * @param args All further arguments will be passed as arguments to the function
  *
  * @example Convert a user's username to upper case
- * ```ts
- * instance.update({
- *   username: fn('upper', col('username'))
+ * ```ts #fn
+ * await user.update({
+ *   username: sql.fn('upper', sql.col('username')),
  * });
  * ```
  */

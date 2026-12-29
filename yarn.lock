@@ -3528,6 +3528,31 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sequelize/abstract-sqlite@workspace:*, @sequelize/abstract-sqlite@workspace:packages/abstract-sqlite":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/abstract-sqlite@workspace:packages/abstract-sqlite"
+  dependencies:
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
+"@sequelize/better-sqlite3@workspace:packages/better-sqlite3":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/better-sqlite3@workspace:packages/better-sqlite3"
+  dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+    "@types/better-sqlite3": "npm:^9.6.0"
+    "@types/chai": "npm:5.2.3"
+    "@types/mocha": "npm:10.0.10"
+    better-sqlite3: "npm:^13.2.0"
+    chai: "npm:6.3.0"
+    mocha: "npm:12.0.3"
+  languageName: unknown
+  linkType: soft
+
 "@sequelize/cli@workspace:packages/cli":
   version: 0.0.0-use.local
   resolution: "@sequelize/cli@workspace:packages/cli"
@@ -3688,11 +3713,14 @@ __metadata:
     prettier-plugin-organize-imports: "npm:4.3.0"
     source-map-support: "npm:0.5.21"
     ts-node: "npm:10.9.2"
+    tsrs: "npm:7.1.0"
     typedoc: "npm:0.28.20"
     typedoc-plugin-mdn-links: "npm:5.1.1"
     typedoc-plugin-missing-exports: "npm:4.1.4"
     typescript: "npm:6.0.3"
   dependenciesMeta:
+    better-sqlite3:
+      built: false
     esbuild:
       built: true
     ibm_db:
@@ -3742,6 +3770,20 @@ __metadata:
     mocha: "npm:12.0.3"
     mysql2: "npm:^3.27.0"
     wkx: "npm:^0.5.0"
+  languageName: unknown
+  linkType: soft
+
+"@sequelize/node-sqlite@workspace:packages/node-sqlite":
+  version: 0.0.0-use.local
+  resolution: "@sequelize/node-sqlite@workspace:packages/node-sqlite"
+  dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
+    "@sequelize/core": "workspace:*"
+    "@sequelize/utils": "workspace:*"
+    "@types/chai": "npm:5.2.3"
+    "@types/mocha": "npm:10.0.10"
+    chai: "npm:6.3.0"
+    mocha: "npm:12.0.3"
   languageName: unknown
   linkType: soft
 
@@ -3799,6 +3841,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@sequelize/sqlite3@workspace:packages/sqlite3"
   dependencies:
+    "@sequelize/abstract-sqlite": "workspace:*"
     "@sequelize/core": "workspace:*"
     "@sequelize/utils": "workspace:*"
     "@types/chai": "npm:5.2.3"
@@ -4086,6 +4129,62 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/darwin-arm64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/darwin-arm64@npm:7.1.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-x64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/darwin-x64@npm:7.1.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-gnu@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-musl@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-gnu@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-musl@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.0"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-arm64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/win32-arm64@npm:7.1.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-x64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/win32-x64@npm:7.1.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
 "@tybys/wasm-util@npm:0.9.0, @tybys/wasm-util@npm:^0.9.0":
   version: 0.9.0
   resolution: "@tybys/wasm-util@npm:0.9.0"
@@ -4108,6 +4207,15 @@ __metadata:
   version: 1.0.38
   resolution: "@types/argparse@npm:1.0.38"
   checksum: 10c0/4fc892da5df16923f48180da2d1f4562fa8b0507cf636b24780444fa0a1d7321d4dc0c0ecbee6152968823f5a2ae0d321b4f8c705a489bf1ae1245bdeb0868fd
+  languageName: node
+  linkType: hard
+
+"@types/better-sqlite3@npm:^9.6.0":
+  version: 9.6.0
+  resolution: "@types/better-sqlite3@npm:9.6.0"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10c0/630273028a281addb0df36d204d0edcd0ab000f55ed89fdc742536a6ead4d4404287ebfb1714f5c58ec2f08fd508baf810e1d8f093ff9d480b9f3fb6495d141a
   languageName: node
   linkType: hard
 
@@ -5364,6 +5472,16 @@ __metadata:
   bin:
     baseline-browser-mapping: dist/cli.cjs
   checksum: 10c0/32c4dbc87bf4bdf32cbc5d1f386439ae013869f070ec225eedeea5e8a087d1964dd3a50a0174a587b7f7ce134848c28d3c5512269a7624e7d4800531190bae57
+  languageName: node
+  linkType: hard
+
+"better-sqlite3@npm:^13.2.0":
+  version: 13.2.0
+  resolution: "better-sqlite3@npm:13.2.0"
+  dependencies:
+    node-addon-api: "npm:^8.0.0"
+    node-gyp: "npm:latest"
+  checksum: 10c0/b1073206f9fcc73ff31300c90805a71ade2b93b5c43cc2db7117f3f3decd82c9991018f8ffbe58f57310b6b037bb4a6d0986b32e5c3b1266be71410e8fa148ad
   languageName: node
   linkType: hard
 
@@ -13093,6 +13211,42 @@ __metadata:
   version: 2.9.1
   resolution: "tslib@npm:2.9.1"
   checksum: 10c0/8ff46e7a4d19fa62c23483c89cf5ccc3906e742ef6e6d60bd3826b686143b300b4f6f04161cc1cf31a6b11fe70e1058ae4d4e4a108b5c68326d469684736a83c
+  languageName: node
+  linkType: hard
+
+"tsrs@npm:7.1.0":
+  version: 7.1.0
+  resolution: "tsrs@npm:7.1.0"
+  dependencies:
+    "@tsrs/darwin-arm64": "npm:7.1.0"
+    "@tsrs/darwin-x64": "npm:7.1.0"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.0"
+    "@tsrs/linux-arm64-musl": "npm:7.1.0"
+    "@tsrs/linux-x64-gnu": "npm:7.1.0"
+    "@tsrs/linux-x64-musl": "npm:7.1.0"
+    "@tsrs/win32-arm64": "npm:7.1.0"
+    "@tsrs/win32-x64": "npm:7.1.0"
+  dependenciesMeta:
+    "@tsrs/darwin-arm64":
+      optional: true
+    "@tsrs/darwin-x64":
+      optional: true
+    "@tsrs/linux-arm64-gnu":
+      optional: true
+    "@tsrs/linux-arm64-musl":
+      optional: true
+    "@tsrs/linux-x64-gnu":
+      optional: true
+    "@tsrs/linux-x64-musl":
+      optional: true
+    "@tsrs/win32-arm64":
+      optional: true
+    "@tsrs/win32-x64":
+      optional: true
+  bin:
+    tsrs: ./bin/tsrs
+    tsrs-lint: ./bin/tsrs-lint
+  checksum: 10c0/4bef98bb9bd5fd7f286f3a9149dd6df32bdeb3bb333fa530e5307352def7e59abde49bd519a6b7e1f0920b334626350606d82743df203410fd4b0e499ba0f74b
   languageName: node
   linkType: hard
 

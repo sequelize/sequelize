@@ -69,19 +69,17 @@ export class OracleQuery extends AbstractQuery {
    */
   _convertBindAttributes(bindingDictionary) {
     if (this.model && this.options[bindingDictionary]) {
-      // check against model if we have some BIGINT
-      const keys = Object.keys(this.model.tableAttributes);
-      for (const key of keys) {
-        const keyValue = this.model.tableAttributes[key];
-        if (keyValue.type.getDataTypeId() === 'BIGINT') {
-          const oldBinding = this.options[bindingDictionary][key];
-          if (oldBinding) {
-            this.options[bindingDictionary][key] = {
-              ...oldBinding,
-              type: oracledb.STRING,
-              maxSize: 10_000_000, // TOTALLY ARBITRARY Number to prevent query failure
-            };
-          }
+      const bindings = this.options[bindingDictionary];
+      for (const attribute of this.model.modelDefinition.physicalAttributes.values()) {
+        const binding = bindings[attribute.columnName];
+        const typeId = attribute.type.getDataTypeId();
+        if (binding && (typeId === 'BIGINT' || (typeId === 'DECIMAL' && this.isUpsertQuery()))) {
+          bindings[attribute.columnName] = {
+            ...binding,
+            type: oracledb.STRING,
+            // PL/SQL can't assign a number to an out bind of more than 32,767 bytes, because that is a CLOB.
+            maxSize: bindingDictionary === 'outBindAttributes' ? 40 : 10_000_000,
+          };
         }
       }
     }
@@ -103,15 +101,15 @@ export class OracleQuery extends AbstractQuery {
 
     // When this.options.bindAttributes exists then it is an insertQuery/upsertQuery
     // So we insert the return bind direction and type
-    if (
-      this.options.outBindAttributes &&
-      (Array.isArray(parameters) || isPlainObject(parameters))
-    ) {
-      this._convertBindAttributes('outBindAttributes');
-      outParameters.push(...Object.values(this.options.outBindAttributes));
+    if (Array.isArray(parameters) || isPlainObject(parameters)) {
+      if (this.options.outBindAttributes) {
+        this._convertBindAttributes('outBindAttributes');
+        outParameters.push(...Object.values(this.options.outBindAttributes));
+      }
+
       // For upsertQuery we need to push the bindDef for isUpdate
       if (this.isUpsertQuery()) {
-        outParameters.push({ dir: oracledb.BIND_OUT });
+        outParameters.push({ dir: oracledb.BIND_OUT, type: oracledb.NUMBER });
       }
     }
 
@@ -196,6 +194,8 @@ export class OracleQuery extends AbstractQuery {
           autoCommit: this.autoCommit,
         });
 
+        await this._readUpsertLobs(result);
+
         return this.formatResults(result);
       } catch (error) {
         throw this.formatError(error);
@@ -265,12 +265,26 @@ export class OracleQuery extends AbstractQuery {
       : this.connection.execute(this.sql, this.bindParameters, execOpts);
     try {
       const result = await executePromise;
+      await this._readUpsertLobs(result);
 
       return this.formatResults(result);
     } catch (error) {
       throw this.formatError(error);
     } finally {
       complete();
+    }
+  }
+
+  async _readUpsertLobs(result) {
+    if (!this.isUpsertQuery()) {
+      return;
+    }
+
+    for (const [index, value] of result.outBinds.entries()) {
+      if (value instanceof oracledb.Lob) {
+        result.outBinds[index] = await value.getData();
+        value.destroy();
+      }
     }
   }
 
@@ -501,19 +515,19 @@ export class OracleQuery extends AbstractQuery {
     } else if (this.isDeleteQuery()) {
       result = data.rowsAffected;
     } else if (this.isUpsertQuery()) {
-      // Upsert Query, will return nothing
-      data = data.outBinds;
-      const keys = Object.keys(this.options.outBindAttributes);
-      const obj = {};
-      for (const k in keys) {
-        obj[keys[k]] = data[k];
+      const outBinds = data.outBinds;
+      const isUpdate = outBinds.at(-1);
+      const columnNames = Object.keys(this.options.outBindAttributes ?? {});
+      const isRowReturned = isUpdate != null && columnNames.length > 0;
+      const returnedRow = isRowReturned
+        ? Object.fromEntries(columnNames.map((name, index) => [name, outBinds[index]]))
+        : undefined;
+
+      if (returnedRow && this.instance) {
+        this._setReturnedValues(returnedRow);
       }
 
-      // eslint-disable-next-line unicorn/prefer-at
-      obj.isUpdate = data[data.length - 1];
-      data = obj;
-      // eslint-disable-next-line eqeqeq
-      result = [{ isNewRecord: data.isUpdate, value: data }, data.isUpdate == 0];
+      result = [this.instance ?? returnedRow, isUpdate === 0];
     } else if (this.isShowConstraintsQuery()) {
       result = this.handleShowConstraintsQuery(data);
     } else if (this.isRawQuery()) {
@@ -531,6 +545,20 @@ export class OracleQuery extends AbstractQuery {
     }
 
     return result;
+  }
+
+  _setReturnedValues(returnedRow) {
+    const { columns } = this.model.modelDefinition;
+    for (const [columnName, value] of Object.entries(returnedRow)) {
+      const attribute = columns.get(columnName);
+      this.instance.set(
+        attribute?.attributeName ?? columnName,
+        attribute?.type.getDataTypeId() === 'JSON'
+          ? JSON.parse(value)
+          : this._parseDatabaseValue(value, attribute?.type),
+        { raw: true, comesFromDatabase: true },
+      );
+    }
   }
 
   handleShowConstraintsQuery(data) {
