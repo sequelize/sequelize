@@ -2,7 +2,7 @@ import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
 import { AbstractConnectionManager, ConnectionRefusedError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import type { ConnectionParameters, NodeOdbcError, Connection as OdbcConnection } from 'odbc';
-import * as Odbc from 'odbc';
+import Odbc from 'odbc';
 import type { IBMiDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:ibmi');

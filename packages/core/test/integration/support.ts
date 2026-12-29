@@ -82,7 +82,7 @@ const singleTestInstances = new Set<Sequelize>();
  */
 export function createSingleTestSequelizeInstance<
   Dialect extends AbstractDialect = AbstractDialect,
->(options?: Omit<Options<Dialect>, 'dialect'>): Sequelize {
+>(options?: Omit<Options<Dialect>, 'dialect'>): Sequelize<Dialect> {
   const instance = createSequelizeInstance(options);
   destroySequelizeAfterTest(instance);
 

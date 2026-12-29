@@ -21,6 +21,7 @@ import type {
   TableNameWithSchema,
 } from '.';
 import { isDecoratedModel } from './decorators/shared/model.js';
+import { and } from './expression-builders/and-or.js';
 import {
   legacyBuildAddAnyHook,
   legacyBuildAddHook,
@@ -37,10 +38,9 @@ import {
 import { staticModelHooks } from './model-hooks.js';
 import type { ModelRepository } from './model-repository.js';
 import { getModelRepository } from './model-repository.js';
-import type { DestroyOptions } from './model.js';
-import { Model } from './model.js';
-import { and } from './sequelize.js';
+import type { DestroyOptions, Model } from './model.js';
 import { noModelTableName } from './utils/deprecations.js';
+import { getModelClass } from './utils/model-utils.js';
 import { getObjectFromMap } from './utils/object.js';
 
 // DO NOT MAKE THIS CLASS PUBLIC!
@@ -533,7 +533,7 @@ export class ModelTypeScript {
     }
 
     // Bypass a possible overloaded findOne
-    return Model.findOne.call(this, {
+    return getModelClass().findOne.call(this, {
       ...options,
       where: options?.where ? and(options?.where, pkWhere) : pkWhere,
     });
