@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { getTestDialect, sequelize } from '../support';
 
 const dialect = sequelize.dialect;
 const queryInterface = sequelize.queryInterface;
@@ -24,7 +24,7 @@ describe('QueryInterface#renameTable', () => {
     });
 
     // SQLite rewrites references to a renamed table as double-quoted identifiers
-    if (dialect.name === 'sqlite3') {
+    if (getTestDialect() === 'sqlite3') {
       // the names with quotes check that escaped quote characters are parsed as part of the name
       for (const newTableName of [
         'people',
