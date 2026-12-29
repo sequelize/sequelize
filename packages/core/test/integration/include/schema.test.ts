@@ -1,17 +1,13 @@
-'use strict';
-
-const upperFirst = require('lodash/upperFirst');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
+/* eslint-disable no-await-in-loop */
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import upperFirst from 'lodash/upperFirst';
+import promiseProps from 'p-props';
+import * as Support from '../support';
 
 const dialect = Support.sequelize.dialect;
-const { default: promiseProps } = require('p-props');
 
-const sortById = function (a, b) {
+const sortById = function (a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 };
 
@@ -312,25 +308,25 @@ describe(Support.getTestDialectTeaser('Includes with schemas'), () => {
         });
 
         expect(users).to.have.length(i + 1);
-        for (const user of users) {
-          expect(user.Memberships).to.be.ok;
-          user.Memberships.sort(sortById);
+        for (const foundUser of users) {
+          expect(foundUser.Memberships).to.be.ok;
+          foundUser.Memberships.sort(sortById);
 
-          expect(user.Memberships.length).to.equal(2);
-          expect(user.Memberships[0].group.name).to.equal('Developers');
-          expect(user.Memberships[0].rank.canRemove).to.equal(1);
-          expect(user.Memberships[1].group.name).to.equal('Designers');
-          expect(user.Memberships[1].rank.canRemove).to.equal(0);
+          expect(foundUser.Memberships.length).to.equal(2);
+          expect(foundUser.Memberships[0].group.name).to.equal('Developers');
+          expect(foundUser.Memberships[0].rank.canRemove).to.equal(1);
+          expect(foundUser.Memberships[1].group.name).to.equal('Designers');
+          expect(foundUser.Memberships[1].rank.canRemove).to.equal(0);
 
-          user.products.sort(sortById);
-          expect(user.products.length).to.equal(2);
-          expect(user.products[0].tags.length).to.equal(2);
-          expect(user.products[1].tags.length).to.equal(1);
-          expect(user.products[0].Category).to.be.ok;
-          expect(user.products[1].Category).not.to.be.ok;
+          foundUser.products.sort(sortById);
+          expect(foundUser.products.length).to.equal(2);
+          expect(foundUser.products[0].tags.length).to.equal(2);
+          expect(foundUser.products[1].tags.length).to.equal(1);
+          expect(foundUser.products[0].Category).to.be.ok;
+          expect(foundUser.products[1].Category).not.to.be.ok;
 
-          expect(user.products[0].prices.length).to.equal(2);
-          expect(user.products[1].prices.length).to.equal(4);
+          expect(foundUser.products[0].prices.length).to.equal(2);
+          expect(foundUser.products[1].prices.length).to.equal(4);
         }
       }
     });
@@ -353,7 +349,7 @@ describe(Support.getTestDialectTeaser('Includes with schemas'), () => {
       F.belongsTo(G);
       G.belongsTo(H);
 
-      let b;
+      let b: any;
       const singles = [B, C, D, E, F, G, H];
 
       await this.sequelize.sync();
@@ -363,15 +359,15 @@ describe(Support.getTestDialectTeaser('Includes with schemas'), () => {
         const instance = await model.create({});
         if (previousInstance) {
           await previousInstance[`set${upperFirst(model.name)}`](instance);
-          previousInstance = instance;
-          continue;
+        } else {
+          b = instance;
         }
 
-        previousInstance = b = instance;
+        previousInstance = instance;
       }
 
       let as = await A.findAll();
-      await Promise.all(as.map(a => a.setB(b)));
+      await Promise.all(as.map((a: any) => a.setB(b)));
       as = await A.findAll({
         include: [
           {
@@ -1007,11 +1003,11 @@ describe(Support.getTestDialectTeaser('Includes with schemas'), () => {
           order: [['id', 'ASC']],
         });
         expect(users).to.have.length(i + 1);
-        for (const user of users) {
-          expect(user.Memberships.length).to.equal(1);
-          expect(user.Memberships[0].rank.name).to.equal('Admin');
-          expect(user.products.length).to.equal(1);
-          expect(user.products[0].prices.length).to.equal(1);
+        for (const foundUser of users) {
+          expect(foundUser.Memberships.length).to.equal(1);
+          expect(foundUser.Memberships[0].rank.name).to.equal('Admin');
+          expect(foundUser.products.length).to.equal(1);
+          expect(foundUser.products[0].prices.length).to.equal(1);
         }
       }
     });

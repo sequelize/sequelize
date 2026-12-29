@@ -1,12 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op } = require('@sequelize/core');
-
-const upperFirst = require('lodash/upperFirst');
+import { DataTypes, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import upperFirst from 'lodash/upperFirst';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('associations'), () => {
   describe('scope', () => {
@@ -208,7 +203,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
         expect(
           comments
-            .map(comment => {
+            .map((comment: any) => {
               return comment.get('commentable');
             })
             .sort(),
@@ -276,8 +271,8 @@ describe(Support.getTestDialectTeaser('associations'), () => {
         expect(question.comments[0].get('title')).to.equal('I am a question comment');
       });
       it('should make the same query if called multiple time (#4470)', async function () {
-        const logs = [];
-        const logging = function (log) {
+        const logs: string[] = [];
+        const logging = function (log: string) {
           // removing 'executing(<uuid> || 'default'}) :' from logs
           logs.push(log.slice(Math.max(0, log.indexOf(':') + 1)));
         };
@@ -641,7 +636,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             postTags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),
@@ -649,7 +644,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             imageTags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),
@@ -657,7 +652,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             questionTags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),
@@ -684,7 +679,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             post.tags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),
@@ -692,7 +687,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             image.tags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),
@@ -700,7 +695,7 @@ describe(Support.getTestDialectTeaser('associations'), () => {
 
           expect(
             question.tags
-              .map(tag => {
+              .map((tag: any) => {
                 return tag.name;
               })
               .sort(),

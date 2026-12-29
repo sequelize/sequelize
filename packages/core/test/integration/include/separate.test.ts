@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const sinon = require('sinon');
-const Support = require('../support');
-const { DataTypes, sql } = require('@sequelize/core');
+import { DataTypes, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const current = Support.sequelize;
 
@@ -387,8 +383,8 @@ if (current.dialect.supports.groupedLimit) {
         expect(u1projects.length).to.equal(2);
 
         // WTB ES2015 syntax ...
-        expect(u1projects.find(p => p.id === 1).get('tasks').length).to.equal(3);
-        expect(u1projects.find(p => p.id === 2).get('tasks').length).to.equal(1);
+        expect(u1projects.find((p: any) => p.id === 1).get('tasks').length).to.equal(3);
+        expect(u1projects.find((p: any) => p.id === 2).get('tasks').length).to.equal(1);
 
         expect(users[1].get('projects')).to.be.ok;
         expect(users[1].get('projects')[0].get('tasks')).to.be.ok;
@@ -551,7 +547,7 @@ if (current.dialect.supports.groupedLimit) {
         });
 
         const tasksByUser = Object.fromEntries(
-          company.users.map(user => [user.id, user.tasks.map(task => task.done)]),
+          company.users.map((user: any) => [user.id, user.tasks.map((task: any) => task.done)]),
         );
         expect(tasksByUser).to.deep.equal({ 1: [true, true], 2: [true] });
       });
@@ -582,7 +578,7 @@ if (current.dialect.supports.groupedLimit) {
           ],
         });
 
-        expect(user.tasks.map(task => task.id)).to.deep.equal([3, 2]);
+        expect(user.tasks.map((task: any) => task.id)).to.deep.equal([3, 2]);
       });
 
       it('should apply the limit of a separate include to its rows, not to the rows of its own includes', async function () {
@@ -613,7 +609,7 @@ if (current.dialect.supports.groupedLimit) {
           ],
         });
 
-        expect(company.users.map(user => [user.id, user.tasks.length])).to.deep.equal([
+        expect(company.users.map((user: any) => [user.id, user.tasks.length])).to.deep.equal([
           [1, 3],
           [2, 1],
         ]);
@@ -644,7 +640,7 @@ if (current.dialect.supports.groupedLimit) {
         ]);
         await Step.bulkCreate([{ taskId: 3 }, { taskId: 3 }, { taskId: 4 }]);
 
-        const findUsers = async nestedInclude => {
+        const findUsers = async (nestedInclude: any) => {
           const company = await Company.findByPk(1, {
             include: [
               {
@@ -657,7 +653,7 @@ if (current.dialect.supports.groupedLimit) {
             ],
           });
 
-          return company.users.map(user => [user.id, user.tasks.length]);
+          return company.users.map((user: any) => [user.id, user.tasks.length]);
         };
 
         expect(await findUsers({ association: 'tasks', required: true })).to.deep.equal([
@@ -695,7 +691,7 @@ if (current.dialect.supports.groupedLimit) {
           order: [['id', 'ASC']],
         });
 
-        expect(users.map(user => user.tasks.length)).to.deep.equal([2, 1]);
+        expect(users.map((user: any) => user.tasks.length)).to.deep.equal([2, 1]);
         for (const user of users) {
           for (const task of user.tasks) {
             expect(task.get('marker')).to.equal(placeholderLookalike);

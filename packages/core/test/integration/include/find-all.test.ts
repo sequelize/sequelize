@@ -1,16 +1,12 @@
-'use strict';
+/* eslint-disable no-await-in-loop */
+import { DataTypes, Op, sql } from '@sequelize/core';
+import { expect } from 'chai';
+import partition from 'lodash/partition';
+import upperFirst from 'lodash/upperFirst';
+import promiseProps from 'p-props';
+import * as Support from '../support';
 
-const partition = require('lodash/partition');
-const upperFirst = require('lodash/upperFirst');
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Op, sql } = require('@sequelize/core');
-const { default: promiseProps } = require('p-props');
-
-function sortById(a, b) {
+function sortById(a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 }
 
@@ -380,24 +376,24 @@ describe(Support.getTestDialectTeaser('Include'), () => {
           order: [['id', 'ASC']],
         });
         expect(users).to.have.length(i + 1);
-        for (const user of users) {
-          user.Memberships.sort(sortById);
+        for (const foundUser of users) {
+          foundUser.Memberships.sort(sortById);
 
-          expect(user.Memberships.length).to.equal(2);
-          expect(user.Memberships[0].group.name).to.equal('Developers');
-          expect(user.Memberships[0].rank.canRemove).to.equal(1);
-          expect(user.Memberships[1].group.name).to.equal('Designers');
-          expect(user.Memberships[1].rank.canRemove).to.equal(0);
+          expect(foundUser.Memberships.length).to.equal(2);
+          expect(foundUser.Memberships[0].group.name).to.equal('Developers');
+          expect(foundUser.Memberships[0].rank.canRemove).to.equal(1);
+          expect(foundUser.Memberships[1].group.name).to.equal('Designers');
+          expect(foundUser.Memberships[1].rank.canRemove).to.equal(0);
 
-          user.products.sort(sortById);
-          expect(user.products.length).to.equal(2);
-          expect(user.products[0].tags.length).to.equal(2);
-          expect(user.products[1].tags.length).to.equal(1);
-          expect(user.products[0].Category).to.be.ok;
-          expect(user.products[1].Category).not.to.be.ok;
+          foundUser.products.sort(sortById);
+          expect(foundUser.products.length).to.equal(2);
+          expect(foundUser.products[0].tags.length).to.equal(2);
+          expect(foundUser.products[1].tags.length).to.equal(1);
+          expect(foundUser.products[0].Category).to.be.ok;
+          expect(foundUser.products[1].Category).not.to.be.ok;
 
-          expect(user.products[0].prices.length).to.equal(2);
-          expect(user.products[1].prices.length).to.equal(4);
+          expect(foundUser.products[0].prices.length).to.equal(2);
+          expect(foundUser.products[1].prices.length).to.equal(4);
         }
       }
     });
@@ -426,36 +422,27 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         A.bulkCreate([{}, {}, {}, {}, {}, {}, {}, {}]).then(() => {
           return A.findAll();
         }),
-        (function (singles) {
-          let promise = Promise.resolve();
-          let previousInstance;
-          let b;
+        (async function (singles) {
+          let previousInstance: any;
+          let firstInstance: any;
 
           for (const model of singles) {
-            promise = (async () => {
-              await promise;
-              const instance = await model.create({});
-              if (previousInstance) {
-                await previousInstance[`set${upperFirst(model.name)}`](instance);
-                previousInstance = instance;
+            const instance = await model.create({});
+            if (previousInstance) {
+              await previousInstance[`set${upperFirst(model.name)}`](instance);
+            } else {
+              firstInstance = instance;
+            }
 
-                return;
-              }
-
-              previousInstance = b = instance;
-            })();
+            previousInstance = instance;
           }
 
-          promise = promise.then(() => {
-            return b;
-          });
-
-          return promise;
+          return firstInstance;
         })([B, C, D, E, F, G, H]),
       ]);
 
       await Promise.all(
-        as0.map(a => {
+        as0.map((a: any) => {
           return a.setB(b);
         }),
       );
@@ -529,42 +516,33 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         A.bulkCreate([{}, {}, {}, {}, {}, {}, {}, {}]).then(() => {
           return A.findAll();
         }),
-        (function (singles) {
-          let promise = Promise.resolve();
-          let previousInstance;
-          let b;
+        (async function (singles) {
+          let previousInstance: any;
+          let firstInstance: any;
 
           for (const model of singles) {
-            const values = {};
+            const values: any = {};
 
             if (model.name === 'g') {
               values.name = 'yolo';
             }
 
-            promise = (async () => {
-              await promise;
-              const instance = await model.create(values);
-              if (previousInstance) {
-                await previousInstance[`set${upperFirst(model.name)}`](instance);
-                previousInstance = instance;
+            const instance = await model.create(values);
+            if (previousInstance) {
+              await previousInstance[`set${upperFirst(model.name)}`](instance);
+            } else {
+              firstInstance = instance;
+            }
 
-                return;
-              }
-
-              previousInstance = b = instance;
-            })();
+            previousInstance = instance;
           }
 
-          promise = promise.then(() => {
-            return b;
-          });
-
-          return promise;
+          return firstInstance;
         })([B, C, D, E, F, G, H]),
       ]);
 
       await Promise.all(
-        as0.map(a => {
+        as0.map((a: any) => {
           return a.setB(b);
         }),
       );
@@ -905,7 +883,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         results.users[0].setGroup(results.groups[1]),
         results.users[1].setGroup(results.groups[0]),
         Promise.all(
-          results.groups.map(group => {
+          results.groups.map((group: any) => {
             return group.setCategories(results.categories);
           }),
         ),
@@ -959,7 +937,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         results.users[0].setTeam(results.groups[1]),
         results.users[1].setTeam(results.groups[0]),
         Promise.all(
-          results.groups.map(group => {
+          results.groups.map((group: any) => {
             return group.setTags(results.categories);
           }),
         ),
@@ -1014,7 +992,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         results.users[0].setGroup(results.groups[1]),
         results.users[1].setGroup(results.groups[0]),
         Promise.all(
-          results.groups.map(group => {
+          results.groups.map((group: any) => {
             return group.setCategories(results.categories);
           }),
         ),
@@ -2092,7 +2070,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         // checking that internally added fields used to handle 'BelongsTo' associations are not leaked to result
         expect(product.userId).to.equal(undefined);
         // checking that included models are on their places
-        expect(product.user).to.satisfy(User => User === null || User instanceof this.models.User);
+        expect(product.user).to.satisfy(
+          (User: any) => User === null || User instanceof this.models.User,
+        );
         expect(product.prices).to.be.an('array');
       }
     });
