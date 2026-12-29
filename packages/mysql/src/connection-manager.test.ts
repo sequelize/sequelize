@@ -2,6 +2,7 @@ import type { ConnectionOptions } from '@sequelize/core';
 import { ConnectionError, Sequelize } from '@sequelize/core';
 import { MySqlDialect } from '@sequelize/mysql';
 import { expect } from 'chai';
+import type { ConnectionOptions as MySql2ConnectionOptions, TypeCastField } from 'mysql2';
 import { EventEmitter } from 'node:events';
 
 type QueryCallback = (error: Error | null) => void;
@@ -46,11 +47,14 @@ function createSequelizeWithFakeMysql2(
   sequelize: Sequelize<MySqlDialect>;
   connectionConfig: ConnectionOptions<MySqlDialect>;
   getConnections(): FakeMySqlConnection[];
+  getMySql2Options(): MySql2ConnectionOptions[];
 } {
   const connections: FakeMySqlConnection[] = [];
+  const mysql2Options: MySql2ConnectionOptions[] = [];
 
   const mysql2Module = {
-    createConnection() {
+    createConnection(options: MySql2ConnectionOptions) {
+      mysql2Options.push(options);
       const connection = new FakeMySqlConnection(queryError);
       connections.push(connection);
 
@@ -77,7 +81,12 @@ function createSequelizeWithFakeMysql2(
     database: 'db',
   };
 
-  return { sequelize, connectionConfig, getConnections: () => connections };
+  return {
+    sequelize,
+    connectionConfig,
+    getConnections: () => connections,
+    getMySql2Options: () => mysql2Options,
+  };
 }
 
 describe('MySqlConnectionManager#initializeConnection', () => {
@@ -174,5 +183,24 @@ describe('MySqlConnectionManager#initializeConnection', () => {
     connection.emit('error', Object.assign(new Error('connection lost'), { code: 'ECONNRESET' }));
     expect(destroyed).to.have.length(1);
     expect(destroyed[0]).to.equal(connection);
+  });
+});
+
+describe('MySqlConnectionManager typeCast', () => {
+  it('returns BIGINT values as strings without zero padding', async () => {
+    const { sequelize, connectionConfig, getMySql2Options } = createSequelizeWithFakeMysql2(null);
+    await sequelize.dialect.connectionManager.connect(connectionConfig);
+
+    const [{ typeCast }] = getMySql2Options();
+    if (typeof typeCast !== 'function') {
+      throw new TypeError('typeCast should be a function');
+    }
+
+    const field = { type: 'LONGLONG' } as TypeCastField;
+
+    expect(typeCast(field, () => 7)).to.equal('7');
+    expect(typeCast(field, () => '-9223372036854775808')).to.equal('-9223372036854775808');
+    expect(typeCast(field, () => '00009007199254740993')).to.equal('9007199254740993');
+    expect(typeCast(field, () => null)).to.equal(null);
   });
 });

@@ -11,4 +11,4 @@ docker compose -p sequelize-mssql-oldest up -d
 docker exec sequelize-mssql-oldest \
   /opt/mssql-tools/bin/sqlcmd -S localhost -U SA -P "Password12!" -Q "CREATE DATABASE sequelize_test; ALTER DATABASE sequelize_test SET READ_COMMITTED_SNAPSHOT ON; ALTER DATABASE sequelize_test SET DELAYED_DURABILITY = FORCED;"
 
-DIALECT=mssql ts-node ../../check-connection.ts
+DIALECT=mssql node --import @oxc-node/core/register ../../check-connection.ts

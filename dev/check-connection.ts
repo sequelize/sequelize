@@ -1,4 +1,4 @@
-import { createSequelizeInstance } from '../packages/core/test/support';
+import { createSequelizeInstance } from '../packages/core/test/support.js';
 
 const sequelize = createSequelizeInstance();
 

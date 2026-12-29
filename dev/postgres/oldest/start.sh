@@ -8,7 +8,7 @@ docker compose -p sequelize-postgres-oldest up -d
 
 ./../../wait-until-healthy.sh sequelize-postgres-oldest
 
-DIALECT=postgres ts-node ../../check-connection.ts
+DIALECT=postgres node --import @oxc-node/core/register ../../check-connection.ts
 
 docker exec sequelize-postgres-oldest \
    bash -c "export PGPASSWORD=sequelize_test && psql -h localhost -p 5432 -U sequelize_test sequelize_test -c 'CREATE EXTENSION IF NOT EXISTS btree_gist; CREATE EXTENSION IF NOT EXISTS hstore; CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"'"

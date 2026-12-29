@@ -2,14 +2,14 @@ import type { TableName } from '@sequelize/core';
 import { DataTypes, Op, col, fn } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import util from 'node:util';
-import type { SqlExpectations } from '../../support';
+import type { SqlExpectations } from '../../support.js';
 import {
   allowDeprecationsInSuite,
   beforeAll2,
   createSequelizeInstance,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const queryGenerator = sequelize.queryGenerator;
 

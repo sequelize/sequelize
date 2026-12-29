@@ -3,7 +3,7 @@ import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import type { MsSqlConnection } from '@sequelize/mssql';
 import { AsyncQueueError } from '@sequelize/mssql';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../../support';
+import { beforeAll2, sequelize, setResetMode } from '../../support.js';
 
 describe('[MSSQL Specific] Async Queue', () => {
   if (!sequelize.dialect.name.startsWith('mssql')) {

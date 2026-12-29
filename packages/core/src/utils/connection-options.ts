@@ -11,8 +11,8 @@ import {
 } from '@sequelize/utils';
 import type { KeyAsString } from 'type-fest';
 import type { AbstractDialect, ConnectionOptions } from '../abstract-dialect/dialect.js';
-import type { NormalizedReplicationOptions, RawConnectionOptions } from '../sequelize';
 import type { PersistedSequelizeOptions } from '../sequelize.internals.js';
+import type { NormalizedReplicationOptions, RawConnectionOptions } from '../sequelize.js';
 
 export function normalizeReplicationConfig<Dialect extends AbstractDialect>(
   dialect: Dialect,

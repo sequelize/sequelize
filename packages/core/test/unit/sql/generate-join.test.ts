@@ -1,9 +1,9 @@
 import type { FindOptions, ModelStatic } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
-import at from 'lodash/at';
-import type { SqlExpectations } from '../../support';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import at from 'lodash/at.js';
+import type { SqlExpectations } from '../../support.js';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 // _conformIncludes and generateJoin are internal methods that are not part of the typings
 interface ModelInternals {

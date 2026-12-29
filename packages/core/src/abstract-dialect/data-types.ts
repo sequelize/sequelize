@@ -6,21 +6,21 @@ import {
   parseSafeInteger,
 } from '@sequelize/utils';
 import dayjs from 'dayjs';
-import isEqual from 'lodash/isEqual';
-import isObject from 'lodash/isObject';
+import isEqual from 'lodash/isEqual.js';
+import isObject from 'lodash/isObject.js';
 import { Blob } from 'node:buffer';
 import util from 'node:util';
 import type { Class } from 'type-fest';
-import { ValidationErrorItem } from '../errors';
+import { ValidationErrorItem } from '../errors/index.js';
 import type { GeoJson, GeoJsonType } from '../geo-json.js';
 import { assertIsGeoJson } from '../geo-json.js';
 import type { ModelStatic, Rangable, RangePart } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
 import { makeBufferFromTypedArray } from '../utils/buffer.js';
-import { isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
+import { getTimeZoneOffset, isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
 import { doNotUseRealDataType } from '../utils/deprecations.js';
-import { joinSQLFragments } from '../utils/join-sql-fragments';
-import { Validator } from '../utils/validator-extras';
+import { joinSQLFragments } from '../utils/join-sql-fragments.js';
+import { Validator } from '../utils/validator-extras.js';
 import {
   attributeTypeToSql,
   dataTypeClassOrInstanceToInstance,
@@ -34,16 +34,8 @@ import type { TableNameWithSchema } from './query-interface.js';
 // TODO: try merging "validate" & "sanitize" by making sanitize coerces the type, and if it cannot, throw a ValidationError.
 //       right now, they share a lot of the same logic.
 
-// legacy support
-let Moment: any;
-try {
-  Moment = require('moment');
-} catch {
-  /* ignore */
-}
-
 function isMoment(value: any): boolean {
-  return Moment?.isMoment(value) ?? false;
+  return value?._isAMomentObject != null;
 }
 
 // If T is a constructor, returns the type of what `new T()` would return,
@@ -1513,31 +1505,46 @@ export class DATE extends AbstractDataType<AcceptedDate> {
     return false;
   }
 
-  protected _applyTimezone(date: AcceptedDate) {
+  #getUtcOffset(date: AcceptedDate): number {
     const timezone = this._getDialect().sequelize.options.timezone;
-
-    if (timezone) {
-      if (isValidTimeZone(timezone)) {
-        return dayjs(date).tz(timezone);
-      }
-
-      // dayjs(date).utcOffset(timezone) converts through the time zone of the process,
-      // and is off by the daylight saving shift close to a change of that time zone.
-      // This shifts the date in UTC instead, then sets the offset without converting again.
-      // Only format the result: its toDate() is not the input date unless the process runs in UTC.
-      const offset = parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
-      const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
-
-      return dayjs(date).utc().add(offset, 'minute').utcOffset(dayjsOffset, true);
+    if (!timezone || !dayjs(date).isValid()) {
+      return dayjs(date).utcOffset();
     }
 
-    return dayjs(date);
+    if (isValidTimeZone(timezone)) {
+      return getTimeZoneOffset(dayjs(date).valueOf(), timezone);
+    }
+
+    return parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
+  }
+
+  protected _applyTimezone(date: AcceptedDate) {
+    if (!this._getDialect().sequelize.options.timezone) {
+      return dayjs(date);
+    }
+
+    return shiftToUtcOffset(date, this.#getUtcOffset(date));
   }
 
   toBindableValue(date: AcceptedDate) {
     // Z here means current timezone, _not_ UTC
-    return this._applyTimezone(date).format('YYYY-MM-DD HH:mm:ss.SSS Z');
+    return shiftToUtcOffset(date, Math.round(this.#getUtcOffset(date))).format(
+      'YYYY-MM-DD HH:mm:ss.SSS Z',
+    );
   }
+}
+
+// dayjs(date).utcOffset(offset) converts through the time zone of the process,
+// and is off by the daylight saving shift close to a change of that time zone.
+// This shifts the date in UTC instead, then sets the offset without converting again.
+// Only format the result: its toDate() is not the input date unless the process runs in UTC.
+function shiftToUtcOffset(date: AcceptedDate, offset: number) {
+  const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
+
+  return dayjs(date)
+    .utc()
+    .add(Math.round(offset * 60), 'second')
+    .utcOffset(dayjsOffset, true);
 }
 
 const LOW_YEAR_PREFIX = /^00\d{2}(?=-)/;
@@ -1884,8 +1891,8 @@ export class BLOB extends AbstractDataType<AcceptedBlob> {
     return this._getDialect().escapeBuffer(buf);
   }
 
-  getBindParamSql(value: AcceptedBlob, options: BindParamOptions) {
-    return options.bindParam(value);
+  toBindableValue(value: AcceptedBlob): unknown {
+    return value;
   }
 }
 

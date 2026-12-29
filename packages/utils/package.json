@@ -46,8 +46,8 @@
   "scripts": {
     "test": "concurrently \"npm:test-*\"",
     "build": "../../build-packages.mjs utils",
-    "test-typings": "tsc --noEmit --project tsconfig.json",
-    "test-unit": "mocha src/**/*.test.ts -r ../../test/register-esbuild.js",
+    "test-typings": "tsrs --noEmit --project tsconfig.json",
+    "test-unit": "mocha src/**/*.test.ts",
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated --multi-entry-points",
     "sync-exports": "../../dev/sync-exports.mjs ./src --multi-entry-points"
   },

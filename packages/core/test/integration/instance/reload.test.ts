@@ -16,7 +16,7 @@ import {
   sequelize,
   setResetMode,
   useFakeTimers,
-} from '../support';
+} from '../support.js';
 
 describe('Model#reload', () => {
   context('test-shared models', () => {

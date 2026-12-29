@@ -1,6 +1,6 @@
 import { DataTypes, QueryTypes, Sequelize, sql } from '@sequelize/core';
 import { PostgresDialect } from '@sequelize/postgres';
-import type { User } from './_setup';
+import type { User } from './_setup.js';
 
 export function create() {
   // #region create

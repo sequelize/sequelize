@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const dialect = sequelize.dialect;
 const queryInterface = sequelize.queryInterface;
