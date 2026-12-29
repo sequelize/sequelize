@@ -13,8 +13,8 @@ import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-ris
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { isError } from '@sequelize/utils';
 import type { ConnectionOptions as TlsConnectionOptions } from 'node:tls';
+import type Pg from 'pg';
 import type { ClientConfig } from 'pg';
-import Pg from 'pg';
 import type { TypeParser as PgTypeParser } from 'pg-types';
 import { parse as parseArray } from 'postgres-array';
 import semver from 'semver';
@@ -115,14 +115,12 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
   PostgresDialect,
   PostgresConnection
 > {
-  readonly #lib: PgModule;
+  #lib: PgModule | undefined;
   readonly #oidMap = new Map<number, TypeOids>();
   readonly #oidParserCache = new Map<string, TextTypeParser | BinaryTypeParser>();
 
   constructor(dialect: PostgresDialect) {
     super(dialect);
-
-    const pgModule = dialect.options.pgModule ?? Pg;
 
     if (dialect.options.native && dialect.options.pgModule) {
       throw new Error(
@@ -130,13 +128,23 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
       );
     }
 
-    if (dialect.options.native && !pgModule.native) {
-      throw new Error(
-        'The "native" option was specified, but the "pg-native" module is not installed. You must install it to use the native bindings.',
-      );
+    this.#lib = dialect.options.pgModule;
+  }
+
+  async #loadLib(): Promise<PgModule> {
+    if (!this.#lib) {
+      const { default: pg } = await import('pg');
+
+      if (this.dialect.options.native && !pg.native) {
+        throw new Error(
+          'The "native" option was specified, but the "pg-native" module is not installed. You must install it to use the native bindings.',
+        );
+      }
+
+      this.#lib = this.dialect.options.native ? pg.native! : pg;
     }
 
-    this.#lib = dialect.options.native ? pgModule.native! : pgModule;
+    return this.#lib;
   }
 
   async connect(config: ConnectionOptions<PostgresDialect>): Promise<PostgresConnection> {
@@ -156,7 +164,8 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
       },
     };
 
-    const connection: PostgresConnection = new this.#lib.Client(connectionConfig);
+    const lib = await this.#loadLib();
+    const connection: PostgresConnection = new lib.Client(connectionConfig);
 
     // Temporary no-op placeholder: node-postgres can emit 'error' before initializeConnection()
     // attaches the real handler below. Without a listener here, that error would
@@ -418,6 +427,12 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
       this.#oidParserCache.set(cacheKey, customParser);
 
       return customParser;
+    }
+
+    if (!this.#lib) {
+      throw new Error(
+        'The parsers of the "pg" module are only available after Sequelize has connected to the database, or when the "pgModule" option is used.',
+      );
     }
 
     // This verbose switch statement is here because `getTypeParser` is missing a signature
