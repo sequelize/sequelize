@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -43,7 +39,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('beforeCount hook can change options', async function () {
-        this.User.beforeCount(options => {
+        this.User.beforeCount((options: any) => {
           options.where.username = 'adam';
         });
 

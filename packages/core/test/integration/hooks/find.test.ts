@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -30,7 +26,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
     });
 
     it('allow changing attributes via beforeFind #5675', async function () {
-      this.User.beforeFind(options => {
+      this.User.beforeFind((options: any) => {
         options.attributes = {
           include: [['id', 'my_id']],
         };
@@ -72,7 +68,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('beforeFind hook can change options', async function () {
-        this.User.beforeFind(options => {
+        this.User.beforeFind((options: any) => {
           options.where.username = 'joe';
         });
 
@@ -81,7 +77,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('beforeFindAfterExpandIncludeAll hook can change options', async function () {
-        this.User.beforeFindAfterExpandIncludeAll(options => {
+        this.User.beforeFindAfterExpandIncludeAll((options: any) => {
           options.where.username = 'joe';
         });
 
@@ -90,7 +86,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('beforeFindAfterOptions hook can change options', async function () {
-        this.User.beforeFindAfterOptions(options => {
+        this.User.beforeFindAfterOptions((options: any) => {
           options.where.username = 'joe';
         });
 
@@ -99,7 +95,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('afterFind hook can change results', async function () {
-        this.User.afterFind(user => {
+        this.User.afterFind((user: any) => {
           user.mood = 'sad';
         });
 

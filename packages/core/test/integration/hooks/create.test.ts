@@ -1,12 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes } = require('@sequelize/core');
-
-const sinon = require('sinon');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('Hooks'), () => {
   beforeEach(async function () {
@@ -116,7 +111,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeValidate', async function () {
         let hookCalled = 0;
 
-        this.User.beforeValidate(user => {
+        this.User.beforeValidate((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });
@@ -130,7 +125,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('afterValidate', async function () {
         let hookCalled = 0;
 
-        this.User.afterValidate(user => {
+        this.User.afterValidate((user: any) => {
           user.mood = 'neutral';
           hookCalled++;
         });
@@ -144,7 +139,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeCreate', async function () {
         let hookCalled = 0;
 
-        this.User.beforeCreate(user => {
+        this.User.beforeCreate((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });
@@ -158,7 +153,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeSave', async function () {
         let hookCalled = 0;
 
-        this.User.beforeSave(user => {
+        this.User.beforeSave((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });
@@ -172,12 +167,12 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('beforeSave with beforeCreate', async function () {
         let hookCalled = 0;
 
-        this.User.beforeCreate(user => {
+        this.User.beforeCreate((user: any) => {
           user.mood = 'sad';
           hookCalled++;
         });
 
-        this.User.beforeSave(user => {
+        this.User.beforeSave((user: any) => {
           user.mood = 'happy';
           hookCalled++;
         });
