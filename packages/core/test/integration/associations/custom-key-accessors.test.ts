@@ -35,6 +35,10 @@ describe('Associations of models whose keys have a getter and a setter', () => {
           id: { ...prefixedKey('id', 'profile'), primaryKey: true },
           ...userId,
         });
+        const Passport: ModelStatic<any> = sequelize.define('Passport', {
+          id: { ...prefixedKey('id', 'passport'), primaryKey: true },
+          ...userId,
+        });
         const Role: ModelStatic<any> = sequelize.define('Role', {
           id: { ...prefixedKey('id', 'role'), primaryKey: true },
         });
@@ -45,6 +49,10 @@ describe('Associations of models whose keys have a getter and a setter', () => {
 
         User.hasMany(Email, { foreignKey: 'userId', inverse: 'user' });
         User.hasOne(Profile, { foreignKey: 'userId', inverse: 'user' });
+        User.hasOne(Passport, {
+          foreignKey: { name: 'userId', allowNull: false },
+          inverse: 'user',
+        });
         User.belongsToMany(Role, {
           through: UserRole,
           foreignKey: 'userId',
@@ -53,7 +61,7 @@ describe('Associations of models whose keys have a getter and a setter', () => {
         });
         await sequelize.sync({ force: true });
 
-        return { Email, Profile, Role, User, UserRole };
+        return { Email, Passport, Profile, Role, User, UserRole };
       });
 
       it('supports the mixins of hasMany', async () => {
@@ -110,6 +118,18 @@ describe('Associations of models whose keys have a getter and a setter', () => {
         const profile3 = await Profile.findOne({ where: { id: '3' } });
         expect(profile3.getDataValue('userId')).to.equal('1');
       });
+
+      for (const primaryKey of ['passport-2', '2']) {
+        it(`does not delete a hasOne target that is set again using the primary key "${primaryKey}"`, async () => {
+          const { Passport, User } = vars;
+          const user = await User.create({ id: 'user-1' });
+          await user.createPassport({ id: 'passport-2' });
+
+          const passport = await user.setPassport(primaryKey);
+          expect(passport.id).to.equal('passport-2');
+          expect(await Passport.count()).to.equal(1);
+        });
+      }
 
       it('supports the mixins of belongsTo', async () => {
         const { Email, User } = vars;

@@ -295,13 +295,19 @@ This option is only available in BelongsTo associations.`);
     // calls the 'get' mixin
     const oldInstance: T | null = await this.get(sourceInstance, options);
 
+    const associatedInstance = associatedInstanceOrPk
+      ? this.#toInstance(associatedInstanceOrPk)
+      : null;
+
     const alreadyAssociated =
-      !oldInstance || !associatedInstanceOrPk
+      !oldInstance || !associatedInstance
         ? false
         : associatedInstanceOrPk instanceof Model
-          ? associatedInstanceOrPk.equals(oldInstance)
+          ? associatedInstance.equals(oldInstance)
           : // @ts-expect-error -- TODO: what if the target has no primary key?
-            oldInstance.get(this.target.primaryKeyAttribute) === associatedInstanceOrPk;
+            oldInstance.get(this.target.primaryKeyAttribute, { raw: true }) ===
+            // @ts-expect-error -- TODO: what if the target has no primary key?
+            associatedInstance.get(this.target.primaryKeyAttribute, { raw: true });
 
     if (alreadyAssociated) {
       if (associatedInstanceOrPk instanceof Model) {
@@ -335,19 +341,7 @@ This option is only available in BelongsTo associations.`);
       }
     }
 
-    if (associatedInstanceOrPk) {
-      let associatedInstance: T;
-      if (associatedInstanceOrPk instanceof this.target) {
-        associatedInstance = associatedInstanceOrPk;
-      } else {
-        const tmpInstance = Object.create(null);
-        // @ts-expect-error -- TODO: what if the target has no primary key?
-        tmpInstance[this.target.primaryKeyAttribute] = associatedInstanceOrPk;
-        associatedInstance = this.target.build(tmpInstance, {
-          isNewRecord: false,
-        });
-      }
-
+    if (associatedInstance) {
       Object.assign(associatedInstance, this.scope);
       associatedInstance.set(
         this.foreignKey,
@@ -364,6 +358,18 @@ This option is only available in BelongsTo associations.`);
 
     // disassociated
     return null;
+  }
+
+  #toInstance(instanceOrPk: T | T[TargetPrimaryKey]): T {
+    if (instanceOrPk instanceof this.target) {
+      return instanceOrPk;
+    }
+
+    const tmpInstance = Object.create(null);
+    // @ts-expect-error -- TODO: what if the target has no primary key?
+    tmpInstance[this.target.primaryKeyAttribute] = instanceOrPk;
+
+    return this.target.build(tmpInstance, { isNewRecord: false });
   }
 
   /**
