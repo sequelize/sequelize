@@ -121,7 +121,7 @@ const sequelize = new Sequelize({
 Sequelize v7 only supports the versions of Node.js, and databases that were not EOL at the time of release.[^issue-1]  
 Sequelize v7 also supports versions of TypeScript that were released in the past year prior to the time of release.
 
-This means Sequelize v7 supports **Node >= 18.0.0**, and **TypeScript >= 5.0**.
+This means Sequelize v7 supports **Node ^22.18.0 || >= 24.0.0**, and **TypeScript >= 5.0**.
 
 Head to our [Versioning Policy page](/releases) to see exactly which databases are supported by Sequelize v7.
 
@@ -397,27 +397,35 @@ This lead to subtle bugs, so starting with v7, associations options must perfect
 For instance, the following declaration is no longer valid:
 
 ```typescript
-User.belongsToMany(Country, { foreignKey: 'user_id' });
-Country.belongsToMany(User);
+User.belongsToMany(Country, { through: 'UserCountry', foreignKey: 'user_id' });
+Country.belongsToMany(User, { through: 'UserCountry' });
 ```
 
 But this is:
 
 ```typescript
-User.belongsToMany(Country, { foreignKey: 'user_id' });
-Country.belongsToMany(User, { otherKey: 'user_id' });
+User.belongsToMany(Country, { through: 'UserCountry', foreignKey: 'user_id' });
+Country.belongsToMany(User, { through: 'UserCountry', otherKey: 'user_id' });
 ```
 
 This requirement increases the verbosity of your associations,
-se we introduced a new option to solve that problem: [`inverse`](pathname:///api/v7/interfaces/_sequelize_core.index.BelongsToOptions.html#inverse#inverse).
+se we introduced a new option to solve that problem: [`inverse`](pathname:///api/v7/interfaces/_sequelize_core.index.BelongsToManyOptions.html#inverse).
 This option lets you define both sides of the association at the same time.
 This removes the need to repeat options that are common to both associations.
 
 Instead of writing this:
 
 ```typescript
-User.belongsToMany(Country, { as: 'countries' });
-Country.belongsToMany(User, { as: 'citizens' });
+User.belongsToMany(Country, {
+  as: 'countries',
+  through: 'UserCountry',
+  inverse: { as: 'citizens' },
+});
+Country.belongsToMany(User, {
+  as: 'citizens',
+  through: 'UserCountry',
+  inverse: { as: 'countries' },
+});
 ```
 
 You can now write this:
@@ -425,6 +433,7 @@ You can now write this:
 ```typescript
 User.belongsToMany(Country, {
   as: 'countries',
+  through: 'UserCountry',
   inverse: { as: 'citizens' },
 });
 ```
@@ -706,23 +715,7 @@ SELECT * FROM users WHERE id IN (1, 2, 3)
 
 :::caution
 
-`sql.list` can be used with bind parameters, but it is not recommended as it will produce a new query every time the length of your list changes:
-
-```ts
-sequelize.query('SELECT * FROM users WHERE id IN $ids', {
-  bind: {
-    ids: sql.list([1, 2, 3]),
-  },
-});
-```
-
-Will produce
-
-```sql
--- The bind parameter syntax changes depending on the dialect, they are represented here as "?"
--- As you can see, this produced 3 bind parameters, one for each value in the list
-SELECT * FROM users WHERE id IN (?, ?, ?)
-```
+`sql.list` cannot be used with bind parameters, use a replacement as shown above.
 
 :::
 
@@ -899,9 +892,9 @@ Instead of doing this:
 import { DataTypes, Model } from '@sequelize/core';
 
 class User extends Model {
-  $myAttribute$: string;
-  'another.attribute': string;
-  'other::attribute': string;
+  declare $myAttribute$: string;
+  declare 'another.attribute': string;
+  declare 'other::attribute': string;
 }
 
 User.init(
@@ -933,9 +926,9 @@ Do this:
 import { DataTypes, Model } from '@sequelize/core';
 
 class User extends Model {
-  myAttribute: string;
-  anotherAttribute: string;
-  otherAttribute: string;
+  declare myAttribute: string;
+  declare anotherAttribute: string;
+  declare otherAttribute: string;
 }
 
 User.init(
@@ -983,7 +976,7 @@ User.findAll({ order: [['id', 'DESC']] });
 
 _This only impacts you if you used `ConnectionManager` directly._
 
-`ConnectionManager#getConnection`: The `type` option now accepts `'read' | 'write'` instead of `'SELECT' | any`.
+`ConnectionManager#getConnection` has been replaced with `sequelize.pool.acquire`. Its `type` option accepts `'read' | 'write'` instead of `'SELECT' | any`.
 It was already documented as such in v6, but the implementation did not match the documentation.
 
 ```typescript
@@ -991,7 +984,10 @@ It was already documented as such in v6, but the implementation did not match th
 sequelize.connectionManager.getConnection({ type: 'SELECT' });
 
 // Do this:
-sequelize.connectionManager.getConnection({ type: 'read' });
+const connection = await sequelize.pool.acquire({ type: 'read' });
+
+// Release the connection when you are done with it:
+sequelize.pool.release(connection);
 ```
 
 ### Overridden Model methods won't be called internally
@@ -1232,7 +1228,7 @@ stop working in a future major release.
 - All hook methods are deprecated in favor of using the `hooks` property available on models and Sequelize classes. See the documentation on [hooks](./hooks.mdx) to learn more.
 - `DataTypes.REAL` is redundant with `DataTypes.FLOAT`, and is deprecated.
 - `Model.scope()` has been renamed to `Model.withScope()`
-- `Model.unscoped()` has been renamed to `Model.withoutScope()` (due to the addition of `Model.withOriginalScope()`)
+- `Model.unscoped()` has been renamed to `Model.withoutScope()` (due to the addition of `Model.withInitialScope()`)
 - `Model.schema()` has been renamed to `Model.withSchema()`
 - `Model.setAttributes()` is deprecated in favor of `Model.set()`, as it was just an alias
 - `Model.dropSchema()` is deprecated as it is unrelated to Model, use [`Sequelize#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#dropSchema) or [`QueryInterface#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.AbstractQueryInterface.html#dropSchema) instead.
