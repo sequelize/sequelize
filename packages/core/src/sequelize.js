@@ -3,6 +3,7 @@ import defaults from 'lodash/defaults.js';
 import isPlainObject from 'lodash/isPlainObject.js';
 import map from 'lodash/map.js';
 import { retryAsPromised as retry } from 'retry-as-promised';
+import packageJson from '../package.json' with { type: 'json' };
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
 import { AbstractQueryGenerator } from './abstract-dialect/query-generator.js';
@@ -790,15 +791,7 @@ Sequelize.prototype.validate = Sequelize.prototype.authenticate;
 /**
  * Sequelize version number.
  */
-// To avoid any errors on startup when this field is unused, only resolve it as needed.
-// this is to prevent any potential issues on startup with unusual environments (eg, bundled code)
-// where relative paths may fail that are unnecessary.
-Object.defineProperty(Sequelize, 'version', {
-  enumerable: true,
-  get() {
-    return require('../package.json').version;
-  },
-});
+Object.defineProperty(Sequelize, 'version', { enumerable: true, value: packageJson.version });
 
 /**
  * Operators symbols to be used for querying data

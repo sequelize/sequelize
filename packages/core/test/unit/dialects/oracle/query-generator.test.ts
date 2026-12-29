@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
-import * as oracledb from 'oracledb';
+import oracledb from 'oracledb';
 import * as Support from '../../../support.js';
 
 if (Support.getTestDialect() === 'oracle') {

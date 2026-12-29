@@ -27,7 +27,7 @@ export type DialectName =
 
 const expect = chai.expect;
 
-const packagesDir = path.resolve(__dirname, '..', '..');
+const packagesDir = path.resolve(import.meta.dirname, '..', '..');
 
 /**
  * Values of the DIALECT environment variable that share the expectations of another dialect.

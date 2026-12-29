@@ -7,7 +7,7 @@ Sequelize is a monorepo ORM for Node.js supporting 9+ databases. Key architectur
 - **Packages**: Core ORM (`@sequelize/core`) + dialect-specific packages (`@sequelize/postgres`, `@sequelize/mysql`, etc.)
 - **Dialect Pattern**: Each database has its own package with `dialect.ts`, `query-generator.js`, `query-interface.js`, and `connection-manager.ts`
 - **Model System**: Legacy models use `model.js` with TypeScript definitions, but **all new code should be written in TypeScript**
-- **Build System**: Uses esbuild via `build-packages.mjs` to compile TypeScript to both CommonJS and ESM
+- **Build System**: Uses `tsc` via `build-packages.mjs` to compile TypeScript to ES modules
 - **TypeScript Migration**: Project is actively migrating from JavaScript to TypeScript - prefer `.ts` files for all new implementations
 
 ## Development Workflow

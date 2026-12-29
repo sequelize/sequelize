@@ -1,3 +1,3 @@
-const Node = require('./node.abstract.js');
+const Node = require('./node.abstract.cjs');
 
 module.exports = class User extends Node {};

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { sequelize } from '../../support.js';
 import { arrays, json, ranges, strings, values } from '../../types/typescript-docs/model.js';
 
-const exampleFile = path.join(__dirname, '../../types/typescript-docs/model.ts');
+const exampleFile = path.join(import.meta.dirname, '../../types/typescript-docs/model.ts');
 
 describe('documented SQL of the WhereOperators examples', () => {
   if (sequelize.dialect.name !== 'postgres') {

@@ -67,6 +67,26 @@ const sequelize = new Sequelize({ dialect: SqliteDialect });
 await sequelize.authenticate();
 ```
 
+### Sequelize is published as ECMAScript modules
+
+_Pull Request [#PRNUM]_
+
+All packages of Sequelize v7 are [ECMAScript modules](https://nodejs.org/api/esm.html) (ESM), and there is no CommonJS version anymore.
+Nothing changes if your application uses `import`, or if you bundle it.
+
+If your application uses CommonJS, we recommend that you migrate it to ESM.
+Most CommonJS applications keep working without that, because the versions of Node.js that we support can load ECMAScript modules with `require`, but we do not guarantee it.
+These are the cases that need a change:
+
+| You use                                                                     | What to do                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `const Sequelize = require('@sequelize/core')`                              | Use `const { Sequelize } = require('@sequelize/core')`                                                                                                                                                                                                           |
+| CommonJS on AWS Lambda, without a bundler                                   | See [Using Sequelize in AWS Lambda](./aws-lambda.md#ecmascript-modules-and-commonjs)                                                                                                                                                                             |
+| Jest                                                                        | [Turn on its support for ECMAScript modules](https://jestjs.io/docs/ecmascript-modules) with `NODE_OPTIONS=--experimental-vm-modules`, or let it [transform the `@sequelize` packages](https://jestjs.io/docs/configuration#transformignorepatterns-arraystring) |
+| TypeScript in a CommonJS project, with `module` set to `node16` or `node18` | Set [`module`](https://www.typescriptlang.org/tsconfig/#module) to `nodenext` or `node20`                                                                                                                                                                        |
+
+Your CommonJS migrations, seeds, models and configuration files keep working with the Sequelize CLI.
+
 ### Database Dialects are now separate packages
 
 In Sequelize 6, all dialects were included in the main package.

@@ -25,23 +25,14 @@
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    },
+    ".": "./lib/index.js",
     "./package.json": "./package.json"
   },
   "files": [
     "lib"
   ],
   "license": "MIT",
-  "type": "commonjs",
+  "type": "module",
   "publishConfig": {
     "access": "public"
   },

@@ -4,32 +4,14 @@
   "engines": {
     "node": "^22.18.0 || >=24.0.0"
   },
+  "main": "./lib/common/index.js",
   "types": "./lib/common/index.d.ts",
   "exports": {
     ".": {
-      "node": {
-        "require": {
-          "types": "./lib/common/index.d.ts",
-          "default": "./lib/common/index.node.js"
-        },
-        "import": {
-          "types": "./lib/common/index.d.mts",
-          "default": "./lib/common/index.node.mjs"
-        }
-      },
-      "types": "./lib/common/index.d.ts",
+      "node": "./lib/common/index.node.js",
       "default": "./lib/common/index.js"
     },
-    "./node": {
-      "require": {
-        "types": "./lib/node/index.d.ts",
-        "default": "./lib/node/index.js"
-      },
-      "import": {
-        "types": "./lib/node/index.d.mts",
-        "default": "./lib/node/index.mjs"
-      }
-    }
+    "./node": "./lib/node/index.js"
   },
   "files": [
     "lib"
@@ -51,7 +33,7 @@
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated --multi-entry-points",
     "sync-exports": "../../dev/sync-exports.mjs ./src --multi-entry-points"
   },
-  "type": "commonjs",
+  "type": "module",
   "version": "7.0.0-alpha.48",
   "publishConfig": {
     "access": "public"

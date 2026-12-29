@@ -13,7 +13,7 @@ export async function models() {
   // #region import-models
   new Sequelize({
     dialect: PostgresDialect,
-    models: await importModels(`${__dirname}/*.model.ts`),
+    models: await importModels(`${import.meta.dirname}/*.model.ts`),
   });
   // #endregion import-models
 }

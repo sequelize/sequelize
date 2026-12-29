@@ -1,7 +1,5 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
-'use strict';
-
 import { inspect } from 'node:util';
 import oracledb from 'oracledb';
 

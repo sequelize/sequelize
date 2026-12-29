@@ -7,12 +7,7 @@ import { expect } from 'chai';
 
 describe('exports', () => {
   it('exposes /package.json', async () => {
-    // TODO: uncomment test once https://nodejs.org/api/esm.html#json-modules are stable
-    // await import('@sequelize/core/package.json', {
-    //   assert: { type: 'json' }
-    // });
-
-    require('@sequelize/core/package.json');
+    await import('@sequelize/core/package.json', { with: { type: 'json' } });
   });
 
   it('blocks access to lib files', async () => {

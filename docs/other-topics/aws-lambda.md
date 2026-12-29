@@ -18,8 +18,8 @@ pooling within the same invocation** and **avoid pooling across invocations** (i
 connections at the end):
 
 ```js
-const { setTimeout: sleep } = require('node:timers/promises');
-const { Sequelize } = require('@sequelize/core');
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Sequelize } from '@sequelize/core';
 
 let sequelize = null;
 
@@ -77,7 +77,7 @@ async function closeConnections() {
   await pool.destroyAllNow();
 }
 
-module.exports.handler = async function (event, context) {
+export const handler = async function (event, context) {
   // re-use the sequelize instance across invocations to improve performance,
   // unless a previous invocation left a connection in use
   if (!sequelize || sequelize.pool.available < sequelize.pool.size) {
@@ -96,6 +96,16 @@ module.exports.handler = async function (event, context) {
   }
 };
 ```
+
+### ECMAScript modules and CommonJS
+
+Sequelize is published as ECMAScript modules. AWS Lambda turns off the feature of Node.js that loads these with `require`,
+so a CommonJS handler that is not bundled fails with `ERR_REQUIRE_ESM`. You can do one of these things:
+
+- [Write your handler as an ECMAScript module](https://docs.aws.amazon.com/lambda/latest/dg/nodejs-handler.html), like the examples on this page.
+- Bundle your function, for instance with esbuild. The bundle can be CommonJS.
+- Set the environment variable `NODE_OPTIONS` to `--experimental-require-module`.
+  According to AWS, [functions that do this are not covered by its SLA and support](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html).
 
 ### Using AWS RDS Proxy
 
@@ -262,7 +272,7 @@ AWS Lambda handlers come in two flavors in Node.js:
 (i.e. `callback`):
 
 ```js
-module.exports.handler = function (event, context, callback) {
+export const handler = function (event, context, callback) {
   try {
     doSomething();
     callback(null, 'Hello World!'); // Lambda returns "Hello World!"
@@ -278,7 +288,7 @@ module.exports.handler = function (event, context, callback) {
 
 ```js
 // async/await
-module.exports.handler = async function (event, context) {
+export const handler = async function (event, context) {
   try {
     await doSomethingAsync();
     return 'Hello World!'; // equivalent of: callback(null, "Hello World!");
@@ -289,7 +299,7 @@ module.exports.handler = async function (event, context) {
 };
 
 // Promise
-module.exports.handler = function (event, context) {
+export const handler = function (event, context) {
   /*
    * must return a `Promise` to be considered an async handler
    *
@@ -321,20 +331,20 @@ may be affected by it. Here are a few examples to illustrate the difference:
 
 ```js
 // no callback invoked
-module.exports.handler = function () {
+export const handler = function () {
   // Lambda finishes AFTER `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
 };
 
 // callback invoked
-module.exports.handler = function (event, context, callback) {
+export const handler = function (event, context, callback) {
   // Lambda finishes AFTER `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
   callback(null, 'Hello World!');
 };
 
 // callback invoked, context.callbackWaitsForEmptyEventLoop = false
-module.exports.handler = function (event, context, callback) {
+export const handler = function (event, context, callback) {
   // Lambda finishes BEFORE `doSomething()` is invoked
   context.callbackWaitsForEmptyEventLoop = false;
   setTimeout(() => doSomething(), 2000);
@@ -342,14 +352,14 @@ module.exports.handler = function (event, context, callback) {
 };
 
 // async/await
-module.exports.handler = async function () {
+export const handler = async function () {
   // Lambda finishes BEFORE `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
   return 'Hello World!';
 };
 
 // Promise
-module.exports.handler = function () {
+export const handler = function () {
   // Lambda finishes BEFORE `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
   return Promise.resolve('Hello World!');
@@ -373,7 +383,7 @@ use state for caching purposes:
 ```js
 let sequelize = null;
 
-module.exports.handler = async function () {
+export const handler = async function () {
   /*
    * sequelize will already be loaded if the container is re-used
    *
@@ -400,7 +410,7 @@ the event loop will be "paused" until the next invocation occurs. For example:
 ```js
 let counter = 0;
 
-module.exports.handler = function (event, context, callback) {
+export const handler = function (event, context, callback) {
   /*
    * The first invocation (i.e. container initialized) will:
    * - log:

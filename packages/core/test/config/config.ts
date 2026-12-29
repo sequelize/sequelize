@@ -13,7 +13,7 @@ import { SqliteDialect } from '@sequelize/sqlite3';
 import { parseSafeInteger } from '@sequelize/utils';
 import path from 'node:path';
 
-export const SQLITE_DATABASES_DIR = path.join(__dirname, '..', 'sqlite-databases');
+export const SQLITE_DATABASES_DIR = path.join(import.meta.dirname, '..', 'sqlite-databases');
 
 export function getSqliteDatabasePath(name: string): string {
   return path.join(SQLITE_DATABASES_DIR, name);

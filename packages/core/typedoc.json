@@ -1,5 +1,5 @@
 {
   "extends": ["../../typedoc.base.json"],
-  "entryPoints": ["src/decorators/legacy/index.ts", "src/index.d.ts"],
+  "entryPoints": ["src/decorators/legacy/index.ts", "src/index.ts"],
   "excludeExternals": true
 }
