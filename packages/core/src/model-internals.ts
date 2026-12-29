@@ -1,12 +1,25 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
 import NodeUtil from 'node:util';
+import {
+  AbstractDataType,
+  BOOLEAN,
+  BaseIntegerDataType,
+  CHAR,
+  CITEXT,
+  DATE,
+  DATEONLY,
+  ENUM,
+  STRING,
+  TEXT,
+  UUID,
+} from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
-import { EagerLoadingError } from './errors';
+import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model';
 import type { ModelDefinition } from './model-definition.js';
-import type { Sequelize } from './sequelize';
+import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
+import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
 // TODO: strictly type this file during the TS migration of model.js
@@ -373,4 +386,138 @@ export function ensureOptionsAreImmutable<T extends object>(options: T): T {
   }
 
   return options;
+}
+
+function isReturnedUnchanged(type: unknown): boolean {
+  if (type instanceof DATE) {
+    return (type.options.precision ?? 3) >= 3;
+  }
+
+  return (
+    !(type instanceof CHAR) &&
+    [BOOLEAN, BaseIntegerDataType, CITEXT, DATEONLY, ENUM, STRING, TEXT, UUID].some(
+      unchangedType => type instanceof unchangedType,
+    )
+  );
+}
+
+export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: any[]): any[] {
+  const { columns, primaryKeysAttributeNames } = model.modelDefinition;
+  const primaryKey = Array.from(primaryKeysAttributeNames, name =>
+    model.modelDefinition.getColumnName(name),
+  );
+  const isGenerated = (column: string) =>
+    primaryKey.includes(column) && records.every(record => record[column] == null);
+  const uniqueKeys = [
+    primaryKey,
+    ...model
+      .getIndexes()
+      .filter(index => index.unique)
+      .map(index => (index.where ? null : getIndexColumnNames(index)) ?? []),
+  ].filter(key => !key.some(isGenerated));
+  const isUuidLowercased = model.sequelize.dialect.name === 'postgres';
+
+  function isKnown(record: any, column: string): boolean {
+    const value = record[column];
+    if (value == null) {
+      return !primaryKey.includes(column) && !columns.get(column)!.autoIncrement;
+    }
+
+    return isReturnedUnchanged(columns.get(column)!.type)
+      ? typeof value !== 'object' || value instanceof Date
+      : !(value instanceof BaseSqlExpression);
+  }
+
+  function getText(values: any, column: string, isRow: boolean): string | undefined {
+    const { type } = columns.get(column)!;
+    const isParsed = isRow && values[column] != null && type instanceof AbstractDataType;
+    const value = isParsed ? type.parseDatabaseValue(values[column]) : values[column];
+    if (value == null) {
+      return undefined;
+    }
+
+    if (!isReturnedUnchanged(type)) {
+      return 'not null';
+    }
+
+    if (value instanceof Date) {
+      return String(value.getTime());
+    }
+
+    const text = String(value);
+
+    return isUuidLowercased && type instanceof UUID ? text.toLowerCase() : text;
+  }
+
+  const comparableKeys = uniqueKeys.filter(
+    key =>
+      key.length > 0 &&
+      key.every(
+        column =>
+          isReturnedUnchanged(columns.get(column)?.type) &&
+          rows.every(row => Object.hasOwn(row, column)) &&
+          records.every(record => isKnown(record, column)),
+      ),
+  );
+
+  function getKeyTexts(values: any, isRow: boolean): Array<string | undefined> {
+    return comparableKeys.map((key, i) => {
+      const texts = key.map(column => getText(values, column, isRow));
+
+      return texts.includes(undefined) ? undefined : JSON.stringify([i, ...texts]);
+    });
+  }
+
+  const rowsByKeyText = new Map<string | undefined, any>();
+  for (const row of rows) {
+    for (const text of getKeyTexts(row, true)) {
+      rowsByKeyText.set(text, row);
+    }
+  }
+
+  const matchesByRow = new Map<any, Array<{ i: number; record: any; isComplete: boolean }>>();
+  for (const [i, record] of records.entries()) {
+    const keyTexts = getKeyTexts(record, false);
+    const matchingRows = new Set(keyTexts.filter(Boolean).map(text => rowsByKeyText.get(text)));
+    const [row] = matchingRows;
+    if (!row || matchingRows.size > 1) {
+      continue;
+    }
+
+    const isComplete = keyTexts.length === uniqueKeys.length && keyTexts.every(Boolean);
+    const matches = matchesByRow.get(row) ?? [];
+    matches.push({ i, record, isComplete });
+    matchesByRow.set(row, matches);
+  }
+
+  const areEqual = (record: any, otherRecord: any) =>
+    [...columns.keys()].every(column =>
+      NodeUtil.isDeepStrictEqual(record[column] ?? null, otherRecord[column] ?? null),
+    );
+  const alignedRows: any[] = [];
+  for (const [row, matches] of matchesByRow) {
+    const [first] = matches;
+    const hasValueOfRow = (record: any, column: string) =>
+      getText(record, column, false) === getText(row, column, true);
+    // If no record has the value of the row, the database changed it.
+    const comparedColumns = [...columns.keys()].filter(
+      column =>
+        matches.length > 1 &&
+        Object.hasOwn(row, column) &&
+        matches.every(({ record }) => isKnown(record, column)) &&
+        matches.some(({ record }) => hasValueOfRow(record, column)),
+    );
+    const candidates = matches.filter(({ record }) =>
+      comparedColumns.every(column => hasValueOfRow(record, column)),
+    );
+    // If only a later record fits, the first one was skipped, or the database changed its values.
+    if (
+      candidates[0] === first &&
+      (first.isComplete || candidates.every(({ record }) => areEqual(record, first.record)))
+    ) {
+      alignedRows[first.i] = row;
+    }
+  }
+
+  return alignedRows;
 }

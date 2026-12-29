@@ -1,6 +1,6 @@
 import type { Attributes, FindByPkOptions } from '@sequelize/core';
 import { expectTypeOf } from 'expect-type';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 (async () => {
   expectTypeOf(await User.findByPk(Buffer.from('asdf'))).toEqualTypeOf<User | null>();

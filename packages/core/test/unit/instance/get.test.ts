@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeEach2, sequelize } from '../../support';
+import { beforeEach2, sequelize } from '../../support.js';
 
 describe('Model#get', () => {
   const vars = beforeEach2(() => {

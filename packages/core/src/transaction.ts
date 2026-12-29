@@ -323,14 +323,18 @@ export class Transaction {
    * Pass in the desired level as the first argument:
    *
    * @example
+   * ```ts #transaction-type +imports
+   * import { TransactionType } from '@sequelize/core';
+   *
    * try {
-   *   await sequelize.transaction({ type: Sequelize.Transaction.TYPES.EXCLUSIVE }, transaction => {
-   *      // your transactions
+   *   await sequelize.transaction({ type: TransactionType.EXCLUSIVE }, async transaction => {
+   *     // your queries
    *   });
    *   // transaction has been committed. Do something after the commit if required.
-   * } catch(err) {
-   *   // do something with the err.
+   * } catch (error) {
+   *   console.error(error);
    * }
+   * ```
    *
    * @property DEFERRED
    * @property IMMEDIATE
@@ -349,14 +353,21 @@ export class Transaction {
    * Pass in the desired level as the first argument:
    *
    * @example
+   * ```ts #isolation-level +imports
+   * import { IsolationLevel } from '@sequelize/core';
+   *
    * try {
-   *   const result = await sequelize.transaction({isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.SERIALIZABLE}, transaction => {
-   *     // your transactions
-   *   });
+   *   await sequelize.transaction(
+   *     { isolationLevel: IsolationLevel.SERIALIZABLE },
+   *     async transaction => {
+   *       // your queries
+   *     },
+   *   );
    *   // transaction has been committed. Do something after the commit if required.
-   * } catch(err) {
-   *   // do something with the err.
+   * } catch (error) {
+   *   console.error(error);
    * }
+   * ```
    *
    * @property READ_UNCOMMITTED
    * @property READ_COMMITTED
@@ -373,36 +384,37 @@ export class Transaction {
    * Possible options for row locking. Used in conjunction with `find` calls:
    *
    * @example
-   * // t1 is a transaction
-   * Model.findAll({
-   *   where: ...,
-   *   transaction: t1,
-   *   lock: t1.LOCK...
-   * });
+   * ```ts #lock-update +imports
+   * import { Lock } from '@sequelize/core';
    *
-   * @example Postgres also supports specific locks while eager loading by using OF:
-   * ```ts
-   * UserModel.findAll({
-   *   where: ...,
-   *   include: [TaskModel, ...],
-   *   transaction: t1,
-   *   lock: {
-   *     level: t1.LOCK...,
-   *     of: UserModel
-   *   }
+   * await User.findAll({
+   *   transaction,
+   *   lock: Lock.UPDATE,
    * });
    * ```
    *
-   * UserModel will be locked but TaskModel won't!
+   * @example Postgres also supports specific locks while eager loading by using OF:
+   * ```ts #lock-of +imports
+   * import { Lock } from '@sequelize/core';
+   *
+   * await User.findAll({
+   *   include: [Task],
+   *   transaction,
+   *   lock: {
+   *     level: Lock.KEY_SHARE,
+   *     of: User,
+   *   },
+   * });
+   * ```
+   *
+   * User will be locked but Task won't!
    *
    * @example You can also skip locked rows:
-   * ```ts
-   * // t1 is a transaction
-   * Model.findAll({
-   *   where: ...,
-   *   transaction: t1,
+   * ```ts #skip-locked
+   * await User.findAll({
+   *   transaction,
    *   lock: true,
-   *   skipLocked: true
+   *   skipLocked: true,
    * });
    * ```
    *
@@ -449,25 +461,26 @@ export class Transaction {
  *
  * The possible isolations levels to use when starting a transaction:
  *
- * ```js
- * {
- *   READ_UNCOMMITTED: "READ UNCOMMITTED",
- *   READ_COMMITTED: "READ COMMITTED",
- *   REPEATABLE_READ: "REPEATABLE READ",
- *   SERIALIZABLE: "SERIALIZABLE"
- * }
- * ```
+ * - `READ UNCOMMITTED`
+ * - `READ COMMITTED`
+ * - `REPEATABLE READ`
+ * - `SERIALIZABLE`
  *
  * Pass in the desired level as the first argument:
  *
- * ```js
+ * ```ts #isolation-level +imports
+ * import { IsolationLevel } from '@sequelize/core';
+ *
  * try {
- *   await sequelize.transaction({isolationLevel: Sequelize.Transaction.SERIALIZABLE}, transaction => {
- *      // your transactions
- *   });
+ *   await sequelize.transaction(
+ *     { isolationLevel: IsolationLevel.SERIALIZABLE },
+ *     async transaction => {
+ *       // your queries
+ *     },
+ *   );
  *   // transaction has been committed. Do something after the commit if required.
- * } catch(err) {
- *   // do something with the err.
+ * } catch (error) {
+ *   console.error(error);
  * }
  * ```
  */
@@ -488,28 +501,29 @@ export enum TransactionType {
  * Possible options for row locking. Used in conjunction with `find` calls:
  *
  * Usage:
- * ```js
- * import { LOCK } from '@sequelize/core';
+ * ```ts #lock-update +imports
+ * import { Lock } from '@sequelize/core';
  *
- * Model.findAll({
+ * await User.findAll({
  *   transaction,
- *   lock: LOCK.UPDATE,
+ *   lock: Lock.UPDATE,
  * });
  * ```
  *
  * Postgres also supports specific locks while eager loading by using OF:
- * ```js
- * import { LOCK } from '@sequelize/core';
+ * ```ts #lock-of +imports
+ * import { Lock } from '@sequelize/core';
  *
- * UserModel.findAll({
+ * await User.findAll({
+ *   include: [Task],
  *   transaction,
  *   lock: {
- *     level: LOCK.KEY_SHARE,
- *     of: UserModel,
+ *     level: Lock.KEY_SHARE,
+ *     of: User,
  *   },
  * });
  * ```
- * UserModel will be locked but other models won't be!
+ * User will be locked but other models won't be!
  *
  * [Read more on transaction locks here](https://sequelize.org/docs/v7/querying/transactions/#locks)
  */

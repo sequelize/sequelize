@@ -7,7 +7,7 @@ import {
   createSingleTransactionalTestSequelizeInstance,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
 describe('destroy', () => {
   context('test-shared models', () => {

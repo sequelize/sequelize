@@ -23,7 +23,7 @@ import {
 } from '@sequelize/core';
 import type { DatabaseErrorParent } from '@sequelize/core/_non-semver-use-at-your-own-risk_/errors/database-error.js';
 import { expect } from 'chai';
-import { allowDeprecationsInSuite, sequelize } from '../support';
+import { allowDeprecationsInSuite, sequelize } from '../support.js';
 
 describe('errors', () => {
   it('should maintain stack trace with message', () => {

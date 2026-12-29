@@ -1,5 +1,5 @@
 import { Model, col, fn, literal } from '@sequelize/core';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 class TestModel extends Model {}
 

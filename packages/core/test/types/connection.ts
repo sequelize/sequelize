@@ -2,7 +2,7 @@ import type { SyncOptions } from '@sequelize/core';
 import { QueryTypes, Sequelize } from '@sequelize/core';
 import { MySqlDialect } from '@sequelize/mysql';
 import { expectTypeOf } from 'expect-type';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 export const sequelize = new Sequelize({ dialect: MySqlDialect });
 

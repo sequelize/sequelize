@@ -1,6 +1,6 @@
 import { DataTypes, Model } from '@sequelize/core';
 
-import { getTestDialectTeaser, sequelize } from '../../support';
+import { getTestDialectTeaser, sequelize } from '../../support.js';
 
 import { expect } from 'chai';
 
