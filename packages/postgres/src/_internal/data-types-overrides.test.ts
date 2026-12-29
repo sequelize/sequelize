@@ -13,6 +13,9 @@ describe('DATE#parseDatabaseValue', () => {
     expect(type.parseDatabaseValue('1885-03-04 10:27:17.123+05:21:10')).to.deep.equal(
       new Date('1885-03-04T05:06:07.123Z'),
     );
+    expect(type.parseDatabaseValue('0050-03-04 05:15:28.123+00:09:21')).to.deep.equal(
+      new Date('0050-03-04T05:06:07.123Z'),
+    );
   });
 
   it('does not accept more than 59 offset seconds', () => {

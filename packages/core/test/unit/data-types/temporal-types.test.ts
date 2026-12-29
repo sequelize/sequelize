@@ -227,40 +227,40 @@ describe('DataTypes.DATE', () => {
         });
       });
 
-      it('uses the offset of the time zone for dates before 1970', () => {
+      describe('dates before 1970 in a named time zone', () => {
         const toBindableValue = (timezone: string, date: string) =>
           DataTypes.DATE(3)
             .toDialectDataType(createSequelizeInstance({ timezone }).dialect)
             .toBindableValue(new Date(date));
 
-        expect(toBindableValue('America/New_York', '1950-07-01T12:00:00.123Z')).to.match(
-          /^1950-07-01 08:00:00\.123( -04:00)?$/,
-        );
-        expect(toBindableValue('Etc/UTC', '1950-07-01T12:00:00.123Z')).to.match(
-          /^1950-07-01 12:00:00\.123( \+00:00)?$/,
-        );
-      });
-
-      it('rounds offsets with seconds to whole minutes, for the same moment', () => {
-        const monroviaType = DataTypes.DATE(3).toDialectDataType(
-          createSequelizeInstance({ timezone: 'Africa/Monrovia' }).dialect,
+        const writesOffset = String(toBindableValue('Etc/UTC', '2022-01-01T00:00:00Z')).endsWith(
+          ' +00:00',
         );
 
-        expect(monroviaType.toBindableValue(new Date('1960-07-01T12:00:00.123Z'))).to.match(
-          /^1960-07-01 (11:16:00\.123 -00:44|11:15:30\.123)$/,
-        );
+        it('uses the offset of the time zone', () => {
+          expect(toBindableValue('America/New_York', '1950-07-01T12:00:00.123Z')).to.equal(
+            `1950-07-01 08:00:00.123${writesOffset ? ' -04:00' : ''}`,
+          );
+          expect(toBindableValue('Etc/UTC', '1950-07-01T12:00:00.123Z')).to.equal(
+            `1950-07-01 12:00:00.123${writesOffset ? ' +00:00' : ''}`,
+          );
+        });
 
-        const parisType = DataTypes.DATE(3).toDialectDataType(
-          createSequelizeInstance({ timezone: 'Europe/Paris' }).dialect,
-        );
+        it('rounds offsets with seconds to whole minutes, for the same moment', () => {
+          expect(toBindableValue('Africa/Monrovia', '1960-07-01T12:00:00.123Z')).to.equal(
+            writesOffset ? '1960-07-01 11:16:00.123 -00:44' : '1960-07-01 11:15:30.123',
+          );
 
-        for (const milliseconds of ['000', '123']) {
-          const date = new Date(`1900-03-04T05:06:07.${milliseconds}Z`);
-          expect(parisType.toBindableValue(date)).to.be.oneOf([
-            `1900-03-04 05:15:07.${milliseconds} +00:09`,
-            `1900-03-04 05:15:28.${milliseconds}`,
-          ]);
-        }
+          for (const milliseconds of ['000', '123']) {
+            expect(
+              toBindableValue('Europe/Paris', `1900-03-04T05:06:07.${milliseconds}Z`),
+            ).to.equal(
+              writesOffset
+                ? `1900-03-04 05:15:07.${milliseconds} +00:09`
+                : `1900-03-04 05:15:28.${milliseconds}`,
+            );
+          }
+        });
       });
     }
   });

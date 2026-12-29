@@ -137,7 +137,7 @@ export class DATE extends BaseTypes.DATE {
       const offsetSeconds = OFFSET_SECONDS_PATTERN.exec(value);
       if (offsetSeconds) {
         const milliseconds = Number(offsetSeconds[2]) * 1000;
-        const time = new Date(value.slice(0, -3)).getTime();
+        const time = new Date(value.slice(0, -3).replace(' ', 'T')).getTime();
 
         return new Date(offsetSeconds[1] === '-' ? time + milliseconds : time - milliseconds);
       }

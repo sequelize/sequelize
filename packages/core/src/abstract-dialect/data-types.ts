@@ -1519,6 +1519,10 @@ export class DATE extends AbstractDataType<AcceptedDate> {
   }
 
   protected _applyTimezone(date: AcceptedDate) {
+    if (!this._getDialect().sequelize.options.timezone) {
+      return dayjs(date);
+    }
+
     return shiftToUtcOffset(date, this.#getUtcOffset(date));
   }
 
