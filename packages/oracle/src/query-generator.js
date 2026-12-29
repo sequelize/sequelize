@@ -774,7 +774,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const allColumns = {};
     const inBindBindDefMap = {};
     const outBindBindDefMap = {};
-    const typedBindDefs = {};
+    const typedBindDefs = pojo();
 
     // Generating the allColumns map
     // The data is provided as an array of objects.

@@ -51,4 +51,18 @@ describe('OracleQueryGenerator#bulkInsertQuery', () => {
       expect(options.inbindAttributes).to.deep.equal({ day: expectedBindDef });
     });
   }
+
+  it('supports columns with the name of an Object.prototype property', () => {
+    const { dialect, queryGenerator } = new Sequelize({ dialect: OracleDialect });
+    const type = new DataTypes.DATEONLY().toDialectDataType(dialect);
+    const options: Record<string, unknown> = {};
+
+    queryGenerator.bulkInsertQuery('events', [{ constructor: '2022-01-01' }], options, {
+      constructor: { type } as any,
+    });
+
+    expect(options.inbindAttributes).to.deep.equal({
+      constructor: { type: 'DB_TYPE_VARCHAR', maxSize: 10, dir: 'BIND_IN' },
+    });
+  });
 });
