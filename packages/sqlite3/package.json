@@ -41,6 +41,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@sequelize/abstract-sqlite": "workspace:*",
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
     "sqlite3": "^6.0.1"

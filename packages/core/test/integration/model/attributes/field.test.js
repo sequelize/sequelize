@@ -551,7 +551,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
 
       it('should work with a belongsTo association getter', async function () {
-        const userId = Math.floor(Math.random() * 100_000);
+        const userId = 12_345;
 
         const [user, task] = await Promise.all([
           this.User.create({

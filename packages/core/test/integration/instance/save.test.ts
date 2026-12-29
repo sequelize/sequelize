@@ -3,6 +3,7 @@ import type {
   HasManySetAssociationsMixin,
   InferAttributes,
   InferCreationAttributes,
+  ModelOptions,
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model, ValidationError, sql } from '@sequelize/core';
@@ -18,6 +19,7 @@ import { IsInt, Len } from '@sequelize/validator.js';
 import { expect } from 'chai';
 import { describe } from 'mocha';
 import assert from 'node:assert';
+import sinon from 'sinon';
 import {
   beforeAll2,
   createSingleTransactionalTestSequelizeInstance,
@@ -173,6 +175,21 @@ describe('Model#save', () => {
       const newlySavedUser = await book.save();
 
       expect(newlySavedUser.updatedAt).to.equalTime(updatedAt);
+    });
+
+    it('does not run a query when updating an empty list of fields', async () => {
+      const book = await vars.Book.create({ title: 'title' });
+      const updatedAt = book.updatedAt;
+
+      book.title = 'new title';
+      vars.clock.tick(2000);
+      const logging = sinon.spy();
+      await book.save({ fields: [], logging });
+
+      expect(logging).not.to.have.been.called;
+      const reloadedBook = await vars.Book.findByPk(book.id, { rejectOnEmpty: true });
+      expect(reloadedBook.title).to.equal('title');
+      expect(reloadedBook.updatedAt).to.equalTime(updatedAt);
     });
 
     it('does not update timestamps when option "silent=true" is used', async () => {
@@ -378,6 +395,47 @@ describe('Model#save', () => {
         'You attempted to save an instance with no primary key',
       );
     });
+
+    const excludedPrimaryKeyCases: Array<{
+      title: string;
+      options: ModelOptions;
+      fields: string[];
+    }> = [
+      { title: 'the list of fields is empty', options: { timestamps: false }, fields: [] },
+      {
+        title: 'only the version is saved',
+        options: { timestamps: false, version: true },
+        fields: [],
+      },
+      { title: 'only the timestamps are saved', options: { timestamps: true }, fields: [] },
+      {
+        title: 'only another attribute is saved',
+        options: { timestamps: false },
+        fields: ['name'],
+      },
+    ];
+
+    for (const { title, options, fields } of excludedPrimaryKeyCases) {
+      it(`generates the primary key of a new record if ${title}`, async () => {
+        const User = sequelize.define('User', { name: DataTypes.STRING }, options);
+        await User.sync({ force: true });
+
+        const user = User.build({ id: 500, name: 'name' });
+        await user.save({ fields });
+
+        expect(user.get('id')).to.be.a('number').and.not.equal(500);
+        expect(user.changed('id')).to.equal(false);
+
+        const users = await User.findAll();
+        expect(users).to.have.length(1);
+        expect(users[0].get('id')).to.equal(user.get('id'));
+        expect(users[0].get('name')).to.equal(fields.includes('name') ? 'name' : null);
+        if (options.version) {
+          expect(user.get('version')).to.equal(0);
+          expect(users[0].get('version')).to.equal(0);
+        }
+      });
+    }
 
     it('should not throw ER_EMPTY_QUERY if changed only virtual fields', async () => {
       const User = sequelize.define(

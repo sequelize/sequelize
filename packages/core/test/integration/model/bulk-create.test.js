@@ -5,12 +5,13 @@ const sinon = require('sinon');
 const {
   beforeEach2,
   createMultiTransactionalTestSequelizeInstance,
+  getTestDialect,
   sequelize,
 } = require('../support');
 const { AggregateError, col, DataTypes, Op } = require('@sequelize/core');
 
 const dialect = sequelize.dialect;
-const dialectName = dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   beforeEach(async function () {
@@ -1232,6 +1233,31 @@ describe('Model', () => {
         }
       });
     }
+
+    it('inserts rows that only use default values', async function () {
+      const Model = this.customSequelize.define(
+        'DefaultValuesOnly',
+        { day: DataTypes.DATEONLY },
+        { timestamps: false },
+      );
+
+      const returning = Boolean(dialect.supports.returnValues || dialect.supports.finalTable);
+
+      await Model.sync({ force: true });
+      const instances = await Model.bulkCreate([{}, {}], { returning });
+      await Model.create({});
+
+      if (returning) {
+        expect(instances.map(instance => instance.id)).to.deep.equal([1, 2]);
+      }
+
+      const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
+      expect(rows).to.deep.equal([
+        { id: 1, day: null },
+        { id: 2, day: null },
+        { id: 3, day: null },
+      ]);
+    });
 
     if (dialect.supports.returnValues) {
       describe('return values', () => {

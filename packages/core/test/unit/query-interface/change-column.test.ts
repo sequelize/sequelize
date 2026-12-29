@@ -126,6 +126,19 @@ function index(
     });
   });
 
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('supports default values on ARRAY(ENUM) columns', async () => {
+      await queryInterface.changeColumn({ tableName: 'users', schema: 'custom' }, 'roles', {
+        type: DataTypes.ARRAY(DataTypes.ENUM(['foo', 'bar'])),
+        defaultValue: ['foo'],
+      });
+
+      expect(getAlterQuery()).to.include(
+        `ALTER TABLE "custom"."users" ALTER COLUMN "roles" SET DEFAULT ARRAY['foo']::"custom"."enum_users_roles"[];`,
+      );
+    });
+  }
+
   it('does not look for unique keys if unique is not set', async () => {
     await queryInterface.changeColumn('users', 'email', { type: DataTypes.STRING });
     await queryInterface.changeColumn('users', 'email', { type: DataTypes.STRING, unique: false });
