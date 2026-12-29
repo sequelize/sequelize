@@ -254,11 +254,11 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
   if (dialect === 'sqlite3') {
     it('keeps AUTOINCREMENT on the primary key when altering a table', async () => {
-      const User = sequelize.define('testSync', { name: DataTypes.STRING });
+      const User = sequelize.define<any>('testSync', { name: DataTypes.STRING });
       await User.sync();
       await User.sync({ alter: true });
 
-      const { id } = await User.describe();
+      const { id }: any = await User.describe();
       expect(id.autoIncrement).to.be.true;
 
       await User.create({ name: 'a' });

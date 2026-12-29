@@ -604,10 +604,12 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
 
         for (const [method, alterTable] of Object.entries({
-          changeColumn: async queryInterface =>
+          changeColumn: async (queryInterface: AbstractQueryInterface<any>) =>
             queryInterface.changeColumn('foos', 'age', { type: DataTypes.STRING }),
-          renameColumn: async queryInterface => queryInterface.renameColumn('foos', 'age', 'years'),
-          removeColumn: async queryInterface => queryInterface.removeColumn('foos', 'age'),
+          renameColumn: async (queryInterface: AbstractQueryInterface<any>) =>
+            queryInterface.renameColumn('foos', 'age', 'years'),
+          removeColumn: async (queryInterface: AbstractQueryInterface<any>) =>
+            queryInterface.removeColumn('foos', 'age'),
         })) {
           it(`is kept by ${method}`, async function () {
             await alterTable(this.queryInterface);
@@ -620,7 +622,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
             await this.queryInterface.bulkInsert('foos', [{ name: 'c' }]);
 
             const rows = await this.queryInterface.select(null, 'foos', { order: ['id'] });
-            expect(rows.map(row => [row.id, row.name])).to.deep.equal([
+            expect(rows.map((row: any) => [row.id, row.name])).to.deep.equal([
               [1, 'a'],
               [3, 'c'],
             ]);
