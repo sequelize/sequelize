@@ -176,7 +176,7 @@ packages/{dialect}/
 
 ### Build & Export System
 
-- All packages are ES modules only, with one file per entry point in the `exports` field of package.json
+- All packages are ES modules only, with their entry points in the `exports` field of package.json
 - TypeScript compiled to `lib/` directory, with `.d.ts` files
 - Legacy decorators exported separately as `@sequelize/core/decorators-legacy`
 
