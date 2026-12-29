@@ -1,14 +1,22 @@
-'use strict';
-
-const { expect } = require('chai');
-const {
+/* eslint-disable no-await-in-loop */
+import type { Model } from '@sequelize/core';
+import {
+  DatabaseError,
+  DataTypes,
+  ForeignKeyConstraintError,
+  Op,
+  Sequelize,
+  sql,
+  ValidationError,
+} from '@sequelize/core';
+import { expect } from 'chai';
+import {
   beforeEach2,
   createSingleTestSequelizeInstance,
   getTestDialect,
   sequelize,
   useFakeTimers,
-} = require('../support');
-const { DatabaseError, DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
+} from '../support';
 
 const dialectName = getTestDialect();
 
@@ -147,12 +155,12 @@ describe('Model', () => {
 
         it('preserves an explicit key when the driver returns a string zero insert ID', async () => {
           const db = createSingleTestSequelizeInstance();
-          db.hooks.addListener('beforeConnect', config => {
+          db.hooks.addListener('beforeConnect', (config: any) => {
             config.supportBigNumbers = true;
             config.bigNumberStrings = true;
           });
 
-          const Item = db.define('Item', {}, { timestamps: false });
+          const Item = db.define<any>('Item', {}, { timestamps: false });
           await Item.sync({ force: true });
           await Item.create({ id: 42 });
           const [duplicate] = await Item.upsert({ id: 42 });
@@ -161,13 +169,13 @@ describe('Model', () => {
         });
 
         it('returns generated and explicit primary keys with a custom setter', async function () {
-          const assignments = [];
+          const assignments: any[] = [];
           const Item = this.sequelize.define('Item', {
             id: {
               type: DataTypes.INTEGER,
               primaryKey: true,
               autoIncrement: true,
-              set(value) {
+              set(this: Model, value: any) {
                 assignments.push(value);
                 this.setDataValue('id', value);
               },
@@ -305,7 +313,7 @@ describe('Model', () => {
         });
 
         await expect(User.upsert({ email: 'notanemail' })).to.eventually.be.rejectedWith(
-          Sequelize.ValidationError,
+          ValidationError,
         );
       });
 
@@ -602,7 +610,7 @@ describe('Model', () => {
         await User.upsert({ name: 'january', city: 'Copenhagen' });
 
         const users = await User.findAll({ order: [['name', 'ASC']] });
-        expect(users.map(user => [user.name, user.city])).to.deep.equal([
+        expect(users.map((user: any) => [user.name, user.city])).to.deep.equal([
           ['january', 'Copenhagen'],
           ['july', 'Brussels'],
         ]);
@@ -624,7 +632,7 @@ describe('Model', () => {
         await Holiday.upsert({ date: '2020-01-01', title: "New Year's Day" });
 
         const holidays = await Holiday.findAll({ order: [['date', 'ASC']] });
-        expect(holidays.map(holiday => [holiday.date, holiday.title])).to.deep.equal([
+        expect(holidays.map((holiday: any) => [holiday.date, holiday.title])).to.deep.equal([
           ['2020-01-01', "New Year's Day"],
           ['2020-12-25', 'Christmas'],
         ]);
@@ -670,7 +678,9 @@ describe('Model', () => {
         await User.upsert({ name: 'january', city: 'Brussels' }, { returning: false });
 
         const users = await User.findAll();
-        expect(users.map(user => [user.name, user.city])).to.deep.equal([['january', 'Brussels']]);
+        expect(users.map((user: any) => [user.name, user.city])).to.deep.equal([
+          ['january', 'Brussels'],
+        ]);
       });
 
       it('works when indexes are created via indexes array', async function () {
@@ -726,7 +736,7 @@ describe('Model', () => {
       });
 
       it('works when composite indexes are created via indexes array', async () => {
-        const User = sequelize.define(
+        const User = sequelize.define<any>(
           'User',
           {
             name: DataTypes.STRING,
@@ -736,7 +746,7 @@ describe('Model', () => {
           {
             indexes: [
               {
-                unique: 'users_name_address',
+                unique: true,
                 fields: ['name', 'address'],
               },
             ],
@@ -768,7 +778,7 @@ describe('Model', () => {
       });
 
       it('works when the composite index lists its fields as objects', async () => {
-        const User = sequelize.define(
+        const User = sequelize.define<any>(
           'User',
           {
             name: DataTypes.STRING,
@@ -814,7 +824,7 @@ describe('Model', () => {
           await User.create({ username: 'user1' });
           await expect(
             Posts.upsert({ title: 'Title', username: 'user2' }),
-          ).to.eventually.be.rejectedWith(Sequelize.ForeignKeyConstraintError);
+          ).to.eventually.be.rejectedWith(ForeignKeyConstraintError);
         });
       }
 
@@ -1033,7 +1043,7 @@ describe('Model', () => {
             }
 
             const users = await User.findAll();
-            expect(users.map(user => user.city)).to.deep.equal(['Brussels']);
+            expect(users.map((user: any) => user.city)).to.deep.equal(['Brussels']);
           });
 
           it('returns the same values as a finder', async function () {
@@ -1074,7 +1084,7 @@ describe('Model', () => {
           it('should return default value set by the database (upsert)', async function () {
             const User = this.sequelize.define('User', {
               name: { type: DataTypes.STRING, primaryKey: true },
-              code: { type: DataTypes.INTEGER, defaultValue: Sequelize.literal(2020) },
+              code: { type: DataTypes.INTEGER, defaultValue: Sequelize.literal('2020') },
             });
 
             await User.sync({ force: true });
@@ -1101,7 +1111,7 @@ describe('Model', () => {
           const vars = beforeEach2(async () => {
             // An Abstract joiner table. Unique constraint deliberately removed
             // to ensure that `conflictFields` is actually respected, not inferred.
-            const Memberships = sequelize.define('memberships', {
+            const Memberships = sequelize.define<any>('memberships', {
               user_id: DataTypes.INTEGER,
               group_id: DataTypes.INTEGER,
               permissions: DataTypes.ENUM('admin', 'member'),
@@ -1203,7 +1213,7 @@ describe('Model', () => {
           });
 
           it('should map conflictFields to column names', async () => {
-            const Employees = sequelize.define('employees', {
+            const Employees = sequelize.define<any>('employees', {
               employeeId: {
                 type: DataTypes.INTEGER,
                 field: 'Employee_ID',
@@ -1272,7 +1282,7 @@ describe('Model', () => {
       if (sequelize.dialect.supports.inserts.onConflictWhere) {
         describe('conflictWhere', () => {
           const vars = beforeEach2(async () => {
-            const User = sequelize.define(
+            const User = sequelize.define<any>(
               'users',
               {
                 name: DataTypes.STRING,

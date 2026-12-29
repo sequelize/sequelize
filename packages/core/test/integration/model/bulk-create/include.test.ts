@@ -1,10 +1,6 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../../support');
-const { DataTypes } = require('@sequelize/core');
+import { DataTypes } from '@sequelize/core';
+import { expect } from 'chai';
+import * as Support from '../../support';
 
 describe(Support.getTestDialectTeaser('Model'), () => {
   describe('bulkCreate', () => {
@@ -17,7 +13,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterBulkCreate(products) {
+              afterBulkCreate(products: any) {
                 for (const product of products) {
                   product.isIncludeCreatedOnAfterCreate = Boolean(product.user && product.user.id);
                 }
@@ -33,7 +29,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              beforeBulkCreate(users, options) {
+              beforeBulkCreate(users: any, options: any) {
                 for (const user of users) {
                   user.createOptions = options;
                 }
@@ -213,11 +209,11 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterBulkCreate(products) {
+              afterBulkCreate(products: any) {
                 for (const product of products) {
                   product.areIncludesCreatedOnAfterCreate =
                     product.tags &&
-                    product.tags.every(tag => {
+                    product.tags.every((tag: any) => {
                       return Boolean(tag.id);
                     });
                 }
@@ -232,7 +228,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterBulkCreate(tags, options) {
+              afterBulkCreate(tags: any, options: any) {
                 for (const tag of tags) {
                   tag.createOptions = options;
                 }
@@ -505,11 +501,11 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterBulkCreate(users) {
+              afterBulkCreate(users: any) {
                 for (const user of users) {
                   user.areIncludesCreatedOnAfterCreate =
                     user.tasks &&
-                    user.tasks.every(task => {
+                    user.tasks.every((task: any) => {
                       return Boolean(task.id);
                     });
                 }
@@ -526,7 +522,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           },
           {
             hooks: {
-              afterBulkCreate(tasks, options) {
+              afterBulkCreate(tasks: any, options: any) {
                 for (const task of tasks) {
                   task.createOptions = options;
                 }

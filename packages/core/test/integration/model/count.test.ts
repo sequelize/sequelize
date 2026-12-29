@@ -1,11 +1,7 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const { col, DataTypes, fn, Op } = require('@sequelize/core');
-const Support = require('../support');
-const sinon = require('sinon');
+import { col, DataTypes, fn, Op } from '@sequelize/core';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const dialectName = Support.getTestDialect();
 
@@ -45,11 +41,11 @@ describe('Model.count', () => {
       expect(count).to.have.lengthOf(2);
 
       // The order of count varies across dialects; Hence find element by identified first.
-      expect(count.find(i => i.username === 'user1')).to.deep.equal({
+      expect(count.find((i: any) => i.username === 'user1')).to.deep.equal({
         username: 'user1',
         count: 2,
       });
-      expect(count.find(i => i.username === 'user2')).to.deep.equal({
+      expect(count.find((i: any) => i.username === 'user2')).to.deep.equal({
         username: 'user2',
         count: 1,
       });
@@ -72,8 +68,8 @@ describe('Model.count', () => {
     }
 
     describe('options sent to aggregate', () => {
-      let options;
-      let aggregateSpy;
+      let options: any;
+      let aggregateSpy: any;
 
       beforeEach(function () {
         options = { where: { username: 'user1' } };
@@ -128,7 +124,7 @@ describe('Model.count', () => {
     it('allows sql logging', async function () {
       let test = false;
       await this.User.count({
-        logging(sql) {
+        logging(sql: string) {
           test = true;
           expect(sql).to.exist;
           expect(sql.toUpperCase()).to.include('SELECT');
