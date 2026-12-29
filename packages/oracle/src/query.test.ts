@@ -131,6 +131,35 @@ describe('OracleQuery#formatError', () => {
 });
 
 describe('OracleQuery#run', () => {
+  it('keeps included rows whose date primary keys differ only in milliseconds', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Sensor = sequelize.define('Sensor', {});
+    const Reading = sequelize.define('Reading', {
+      recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
+    });
+    const readings = Sensor.hasMany(Reading, { as: 'readings' });
+    const first = new Date('2023-03-07T00:00:00.111Z');
+    const second = new Date('2023-03-07T00:00:00.222Z');
+    const connection = {
+      async execute() {
+        return {
+          rows: [
+            { id: 1, 'readings.recordedAt': first },
+            { id: 1, 'readings.recordedAt': second },
+            { id: 1, 'readings.recordedAt': new Date(first) },
+          ],
+        };
+      },
+    } as any;
+
+    const [sensor] = await Sensor.findAll({ include: readings, connection });
+
+    expect(sensor.get({ plain: true })).to.deep.equal({
+      id: 1,
+      readings: [{ recordedAt: first }, { recordedAt: second }],
+    });
+  });
+
   it('adds the SQL of the query to the error', async () => {
     const sequelize = new Sequelize({ dialect: OracleDialect });
     const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');

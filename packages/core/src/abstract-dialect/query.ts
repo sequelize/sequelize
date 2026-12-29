@@ -624,6 +624,11 @@ function sortByDepth(inputKeys: string[]) {
  * @returns The string representation used for hashing.
  */
 function stringify(obj: unknown) {
+  // Date#toString omits milliseconds. Keep the timestamp separate from adjacent key parts.
+  if (obj instanceof Date) {
+    return `[${obj.getTime()}]`;
+  }
+
   return obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
 }
 
