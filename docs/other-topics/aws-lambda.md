@@ -470,10 +470,10 @@ presents a set of issues:
    ms until **all idle connections have been closed**. However, since `min` is set to `1`, there
    will always be at least one idle connection in the pool, resulting in an infinite event loop.
 1. Some operations like
-   [`Model.findAndCountAll()`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAndCountAll)
+   [`Model.findAndCountAll()`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findandcountall)
    execute multiple queries asynchronously (e.g.
    [`Model.count()`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#count) and
-   [`Model.findAll()`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAll)). Using a maximum of
+   [`Model.findAll()`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findall)). Using a maximum of
    one connection forces the queries to be executed serially (rather than in parallel using two
    connections). While this may be an acceptable performance compromise in order to
    maintain a manageable number of database connections, long running queries may result in
