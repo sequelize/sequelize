@@ -17,8 +17,8 @@ The changes in this section do not, so check these first.
 
 :::danger
 
-Do not use `sequelize.sync({ alter: true })` on an existing database before you have checked the names of your foreign keys and your `DataTypes.FLOAT` attributes.
-It can drop your foreign key columns, and permanently round your numbers.
+Do not use `sequelize.sync({ alter: true })` on an existing database before you have checked your foreign keys and your `DataTypes.FLOAT` attributes.
+It can drop your foreign key columns, make them use `ON DELETE CASCADE`, and permanently round your numbers.
 
 :::
 
@@ -30,7 +30,7 @@ These changes can delete data, or save something else than before:
 | [`DataTypes.FLOAT` has a lower precision](#datatypes-rewrite)                                                                 | `DataTypes.FLOAT`, if you use PostgreSQL, SQL Server or Db2                                                                                           |
 | [Queries and nested transactions use the current transaction](#nested-transactions-reuse-the-parent-transaction)              | Calls to `sequelize.transaction` inside the callback of another transaction, and queries in these callbacks that do not have the `transaction` option |
 | [Association setters delete models](#association-setters-delete-models-if-the-foreign-key-is-not-nullable)                    | The `set` and `remove` methods of `HasOne` and `HasMany` associations whose foreign key is not nullable                                               |
-| [New foreign keys use `ON DELETE CASCADE`](#foreign-keys-that-are-not-nullable-use-on-delete-cascade-by-default)              | `belongsTo` with `allowNull: false`, and without `onDelete`                                                                                           |
+| [Foreign keys use `ON DELETE CASCADE`](#foreign-keys-that-are-not-nullable-use-on-delete-cascade-by-default)                  | `belongsTo` with `allowNull: false`, and without `onDelete`                                                                                           |
 | [`null` is saved as the JSON `null`](#changed-behavior-of-the-json-null)                                                      | `DataTypes.JSON` and `DataTypes.JSONB` attributes that are nullable                                                                                   |
 
 These changes can give other results:
@@ -382,7 +382,7 @@ Other changes:
 - `DataTypes['DOUBLE PRECISION']` has been removed, use `DataTypes.DOUBLE` instead.
 - `DataTypes.JSONTYPE` has been removed, use `DataTypes.JSON` instead.
 - Dates are now returned as strings instead of JavaScript dates, unless Sequelize creates a model instance from the result.
-  This is the case for raw queries that do not specify a model, but also for **finders that use `raw: true`**. The format of the string depends on the database, and is not always ISO 8601.
+  This is the case for raw queries that do not specify a model, but also for **finders that use `raw: true`**. The format of the string depends on the database, and is not always ISO 8601. Oracle still returns JavaScript dates.
   If you need JavaScript dates and plain objects, remove `raw: true` and call `instance.get({ plain: true })`.
 - `DataTypes.BOOLEAN` only accepts `true` & `false` (and `null` for nullable columns).
 - String DataTypes (`STRING`, `CITEXT`, `TEXT`, `CHAR`) only accept strings. Other values will not be stringified anymore.
@@ -464,8 +464,8 @@ _Pull Request [#14280]_
 In Sequelize 6, a `BelongsTo` association whose foreign key was not nullable used `ON DELETE NO ACTION`, so the database refused to delete a model that others still belonged to.
 In Sequelize 7, it uses `ON DELETE CASCADE`: the database deletes these other models too.
 
-This only changes the tables and columns that Sequelize 7 creates. A new database can therefore behave differently from your existing one.
-Use the `onDelete` option, which is now part of the `foreignKey` option, to keep the previous behavior:
+This applies to the tables and columns that Sequelize 7 creates, and `sequelize.sync({ alter: true })` also changes the foreign keys of existing tables.
+To keep the previous behavior, set the `onDelete` option, which is now part of the `foreignKey` option, before you use `sync`:
 
 ```ts
 Post.belongsTo(User, {
@@ -1419,7 +1419,7 @@ The `sql` tag automatically escapes values, so you don't need to worry about SQL
 
 _Pull Requests [#15934], [#18711]_
 
-The second parameter of `queryInterface.bulkDelete` was the condition, it is now the options object. The previous signature throws an error, so you need to update your seeders:
+The second parameter of `queryInterface.bulkDelete` was the condition, it is now the options object. You need to update your seeders and migrations:
 
 ```ts
 // Before
@@ -1429,7 +1429,10 @@ await queryInterface.bulkDelete('users', { name: 'Zoe' }, { transaction });
 await queryInterface.bulkDelete('users', { where: { name: 'Zoe' }, transaction });
 ```
 
-To delete all rows, use `queryInterface.bulkDelete('users')`.
+Most calls that use the previous signature throw an error, but do not rely on it.
+If you only pass two parameters, and the columns in your condition have the same name as an option, such as `limit`, the call **deletes all rows**.
+
+To delete all rows on purpose, use `queryInterface.bulkDelete('users')`.
 
 ### `queryInterface.changeColumn` and the `unique` option
 
