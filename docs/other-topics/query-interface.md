@@ -15,7 +15,7 @@ From now on, we will call `queryInterface` the singleton instance of the [QueryI
 ```js
 import { Sequelize, DataTypes } from '@sequelize/core';
 const sequelize = new Sequelize(/* ... */);
-const queryInterface = sequelize.getQueryInterface();
+const queryInterface = sequelize.queryInterface;
 ```
 
 ## Creating a table
@@ -35,8 +35,8 @@ Generated SQL (using SQLite):
 
 ```SQL
 CREATE TABLE IF NOT EXISTS `Person` (
-  `name` VARCHAR(255),
-  `isBetaMember` TINYINT(1) NOT NULL DEFAULT 0
+  `name` TEXT,
+  `isBetaMember` INTEGER NOT NULL DEFAULT 0
 );
 ```
 
@@ -51,7 +51,7 @@ queryInterface.addColumn('Person', 'petName', { type: DataTypes.STRING });
 Generated SQL (using SQLite):
 
 ```sql
-ALTER TABLE `Person` ADD `petName` VARCHAR(255);
+ALTER TABLE `Person` ADD `petName` TEXT;
 ```
 
 ## Changing the datatype of a column
@@ -79,7 +79,7 @@ queryInterface.removeColumn('Person', 'petName', {/* query options */});
 Generated SQL (using PostgreSQL):
 
 ```SQL
-ALTER TABLE "public"."Person" DROP COLUMN "petName";
+ALTER TABLE "Person" DROP COLUMN "petName";
 ```
 
 ## Changing and removing columns in SQLite
@@ -90,7 +90,7 @@ For example:
 
 ```js
 // Assuming we have a table in SQLite created as follows:
-queryInterface.createTable('Person', {
+await queryInterface.createTable('Person', {
   name: DataTypes.STRING,
   isBetaMember: {
     type: DataTypes.BOOLEAN,
@@ -102,7 +102,7 @@ queryInterface.createTable('Person', {
 });
 
 // And we change a column:
-queryInterface.changeColumn('Person', 'foo', {
+await queryInterface.changeColumn('Person', 'foo', {
   type: DataTypes.FLOAT,
   defaultValue: 3.14,
   allowNull: false,
@@ -113,40 +113,33 @@ The following SQL calls are generated for SQLite:
 
 ```sql
 PRAGMA TABLE_INFO(`Person`);
+PRAGMA INDEX_LIST(`Person`);
+SELECT sql FROM sqlite_master WHERE tbl_name = 'Person';
 
-CREATE TABLE IF NOT EXISTS `Person_backup` (
-  `name` VARCHAR(255),
-  `isBetaMember` TINYINT(1) NOT NULL DEFAULT 0,
-  `foo` FLOAT NOT NULL DEFAULT '3.14',
-  `petName` VARCHAR(255)
+PRAGMA foreign_keys = OFF;
+
+-- the name of the backup table ends with a random suffix
+CREATE TABLE IF NOT EXISTS `Person_d88363ac52c939c5` (
+  `name` TEXT,
+  `isBetaMember` INTEGER NOT NULL DEFAULT '0',
+  `petName` TEXT,
+  `foo` REAL NOT NULL DEFAULT 3.14
 );
 
-INSERT INTO `Person_backup`
+INSERT INTO `Person_d88363ac52c939c5`
   SELECT
     `name`,
     `isBetaMember`,
-    `foo`,
-    `petName`
+    `petName`,
+    `foo`
   FROM `Person`;
 
 DROP TABLE `Person`;
 
-CREATE TABLE IF NOT EXISTS `Person` (
-  `name` VARCHAR(255),
-  `isBetaMember` TINYINT(1) NOT NULL DEFAULT 0,
-  `foo` FLOAT NOT NULL DEFAULT '3.14',
-  `petName` VARCHAR(255)
-);
+ALTER TABLE `Person_d88363ac52c939c5` RENAME TO `Person`;
 
-INSERT INTO `Person`
-  SELECT
-    `name`,
-    `isBetaMember`,
-    `foo`,
-    `petName`
-  FROM `Person_backup`;
-
-DROP TABLE `Person_backup`;
+PRAGMA foreign_key_check(`Person`);
+PRAGMA foreign_keys = ON;
 ```
 
 ## Other

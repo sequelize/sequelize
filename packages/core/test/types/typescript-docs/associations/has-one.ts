@@ -6,7 +6,7 @@ import type {
   InferCreationAttributes,
 } from '@sequelize/core';
 import { Model } from '@sequelize/core';
-import { Role } from '../_setup';
+import { Role } from '../_setup.js';
 
 export function getRole() {
   // #region get-association

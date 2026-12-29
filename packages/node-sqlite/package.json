@@ -30,7 +30,7 @@
   "scripts": {
     "build": "../../build-packages.mjs node-sqlite",
     "test": "concurrently \"npm:test-*\"",
-    "test-typings": "tsc --noEmit --project tsconfig.json",
+    "test-typings": "tsrs --noEmit --project tsconfig.json",
     "test-unit": "mocha src/**/*.test.ts",
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated",
     "sync-exports": "../../dev/sync-exports.mjs ./src"

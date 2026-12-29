@@ -7,8 +7,8 @@ import { isNodeError } from '@sequelize/utils/node';
 import * as chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import chaiDatetime from 'chai-datetime';
-import defaults from 'lodash/defaults';
-import isObject from 'lodash/isObject';
+import defaults from 'lodash/defaults.js';
+import isObject from 'lodash/isObject.js';
 import type { ExclusiveTestFunction, PendingTestFunction, TestFunction } from 'mocha';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -18,9 +18,9 @@ import type { SinonFakeTimers } from 'sinon';
 import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 import type { Class } from 'type-fest';
-import { CONFIG, SQLITE_DATABASES_DIR } from './config/config';
+import { CONFIG, SQLITE_DATABASES_DIR } from './config/config.js';
 
-export { getSqliteDatabasePath } from './config/config';
+export { getSqliteDatabasePath } from './config/config.js';
 
 export type DialectName =
   'mysql' | 'postgres' | 'sqlite3' | 'mariadb' | 'mssql' | 'db2' | 'snowflake' | 'ibmi' | 'oracle';

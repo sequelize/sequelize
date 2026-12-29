@@ -1,11 +1,11 @@
 import type { Options as RetryAsPromisedOptions } from 'retry-as-promised';
-import type { DataTypes, Op, Options, QueryTypes } from '.';
 import type { DataType } from './abstract-dialect/data-types.js';
 import type { AbstractDialect, ConnectionOptions } from './abstract-dialect/dialect.js';
 import type {
   ColumnsDescription,
   RawConstraintDescription,
-} from './abstract-dialect/query-interface.types';
+} from './abstract-dialect/query-interface.types.js';
+import type { and, or } from './expression-builders/and-or.js';
 import type {
   BaseSqlExpression,
   DynamicSqlExpression,
@@ -16,6 +16,7 @@ import type { Fn, fn } from './expression-builders/fn.js';
 import type { json } from './expression-builders/json.js';
 import type { literal } from './expression-builders/literal.js';
 import type { where } from './expression-builders/where.js';
+import type { DataTypes, Op, Options, QueryTypes } from './index.js';
 import type {
   AttributeOptions,
   Attributes,
@@ -29,7 +30,7 @@ import type {
   ModelStatic,
   Poolable,
   Transactionable,
-} from './model';
+} from './model.js';
 import { SequelizeTypeScript } from './sequelize-typescript.js';
 
 export type RetryOptions = RetryAsPromisedOptions;
@@ -668,20 +669,6 @@ export class Sequelize<
   static get version(): string;
 }
 
-// Utilities
-
-/**
- * An AND query
- *
- * @param args Each argument will be joined by AND
- */
-export function and<T extends any[]>(...args: T): { [Op.and]: T };
-
-/**
- * An OR query
- *
- * @param args Each argument will be joined by OR
- */
-export function or<T extends any[]>(...args: T): { [Op.or]: T };
+export { and, or } from './expression-builders/and-or.js';
 
 export type Expression = ColumnReference | DynamicSqlExpression | unknown;

@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { parseHstore, stringifyHstore } from './hstore';
+import { parseHstore, stringifyHstore } from './hstore.js';
 
 describe('stringifyHstore', () => {
   it('handles empty objects', () => {

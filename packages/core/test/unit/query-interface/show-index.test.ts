@@ -7,7 +7,7 @@ import {
   expectPerDialect,
   inlineBindParameters,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryInterface#showIndex', () => {
   afterEach(() => {

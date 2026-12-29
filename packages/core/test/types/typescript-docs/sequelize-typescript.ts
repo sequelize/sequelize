@@ -1,7 +1,7 @@
 import { IsolationLevel, Sequelize } from '@sequelize/core';
 import { MySqlDialect } from '@sequelize/mysql';
 import { PostgresDialect } from '@sequelize/postgres';
-import { User } from './_setup';
+import { User } from './_setup.js';
 
 export function constructorCredentials(database: string, user: string, password: string) {
   // #region constructor-credentials

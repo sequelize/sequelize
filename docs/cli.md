@@ -159,44 +159,49 @@ module.exports = {
 ```
 
 The following is an example of a migration that performs two changes in the database,
-using an automatically managed transaction to ensure that all instructions are successfully executed or rolled back in case of failure:
+using an automatically managed transaction. In databases that can roll back schema changes, such as PostgreSQL,
+this ensures that all instructions are successfully executed or rolled back in case of failure:
 
 ```js
 const { DataTypes } = require('@sequelize/core');
 
 module.exports = {
   up: (queryInterface, Sequelize) => {
-    return queryInterface.sequelize.transaction(transaction => {
-      return Promise.all([
-        queryInterface.addColumn(
-          'Person',
-          'petName',
-          {
-            type: DataTypes.STRING,
-          },
-          { transaction },
-        ),
-        queryInterface.addColumn(
-          'Person',
-          'favoriteColor',
-          {
-            type: DataTypes.STRING,
-          },
-          { transaction },
-        ),
-      ]);
+    return queryInterface.sequelize.transaction(async transaction => {
+      await queryInterface.addColumn(
+        'Person',
+        'petName',
+        {
+          type: DataTypes.STRING,
+        },
+        { transaction },
+      );
+      await queryInterface.addColumn(
+        'Person',
+        'favoriteColor',
+        {
+          type: DataTypes.STRING,
+        },
+        { transaction },
+      );
     });
   },
   down: (queryInterface, Sequelize) => {
-    return queryInterface.sequelize.transaction(transaction => {
-      return Promise.all([
-        queryInterface.removeColumn('Person', 'petName', { transaction }),
-        queryInterface.removeColumn('Person', 'favoriteColor', { transaction }),
-      ]);
+    return queryInterface.sequelize.transaction(async transaction => {
+      await queryInterface.removeColumn('Person', 'petName', { transaction });
+      await queryInterface.removeColumn('Person', 'favoriteColor', { transaction });
     });
   },
 };
 ```
+
+:::caution
+
+MySQL, MariaDB, Oracle and Snowflake cannot roll back schema changes: statements such as `ALTER TABLE` commit the current transaction.
+If the second change of this migration fails in one of these databases, the first change remains, and you have to undo it yourself.
+We recommend only making one schema change per migration if you use one of them.
+
+:::
 
 The next example is of a migration that has a foreign key. You can use references to specify a foreign key:
 
@@ -215,7 +220,7 @@ module.exports = {
       userId: {
         type: DataTypes.INTEGER,
         references: {
-          model: {
+          table: {
             tableName: 'users',
             schema: 'schema',
           },
@@ -231,7 +236,8 @@ module.exports = {
 };
 ```
 
-The next example is of a migration that uses async/await where you create a unique index on a new column, with a manually-managed transaction:
+The next example is of a migration that uses async/await where you create a unique index on a new column, with a manually-managed transaction.
+Here too, MySQL, MariaDB, Oracle and Snowflake do not roll back the schema changes:
 
 ```js
 const { DataTypes } = require('@sequelize/core');
@@ -248,8 +254,8 @@ module.exports = {
         },
         { transaction },
       );
-      await queryInterface.addIndex('Person', 'petName', {
-        fields: 'petName',
+      await queryInterface.addIndex('Person', ['petName'], {
+        name: 'person_pet_name',
         unique: true,
         transaction,
       });
@@ -263,6 +269,7 @@ module.exports = {
   async down(queryInterface) {
     const transaction = await queryInterface.sequelize.startUnmanagedTransaction();
     try {
+      await queryInterface.removeIndex('Person', 'person_pet_name', { transaction });
       await queryInterface.removeColumn('Person', 'petName', { transaction });
     } catch (err) {
       await transaction.rollback();
@@ -274,27 +281,24 @@ module.exports = {
 };
 ```
 
-The next example is of a migration that creates a unique index composed of multiple fields with a condition, which allows a relation to exist multiple times but only one can satisfy the condition:
+The next example is of a migration that creates a unique index composed of multiple fields with a condition, which allows a relation to exist multiple times but only one can satisfy the condition. This needs a database with partial indexes, such as PostgreSQL, SQLite or SQL Server. On databases such as MySQL and MariaDB, Sequelize ignores the `where` option, and the index applies to all rows:
 
 ```js
 const { DataTypes } = require('@sequelize/core');
 
 module.exports = {
-  up: queryInterface => {
-    queryInterface
-      .createTable('Person', {
-        name: DataTypes.STRING,
-        bool: {
-          type: DataTypes.BOOLEAN,
-          defaultValue: false,
-        },
-      })
-      .then((queryInterface, Sequelize) => {
-        queryInterface.addIndex('Person', ['name', 'bool'], {
-          type: 'UNIQUE',
-          where: { bool: 'true' },
-        });
-      });
+  async up(queryInterface) {
+    await queryInterface.createTable('Person', {
+      name: DataTypes.STRING,
+      bool: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+      },
+    });
+    await queryInterface.addIndex('Person', ['name', 'bool'], {
+      type: 'UNIQUE',
+      where: { bool: true },
+    });
   },
   down: queryInterface => {
     return queryInterface.dropTable('Person');
@@ -374,7 +378,7 @@ module.exports = {
     ]);
   },
   down: (queryInterface, Sequelize) => {
-    return queryInterface.bulkDelete('Users', null, {});
+    return queryInterface.bulkDelete('Users');
   },
 };
 ```

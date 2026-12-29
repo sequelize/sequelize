@@ -1,6 +1,6 @@
 import { importModels, Sequelize } from '@sequelize/core';
 import { PostgresDialect } from '@sequelize/postgres';
-import { User } from './_setup';
+import { User } from './_setup.js';
 
 export async function models() {
   // #region models

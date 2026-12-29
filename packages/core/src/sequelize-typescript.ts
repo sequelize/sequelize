@@ -15,21 +15,6 @@ import { cyan, red } from 'ansis';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import semver from 'semver';
 import type {
-  Connection,
-  CreateSchemaOptions,
-  DataType,
-  DataTypeClassOrInstance,
-  DestroyOptions,
-  ModelAttributes,
-  ModelOptions,
-  ModelStatic,
-  QiListSchemasOptions,
-  QueryOptions,
-  RawConnectionOptions,
-  SyncOptions,
-  TruncateOptions,
-} from '.';
-import type {
   AbstractConnection,
   GetConnectionOptions,
 } from './abstract-dialect/connection-manager.js';
@@ -54,6 +39,21 @@ import {
 } from './hooks-legacy.js';
 import type { AsyncHookReturn, HookHandler } from './hooks.js';
 import { HookHandlerBuilder } from './hooks.js';
+import type {
+  Connection,
+  CreateSchemaOptions,
+  DataType,
+  DataTypeClassOrInstance,
+  DestroyOptions,
+  ModelAttributes,
+  ModelOptions,
+  ModelStatic,
+  QiListSchemasOptions,
+  QueryOptions,
+  RawConnectionOptions,
+  SyncOptions,
+  TruncateOptions,
+} from './index.js';
 import { listenForModelDefinition, removeModelDefinition } from './model-definition.js';
 import type { ModelHooks } from './model-hooks.js';
 import { validModelHooks } from './model-hooks.js';
@@ -333,7 +333,7 @@ If you really need to access the connection manager, access it through \`sequeli
   }
 
   readonly #models = new Set<ModelStatic>();
-  readonly models = new ModelSetView<Dialect>(this, this.#models);
+  readonly models: ModelSetView<Dialect> = new ModelSetView<Dialect>(this, this.#models);
   #isClosed: boolean = false;
   readonly pool: ReplicationPool<Connection<Dialect>, ConnectionOptions<Dialect>>;
 

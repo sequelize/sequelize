@@ -1,4 +1,4 @@
-import type { TableOrModel } from '../abstract-dialect/query-generator.types';
+import type { TableOrModel } from '../abstract-dialect/query-generator.types.js';
 import { BaseSqlExpression, SQL_IDENTIFIER } from './base-sql-expression.js';
 
 /**

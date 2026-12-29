@@ -1,7 +1,7 @@
 import type { FindOptions, ModelStatic } from '@sequelize/core';
 import { DataTypes, Op, col, fn } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from './support';
+import { beforeAll2, sequelize, setResetMode } from './support.js';
 
 const supportsJson = sequelize.dialect.supports.dataTypes.JSON;
 const maxAliasLength = Math.min(sequelize.dialect.supports.maxTableAliasLength, 256);

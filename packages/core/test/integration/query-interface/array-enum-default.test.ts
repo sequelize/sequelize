@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const queryInterface = sequelize.queryInterface;
 

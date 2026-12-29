@@ -2,8 +2,8 @@ import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { sequelize } from '../../support';
-import { arrays, json, ranges, strings, values } from '../../types/typescript-docs/model';
+import { sequelize } from '../../support.js';
+import { arrays, json, ranges, strings, values } from '../../types/typescript-docs/model.js';
 
 const exampleFile = path.join(__dirname, '../../types/typescript-docs/model.ts');
 

@@ -6,6 +6,6 @@ contact_links:
   - name: 🔧 Having issues with Sequelize CLI?
     url: https://github.com/sequelize/cli/issues
     about: Please file an issue in the Sequelize CLI repository.
-  - name: 📗 Found an issue in our documentation?
+  - name: 📗 Found an issue in the documentation of Sequelize 6, or in the website itself?
     url: https://github.com/sequelize/website/issues
     about: Please file an issue in the Sequelize website repository.

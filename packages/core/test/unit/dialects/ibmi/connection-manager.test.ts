@@ -1,6 +1,6 @@
 import type { IBMiConnection } from '@sequelize/db2-ibmi';
 import { expect } from 'chai';
-import { getTestDialect, sequelize } from '../../../support';
+import { getTestDialect, sequelize } from '../../../support.js';
 
 const dialect = getTestDialect();
 

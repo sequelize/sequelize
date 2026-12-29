@@ -28,9 +28,7 @@ to a value that will not cause Sequelize to create more statements than the `max
 ```ts
 const sequelize = new Sequelize({
   // ...
-  dialectOptions: {
-    maxPreparedStatements: 100,
-  },
+  maxPreparedStatements: 100,
 });
 ```
 

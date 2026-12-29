@@ -3,7 +3,7 @@ import { AbstractSqliteConnectionManager } from '@sequelize/abstract-sqlite';
 import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
 import { ConnectionError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import * as Sqlite3 from 'sqlite3';
+import Sqlite3 from 'sqlite3';
 import type { SqliteDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:sqlite3');
@@ -55,7 +55,7 @@ export interface SqliteConnectionOptions extends AbstractSqliteConnectionOptions
   password?: string;
 }
 
-export {
+export const {
   OPEN_CREATE,
   OPEN_FULLMUTEX,
   OPEN_PRIVATECACHE,
@@ -63,7 +63,7 @@ export {
   OPEN_READWRITE,
   OPEN_SHAREDCACHE,
   OPEN_URI,
-} from 'sqlite3';
+} = Sqlite3;
 
 export class SqliteConnectionManager extends AbstractSqliteConnectionManager<
   SqliteDialect,

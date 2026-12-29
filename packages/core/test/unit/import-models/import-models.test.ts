@@ -3,11 +3,11 @@ import { importModels } from '@sequelize/core';
 import { expect } from 'chai';
 import glob from 'fast-glob';
 // @ts-expect-error -- commonjs file
-import { Bundler } from './models/bundler';
+import { Bundler } from './models/bundler.js';
 // @ts-expect-error -- commonjs file
-import Node from './models/node.abstract';
+import Node from './models/node.abstract.js';
 // @ts-expect-error -- commonjs file
-import User from './models/user';
+import User from './models/user.js';
 
 describe('importModels', () => {
   const dirname = glob.convertPathToPattern(__dirname);
