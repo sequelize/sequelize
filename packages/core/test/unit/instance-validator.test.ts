@@ -1,14 +1,9 @@
-'use strict';
-
-const chai = require('chai');
-
-const expect = chai.expect;
-const Support = require('../support');
-const {
-  InstanceValidator,
-} = require('@sequelize/core/_non-semver-use-at-your-own-risk_/instance-validator.js');
-const sinon = require('sinon');
-const { DataTypes, ValidationError: SequelizeValidationError } = require('@sequelize/core');
+import { DataTypes, ValidationError as SequelizeValidationError } from '@sequelize/core';
+// @ts-expect-error -- InstanceValidator has no types
+import { InstanceValidator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/instance-validator.js';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   beforeEach(function () {
@@ -16,7 +11,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       fails: {
         type: DataTypes.BOOLEAN,
         validate: {
-          isNotTrue(value) {
+          isNotTrue(value: any) {
             if (value) {
               throw new Error('Manual model validation failure');
             }
@@ -87,7 +82,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   describe('notNull violation message', () => {
-    async function getNotNullMessage(validate) {
+    async function getNotNullMessage(validate: any) {
       const User = Support.sequelize.define('user', {
         name: {
           type: DataTypes.STRING,
@@ -160,7 +155,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         new InstanceValidator(this.Account.build(), { fields: ['email'] }).validate(),
       ).to.be.rejectedWith(SequelizeValidationError);
 
-      expect(error.errors.map(item => item.path)).to.deep.equal(['email']);
+      expect(error.errors.map((item: any) => item.path)).to.deep.equal(['email']);
     });
   });
 
@@ -195,7 +190,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         new InstanceValidator(User.build({ name: 'abc' })).validate(),
       ).to.be.rejectedWith(SequelizeValidationError);
 
-      expect(error.errors.map(item => item.message)).to.deep.equal([
+      expect(error.errors.map((item: any) => item.message)).to.deep.equal([
         'first failed',
         'second failed',
         'last failed',
@@ -220,7 +215,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         new InstanceValidator(User.build({ name: null })).validate(),
       ).to.be.rejectedWith(SequelizeValidationError);
 
-      expect(error.errors.map(item => item.message)).to.deep.equal(['custom failed']);
+      expect(error.errors.map((item: any) => item.message)).to.deep.equal(['custom failed']);
     });
   });
 
@@ -243,7 +238,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
     it('should run beforeValidate hook but not afterValidate hook when _validate is unsuccessful', async function () {
       const failingInstanceValidator = new InstanceValidator(this.User.build());
-      sinon.stub(failingInstanceValidator, '_validate').rejects(new Error());
+      sinon.stub(failingInstanceValidator, '_validate').rejects(new Error('validation error'));
       const beforeValidate = sinon.spy();
       const afterValidate = sinon.spy();
       this.User.beforeValidate(beforeValidate);
@@ -267,7 +262,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
     describe('validatedFailed hook', () => {
       it('should call validationFailed hook when validation fails', async function () {
         const failingInstanceValidator = new InstanceValidator(this.User.build());
-        sinon.stub(failingInstanceValidator, '_validate').rejects(new Error());
+        sinon.stub(failingInstanceValidator, '_validate').rejects(new Error('validation error'));
         const validationFailedHook = sinon.spy();
         this.User.validationFailed(validationFailedHook);
 
@@ -277,7 +272,9 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
       it('should not replace the validation error in validationFailed hook by default', async function () {
         const failingInstanceValidator = new InstanceValidator(this.User.build());
-        sinon.stub(failingInstanceValidator, '_validate').rejects(new SequelizeValidationError());
+        sinon
+          .stub(failingInstanceValidator, '_validate')
+          .rejects(new SequelizeValidationError('Validation error'));
         const validationFailedHook = sinon.stub().resolves();
         this.User.validationFailed(validationFailedHook);
 
@@ -287,7 +284,9 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
       it('should replace the validation error if validationFailed hook creates a new error', async function () {
         const failingInstanceValidator = new InstanceValidator(this.User.build());
-        sinon.stub(failingInstanceValidator, '_validate').rejects(new SequelizeValidationError());
+        sinon
+          .stub(failingInstanceValidator, '_validate')
+          .rejects(new SequelizeValidationError('Validation error'));
         const validationFailedHook = sinon.stub().throws(new Error('validation failed hook error'));
         this.User.validationFailed(validationFailedHook);
 

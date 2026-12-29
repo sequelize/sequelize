@@ -1,13 +1,9 @@
-'use strict';
-
-const noop = require('lodash/noop');
-
-const chai = require('chai');
-const sinon = require('sinon');
-
-const expect = chai.expect;
-const Support = require('../support');
-const { DataTypes, Sequelize } = require('@sequelize/core');
+import { DataTypes, Sequelize } from '@sequelize/core';
+import { expect } from 'chai';
+import noop from 'lodash/noop';
+import type { SinonStub } from 'sinon';
+import sinon from 'sinon';
+import * as Support from '../support';
 
 const sequelize = Support.sequelize;
 
@@ -35,11 +31,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
   describe('arguments', () => {
     it('hooks can modify passed arguments', async function () {
-      this.Model.addHook('beforeCreate', options => {
+      this.Model.addHook('beforeCreate', (options: any) => {
         options.answer = 41;
       });
 
-      const options = {};
+      const options: any = {};
       await this.Model.runHooks('beforeCreate', options);
       expect(options.answer).to.equal(41);
     });
@@ -52,11 +48,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           _previousDataValues: {},
           dataValues: { id: 1, name: 'abc' },
         },
-      ]);
+      ] as any);
     });
 
     afterEach(() => {
-      sequelize.queryRaw.restore();
+      (sequelize.queryRaw as SinonStub).restore();
     });
 
     describe('defined by options.hooks', () => {
@@ -160,21 +156,21 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       });
 
       it('using define', async function () {
-        await sequelize
-          .define(
-            'M',
-            {},
-            {
-              hooks: {
-                beforeCreate: [this.hook1, this.hook2, this.hook3],
-              },
+        const Model: any = sequelize.define(
+          'M',
+          {},
+          {
+            hooks: {
+              beforeCreate: [this.hook1, this.hook2, this.hook3],
             },
-          )
-          .runHooks('beforeCreate');
+          },
+        );
+
+        await Model.runHooks('beforeCreate');
       });
 
       it('using a mixture', async function () {
-        const Model = sequelize.define(
+        const Model: any = sequelize.define(
           'M',
           {},
           {
@@ -235,7 +231,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
         sequelize.addHook('beforeUpdate', globalHookBefore);
 
-        const Model = sequelize.define(
+        const Model: any = sequelize.define(
           'm',
           {},
           {
@@ -259,7 +255,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
     it('registers both the global define hook, and the local hook', async () => {
       const globalHook = sinon.spy();
-      const sequelize = Support.createSequelizeInstance({
+      const customSequelize = Support.createSequelizeInstance({
         define: {
           hooks: {
             beforeCreate: globalHook,
@@ -269,7 +265,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
       const localHook = sinon.spy();
 
-      const Model = sequelize.define(
+      const Model: any = customSequelize.define(
         'M',
         {},
         {
@@ -433,12 +429,12 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
     });
 
     it('runs all beforDefine/afterDefine hooks', function () {
-      const sequelize = Support.createSequelizeInstance();
-      sequelize.addHook('beforeDefine', this.hook1);
-      sequelize.addHook('beforeDefine', this.hook2);
-      sequelize.addHook('afterDefine', this.hook3);
-      sequelize.addHook('afterDefine', this.hook4);
-      sequelize.define('Test', {});
+      const customSequelize = Support.createSequelizeInstance();
+      customSequelize.addHook('beforeDefine', this.hook1);
+      customSequelize.addHook('beforeDefine', this.hook2);
+      customSequelize.addHook('afterDefine', this.hook3);
+      customSequelize.addHook('afterDefine', this.hook4);
+      customSequelize.define('Test', {});
       expect(this.hook1).to.have.been.calledOnce;
       expect(this.hook2).to.have.been.calledOnce;
       expect(this.hook3).to.have.been.calledOnce;
@@ -453,11 +449,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           _previousDataValues: {},
           dataValues: { id: 1, name: 'abc' },
         },
-      ]);
+      ] as any);
     });
 
     after(() => {
-      sequelize.queryRaw.restore();
+      (sequelize.queryRaw as SinonStub).restore();
     });
 
     it('should be able to remove by name', async () => {
