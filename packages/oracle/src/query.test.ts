@@ -160,6 +160,41 @@ describe('OracleQuery#run', () => {
     });
   });
 
+  it('keeps date keys distinct when adjacent text contains a timestamp', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Sensor = sequelize.define('Sensor', {});
+    const Reading = sequelize.define('Reading', {
+      prefix: { type: DataTypes.STRING, primaryKey: true },
+      recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
+      suffix: { type: DataTypes.STRING, primaryKey: true },
+    });
+    const readings = Sensor.hasMany(Reading, { as: 'readings' });
+    const connection = {
+      async execute() {
+        return {
+          rows: [
+            {
+              id: 1,
+              'readings.prefix': 'a',
+              'readings.recordedAt': new Date(0),
+              'readings.suffix': '[1]b',
+            },
+            {
+              id: 1,
+              'readings.prefix': 'a[0]',
+              'readings.recordedAt': new Date(1),
+              'readings.suffix': 'b',
+            },
+          ],
+        };
+      },
+    } as any;
+
+    const [sensor] = await Sensor.findAll({ include: readings, connection });
+
+    expect(sensor.get('readings')).to.have.length(2);
+  });
+
   it('adds the SQL of the query to the error', async () => {
     const sequelize = new Sequelize({ dialect: OracleDialect });
     const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');

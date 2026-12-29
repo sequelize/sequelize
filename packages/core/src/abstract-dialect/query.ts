@@ -618,18 +618,39 @@ function sortByDepth(inputKeys: string[]) {
 }
 
 /**
- * Converts a value into a string suitable for hash concatenation. Buffers are rendered as hex.
+ * Keeps dates as millisecond timestamps because Date#toString omits milliseconds.
+ * Other values retain their string representation, including hex for buffers.
  *
  * @param obj - The value to stringify.
- * @returns The string representation used for hashing.
+ * @returns A numeric timestamp for dates or a string for other values.
  */
-function stringify(obj: unknown) {
-  // Date#toString omits milliseconds. Keep the timestamp separate from adjacent key parts.
+function getKeyPart(obj: unknown) {
   if (obj instanceof Date) {
-    return `[${obj.getTime()}]`;
+    return obj.getTime();
   }
 
   return obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
+}
+
+/**
+ * Preserves component boundaries for composite keys containing dates. Adjacent
+ * text can contain digits or any delimiter we might put around a timestamp.
+ *
+ * @param parts - The formatted key values in attribute order.
+ * @returns The hash for this key.
+ */
+function joinKeyParts(parts: Array<string | number>): string {
+  if (parts.length === 1) {
+    return String(parts[0]);
+  }
+
+  for (let i = 0; i < parts.length; i++) {
+    if (typeof parts[i] === 'number') {
+      return JSON.stringify(parts);
+    }
+  }
+
+  return parts.join('');
 }
 
 /**
@@ -641,25 +662,25 @@ function stringify(obj: unknown) {
  *
  * @param model - The model whose identity should be represented by the hash.
  * @param row - The row object to read values from.
- * @returns A stable string hash composed by concatenating selected attribute values.
+ * @returns A stable string hash of the selected attribute values.
  */
 function getHash(model: ModelStatic, row: Record<string, unknown>): string {
-  const strings: string[] = [];
+  const parts: Array<string | number> = [];
   const primaryKeyAttributes = model.modelDefinition.primaryKeysAttributeNames;
 
   if (primaryKeyAttributes.size > 0) {
     for (const attributeName of primaryKeyAttributes) {
-      strings.push(stringify(row[attributeName]));
+      parts.push(getKeyPart(row[attributeName]));
     }
   } else {
     const uniqueKeyAttributes = getUniqueKeyAttributes(model);
     for (let i = 0; i < uniqueKeyAttributes.length; i++) {
       const attributeName = uniqueKeyAttributes[i];
-      strings.push(stringify(row[attributeName]));
+      parts.push(getKeyPart(row[attributeName]));
     }
   }
 
-  if (isEmpty(strings) && !isEmpty(model.getIndexes())) {
+  if (isEmpty(parts) && !isEmpty(model.getIndexes())) {
     for (let i = 0; i < model.getIndexes().length; i++) {
       const index = model.getIndexes()[i];
       if (!index.unique || !index.fields) {
@@ -674,14 +695,14 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
         }
 
         const attributeName = getAttributeNameFromColumn(model, field);
-        strings.push(stringify(row[attributeName]));
+        parts.push(getKeyPart(row[attributeName]));
       }
 
       break; // Only use the first unique index, matching getUniqueKeyAttributes logic
     }
   }
 
-  return strings.join('');
+  return joinKeyParts(parts);
 }
 
 /**
@@ -728,7 +749,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: string[] = [prefix];
+  const hashParts: Array<string | number> = [];
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -760,7 +781,7 @@ function getHashesForPrefix(
   if (hashAttributeRowKeys.length > 0) {
     for (let k = 0; k < hashAttributeRowKeys.length; k++) {
       const attributeKey = hashAttributeRowKeys[k];
-      hashParts.push(stringify(currentRow[attributeKey]));
+      hashParts.push(getKeyPart(currentRow[attributeKey]));
     }
   }
 
@@ -777,7 +798,7 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = hashParts.join('');
+  const hash = prefix + joinKeyParts(hashParts);
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,
