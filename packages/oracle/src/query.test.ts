@@ -9,6 +9,7 @@ import {
   UniqueConstraintError,
   UnknownConstraintError,
 } from '@sequelize/core';
+import type { OracleConnection } from '@sequelize/oracle';
 import { OracleDialect, OracleQuery } from '@sequelize/oracle';
 import { expect } from 'chai';
 
@@ -131,98 +132,111 @@ describe('OracleQuery#formatError', () => {
 });
 
 describe('OracleQuery#run', () => {
-  it('keeps included rows whose date primary keys differ only in milliseconds', async () => {
+  describe('grouping included rows', () => {
     const sequelize = new Sequelize({ dialect: OracleDialect });
-    const Sensor = sequelize.define('Sensor', {});
-    const Reading = sequelize.define('Reading', {
-      recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
+    const Sensor = sequelize.define('Sensor', {
+      id: { type: DataTypes.STRING, primaryKey: true },
     });
-    const readings = Sensor.hasMany(Reading, { as: 'readings' });
-    const first = new Date('2023-03-07T00:00:00.111Z');
-    const second = new Date('2023-03-07T00:00:00.222Z');
-    const connection = {
-      async execute() {
-        return {
-          rows: [
-            { id: 1, 'readings.recordedAt': first },
-            { id: 1, 'readings.recordedAt': second },
-            { id: 1, 'readings.recordedAt': new Date(first) },
-          ],
-        };
-      },
-    } as any;
-
-    const [sensor] = await Sensor.findAll({ include: readings, connection });
-
-    expect(sensor.get({ plain: true })).to.deep.equal({
-      id: 1,
-      readings: [{ recordedAt: first }, { recordedAt: second }],
-    });
-  });
-
-  it('keeps date keys distinct when adjacent text contains a timestamp', async () => {
-    const sequelize = new Sequelize({ dialect: OracleDialect });
-    const Sensor = sequelize.define('Sensor', {});
-    const Reading = sequelize.define('Reading', {
-      prefix: { type: DataTypes.STRING, primaryKey: true },
-      recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
-      suffix: { type: DataTypes.STRING, primaryKey: true },
-    });
-    const readings = Sensor.hasMany(Reading, { as: 'readings' });
-    const connection = {
-      async execute() {
-        return {
-          rows: [
-            {
-              id: 1,
-              'readings.prefix': 'a',
-              'readings.recordedAt': new Date(0),
-              'readings.suffix': '[1]b',
-            },
-            {
-              id: 1,
-              'readings.prefix': 'a[0]',
-              'readings.recordedAt': new Date(1),
-              'readings.suffix': 'b',
-            },
-          ],
-        };
-      },
-    } as any;
-
-    const [sensor] = await Sensor.findAll({ include: readings, connection });
-
-    expect(sensor.get('readings')).to.have.length(2);
-  });
-
-  it('separates a date primary key from digits in the include alias', async () => {
-    const sequelize = new Sequelize({ dialect: OracleDialect });
-    const Sensor = sequelize.define('Sensor', {});
     const Reading = sequelize.define('Reading', {
       recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
     });
     const readings = Sensor.hasMany(Reading, { as: 'readings' });
     const readings1 = Sensor.hasMany(Reading, { as: 'readings1' });
-    const connection = {
-      async execute() {
-        return {
-          rows: [
-            {
-              id: 1,
-              'readings.recordedAt': new Date(12),
-              'readings1.recordedAt': new Date(2),
-            },
-          ],
-        };
-      },
-    } as any;
 
-    const [sensor] = await Sensor.findAll({ include: [readings, readings1], connection });
+    function connectionWithRows(rows: Array<Record<string, unknown>>) {
+      return {
+        async execute() {
+          return { rows };
+        },
+      } as unknown as OracleConnection;
+    }
 
-    expect(sensor.get({ plain: true })).to.deep.equal({
-      id: 1,
-      readings: [{ recordedAt: new Date(12) }],
-      readings1: [{ recordedAt: new Date(2) }],
+    it('retains distinct milliseconds and removes duplicate timestamps', async () => {
+      const first = new Date('2023-03-07T00:00:00.111Z');
+      const second = new Date('2023-03-07T00:00:00.222Z');
+      const connection = connectionWithRows([
+        { id: '1', 'readings.recordedAt': first },
+        { id: '1', 'readings.recordedAt': second },
+        { id: '1', 'readings.recordedAt': new Date(first) },
+      ]);
+
+      const [sensor] = await Sensor.findAll({ include: readings, connection });
+
+      expect(sensor.get({ plain: true })).to.deep.equal({
+        id: '1',
+        readings: [{ recordedAt: first }, { recordedAt: second }],
+      });
+    });
+
+    it('keeps date keys distinct when adjacent text contains a timestamp', async () => {
+      const Sample = sequelize.define('Sample', {
+        prefix: { type: DataTypes.STRING, primaryKey: true },
+        recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
+        suffix: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const samples = Sensor.hasMany(Sample, { as: 'samples' });
+      const connection = connectionWithRows([
+        {
+          id: '1',
+          'samples.prefix': 'a',
+          'samples.recordedAt': new Date(0),
+          'samples.suffix': '[1]b',
+        },
+        {
+          id: '1',
+          'samples.prefix': 'a[0]',
+          'samples.recordedAt': new Date(1),
+          'samples.suffix': 'b',
+        },
+      ]);
+
+      const [sensor] = await Sensor.findAll({ include: samples, connection });
+
+      expect(sensor.get('samples')).to.have.length(2);
+    });
+
+    it('keeps adjacent text key parts distinct under the same parent', async () => {
+      const Tag = sequelize.define('Tag', {
+        namespace: { type: DataTypes.STRING, primaryKey: true },
+        name: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const tags = Sensor.hasMany(Tag, { as: 'tags' });
+      const connection = connectionWithRows([
+        { id: '1', 'tags.namespace': 'ab', 'tags.name': 'c' },
+        { id: '1', 'tags.namespace': 'a', 'tags.name': 'bc' },
+      ]);
+
+      const [sensor] = await Sensor.findAll({ include: tags, connection });
+
+      expect(sensor.get('tags')).to.have.length(2);
+    });
+
+    it('separates a timestamp from digits in the include alias', async () => {
+      const connection = connectionWithRows([
+        { id: '1', 'readings.recordedAt': new Date(12), 'readings1.recordedAt': new Date(2) },
+      ]);
+
+      const [sensor] = await Sensor.findAll({ include: [readings, readings1], connection });
+
+      expect(sensor.get({ plain: true })).to.deep.equal({
+        id: '1',
+        readings: [{ recordedAt: new Date(12) }],
+        readings1: [{ recordedAt: new Date(2) }],
+      });
+    });
+
+    it('keeps a text root key distinct from a parent and its included timestamp', async () => {
+      const connection = connectionWithRows([
+        { id: '1', 'readings.recordedAt': new Date(0) },
+        { id: '1["readings",0]', 'readings.recordedAt': new Date(1) },
+      ]);
+
+      const sensors = await Sensor.findAll({ include: readings, connection });
+
+      expect(sensors.map(sensor => sensor.get({ plain: true }))).to.deep.equal([
+        { id: '1', readings: [{ recordedAt: new Date(0) }] },
+        { id: '1["readings",0]', readings: [{ recordedAt: new Date(1) }] },
+      ]);
     });
   });
 

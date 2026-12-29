@@ -618,35 +618,21 @@ function sortByDepth(inputKeys: string[]) {
 }
 
 /**
- * Keeps dates as millisecond timestamps because Date#toString omits milliseconds.
- * Other values retain their string representation, including hex for buffers.
+ * Length-prefix text and hex values so they cannot consume a neighboring part
+ * or imitate the rest of a joined row's path. Dates use a distinct tag and a
+ * delimited timestamp because Date#toString would discard milliseconds.
  *
  * @param obj - The value to stringify.
- * @returns A numeric timestamp for dates or a string for other values.
+ * @returns The string representation used for hashing.
  */
-function getKeyPart(obj: unknown) {
+function stringify(obj: unknown) {
   if (obj instanceof Date) {
-    return obj.getTime();
+    return `d${obj.getTime()}:`;
   }
 
-  return obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
-}
+  const value = obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
 
-/**
- * Keep timestamps separate from adjacent key values and include aliases.
- * Only dates produce numeric parts. Retain the existing encoding for other keys.
- *
- * @param parts - The optional include prefix followed by the formatted key values.
- * @returns The hash for this key.
- */
-function joinKeyParts(parts: Array<string | number>): string {
-  for (let i = 0; i < parts.length; i++) {
-    if (typeof parts[i] === 'number') {
-      return JSON.stringify(parts);
-    }
-  }
-
-  return parts.join('');
+  return `${value.length}:${value}`;
 }
 
 /**
@@ -658,25 +644,25 @@ function joinKeyParts(parts: Array<string | number>): string {
  *
  * @param model - The model whose identity should be represented by the hash.
  * @param row - The row object to read values from.
- * @returns A stable string hash of the selected attribute values.
+ * @returns A stable string hash composed by concatenating selected attribute values.
  */
 function getHash(model: ModelStatic, row: Record<string, unknown>): string {
-  const parts: Array<string | number> = [];
+  const strings: string[] = [];
   const primaryKeyAttributes = model.modelDefinition.primaryKeysAttributeNames;
 
   if (primaryKeyAttributes.size > 0) {
     for (const attributeName of primaryKeyAttributes) {
-      parts.push(getKeyPart(row[attributeName]));
+      strings.push(stringify(row[attributeName]));
     }
   } else {
     const uniqueKeyAttributes = getUniqueKeyAttributes(model);
     for (let i = 0; i < uniqueKeyAttributes.length; i++) {
       const attributeName = uniqueKeyAttributes[i];
-      parts.push(getKeyPart(row[attributeName]));
+      strings.push(stringify(row[attributeName]));
     }
   }
 
-  if (isEmpty(parts) && !isEmpty(model.getIndexes())) {
+  if (isEmpty(strings) && !isEmpty(model.getIndexes())) {
     for (let i = 0; i < model.getIndexes().length; i++) {
       const index = model.getIndexes()[i];
       if (!index.unique || !index.fields) {
@@ -691,20 +677,20 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
         }
 
         const attributeName = getAttributeNameFromColumn(model, field);
-        parts.push(getKeyPart(row[attributeName]));
+        strings.push(stringify(row[attributeName]));
       }
 
       break; // Only use the first unique index, matching getUniqueKeyAttributes logic
     }
   }
 
-  return joinKeyParts(parts);
+  return strings.join('');
 }
 
 /**
  * Returns or computes the `HashEntry` for the given dotted include prefix.
  *
- * The hash of an item is defined as `parentHash + joinKeyParts([prefix, ...attributeValues])`, where
+ * The hash of an item is defined as `parentHash + stringify(prefix) + attributeValues`, where
  * `attributeValues` are the PK or unique key values at this prefix. This makes each
  * child's hash dependent on its parent, preventing collisions across siblings.
  *
@@ -745,7 +731,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: Array<string | number> = [prefix];
+  const hashParts: string[] = [stringify(prefix)];
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -777,7 +763,7 @@ function getHashesForPrefix(
   if (hashAttributeRowKeys.length > 0) {
     for (let k = 0; k < hashAttributeRowKeys.length; k++) {
       const attributeKey = hashAttributeRowKeys[k];
-      hashParts.push(getKeyPart(currentRow[attributeKey]));
+      hashParts.push(stringify(currentRow[attributeKey]));
     }
   }
 
@@ -794,7 +780,7 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = joinKeyParts(hashParts);
+  const hash = hashParts.join('');
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,
