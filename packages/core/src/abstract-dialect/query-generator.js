@@ -21,15 +21,16 @@ import { HasManyAssociation } from '../associations/has-many';
 import * as DataTypes from '../data-types';
 import { ParameterStyle } from '../enums.js';
 import * as sequelizeError from '../errors';
+import { and } from '../expression-builders/and-or.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
 import { _validateIncludedElements, conformIndex } from '../model-internals';
 import { Op } from '../operators';
-import { and } from '../sequelize';
 import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format';
 import { joinSQLFragments } from '../utils/join-sql-fragments';
 import { isModelStatic } from '../utils/model-utils';
+import { isWhereEmpty } from '../utils/query-builder-utils.js';
 import { createBindParamGenerator } from '../utils/sql.js';
 import { nameIndex, spliceStr } from '../utils/string';
 import { attributeTypeToSql } from './data-types-utils';
@@ -248,7 +249,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     let onDuplicateKeyUpdate = '';
 
-    if (!isEmpty(options.conflictWhere) && !this.dialect.supports.inserts.onConflictWhere) {
+    const hasConflictWhere = options.conflictWhere && !isWhereEmpty(options.conflictWhere);
+    if (hasConflictWhere && !this.dialect.supports.inserts.onConflictWhere) {
       throw new Error('missing dialect support for conflictWhere option');
     }
 
@@ -266,7 +268,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         const fragments = ['ON CONFLICT', '(', conflictKeys.join(','), ')'];
 
-        if (!isEmpty(options.conflictWhere)) {
+        if (hasConflictWhere) {
           fragments.push(this.whereQuery(options.conflictWhere, options));
         }
 

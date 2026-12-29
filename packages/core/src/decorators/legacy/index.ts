@@ -3,8 +3,15 @@
  *
  * All available decorators can be imported as follows:
  *
- * ```js
- * import { HasOne, Attribute } from '@sequelize/core/decorators-legacy';
+ * ```ts #decorators +imports
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
+ *
+ * class User extends Model {
+ *   @Attribute(DataTypes.STRING)
+ *   @NotNull
+ *   declare username: string;
+ * }
  * ```
  *
  * @module decorators-legacy

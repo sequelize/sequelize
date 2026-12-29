@@ -48,8 +48,10 @@ export interface NegatedAssertionFunction<AssertedType> {
    * For use as a predicate callback. Prefer using `!` instead if you are not using it as a predicate.
    *
    * @example
+   * ```ts #is-not-string
    * // exclude all strings
-   * [].filter(isNotString)
+   * values.filter(isNotString);
+   * ```
    */
   <Value>(value: Value): value is Exclude<Value, AssertedType>;
 }

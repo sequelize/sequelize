@@ -257,8 +257,12 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
     return wkx.Geometry.parse(b).toGeoJSON({ shortCrs: true });
   }
 
-  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
+  escape(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
     return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
+  }
+
+  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
+    return this.escape(value);
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOMETRY>, options: BindParamOptions) {
@@ -281,8 +285,12 @@ export class GEOGRAPHY extends BaseTypes.GEOGRAPHY {
     return result;
   }
 
-  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>) {
+  escape(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>): string {
     return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
+  }
+
+  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>) {
+    return this.escape(value);
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>, options: BindParamOptions) {
