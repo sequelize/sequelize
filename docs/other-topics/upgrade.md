@@ -665,8 +665,8 @@ SELECT "*", "a.*", "count(id)" AS "count" FROM "users"
 ```
 
 This was done to improve the security of Sequelize, by reducing the attack surface of the ORM.
-The previous behavior is still available, but you need to explicitly opt-in to it by using the [`literal`](pathname:///api/v7/variables/_sequelize_core.index.sql.literal.html),
-[`col`](pathname:///api/v7/variables/_sequelize_core.index.sql.col.html) or [`fn`](pathname:///api/v7/variables/_sequelize_core.index.sql.fn.html) functions:
+The previous behavior is still available, but you need to explicitly opt-in to it by using the [`literal`](pathname:///api/v7/functions/_sequelize_core.index.sql.html#literal),
+[`col`](pathname:///api/v7/functions/_sequelize_core.index.sql.html#col) or [`fn`](pathname:///api/v7/functions/_sequelize_core.index.sql.html#fn) functions:
 
 ```ts
 User.findAll({
@@ -1479,7 +1479,7 @@ If that is the case, `changeColumn` throws instead when it is called inside a tr
 - `WhereValue`, `AnyOperator`, `AllOperator`, `AndOperator` and `OrOperator` types: They did not reflect the reality of how the `where` option is typed (see [this PR](https://github.com/sequelize/sequelize/pull/14022))
 - `setterMethods` and `getterMethods` model options: They were deprecated in v6 and are now removed. Use [VIRTUAL](../models/getters-setters-virtuals.md#virtual-attributes) attributes, or class getter & setters instead.
 - Models had an instance property called `validators`. This property has been removed because almost all attributes have at least one validator (based on their nullability and data type).
-  The information you need to replace this property is available in the [`modelDefinition`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#modelDefinition) static property.
+  The information you need to replace this property is available in the [`modelDefinition`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#modeldefinition) static property.
 - The `Utils` export has been removed. It exposed internal utilities that were not meant to be used by end users. If you used any of these utilities, please open an issue to discuss how to expose them in a future-proof way.  
   This export included classes `Fn`, `Col`, `Cast`, `Literal`, `Json`, and `Where`, which are useful for typing purposes. They now have their own exports instead of being part of `Utils`.
 - Operator Aliases have been removed.
@@ -1495,7 +1495,7 @@ stop working in a future major release.
 - `Model.unscoped()` has been renamed to `Model.withoutScope()` (due to the addition of `Model.withInitialScope()`)
 - `Model.schema()` has been renamed to `Model.withSchema()`
 - `Model.setAttributes()` is deprecated in favor of `Model.set()`, as it was just an alias
-- `Model.dropSchema()` is deprecated as it is unrelated to Model, use [`Sequelize#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#dropSchema) or [`QueryInterface#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.AbstractQueryInterface.html#dropSchema) instead.
+- `Model.dropSchema()` is deprecated as it is unrelated to Model, use [`Sequelize#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#dropschema) or [`QueryInterface#dropSchema`](pathname:///api/v7/classes/_sequelize_core.index.AbstractQueryInterface.html#dropschema) instead.
 - The `parent` and `original` properties on Error classes are deprecated in favor of the native `cause` property, which should improve error messages.
 - Accessing DataTypes on the Sequelize constructor is deprecated. Instead of doing this:
 
