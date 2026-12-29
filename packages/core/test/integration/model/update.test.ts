@@ -8,6 +8,7 @@ import {
   beforeAll2,
   createSingleTransactionalTestSequelizeInstance,
   expectsql,
+  getTestDialect,
   sequelize,
   setResetMode,
   useFakeTimers,
@@ -15,7 +16,7 @@ import {
 
 const expect = chai.expect;
 const dialect = sequelize.dialect;
-const dialectName = dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model.update', () => {
   context('test-shared models', () => {

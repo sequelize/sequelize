@@ -5,6 +5,8 @@ import chaiFriendly from 'eslint-plugin-chai-friendly';
 import jsdoc from 'eslint-plugin-jsdoc';
 import mocha from 'eslint-plugin-mocha';
 import globals from 'globals';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // These plugins (pulled in by @ephys/eslint-config) still use rule context APIs
 // that were removed in ESLint 10, so their rules are wrapped with @eslint/compat.
@@ -49,6 +51,27 @@ const ephysPreset = basePreset(import.meta.dirname).map(config => {
 
   return result;
 });
+
+const legacyThisTestsFile = 'packages/core/test/legacy-this-tests.json';
+const legacyThisTests = readTestFileList(legacyThisTestsFile);
+
+function readTestFileList(listFile) {
+  const files = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, listFile)));
+  const removedFiles = files.filter(file => !fs.existsSync(path.join(import.meta.dirname, file)));
+
+  if (removedFiles.length > 0) {
+    const message = `These files no longer exist. Remove them from ${listFile}:\n${removedFiles.join('\n')}`;
+
+    // Not an error outside CI: it would stop linting in editors and pre-commit hooks while a file is being converted.
+    if (process.env.CI) {
+      throw new Error(message);
+    }
+
+    console.warn(message);
+  }
+
+  return files;
+}
 
 export default [
   {
@@ -321,6 +344,7 @@ export default [
     rules: {
       // This code is never executed, it's typing only, so these rules make no sense:
       '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-shadow': 'off',
       '@typescript-eslint/no-floating-promises': 'off',
       'chai-friendly/no-unused-expressions': 'off',
       'no-console': 'off',
@@ -330,6 +354,43 @@ export default [
     files: ['**/tsconfig.json'],
     rules: {
       'json/*': ['error', { allowComments: true }],
+    },
+  },
+  {
+    files: ['docs/**/_category_.json'],
+    rules: {
+      // Docusaurus requires this file name
+      'unicorn/filename-case': 'off',
+    },
+  },
+  {
+    files: ['packages/**/*.test.js'],
+    // prevents disabling the rule below with an eslint-disable comment
+    linterOptions: {
+      noInlineConfig: true,
+    },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Program',
+          message: 'Write tests in TypeScript.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/**/*.test.ts'],
+    ignores: legacyThisTests,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.name=/^(it|before|beforeEach|after|afterEach)$/] > FunctionExpression MemberExpression[object.type="ThisExpression"]:not([computed=false][property.name=/^(currentTest|retries|skip|slow|test|timeout)$/]):not(CallExpression[callee.name=/^(it|before|beforeEach|after|afterEach)$/] > FunctionExpression :matches(FunctionExpression, FunctionDeclaration) MemberExpression)',
+          message: `Properties of the Mocha context have no types. Use variables or \`beforeEach2\` instead. Only the legacy files listed in ${legacyThisTestsFile} may still use them.`,
+        },
+      ],
     },
   },
   {

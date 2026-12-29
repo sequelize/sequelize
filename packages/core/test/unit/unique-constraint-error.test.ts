@@ -1,6 +1,6 @@
 import { DataTypes, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, sequelize } from '../support';
+import { beforeAll2, getTestDialect, sequelize } from '../support';
 
 const driverErrors: Partial<Record<string, object>> = {
   mariadb: {
@@ -27,11 +27,12 @@ const driverErrors: Partial<Record<string, object>> = {
   },
   sqlite3: {
     code: 'SQLITE_CONSTRAINT',
+    errcode: 2067,
     message: 'SQLITE_CONSTRAINT: UNIQUE constraint failed: users.firstName, users.lastName',
   },
 };
 
-const driverError = driverErrors[sequelize.dialect.name];
+const driverError = driverErrors[getTestDialect()];
 
 if (driverError) {
   describe('UniqueConstraintError of a composite unique index', () => {

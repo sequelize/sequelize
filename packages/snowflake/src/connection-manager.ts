@@ -12,7 +12,7 @@ import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-o
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isError } from '@sequelize/utils';
-import * as SnowflakeSdk from 'snowflake-sdk';
+import SnowflakeSdk from 'snowflake-sdk';
 import type { SnowflakeDialect } from './dialect.js';
 
 export type SnowflakeSdkModule = typeof SnowflakeSdk;

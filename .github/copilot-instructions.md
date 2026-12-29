@@ -63,7 +63,7 @@ this.User = sequelize.define('User', {
 
 - Use `Support.getTestDialectTeaser()` for dialect-specific test descriptions
 - `beforeEach`/`afterEach` with `customSequelize.sync({ force: true })` and `.close()`
-- Test files: `.test.js` for integration, `.test.ts` for unit tests
+- Test files: `.test.ts`
 - Chai assertions with custom extensions in `packages/core/test/chai-extensions.d.ts`
 
 ### Writing Integration Tests for New Features
