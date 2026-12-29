@@ -2730,28 +2730,23 @@ export abstract class Model<
   ): Promise<[entity: M, created: boolean]>;
 
   /**
-   * Inserts or updates a single entity. An update will be executed if a row which matches the supplied values on
-   * either the primary key or a unique key is found. Note that the unique index must be defined in your
+   * Inserts or updates a single entity. If a row already exists with the same value for the primary key or unique key
+   * that the dialect checks, that row is updated instead, if there is something to update.
+   *
+   * Unless you use {@link UpsertOptions.conflictFields}, the unique index should be defined in your
    * sequelize model and not just in the table. Otherwise, you may experience a unique constraint violation,
-   * because sequelize fails to identify the row that should be updated.
+   * because sequelize can fail to identify the row that should be updated.
    *
    * **Implementation details:**
    *
    * * MySQL - Implemented as a single query `INSERT values ON DUPLICATE KEY UPDATE values`
    * * MariaDB - Returning the existing auto-increment primary key with `LAST_INSERT_ID` requires
    *   `SELECT` on that column when it is omitted from the update list.
-   * * PostgreSQL - Implemented as a temporary function with exception handling: INSERT EXCEPTION WHEN
-   *   unique_constraint UPDATE
-   * * SQLite - Implemented as two queries `INSERT; UPDATE`. This means that the update is executed regardless
-   *   of whether the row already existed or not
+   * * PostgreSQL and SQLite - Implemented as a single `INSERT ... ON CONFLICT` query
    *
-   * **Note:** SQLite returns null for created, no matter if the row was created or updated. This is
-   * because SQLite always runs INSERT OR IGNORE + UPDATE, in a single query, so there is no way to know
-   * whether the row was inserted or not.
-   *
-   * @returns an array with two elements, the first being the new record and
-   *   the second being `true` if it was just created or `false` if it already existed (except on Postgres and SQLite, which
-   *   can't detect this and will always return `null` instead of a boolean).
+   * @returns an array with two elements, the first being the model instance and
+   *   the second being, by default, `true` if it was just created or `false` if it already existed (except on Postgres,
+   *   SQLite and Db2, which always return `null` instead of a boolean).
    */
   static upsert<M extends Model>(
     this: ModelStatic<M>,
