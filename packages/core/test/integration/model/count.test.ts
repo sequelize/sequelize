@@ -286,6 +286,29 @@ describe('Model.count', () => {
       expect(count).to.be.eql(0);
     });
 
+    it('should be able to group by a column that also exists in the included model', async function () {
+      const [user1, user2] = await this.User.bulkCreate([
+        { username: 'user1' },
+        { username: 'user2' },
+      ]);
+      await this.Project.bulkCreate([
+        { name: 'project1', userId: user1.id },
+        { name: 'project2', userId: user1.id },
+        { name: 'project3', userId: user2.id },
+      ]);
+
+      const counts = await this.User.count({
+        attributes: ['id'],
+        group: ['id'],
+        include: [{ model: this.Project, required: true }],
+      });
+
+      expect(counts).to.have.deep.members([
+        { id: user1.id, count: 2 },
+        { id: user2.id, count: 1 },
+      ]);
+    });
+
     it('should be able to specify column for COUNT() with includes', async function () {
       await this.User.bulkCreate([
         { username: 'ember', age: 10 },
