@@ -22,7 +22,7 @@ This feature is only available in MS SQL Server
 
 :::
 
-The `tableHint` option can be used to define a table hint. The hint must be a value from `TableHints` and should only be used when absolutely necessary. Only a single table hint is currently supported per query.
+The `tableHints` option can be used to define table hints. The hints must be values from `TableHints` and should only be used when absolutely necessary.
 
 Table hints override the default behavior of MSSQL query optimizer by specifying certain options. They only affect the table or view referenced in that clause.
 
@@ -31,7 +31,7 @@ import { TableHints } from '@sequelize/core';
 
 Project.findAll({
   // adding the table hint NOLOCK
-  tableHint: TableHints.NOLOCK,
+  tableHints: [TableHints.NOLOCK],
   // this will generate the SQL 'WITH (NOLOCK)'
 });
 ```
@@ -49,7 +49,7 @@ The `indexHints` option can be used to define index hints. The hint type must be
 Index hints [override the default behavior of the MySQL query optimizer](https://dev.mysql.com/doc/refman/8.0/en/index-hints.html).
 
 ```js
-import { IndexHints } from '@sequelize/core';
+import { IndexHints, Op } from '@sequelize/core';
 Project.findAll({
   indexHints: [{ type: IndexHints.USE, values: ['index_project_on_name'] }],
   where: {
@@ -66,7 +66,7 @@ Project.findAll({
 The above will generate a MySQL query that looks like this:
 
 ```sql
-SELECT * FROM Project USE INDEX (index_project_on_name) WHERE name LIKE 'FOO %' AND id > 623;
+SELECT * FROM `Project` USE INDEX (`index_project_on_name`) WHERE `id` > 623 AND `name` LIKE 'Foo %';
 ```
 
 `IndexHints` includes `USE`, `FORCE`, and `IGNORE`.

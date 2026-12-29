@@ -404,10 +404,10 @@ const post = await Post.findByPk(1);
 const isAssociated = await post.hasComment(comment1);
 
 // Returns true if the post is associated to all specified comments
-const isAssociated = await post.hasComments([comment1, comment2, comment3]);
+const areAssociated = await post.hasComments([comment1, comment2, comment3]);
 
 // Like other association methods, you can also use the primary key of the associated model as a way to identify it
-const isAssociated = await post.hasComments([1, 2, 3]);
+const areIdsAssociated = await post.hasComments([1, 2, 3]);
 // highlight-end
 ```
 

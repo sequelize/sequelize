@@ -6,6 +6,7 @@ import type {
   ColumnsDescription,
   RawConstraintDescription,
 } from './abstract-dialect/query-interface.types';
+import type { and, or } from './expression-builders/and-or.js';
 import type {
   BaseSqlExpression,
   DynamicSqlExpression,
@@ -668,20 +669,6 @@ export class Sequelize<
   static get version(): string;
 }
 
-// Utilities
-
-/**
- * An AND query
- *
- * @param args Each argument will be joined by AND
- */
-export function and<T extends any[]>(...args: T): { [Op.and]: T };
-
-/**
- * An OR query
- *
- * @param args Each argument will be joined by OR
- */
-export function or<T extends any[]>(...args: T): { [Op.or]: T };
+export { and, or } from './expression-builders/and-or.js';
 
 export type Expression = ColumnReference | DynamicSqlExpression | unknown;

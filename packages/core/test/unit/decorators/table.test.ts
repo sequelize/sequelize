@@ -489,10 +489,7 @@ describe('@Table.Abstract decorator', () => {
   it('rejects the tableName & name options', () => {
     expect(() => {
       // @ts-expect-error -- testing that the options are rejected
-      @Table.Abstract({
-        tableName: 'abc',
-        name: {},
-      })
+      @Table.Abstract({ tableName: 'abc', name: {} })
       class AbstractUser extends Model {}
 
       return AbstractUser;

@@ -8,11 +8,11 @@ import type {
   FindOptions,
   InstanceDestroyOptions,
   InstanceUpdateOptions,
+  Model,
   ModelStatic,
 } from '../model';
-import { Model } from '../model';
 import { Op } from '../operators';
-import { isSameInitialModel } from '../utils/model-utils.js';
+import { getModelClass, isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
 import { upperFirst } from '../utils/string.js';
 import type { AssociationOptions, SingleAssociationAccessors } from './base';
@@ -298,13 +298,13 @@ This option is only available in BelongsTo associations.`);
     const alreadyAssociated =
       !oldInstance || !associatedInstanceOrPk
         ? false
-        : associatedInstanceOrPk instanceof Model
+        : associatedInstanceOrPk instanceof getModelClass()
           ? associatedInstanceOrPk.equals(oldInstance)
           : // @ts-expect-error -- TODO: what if the target has no primary key?
             oldInstance.get(this.target.primaryKeyAttribute) === associatedInstanceOrPk;
 
     if (alreadyAssociated) {
-      if (associatedInstanceOrPk instanceof Model) {
+      if (associatedInstanceOrPk instanceof getModelClass()) {
         return associatedInstanceOrPk;
       }
 
