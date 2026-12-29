@@ -10,8 +10,13 @@ import type {
   InferAttributes,
   InferCreationAttributes,
 } from '@sequelize/core';
-import { Model } from '@sequelize/core';
-import { BelongsToMany } from '@sequelize/core/decorators-legacy';
+import { DataTypes, Model } from '@sequelize/core';
+import {
+  Attribute,
+  AutoIncrement,
+  BelongsToMany,
+  PrimaryKey,
+} from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import { beforeAll2, sequelize, setResetMode } from '../support';
 
@@ -32,16 +37,29 @@ describe('belongsToMany Mixins', () => {
       declare createAuthor: BelongsToManyCreateAssociationMixin<User>;
       declare hasAuthors: BelongsToManyHasAssociationsMixin<User, User['id']>;
       declare countAuthors: BelongsToManyCountAssociationsMixin<User>;
+
+      @BelongsToMany(() => Tag, { through: 'ArticleTag' })
+      declare tags?: Tag[];
+
+      declare setTags: BelongsToManySetAssociationsMixin<Tag, Tag['id']>;
+      declare hasTags: BelongsToManyHasAssociationsMixin<Tag, Tag['id']>;
     }
 
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
       declare id: CreationOptional<number>;
     }
 
-    sequelize.addModels([Article, User]);
+    class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
+      @Attribute(DataTypes.BIGINT)
+      @AutoIncrement
+      @PrimaryKey
+      declare id: CreationOptional<number | string | bigint>;
+    }
+
+    sequelize.addModels([Article, User, Tag]);
     await sequelize.sync({ force: true });
 
-    return { Article, User };
+    return { Article, Tag, User };
   });
 
   describe('setAssociations', () => {
@@ -235,6 +253,59 @@ describe('belongsToMany Mixins', () => {
       await article.setAuthors([user]);
 
       expect(await article.hasAuthors([user.id])).to.be.true;
+    });
+
+    for (const [type, convert] of Object.entries({ string: String, bigint: BigInt })) {
+      it(`supports passing the primary key of an INTEGER column as a ${type}`, async () => {
+        const { User, Article } = vars;
+
+        const [article, user1, user2] = await Promise.all([
+          Article.create(),
+          User.create(),
+          User.create(),
+        ]);
+
+        await article.setAuthors([user1]);
+
+        const key1: any = convert(user1.id);
+        const key2: any = convert(user2.id);
+        expect(await article.hasAuthors([key1])).to.be.true;
+        expect(await article.hasAuthors([user1, key1])).to.be.true;
+        expect(await article.hasAuthors([key2])).to.be.false;
+        expect(await article.hasAuthors([user1, key2])).to.be.false;
+      });
+    }
+
+    for (const [type, convert] of Object.entries({
+      string: String,
+      number: Number,
+      bigint: BigInt,
+    })) {
+      it(`supports passing the primary key of a BIGINT column as a ${type}`, async () => {
+        const { Article, Tag } = vars;
+
+        const [article, tag1, tag2] = await Promise.all([
+          Article.create(),
+          Tag.create(),
+          Tag.create(),
+        ]);
+
+        await article.setTags([tag1]);
+
+        expect(await article.hasTags([convert(tag1.id)])).to.be.true;
+        expect(await article.hasTags([convert(tag2.id)])).to.be.false;
+      });
+    }
+
+    it('supports instances that have a BIGINT primary key', async () => {
+      const { Article, Tag } = vars;
+
+      const [article, { id }] = await Promise.all([Article.create(), Tag.create()]);
+      const tag = await Tag.findByPk(id, { rejectOnEmpty: true });
+
+      await article.setTags([tag]);
+
+      expect(await article.hasTags([tag])).to.be.true;
     });
   });
 });

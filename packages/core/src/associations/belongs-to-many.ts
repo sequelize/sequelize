@@ -632,8 +632,7 @@ Add your own primary key to the through model, on different attributes than the 
     return targetPrimaryKeys.every(pk => {
       return associatedObjects.some(instance => {
         // instance[x] instead of instance.get() because the query output is 'raw'
-        // isDeepStrictEqual is used here because the PK can be a non-primitive value, such as a Buffer
-        return isDeepStrictEqual(instance[this.targetKey], pk);
+        return isSameKey(instance[this.targetKey], pk);
       });
     });
   }
@@ -913,6 +912,25 @@ Add your own primary key to the through model, on different attributes than the 
 Object.defineProperty(BelongsToManyAssociation, 'name', {
   value: 'BelongsToMany',
 });
+
+/**
+ * Integers can be represented by a number, a string, or a bigint, depending on the dialect and on what the user provided.
+ *
+ * @param a
+ * @param b
+ */
+function isSameKey(a: unknown, b: unknown): boolean {
+  if (isStringifiableKey(a) && isStringifiableKey(b)) {
+    return String(a) === String(b);
+  }
+
+  // isDeepStrictEqual is used here because the key can be a non-primitive value, such as a Buffer
+  return isDeepStrictEqual(a, b);
+}
+
+function isStringifiableKey(value: unknown): value is string | number | bigint {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint';
+}
 
 function normalizeThroughOptions<M extends Model>(
   source: ModelStatic<any>,
