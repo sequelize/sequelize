@@ -93,7 +93,6 @@
     "chai": "6.3.0",
     "concurrently": "10.1.0",
     "cross-env": "10.1.0",
-    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-chai-expect": "4.1.1",
     "eslint-plugin-chai-friendly": "1.2.1",
@@ -130,9 +129,6 @@
   "dependenciesMeta": {
     "better-sqlite3": {
       "built": false
-    },
-    "esbuild": {
-      "built": true
     },
     "ibm_db": {
       "built": true
