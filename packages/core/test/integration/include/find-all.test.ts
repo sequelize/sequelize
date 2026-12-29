@@ -2067,13 +2067,22 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         ],
       });
 
-      expect(items[0].owners.map((owner: any) => [owner.name, owner.Ownership.note])).to.deep.equal(
+      expect(
+        items.map((item: any) => [
+          item.title,
+          item.owners.map((owner: any) => [owner.name, owner.Ownership.note]),
+        ]),
+      ).to.deep.equal([
         [
-          ['alice', 'green'],
-          ['alice', 'blue'],
-          ['bob', 'pink'],
+          'ball',
+          [
+            ['alice', 'green'],
+            ['alice', 'blue'],
+            ['bob', 'pink'],
+          ],
         ],
-      );
+        ['kite', [['alice', 'red']]],
+      ]);
     });
 
     it('should be able to generate a correct request with inner and outer join', async function () {

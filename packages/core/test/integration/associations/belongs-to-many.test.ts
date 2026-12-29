@@ -1369,7 +1369,10 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       const goods = await this.order.getGoods({ include: ['tags'], joinTableAttributes: ['note'] });
 
       expect(goods.map((good: any) => good.orderGood.note).sort()).to.deep.equal(['blue', 'green']);
-      expect(goods.map((good: any) => good.tags.length)).to.deep.equal([2, 2]);
+      expect(goods.map((good: any) => good.tags.map((tag: any) => tag.name).sort())).to.deep.equal([
+        ['round', 'toy'],
+        ['round', 'toy'],
+      ]);
     });
   });
 
