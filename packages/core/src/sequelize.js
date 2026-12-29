@@ -19,6 +19,7 @@ import * as DataTypes from './data-types';
 import { ConstraintChecking, Deferrable } from './deferrable';
 import { IndexHints, ParameterStyle, QueryTypes, TableHints } from './enums.js';
 import * as SequelizeErrors from './errors';
+import { and, or } from './expression-builders/and-or.js';
 import { AssociationPath } from './expression-builders/association-path';
 import { Attribute } from './expression-builders/attribute';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
@@ -62,6 +63,8 @@ import { injectReplacements, mapBindParameters } from './utils/sql';
 import { withSqliteForeignKeysOff } from './utils/sql.js';
 import { useInflection } from './utils/string';
 import { Validator } from './utils/validator-extras';
+
+export { and, or } from './expression-builders/and-or.js';
 
 const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
 
@@ -927,39 +930,4 @@ Sequelize.AbstractDialect = AbstractDialect;
 
 for (const error of Object.keys(SequelizeErrors)) {
   Sequelize[error] = SequelizeErrors[error];
-}
-
-/**
- * An AND query
- *
- * @see Model.findAll
- *
- * @param {...string|object} args Each argument will be joined by AND
- * @since v2.0.0-dev3
- * @memberof Sequelize
- *
- * @returns {Sequelize.and}
- */
-export function and(...args) {
-  return { [Op.and]: args };
-}
-
-/**
- * An OR query
- *
- * @see
- * {@link Model.findAll}
- *
- * @param {...string|object} args Each argument will be joined by OR
- * @since v2.0.0-dev3
- * @memberof Sequelize
- *
- * @returns {Sequelize.or}
- */
-export function or(...args) {
-  if (args.length === 1) {
-    return { [Op.or]: args[0] };
-  }
-
-  return { [Op.or]: args };
 }
