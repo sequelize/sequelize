@@ -126,6 +126,8 @@ This `tsconfig.json` file works for an application that runs in Node.js:
 }
 ```
 
+Our examples are ECMAScript modules, so you also need to set `"type": "module"` in your `package.json` file. See [CommonJS or ESM?](#commonjs-or-esm) if you use CommonJS.
+
 If you also enable [`verbatimModuleSyntax`](https://www.typescriptlang.org/tsconfig#verbatimModuleSyntax), which `tsc --init` does by default,
 add the `type` keyword when you import a type, such as `import { type InferAttributes } from '@sequelize/core'`.
 
