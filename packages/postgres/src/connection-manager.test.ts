@@ -10,7 +10,7 @@ const HSTORE_OID = 90_001;
 const HSTORE_ARRAY_OID = 90_002;
 
 async function buildConnectionManager() {
-  const sequelize = new Sequelize({ dialect: PostgresDialect });
+  const sequelize = new Sequelize({ dialect: PostgresDialect, pgModule: pg });
 
   (sequelize as { query: unknown }).query = async () => [
     { rows: [{ typname: 'hstore', typtype: 'b', oid: HSTORE_OID, typarray: HSTORE_ARRAY_OID }] },
@@ -260,6 +260,17 @@ describe('PostgresConnectionManager#connect with pg-native', () => {
       statement_timeout: false,
     });
     await connect({ ssl: { sslmode: 'require', ca: undefined } });
+  });
+
+  it('rejects if pg-native is not installed', async () => {
+    const fakeDescriptor = Object.getOwnPropertyDescriptor(pg, 'native')!;
+    Object.defineProperty(pg, 'native', { configurable: true, value: null });
+
+    try {
+      expect(await getConnectError({})).to.include('"pg-native" module is not installed');
+    } finally {
+      Object.defineProperty(pg, 'native', fakeDescriptor);
+    }
   });
 
   it('does not reject these options without pg-native', async () => {

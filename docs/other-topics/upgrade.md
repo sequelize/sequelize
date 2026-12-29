@@ -1435,6 +1435,18 @@ The `sql` tag automatically escapes values, so you don't need to worry about SQL
 - For Snowflake, it is now called `snowflakeSdkModule` and expects a module compatible with the `snowflake-sdk` package.
 - For SQLite, it is now called `sqlite3Module` and expects a module compatible with the `sqlite3` package.
 
+### Database drivers are loaded when Sequelize connects
+
+_Pull Requests [#MSSQL], [#ORACLE], [#DRIVERS]_
+
+The dialect packages now load their database driver when Sequelize opens its first connection, instead of when you import the package or create the Sequelize instance.
+If you do not connect, for instance because you only generate SQL, the driver is never loaded.
+
+As a result, a driver that is missing or cannot be loaded now causes an error when Sequelize connects, such as in the first query or in `sequelize.authenticate()`.
+This includes the error about `pg-native` not being installed when you use the `native` option of PostgreSQL.
+
+If you use the `tediousModule` option of SQL Server, that module is now used for queries too, not only for connections.
+
 ### `queryInterface.bulkDelete` takes its condition from the `where` option
 
 _Pull Requests [#15934], [#18711]_
