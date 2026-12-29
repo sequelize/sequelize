@@ -6,8 +6,8 @@ import {
   createSequelizeInstance,
   getSqliteDatabasePath,
   unlinkIfExists,
-} from '../../../support';
-import * as Support from '../../support';
+} from '../../../support.js';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 const dbFile = getSqliteDatabasePath('dao.sqlite');

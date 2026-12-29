@@ -95,7 +95,7 @@ export { Sequelize as default } from './sequelize.js';
 export type { NormalizedOptions, Options, PoolOptions } from './sequelize.types.js';
 export { isModelStatic, isSameInitialModel } from './utils/model-utils.js';
 export { useInflection } from './utils/string.js';
-export type { Validator } from './utils/validator-extras.js';
+export { Validator } from './utils/validator-extras.js';
 
 // All functions are available on sql.x, but these are exported for backwards compatibility
 export { Cast, cast } from './expression-builders/cast.js';

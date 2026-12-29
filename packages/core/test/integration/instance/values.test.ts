@@ -1,7 +1,7 @@
 import type { Model } from '@sequelize/core';
 import { Col, DataTypes, Fn } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const dialect = Support.getTestDialect();
 

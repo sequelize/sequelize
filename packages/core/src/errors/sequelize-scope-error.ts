@@ -1,4 +1,4 @@
-import { BaseError } from './base-error';
+import { BaseError } from './base-error.js';
 
 /**
  * Scope Error. Thrown when Sequelize cannot query the specified scope.

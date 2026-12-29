@@ -1,7 +1,7 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

@@ -1,4 +1,4 @@
-import { User } from '../_setup';
+import { User } from '../_setup.js';
 
 export async function implicitAnd() {
   // #region implicit-and

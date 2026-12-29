@@ -1,7 +1,7 @@
 import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import type { Class } from 'type-fest';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 

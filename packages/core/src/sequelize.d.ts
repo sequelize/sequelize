@@ -1,11 +1,10 @@
 import type { Options as RetryAsPromisedOptions } from 'retry-as-promised';
-import type { DataTypes, Op, Options, QueryTypes } from '.';
 import type { DataType } from './abstract-dialect/data-types.js';
 import type { AbstractDialect, ConnectionOptions } from './abstract-dialect/dialect.js';
 import type {
   ColumnsDescription,
   RawConstraintDescription,
-} from './abstract-dialect/query-interface.types';
+} from './abstract-dialect/query-interface.types.js';
 import type { and, or } from './expression-builders/and-or.js';
 import type {
   BaseSqlExpression,
@@ -17,6 +16,7 @@ import type { Fn, fn } from './expression-builders/fn.js';
 import type { json } from './expression-builders/json.js';
 import type { literal } from './expression-builders/literal.js';
 import type { where } from './expression-builders/where.js';
+import type { DataTypes, Op, Options, QueryTypes } from './index.js';
 import type {
   AttributeOptions,
   Attributes,
@@ -30,7 +30,7 @@ import type {
   ModelStatic,
   Poolable,
   Transactionable,
-} from './model';
+} from './model.js';
 import { SequelizeTypeScript } from './sequelize-typescript.js';
 
 export type RetryOptions = RetryAsPromisedOptions;

@@ -9,10 +9,10 @@ import {
 } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import forEach from 'lodash/forEach';
+import forEach from 'lodash/forEach.js';
 import promiseProps from 'p-props';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const current = Support.sequelize;
 const dialect = current.dialect;

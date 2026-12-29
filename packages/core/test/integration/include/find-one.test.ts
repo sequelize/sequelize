@@ -1,8 +1,8 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import upperFirst from 'lodash/upperFirst';
-import * as Support from '../support';
+import upperFirst from 'lodash/upperFirst.js';
+import * as Support from '../support.js';
 
 describe(Support.getTestDialectTeaser('Include'), () => {
   describe('findOne', () => {

@@ -144,7 +144,7 @@ class User extends Model {
 }
 ```
 
-Head to [its TypeDoc page](pathname:///api/v7/modules/_sequelize_validator_js.html) for the list of available validators.
+Head to [its TypeDoc page](pathname:///api/v7/modules/_sequelize_validator.js.html) for the list of available validators.
 
 :::note Future development
 
@@ -257,20 +257,20 @@ class User extends Model {
 ```
 
 [`Model`]: pathname:///api/v7/classes/_sequelize_core.index.Model.html
-[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.Table.html
-[`@Attribute`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.Attribute.html
-[`@NotNull`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.NotNull.html
-[`@Default`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.Default.html
-[`@PrimaryKey`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.PrimaryKey.html
-[`@AutoIncrement`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.AutoIncrement.html
+[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators-legacy.Table.html
+[`@Attribute`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.Attribute.html
+[`@NotNull`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.NotNull.html
+[`@Default`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.Default.html
+[`@PrimaryKey`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.PrimaryKey.html
+[`@AutoIncrement`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.AutoIncrement.html
 [`importModels`]: pathname:///api/v7/functions/_sequelize_core.index.importModels.html
 [`import`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
 [`require`]: https://nodejs.org/api/modules.html#requireid
 [`CreationOptional`]: pathname:///api/v7/types/_sequelize_core.index.CreationOptional.html
-[`fn`]: pathname:///api/v7/variables/_sequelize_core.index.sql.fn.html
-[`literal`]: pathname:///api/v7/variables/_sequelize_core.index.sql.literal.html
+[`fn`]: pathname:///api/v7/functions/_sequelize_core.index.sql.html#fn
+[`literal`]: pathname:///api/v7/functions/_sequelize_core.index.sql.html#literal
 [`Sequelize`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html
 [`ValidationError`]: pathname:///api/v7/classes/_sequelize_core.index.ValidationError.html
-[`QueryInterface#addConstraint`]: pathname:///api/v7/classes/_sequelize_core.index.AbstractQueryInterface.html#addConstraint
-[`Model#validate`]: pathname:///api/v7/classes/index.Model.html#validate
-[`@ValidateAttribute`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.ValidateAttribute.html
+[`QueryInterface#addConstraint`]: pathname:///api/v7/classes/_sequelize_core.index.AbstractQueryInterface.html#addconstraint
+[`Model#validate`]: pathname:///api/v7/classes/_sequelize_core.index.Model.html#validate
+[`@ValidateAttribute`]: pathname:///api/v7/variables/_sequelize_core.decorators-legacy.ValidateAttribute.html

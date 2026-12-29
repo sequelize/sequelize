@@ -6,7 +6,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, HasMany, HasOne, NotNull } from '@sequelize/core/decorators-legacy';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 export class Profile extends Model<InferAttributes<Profile>, InferCreationAttributes<Profile>> {
   declare id: CreationOptional<number>;
@@ -53,4 +53,4 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
 
 sequelize.addModels([Profile, Project, Role, Task, User, UserRole]);
 
-export { sequelize } from '../../support';
+export { sequelize } from '../../support.js';

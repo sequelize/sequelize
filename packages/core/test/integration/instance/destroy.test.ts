@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
+import utc from 'dayjs/plugin/utc.js';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 dayjs.extend(utc);
 

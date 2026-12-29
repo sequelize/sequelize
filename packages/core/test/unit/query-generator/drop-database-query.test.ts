@@ -3,7 +3,7 @@ import {
   createSequelizeInstance,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const dialectName = sequelize.dialect.name;
 

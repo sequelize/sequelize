@@ -1,7 +1,7 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import upperFirst from 'lodash/upperFirst';
-import * as Support from '../support';
+import upperFirst from 'lodash/upperFirst.js';
+import * as Support from '../support.js';
 
 describe(Support.getTestDialectTeaser('associations'), () => {
   describe('scope', () => {

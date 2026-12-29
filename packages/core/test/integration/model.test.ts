@@ -2,10 +2,10 @@ import type { Model } from '@sequelize/core';
 import { AggregateError, DataTypes, Op, sql, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import afterLodash from 'lodash/after';
-import once from 'lodash/once';
+import afterLodash from 'lodash/after.js';
+import once from 'lodash/once.js';
 import sinon from 'sinon';
-import * as Support from './support';
+import * as Support from './support.js';
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;
