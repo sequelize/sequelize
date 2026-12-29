@@ -11,6 +11,7 @@ import semver from 'semver';
 import {
   beforeAll2,
   beforeEach2,
+  getTestDialect,
   inlineErrorCause,
   isOracleJSONConstraintsSupported,
   sequelize,
@@ -18,7 +19,7 @@ import {
 } from './support';
 
 const dialect = sequelize.dialect;
-const dialectName = dialect.name;
+const dialectName = getTestDialect();
 
 /**
  * Whether the current dialect supports comparing JSON to JSON directly.

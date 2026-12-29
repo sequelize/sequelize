@@ -1,0 +1,17 @@
+[
+  "packages/core/test/unit/dialects/db2/query-generator.test.js",
+  "packages/core/test/unit/dialects/mariadb/errors.test.js",
+  "packages/core/test/unit/dialects/mariadb/query-generator.test.js",
+  "packages/core/test/unit/dialects/mssql/query-generator.test.js",
+  "packages/core/test/unit/dialects/mssql/query.test.js",
+  "packages/core/test/unit/dialects/mysql/errors.test.js",
+  "packages/core/test/unit/dialects/mysql/query-generator.test.js",
+  "packages/core/test/unit/dialects/oracle/query-generator.test.js",
+  "packages/core/test/unit/dialects/postgres/query-generator.test.js",
+  "packages/core/test/unit/dialects/snowflake/errors.test.js",
+  "packages/core/test/unit/dialects/snowflake/query-generator.test.js",
+  "packages/core/test/unit/dialects/sqlite/query-generator.test.js",
+  "packages/core/test/unit/hooks.test.js",
+  "packages/core/test/unit/instance-validator.test.js",
+  "packages/core/test/unit/query.test.js"
+]

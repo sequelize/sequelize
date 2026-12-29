@@ -19,63 +19,62 @@ import { AssociationSecret } from './helpers';
  *
  * As an example, consider the case where users have many pictures, one of which is their profile picture. All pictures have a `userId`, but in addition the user model also has a `profilePictureId`, to be able to easily load the user's profile picture.
  *
- * ```js
- * User.hasMany(Picture)
- * User.belongsTo(Picture, { as: 'ProfilePicture', foreignKeyConstraints: false })
+ * ```ts #alias
+ * User.hasMany(Picture);
+ * User.belongsTo(Picture, { as: 'ProfilePicture', foreignKeyConstraints: false });
  *
- * user.getPictures() // gets you all pictures
- * user.getProfilePicture() // gets you only the profile picture
+ * await user.getPictures(); // gets you all pictures
+ * await user.getProfilePicture(); // gets you only the profile picture
  *
- * User.findAll({
- *   where: ...,
+ * await User.findAll({
  *   include: [
  *     { model: Picture }, // load all pictures
  *     { model: Picture, as: 'ProfilePicture' }, // load the profile picture.
  *     // Notice that the spelling must be the exact same as the one in the association
- *   ]
- * })
+ *   ],
+ * });
  * ```
  * To get full control over the foreign key column added by sequelize, you can use the `foreignKey` option. It can either be a string, that specifies the name, or and object type definition,
  * equivalent to those passed to `sequelize.define`.
  *
- * ```js
- * User.hasMany(Picture, { foreignKey: 'uid' })
+ * ```ts #foreign-key
+ * User.hasMany(Picture, { foreignKey: 'uid' });
  * ```
  *
  * The foreign key column in Picture will now be called `uid` instead of the default `userId`.
  *
- * ```js
+ * ```ts #foreign-key-options
  * User.hasMany(Picture, {
  *   foreignKey: {
  *     name: 'uid',
- *     allowNull: false
- *   }
- * })
+ *     allowNull: false,
+ *   },
+ * });
  * ```
  *
  * This specifies that the `uid` column cannot be null. In most cases this will already be covered by the foreign key constraints, which sequelize creates automatically, but can be useful in case where the foreign keys are disabled, e.g. due to circular references (see `constraints: false` below).
  *
  * When fetching associated models, you can limit your query to only load some models. These queries are written in the same way as queries to `find`/`findAll`. To only get pictures in JPG, you can do:
  *
- * ```js
- * user.getPictures({
+ * ```ts #get-pictures
+ * await user.getPictures({
  *   where: {
- *     format: 'jpg'
- *   }
- * })
+ *     format: 'jpg',
+ *   },
+ * });
  * ```
  *
  * There are several ways to update and add new associations. Continuing with our example of users and pictures:
- * ```js
- * user.addPicture(p) // Add a single picture
- * user.setPictures([p1, p2]) // Associate user with ONLY these two picture, all other associations will be deleted
- * user.addPictures([p1, p2]) // Associate user with these two pictures, but don't touch any current associations
+ * ```ts #add-pictures
+ * await user.addPicture(picture1); // Add a single picture
+ * await user.setPictures([picture1, picture2]); // Associate user with ONLY these two picture, all other associations will be deleted
+ * await user.addPictures([picture1, picture2]); // Associate user with these two pictures, but don't touch any current associations
  * ```
  *
  * You don't have to pass in a complete object to the association functions, if your associated model has a single primary key:
  *
- * ```js
- * user.addPicture(req.query.pid) // Here pid is just an integer, representing the primary key of the picture
+ * ```ts #add-by-primary-key
+ * await user.addPicture(pictureId); // Here pictureId is just an integer, representing the primary key of the picture
  * ```
  *
  * In the example above we have specified that a user belongs to his profile picture. Conceptually, this might not make sense, but since we want to add the foreign key to the user model this is the way to do it.

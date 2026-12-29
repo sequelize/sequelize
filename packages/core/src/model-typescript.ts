@@ -285,27 +285,33 @@ export class ModelTypeScript {
    * Each attribute of the hash represents a column.
    *
    * @example
-   * ```javascript
-   * Project.init({
-   *   columnA: {
-   *     type: DataTypes.BOOLEAN,
-   *     validate: {
-   *       is: ['[a-z]','i'],        // will only allow letters
-   *       max: 23,                  // only allow values <= 23
-   *       isIn: {
-   *         args: [['en', 'zh']],
-   *         msg: "Must be English or Chinese"
-   *       }
-   *     },
-   *     field: 'column_a'
-   *     // Other attributes here
-   *   },
-   *   columnB: DataTypes.STRING,
-   *   columnC: 'MY VERY OWN COLUMN TYPE'
-   * }, {sequelize})
-   * ```
+   * ```ts #init +imports
+   * import { DataTypes } from '@sequelize/core';
    *
-   * sequelize.models.modelName // The model will now be available in models under the class name
+   * Project.init(
+   *   {
+   *     columnA: {
+   *       type: DataTypes.STRING,
+   *       validate: {
+   *         is: /^[a-z]+$/i, // will only allow letters
+   *         len: [2, 23], // only allow values between 2 and 23 characters
+   *         isIn: {
+   *           args: [['en', 'zh']],
+   *           msg: 'Must be English or Chinese',
+   *         },
+   *       },
+   *       columnName: 'column_a',
+   *       // Other attribute options here
+   *     },
+   *     columnB: DataTypes.STRING,
+   *     columnC: 'MY VERY OWN COLUMN TYPE',
+   *   },
+   *   { sequelize },
+   * );
+   *
+   * // The model is now also available under the class name
+   * sequelize.models.get('Project');
+   * ```
    *
    * @see https://sequelize.org/docs/v7/models/defining-models/
    * @see https://sequelize.org/docs/v7/models/validations-and-constraints/

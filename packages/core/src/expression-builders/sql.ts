@@ -20,8 +20,8 @@ import { where } from './where.js';
  * @param rawSql
  * @param values
  * @example
- * ```ts
- * sql`SELECT * FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)} = ${value}`
+ * ```ts #sql
+ * sql`SELECT * FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)} = ${value}`;
  * ```
  */
 export function sql(rawSql: TemplateStringsArray, ...values: unknown[]): Literal {

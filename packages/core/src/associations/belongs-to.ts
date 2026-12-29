@@ -492,9 +492,9 @@ export interface BelongsToGetAssociationMixinOptions<T extends Model> extends Fi
  * The getAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare getRole: BelongsToGetAssociationMixin<Role>;
+ *   declare getRole: BelongsToGetAssociationMixin<Role>;
  * }
  *
  * User.belongsTo(Role);
@@ -527,9 +527,9 @@ export interface BelongsToSetAssociationMixinOptions<T extends Model> extends Sa
  * The setAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare setRole: BelongsToSetAssociationMixin<Role, Role['id']>;
+ *   declare setRole: BelongsToSetAssociationMixin<Role, Role['id']>;
  * }
  *
  * User.belongsTo(Role);
@@ -556,7 +556,7 @@ export interface BelongsToCreateAssociationMixinOptions<T extends Model>
  * The createAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare createRole: BelongsToCreateAssociationMixin<Role>;
  * }

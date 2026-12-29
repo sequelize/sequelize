@@ -167,6 +167,22 @@ describe('QueryInterface#createTable', () => {
     });
   }
 
+  if (dialect.supports.dataTypes.ARRAY) {
+    it('supports default values on ARRAY(ENUM) columns', async () => {
+      const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], []] as any);
+      const type = DataTypes.ARRAY(DataTypes.ENUM(['foo', 'bar']));
+
+      await sequelize.queryInterface.createTable('table', {
+        first: { type, allowNull: false, defaultValue: ['foo'] },
+        second: { type, field: 'custom', defaultValue: [] },
+      });
+
+      expectsql(stub.lastCall.args[0], {
+        postgres: `CREATE TABLE IF NOT EXISTS "table" ("first" "public"."enum_table_first"[] NOT NULL DEFAULT ARRAY['foo']::"public"."enum_table_first"[], "custom" "public"."enum_table_custom"[] DEFAULT ARRAY[]::"public"."enum_table_custom"[]);`,
+      });
+    });
+  }
+
   it('rejects the removed "schema" option', async () => {
     await expect(
       sequelize.queryInterface.createTable(

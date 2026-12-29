@@ -3,7 +3,6 @@ import { expect } from 'chai';
 import { sequelize } from '../support';
 
 const queryInterface = sequelize.queryInterface;
-const dialect = sequelize.dialect.name;
 const newDbName = 'myDB';
 
 describe('QueryInterface#{create,drop,list}Database', () => {
@@ -41,13 +40,13 @@ describe('QueryInterface#{create,drop,list}Database', () => {
   } else {
     it('should throw, indicating that the method is not supported', async () => {
       await expect(queryInterface.createDatabase(newDbName)).to.be.rejectedWith(
-        `Databases are not supported in ${dialect}.`,
+        `Databases are not supported in ${sequelize.dialect.name}.`,
       );
       await expect(queryInterface.dropDatabase(newDbName)).to.be.rejectedWith(
-        `Databases are not supported in ${dialect}.`,
+        `Databases are not supported in ${sequelize.dialect.name}.`,
       );
       await expect(queryInterface.listDatabases()).to.be.rejectedWith(
-        `Databases are not supported in ${dialect}.`,
+        `Databases are not supported in ${sequelize.dialect.name}.`,
       );
     });
   }

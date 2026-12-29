@@ -333,7 +333,7 @@ If you really need to access the connection manager, access it through \`sequeli
   }
 
   readonly #models = new Set<ModelStatic>();
-  readonly models = new ModelSetView<Dialect>(this, this.#models);
+  readonly models: ModelSetView<Dialect> = new ModelSetView<Dialect>(this, this.#models);
   #isClosed: boolean = false;
   readonly pool: ReplicationPool<Connection<Dialect>, ConnectionOptions<Dialect>>;
 
@@ -349,28 +349,40 @@ If you really need to access the connection manager, access it through \`sequeli
    *
    * @param options The option bag.
    * @example
+   * ```ts #constructor-credentials +imports
+   * import { Sequelize } from '@sequelize/core';
    * import { PostgresDialect } from '@sequelize/postgres';
    *
    * // with database, username, and password in the options object
    * const sequelize = new Sequelize({ database, user, password, dialect: PostgresDialect });
+   * ```
    *
    * @example
-   * // with url
+   * ```ts #constructor-url +imports
+   * import { Sequelize } from '@sequelize/core';
    * import { MySqlDialect } from '@sequelize/mysql';
    *
+   * // with url
    * const sequelize = new Sequelize({
    *   dialect: MySqlDialect,
    *   url: 'mysql://localhost:3306/database',
-   * })
+   * });
+   * ```
    *
    * @example
-   * // option examples
-   * import { MsSqlDialect } from '@sequelize/mssql';
+   * ```ts #constructor-options +imports
+   * import { IsolationLevel, Sequelize } from '@sequelize/core';
+   * import { PostgresDialect } from '@sequelize/postgres';
    *
-   * const sequelize = new Sequelize('database', 'username', 'password', {
+   * // option examples
+   * const sequelize = new Sequelize({
    *   // the dialect of the database
    *   // It is a Dialect class exported from the dialect package
-   *   dialect: MsSqlDialect,
+   *   dialect: PostgresDialect,
+   *
+   *   database: 'database',
+   *   user: 'username',
+   *   password: 'password',
    *
    *   // custom host;
    *   host: 'my.server.tld',
@@ -379,17 +391,10 @@ If you really need to access the connection manager, access it through \`sequeli
    *   // host: '/sockets/psql_sockets'.
    *
    *   // custom port;
-   *   port: 12345,
+   *   port: 5432,
    *
-   *   // disable logging or provide a custom logging function; default: console.log
+   *   // disable logging or provide a custom logging function; default: false
    *   logging: false,
-   *
-   *   // This option is specific to MySQL and MariaDB
-   *   socketPath: '/Applications/MAMP/tmp/mysql/mysql.sock',
-   *
-   *   // the storage engine for sqlite
-   *   // - default ':memory:'
-   *   storage: 'path/to/database.sqlite',
    *
    *   // disable inserting undefined values as NULL
    *   // - default: false
@@ -409,25 +414,25 @@ If you really need to access the connection manager, access it through \`sequeli
    *   define: {
    *     underscored: false,
    *     freezeTableName: false,
-   *     charset: 'utf8',
-   *     collate: 'utf8_general_ci'
-   *     timestamps: true
+   *     timestamps: true,
    *   },
    *
-   *   // similar for sync: you can define this to always force sync for models
+   *   // similar for sync: you can define this to always force sync for models.
+   *   // This drops the existing tables, including their data, every time you call sequelize.sync()
    *   sync: { force: true },
    *
    *   // pool configuration used to pool database connections
    *   pool: {
    *     max: 5,
-   *     idle: 30000,
-   *     acquire: 60000,
+   *     idle: 30_000,
+   *     acquire: 60_000,
    *   },
    *
    *   // isolation level of each transaction
    *   // defaults to dialect default
-   *   isolationLevel: IsolationLevel.REPEATABLE_READ
-   * })
+   *   isolationLevel: IsolationLevel.REPEATABLE_READ,
+   * });
+   * ```
    */
   constructor(options: Options<Dialect>) {
     if (arguments.length > 2) {
@@ -627,7 +632,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       }),
       retry: {
         max: 5,
-        match: ['SQLITE_BUSY: database is locked'],
+        match: ['SQLITE_BUSY: database is locked', 'database is locked'],
         ...persistedSequelizeOptions.retry,
       },
       replication: normalizeReplicationConfig(
@@ -889,11 +894,11 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * Start a managed transaction: Sequelize will create a transaction, pass it to your callback, and commit
    * it once the promise returned by your callback resolved, or execute a rollback if the promise rejects.
    *
-   * ```ts
+   * ```ts #transaction
    * try {
-   *   await sequelize.transaction(() => {
-   *     const user = await User.findOne(...);
-   *     await user.update(...);
+   *   await sequelize.transaction(async () => {
+   *     const user = await User.findOne({ where: { username: 'john' }, rejectOnEmpty: true });
+   *     await user.update({ username: 'jane' });
    *   });
    *
    *   // By now, the transaction has been committed
@@ -905,16 +910,20 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * By default, Sequelize uses AsyncLocalStorage to automatically pass the transaction to all queries executed inside the callback (unless you already pass one or set the `transaction` option to null).
    * This can be disabled by setting the Sequelize "disableClsTransactions" option to true. You will then need to pass transactions to your queries manually.
    *
-   * ```ts
+   * ```ts #disable-cls-transactions
    * const sequelize = new Sequelize({
-   *   // ...
+   *   dialect: PostgresDialect,
    *   disableClsTransactions: true,
-   * })
+   * });
    *
-   * await sequelize.transaction(transaction => {
+   * await sequelize.transaction(async transaction => {
    *   // transactions are not automatically passed around anymore, you need to do it yourself:
-   *   const user = await User.findOne(..., { transaction });
-   *   await user.update(..., { transaction });
+   *   const user = await User.findOne({
+   *     where: { username: 'john' },
+   *     rejectOnEmpty: true,
+   *     transaction,
+   *   });
+   *   await user.update({ username: 'jane' }, { transaction });
    * });
    * ```
    *
@@ -1024,15 +1033,22 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * even if the Sequelize "disableClsTransactions" option is false.
    *
    * @example
-   * ```ts
+   * ```ts #start-unmanaged-transaction
+   * const transaction = await sequelize.startUnmanagedTransaction();
+   *
    * try {
-   *   const transaction = await sequelize.startUnmanagedTransaction();
-   *   const user = await User.findOne(..., { transaction });
-   *   await user.update(..., { transaction });
-   *   await transaction.commit();
-   * } catch(err) {
+   *   const user = await User.findOne({
+   *     where: { username: 'john' },
+   *     rejectOnEmpty: true,
+   *     transaction,
+   *   });
+   *   await user.update({ username: 'jane' }, { transaction });
+   * } catch (error) {
    *   await transaction.rollback();
+   *   throw error;
    * }
+   *
+   * await transaction.commit();
    * ```
    *
    * @param options
