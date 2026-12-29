@@ -1,5 +1,5 @@
-import type { CommonErrorProperties } from './base-error';
-import { BaseError } from './base-error';
+import type { CommonErrorProperties } from './base-error.js';
+import { BaseError } from './base-error.js';
 
 export interface DatabaseErrorParent extends Error, Pick<CommonErrorProperties, 'sql'> {
   /** The parameters for the sql that triggered the error */

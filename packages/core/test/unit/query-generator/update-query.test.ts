@@ -6,7 +6,7 @@ import {
   createSequelizeInstance,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryGenerator#updateQuery', () => {
   const queryGenerator = sequelize.queryGenerator;

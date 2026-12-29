@@ -321,6 +321,19 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
   attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
     const attribute = normalizeAttributeToSqlColumn(column);
 
+    if (
+      attribute.type instanceof DataTypes.ABSTRACT &&
+      !attribute.type.usageContext &&
+      options?.tableOrModel &&
+      attribute.field
+    ) {
+      attribute.type = attribute.type.withUsageContext({
+        tableName: this.extractTableDetails(options.tableOrModel),
+        columnName: attribute.field,
+        sequelize: this.sequelize,
+      });
+    }
+
     let type: NormalizedDataType | undefined;
     const arraySubtype =
       attribute.type instanceof DataTypes.ARRAY ? attribute.type.options.type : null;

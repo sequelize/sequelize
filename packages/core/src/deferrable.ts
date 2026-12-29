@@ -9,18 +9,24 @@ import { classToInvokable } from './utils/class-to-invokable.js';
  * The foreign keys can be configured like this. It will create a foreign key
  * that will check the constraints immediately when the data was inserted.
  *
- * ```js
- * class MyModel extends Model {}
- * MyModel.init({
- *   foreign_id: {
- *     type: DataTypes.INTEGER,
- *     references: {
- *       model: OtherModel,
- *       key: 'id',
- *       deferrable: Sequelize.Deferrable.INITIALLY_IMMEDIATE
- *     }
- *   }
- * }, { sequelize });
+ * ```ts #deferrable +imports
+ * import { DataTypes, Deferrable, Model } from '@sequelize/core';
+ *
+ * class Task extends Model {}
+ *
+ * Task.init(
+ *   {
+ *     userId: {
+ *       type: DataTypes.INTEGER,
+ *       references: {
+ *         model: User,
+ *         key: 'id',
+ *         deferrable: Deferrable.INITIALLY_IMMEDIATE,
+ *       },
+ *     },
+ *   },
+ *   { sequelize },
+ * );
  * ```
  */
 export enum Deferrable {
@@ -37,10 +43,15 @@ export enum Deferrable {
  * It will trigger a query once the transaction has been started and set the constraints
  * to be checked at the very end of the transaction.
  *
- * ```js
- * sequelize.transaction({
- *   constraintChecking: Sequelize.ConstraintChecking.DEFERRED
- * });
+ * ```ts #constraint-checking +imports
+ * import { ConstraintChecking } from '@sequelize/core';
+ *
+ * await sequelize.transaction(
+ *   { constraintChecking: ConstraintChecking.DEFERRED },
+ *   async transaction => {
+ *     // your queries
+ *   },
+ * );
  * ```
  */
 export class ConstraintChecking {

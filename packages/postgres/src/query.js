@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DatabaseError,
@@ -10,6 +8,7 @@ import {
   UniqueConstraintError,
   UnknownConstraintError,
 } from '@sequelize/core';
+import { makeBufferFromTypedArray } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/buffer.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,6 +19,13 @@ function zipFields(columnList, valueList) {
   const values = valueList.split(', ');
 
   return Object.fromEntries(columnList.split(', ').map((column, i) => [column, values[i]]));
+}
+
+// pg-native sends every parameter as text, which corrupts binary values: https://github.com/brianc/node-libpq/issues/113
+function toNativeParameter(value) {
+  return ArrayBuffer.isView(value)
+    ? `\\x${makeBufferFromTypedArray(value).toString('hex')}`
+    : value;
 }
 
 export class PostgresQuery extends AbstractQuery {
@@ -34,7 +40,11 @@ export class PostgresQuery extends AbstractQuery {
 
     const query = new Promise((resolve, reject) => {
       if (parameters && parameters.length > 0) {
-        connection.query(sql, parameters, (error, result) => {
+        const driverParameters = this.sequelize.dialect.options.native
+          ? parameters.map(toNativeParameter)
+          : parameters;
+
+        connection.query(sql, driverParameters, (error, result) => {
           error ? reject(error) : resolve(result);
         });
       } else {

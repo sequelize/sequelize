@@ -12,7 +12,7 @@ import { timeZoneToOffsetString } from '@sequelize/core/_non-semver-use-at-your-
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { isError } from '@sequelize/utils';
 import { isNodeError } from '@sequelize/utils/node';
-import * as MySql2 from 'mysql2';
+import type MySql2 from 'mysql2';
 import assert from 'node:assert';
 import { promisify } from 'node:util';
 import type { MySqlDialect } from './dialect.js';
@@ -86,14 +86,15 @@ export class MySqlConnectionManager extends AbstractConnectionManager<
   MySqlDialect,
   MySqlConnection
 > {
-  readonly #lib: MySql2Module;
+  #lib: MySql2Module | undefined;
 
-  constructor(dialect: MySqlDialect) {
-    super(dialect);
-    this.#lib = this.dialect.options.mysql2Module ?? MySql2;
+  async #loadLib(): Promise<MySql2Module> {
+    this.#lib ??= this.dialect.options.mysql2Module ?? (await import('mysql2')).default;
+
+    return this.#lib;
   }
 
-  #typecast(field: MySql2.TypeCastField, next: () => void): unknown {
+  #typecast(field: MySql2.TypeCastField, next: () => unknown): unknown {
     const dataParser = this.dialect.getParserForDatabaseDataType(field.type);
     if (dataParser) {
       const value = dataParser(field);
@@ -103,7 +104,11 @@ export class MySqlConnectionManager extends AbstractConnectionManager<
       }
     }
 
-    return next();
+    const value = next();
+
+    return field.type === 'LONGLONG' && value !== null
+      ? String(BigInt(value as number | string))
+      : value;
   }
 
   /**
@@ -127,8 +132,10 @@ export class MySqlConnectionManager extends AbstractConnectionManager<
       typeCast: (field, next) => this.#typecast(field, next),
     };
 
+    const lib = await this.#loadLib();
+
     try {
-      const connection: MySqlConnection = await createConnection(this.#lib, connectionConfig);
+      const connection: MySqlConnection = await createConnection(lib, connectionConfig);
 
       debug('connection acquired');
 

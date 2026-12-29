@@ -10,15 +10,15 @@ import type {
   Model,
   ModelStatic,
   NormalizedAttributeOptions,
-} from '../model';
-import type { QueryRawOptions, QueryRawOptionsWithModel } from '../sequelize';
+} from '../model.js';
+import type { QueryRawOptions, QueryRawOptionsWithModel } from '../sequelize.js';
 import type { AllowLowercase } from '../utils/types.js';
 import type { DataType } from './data-types.js';
 import type { AbstractDialect } from './dialect.js';
 import type { AddLimitOffsetOptions } from './query-generator.internal-types.js';
 import type { AddColumnQueryOptions } from './query-generator.js';
 import type { RemoveIndexQueryOptions, TableOrModel } from './query-generator.types.js';
-import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript';
+import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript.js';
 import type { ColumnsDescription } from './query-interface.types.js';
 import type { WhereOptions } from './where-sql-builder-types.js';
 

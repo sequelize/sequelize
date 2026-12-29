@@ -162,7 +162,7 @@ export interface FormatWhereOptions extends Partial<BindParamOptions>, Parameter
    * The alias of the main table corresponding to {@link FormatWhereOptions.model}.
    * Used as the prefix for attributes that do not reference an association, e.g.
    *
-   * ```ts
+   * ```ts #main-alias
    * const where = { name: 'foo' };
    * ```
    *
@@ -907,9 +907,9 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param options
    *
    * @example
-   * ```ts
-   * const values = [1, 2, 3];
+   * ```ts #escape-list
    * queryGenerator.escapeList([1, 2, 3]); // '(1, 2, 3)'
+   * ```
    */
   escapeList(values: unknown[], options?: EscapeOptions): string {
     return `(${values.map(value => this.escape(value, options)).join(', ')})`;
@@ -1024,7 +1024,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param query The SQL query to wrap inside the COUNT(*) subquery.
    *
    * @example
-   * ```ts
+   * ```ts #generate-count-all-query
    * const subQuery = `SELECT * FROM "Users" WHERE "active" = true`;
    * const countQuery = queryGenerator.generateCountAllQuery(subQuery);
    * // SELECT COUNT(*) AS count FROM (SELECT * FROM "Users" WHERE "active" = true) AS Z

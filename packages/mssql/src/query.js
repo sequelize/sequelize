@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   AggregateError,
@@ -10,7 +8,7 @@ import {
   UnknownConstraintError,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import { Request, TYPES } from 'tedious';
+import { loadTedious } from './_internal/load-tedious.js';
 import { ASYNC_QUEUE } from './_internal/symbols.js';
 
 const debug = logger.debugContext('sql:mssql');
@@ -81,6 +79,7 @@ export class MsSqlQuery extends AbstractQuery {
     this.sql = sql;
 
     const complete = this._logQuery(sql, debug, parameters);
+    const { Request, TYPES } = await loadTedious(this.sequelize.dialect);
 
     const query = new Promise((resolve, reject) => {
       const rows = [];

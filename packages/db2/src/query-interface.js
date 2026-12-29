@@ -1,10 +1,8 @@
-'use strict';
-
 import { BaseError, Op, QueryTypes } from '@sequelize/core';
 import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import { Db2QueryInterfaceTypeScript } from './query-interface-typescript.internal';
+import { Db2QueryInterfaceTypeScript } from './query-interface-typescript.internal.js';
 
 /**
  * The interface that Sequelize uses to talk with Db2 database

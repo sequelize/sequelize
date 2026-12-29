@@ -1,42 +1,41 @@
-'use strict';
-
 import { inspect, pojo } from '@sequelize/utils';
-import compact from 'lodash/compact';
-import defaults from 'lodash/defaults';
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import get from 'lodash/get';
-import isEmpty from 'lodash/isEmpty';
-import isObject from 'lodash/isObject';
-import isPlainObject from 'lodash/isPlainObject';
-import pick from 'lodash/pick';
-import reduce from 'lodash/reduce';
-import uniq from 'lodash/uniq';
+import compact from 'lodash/compact.js';
+import defaults from 'lodash/defaults.js';
+import each from 'lodash/each.js';
+import forOwn from 'lodash/forOwn.js';
+import get from 'lodash/get.js';
+import isEmpty from 'lodash/isEmpty.js';
+import isObject from 'lodash/isObject.js';
+import isPlainObject from 'lodash/isPlainObject.js';
+import pick from 'lodash/pick.js';
+import reduce from 'lodash/reduce.js';
+import uniq from 'lodash/uniq.js';
 import crypto from 'node:crypto';
 import NodeUtil from 'node:util';
-import { Association } from '../associations/base';
-import { BelongsToAssociation } from '../associations/belongs-to';
-import { BelongsToManyAssociation } from '../associations/belongs-to-many';
-import { HasManyAssociation } from '../associations/has-many';
-import * as DataTypes from '../data-types';
+import { Association } from '../associations/base.js';
+import { BelongsToManyAssociation } from '../associations/belongs-to-many.js';
+import { BelongsToAssociation } from '../associations/belongs-to.js';
+import { HasManyAssociation } from '../associations/has-many.js';
+import * as DataTypes from '../data-types.js';
 import { ParameterStyle } from '../enums.js';
-import * as sequelizeError from '../errors';
+import * as sequelizeError from '../errors/index.js';
+import { and } from '../expression-builders/and-or.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
-import { _validateIncludedElements, conformIndex } from '../model-internals';
-import { Op } from '../operators';
-import { and } from '../sequelize';
-import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format';
-import { joinSQLFragments } from '../utils/join-sql-fragments';
-import { isModelStatic } from '../utils/model-utils';
+import { _validateIncludedElements, conformIndex } from '../model-internals.js';
+import { Op } from '../operators.js';
+import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format.js';
+import { joinSQLFragments } from '../utils/join-sql-fragments.js';
+import { isModelStatic } from '../utils/model-utils.js';
+import { isWhereEmpty } from '../utils/query-builder-utils.js';
 import { createBindParamGenerator } from '../utils/sql.js';
-import { nameIndex, spliceStr } from '../utils/string';
-import { attributeTypeToSql } from './data-types-utils';
+import { nameIndex, spliceStr } from '../utils/string.js';
+import { attributeTypeToSql } from './data-types-utils.js';
 import { MinifiedAliases } from './minified-aliases.js';
 import { AbstractQueryGeneratorInternal } from './query-generator-internal.js';
-import { AbstractQueryGeneratorTypeScript } from './query-generator-typescript';
-import { joinWithLogicalOperator } from './where-sql-builder';
+import { AbstractQueryGeneratorTypeScript } from './query-generator-typescript.js';
+import { joinWithLogicalOperator } from './where-sql-builder.js';
 
 const { propertyIsEnumerable } = Object.prototype;
 
@@ -248,7 +247,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     let onDuplicateKeyUpdate = '';
 
-    if (!isEmpty(options.conflictWhere) && !this.dialect.supports.inserts.onConflictWhere) {
+    const hasConflictWhere = options.conflictWhere && !isWhereEmpty(options.conflictWhere);
+    if (hasConflictWhere && !this.dialect.supports.inserts.onConflictWhere) {
       throw new Error('missing dialect support for conflictWhere option');
     }
 
@@ -266,7 +266,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         const fragments = ['ON CONFLICT', '(', conflictKeys.join(','), ')'];
 
-        if (!isEmpty(options.conflictWhere)) {
+        if (hasConflictWhere) {
           fragments.push(this.whereQuery(options.conflictWhere, options));
         }
 

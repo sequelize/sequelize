@@ -3,12 +3,16 @@ import {
   DatabaseError,
   DataTypes,
   ForeignKeyConstraintError,
+  literal,
+  QueryTypes,
   Sequelize,
   UniqueConstraintError,
   UnknownConstraintError,
 } from '@sequelize/core';
 import { OracleDialect, OracleQuery } from '@sequelize/oracle';
 import { expect } from 'chai';
+import oracledb from 'oracledb';
+import sinon from 'sinon';
 
 describe('OracleQuery#formatError', () => {
   const sequelize = new Sequelize({ dialect: OracleDialect });
@@ -149,5 +153,100 @@ describe('OracleQuery#run', () => {
       sql: 'ALTER TABLE "users" DROP CONSTRAINT "unknown"',
       cause: driverError,
     });
+  });
+});
+
+describe('OracleQuery#formatResults', () => {
+  it('sets the parsed values returned by an upsert on the instance', () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Article = sequelize.define(
+      'Article',
+      {
+        metadata: { type: DataTypes.JSON, columnName: 'meta_data' },
+        published: DataTypes.BOOLEAN,
+      },
+      { timestamps: false },
+    );
+    const instance = Article.build({});
+    const query = new OracleQuery({}, sequelize, {
+      model: Article,
+      instance,
+      type: QueryTypes.UPSERT,
+      outBindAttributes: { id: {}, meta_data: {}, published: {} },
+      plain: false,
+      raw: false,
+    });
+
+    query.sql = 'BEGIN … END;';
+
+    const result = query.formatResults({ outBinds: [5, Buffer.from('{"tags":["a"]}'), '1', 0] });
+
+    expect(result).to.deep.eq([instance, true]);
+    expect(instance.get()).to.deep.eq({ id: 5, metadata: { tags: ['a'] }, published: true });
+  });
+
+  it('sets the values returned by an upsert if all of them are null', () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Log = sequelize.define(
+      'Log',
+      { message: DataTypes.STRING },
+      { timestamps: false, noPrimaryKey: true },
+    );
+    const instance = Log.build({ message: literal('NULL') });
+    const query = new OracleQuery({}, sequelize, {
+      model: Log,
+      instance,
+      type: QueryTypes.UPSERT,
+      outBindAttributes: { message: {} },
+      plain: false,
+      raw: false,
+    });
+
+    query.sql = 'BEGIN … END;';
+
+    expect(query.formatResults({ outBinds: [null, 0] })).to.deep.eq([instance, true]);
+    expect(instance.get()).to.deep.eq({ message: null });
+  });
+});
+
+describe('OracleQuery#run', () => {
+  it('sends the names of showIndex to the driver as positional bind parameters', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const execute = sinon.stub().resolves({ rows: [] });
+
+    await sequelize.queryInterface.showIndex(
+      { tableName: 'myTable', schema: 'mySchema' },
+      { connection: { execute, uuid: 'fake' } as any },
+    );
+
+    const [sql, parameters] = execute.getCall(0).args;
+    expect(sql).to.include('WHERE i.table_name = :1 AND u.table_owner = :2 ');
+    expect(parameters).to.deep.equal(['myTable', 'mySchema']);
+  });
+
+  it('sends the bind definitions of the driver with bulk inserts', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect, databaseVersion: '18.0.0' });
+    const User = sequelize.define(
+      'User',
+      { name: DataTypes.STRING, counter: DataTypes.BIGINT },
+      { timestamps: false },
+    );
+    const executeMany = sinon.stub().resolves({ outBinds: [[['1']], [['2']]] });
+
+    await User.bulkCreate(
+      [
+        { name: 'a', counter: 1 },
+        { name: 'b', counter: 2 },
+      ],
+      { connection: { executeMany, uuid: 'fake' } as any },
+    );
+
+    const { bindDefs, outFormat } = executeMany.getCall(0).args[2];
+    expect(outFormat).to.equal(oracledb.OUT_FORMAT_OBJECT);
+    expect(bindDefs).to.deep.equal([
+      { dir: oracledb.BIND_IN, type: oracledb.DB_TYPE_VARCHAR, maxSize: 255 },
+      { dir: oracledb.BIND_IN, type: oracledb.STRING, maxSize: 10_000_000 },
+      { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_NUMBER },
+    ]);
   });
 });
