@@ -14,7 +14,7 @@ import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/
 import { isError } from '@sequelize/utils';
 import type { ConnectionOptions as TlsConnectionOptions } from 'node:tls';
 import type { ClientConfig } from 'pg';
-import * as Pg from 'pg';
+import Pg from 'pg';
 import type { TypeParser as PgTypeParser } from 'pg-types';
 import { parse as parseArray } from 'postgres-array';
 import semver from 'semver';

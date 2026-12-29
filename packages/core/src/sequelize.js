@@ -4,7 +4,7 @@ import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults';
 import isPlainObject from 'lodash/isPlainObject';
 import map from 'lodash/map';
-import retry from 'retry-as-promised';
+import { retryAsPromised as retry } from 'retry-as-promised';
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
 import { AbstractQueryGenerator } from './abstract-dialect/query-generator.js';
@@ -34,6 +34,7 @@ import { Literal, literal } from './expression-builders/literal.js';
 import { sql } from './expression-builders/sql';
 import { Value } from './expression-builders/value';
 import { Where, where } from './expression-builders/where.js';
+import { GeoJsonType } from './geo-json.js';
 import { importModels } from './import-models.js';
 import { Model } from './model';
 import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
@@ -828,7 +829,7 @@ Sequelize.IndexHints = IndexHints;
  */
 Sequelize.Transaction = Transaction;
 
-Sequelize.GeoJsonType = require('./geo-json').GeoJsonType;
+Sequelize.GeoJsonType = GeoJsonType;
 
 /**
  * A reference to Sequelize constructor from sequelize. Useful for accessing DataTypes, Errors etc.
