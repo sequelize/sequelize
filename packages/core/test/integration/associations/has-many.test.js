@@ -998,6 +998,10 @@ describe('HasMany', () => {
         await expect(this.user.countTasks({})).to.eventually.equal(2);
       });
 
+      it('supports minifyAliases', async function () {
+        expect(await this.user.countTasks({ minifyAliases: true })).to.equal(2);
+      });
+
       it('should count filtered associations', async function () {
         await expect(
           this.user.countTasks({

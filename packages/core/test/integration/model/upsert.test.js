@@ -1,10 +1,16 @@
 'use strict';
 
 const { expect } = require('chai');
-const { beforeEach2, sequelize, useFakeTimers } = require('../support');
-const { DataTypes, Sequelize, sql } = require('@sequelize/core');
+const {
+  beforeEach2,
+  createSingleTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+  useFakeTimers,
+} = require('../support');
+const { DatabaseError, DataTypes, Op, Sequelize, sql } = require('@sequelize/core');
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   before(function () {
@@ -81,6 +87,122 @@ describe('Model', () => {
         expect(user.username).to.equal('doe');
         expect(user.updatedAt).to.be.afterTime(user.createdAt);
       });
+
+      if (dialectName === 'mariadb') {
+        it('returns the auto-increment primary key on insert and duplicate key update', async function () {
+          const values = { foo: 'baz', bar: 19 };
+          const [inserted] = await this.User.upsert(values);
+          const [unchanged] = await this.User.upsert(values);
+          const [updated] = await this.User.upsert({ ...values, username: 'doe' });
+
+          expect(inserted.id).to.be.greaterThan(0);
+          expect(unchanged.id).to.equal(inserted.id);
+          expect(updated.id).to.equal(inserted.id);
+        });
+
+        it('returns the mapped auto-increment key on an unchanged duplicate', async function () {
+          const user = await this.ModelWithFieldPK.create({ foo: 'first' });
+          const [duplicate] = await this.ModelWithFieldPK.upsert({ foo: 'first' });
+
+          expect(duplicate.userId).to.equal(user.userId);
+        });
+
+        it('does not populate part of a composite primary key from the insert ID', async function () {
+          const Item = this.sequelize.define('Item', {
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+            name: { type: DataTypes.STRING, unique: true },
+          });
+
+          await Item.sync({ force: true });
+          const options = { fields: ['name'] };
+          const [inserted] = await Item.upsert({ tenantId: 1, name: 'first' }, options);
+          expect(inserted.tenantId).to.equal(1);
+          expect(inserted.id).to.be.null;
+
+          const first = await Item.findOne({ where: { name: 'first' } });
+          await Item.create({ id: first.id, tenantId: 2, name: 'second' });
+          const [matched] = await Item.upsert({ tenantId: 2, name: 'first' }, options);
+
+          expect(matched.id).to.be.null;
+          await expect(matched.destroy()).to.be.rejectedWith(
+            'missing the value of its primary key "id"',
+          );
+          expect(await Item.count()).to.equal(2);
+        });
+
+        it('preserves a non-primary auto-increment value on an unchanged duplicate', async function () {
+          const Item = this.sequelize.define('Item', {
+            name: { type: DataTypes.STRING, primaryKey: true },
+            sequence: { type: DataTypes.INTEGER, autoIncrement: true, unique: true },
+          });
+
+          await Item.sync({ force: true });
+          const values = { name: 'first', sequence: 42 };
+          await Item.create(values);
+          const [duplicate] = await Item.upsert(values);
+
+          expect(duplicate.sequence).to.equal(42);
+        });
+
+        it('preserves an explicit key when the driver returns a string zero insert ID', async () => {
+          const db = createSingleTestSequelizeInstance();
+          db.hooks.addListener('beforeConnect', config => {
+            config.supportBigNumbers = true;
+            config.bigNumberStrings = true;
+          });
+
+          const Item = db.define('Item', {}, { timestamps: false });
+          await Item.sync({ force: true });
+          await Item.create({ id: 42 });
+          const [duplicate] = await Item.upsert({ id: 42 });
+
+          expect(duplicate.id).to.equal(42);
+        });
+
+        it('returns generated and explicit primary keys with a custom setter', async function () {
+          const assignments = [];
+          const Item = this.sequelize.define('Item', {
+            id: {
+              type: DataTypes.INTEGER,
+              primaryKey: true,
+              autoIncrement: true,
+              set(value) {
+                assignments.push(value);
+                this.setDataValue('id', value);
+              },
+            },
+            name: { type: DataTypes.STRING, unique: true },
+          });
+
+          await Item.sync({ force: true });
+          const [inserted] = await Item.upsert({ name: 'first' });
+          const [matched] = await Item.upsert({ name: 'first' });
+
+          expect(assignments).to.be.empty;
+          expect(inserted.id).to.be.greaterThan(0);
+          expect(matched.id).to.equal(inserted.id);
+
+          await Item.create({ id: 42 });
+          const [duplicate] = await Item.upsert({ id: 42 });
+          const [excluded] = await Item.upsert({ id: 42 }, { fields: [] });
+
+          expect(duplicate.id).to.equal(42);
+          expect(excluded.id).to.equal(42);
+        });
+
+        it('preserves an explicit primary key on changed and unchanged duplicates', async function () {
+          await this.User.create({ id: 42, username: 'john' });
+          const values = { id: 42, username: 'doe' };
+          const [updated] = await this.User.upsert(values);
+          const [unchanged] = await this.User.upsert(values);
+          const [excluded] = await this.User.upsert(values, { fields: ['username'] });
+
+          expect(updated.id).to.equal(42);
+          expect(unchanged.id).to.equal(42);
+          expect(excluded.id).to.equal(42);
+        });
+      }
 
       it('works with upsert on a composite key', async function () {
         const [, created0] = await this.User.upsert({ foo: 'baz', bar: 19, username: 'john' });
@@ -332,6 +454,38 @@ describe('Model', () => {
         this.clock.restore();
       });
 
+      it('does not overwrite createdAt on update when it is supplied as an explicit value', async function () {
+        const originalCreatedAt = new Date('2010-01-01T12:00:00.000Z');
+        await this.User.upsert({ id: 42, username: 'john', createdAt: originalCreatedAt });
+        await this.User.upsert({
+          id: 42,
+          username: 'doe',
+          createdAt: new Date('2020-01-01T12:00:00.000Z'),
+        });
+
+        const user = await this.User.findByPk(42);
+        expect(user.username).to.equal('doe');
+        expect(user.createdAt).to.deep.equal(originalCreatedAt);
+      });
+
+      it('overwrites createdAt on update when it is explicitly listed in fields', async function () {
+        await this.User.upsert({
+          id: 42,
+          username: 'john',
+          createdAt: new Date('2010-01-01T12:00:00.000Z'),
+        });
+
+        const newCreatedAt = new Date('2020-01-01T12:00:00.000Z');
+        await this.User.upsert(
+          { id: 42, username: 'doe', createdAt: newCreatedAt },
+          { fields: ['username', 'createdAt'] },
+        );
+
+        const user = await this.User.findByPk(42);
+        expect(user.username).to.equal('doe');
+        expect(user.createdAt).to.deep.equal(newCreatedAt);
+      });
+
       it('falls back to a noop if no update values are found in the upsert data', async function () {
         const User = this.sequelize.define(
           'user',
@@ -433,6 +587,92 @@ describe('Model', () => {
         expect(user.city).to.equal('New City');
       });
 
+      it('only updates the row matching the unique key when no primary key is provided', async function () {
+        const User = this.sequelize.define('User', {
+          name: {
+            type: DataTypes.STRING,
+            unique: true,
+          },
+          city: DataTypes.STRING,
+        });
+        await User.sync({ force: true });
+
+        await User.upsert({ name: 'january', city: 'Amsterdam' });
+        await User.upsert({ name: 'july', city: 'Brussels' });
+        await User.upsert({ name: 'january', city: 'Copenhagen' });
+
+        const users = await User.findAll({ order: [['name', 'ASC']] });
+        expect(users.map(user => [user.name, user.city])).to.deep.equal([
+          ['january', 'Copenhagen'],
+          ['july', 'Brussels'],
+        ]);
+      });
+
+      it('matches rows by a unique key whose column name differs from its attribute name', async function () {
+        const Holiday = this.sequelize.define('Holiday', {
+          date: {
+            type: DataTypes.DATEONLY,
+            field: 'holiday_date',
+            unique: true,
+          },
+          title: DataTypes.STRING,
+        });
+        await Holiday.sync({ force: true });
+
+        await Holiday.upsert({ date: '2020-01-01', title: 'New Year' });
+        await Holiday.upsert({ date: '2020-12-25', title: 'Christmas' });
+        await Holiday.upsert({ date: '2020-01-01', title: "New Year's Day" });
+
+        const holidays = await Holiday.findAll({ order: [['date', 'ASC']] });
+        expect(holidays.map(holiday => [holiday.date, holiday.title])).to.deep.equal([
+          ['2020-01-01', "New Year's Day"],
+          ['2020-12-25', 'Christmas'],
+        ]);
+      });
+
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
+        it('supports BIGINT attributes', async function () {
+          const Counter = this.sequelize.define('Counter', {
+            name: {
+              type: DataTypes.STRING,
+              unique: true,
+            },
+            total: DataTypes.BIGINT,
+            previousTotal: { type: DataTypes.BIGINT, columnName: 'previous_total' },
+          });
+          await Counter.sync({ force: true });
+
+          await Counter.upsert({ name: 'visits', total: 5_000_000_000 });
+          await Counter.upsert({
+            name: 'visits',
+            total: 6_000_000_000,
+            previousTotal: 5_000_000_000,
+          });
+
+          const counters = await Counter.findAll();
+          expect(counters).to.have.length(1);
+          expect(String(counters[0].total)).to.equal('6000000000');
+          expect(String(counters[0].previousTotal)).to.equal('5000000000');
+        });
+      }
+
+      it('works with returning: false', async function () {
+        const User = this.sequelize.define('User', {
+          name: {
+            type: DataTypes.STRING,
+            unique: true,
+          },
+          city: DataTypes.STRING,
+        });
+        await User.sync({ force: true });
+
+        await User.upsert({ name: 'january', city: 'Amsterdam' }, { returning: false });
+        await User.upsert({ name: 'january', city: 'Brussels' }, { returning: false });
+
+        const users = await User.findAll();
+        expect(users.map(user => [user.name, user.city])).to.deep.equal([['january', 'Brussels']]);
+      });
+
       it('works when indexes are created via indexes array', async function () {
         const User = this.sequelize.define(
           'User',
@@ -527,6 +767,33 @@ describe('Model', () => {
         expect(user.city).to.equal('New City');
       });
 
+      it('works when the composite index lists its fields as objects', async () => {
+        const User = sequelize.define(
+          'User',
+          {
+            name: DataTypes.STRING,
+            address: DataTypes.STRING,
+            city: DataTypes.STRING,
+          },
+          {
+            indexes: [
+              {
+                unique: true,
+                fields: [{ name: 'name' }, { name: 'address', order: 'DESC' }],
+              },
+            ],
+          },
+        );
+
+        await User.sync({ force: true });
+        await User.upsert({ name: 'user1', address: 'address', city: 'City' });
+        await User.upsert({ name: 'user1', address: 'address', city: 'New City' });
+
+        const users = await User.findAll();
+        expect(users.length).to.equal(1);
+        expect(users[0].city).to.equal('New City');
+      });
+
       if (dialectName === 'mssql') {
         it('Should throw foreignKey violation for MERGE statement as ForeignKeyConstraintError', async function () {
           const User = this.sequelize.define('User', {
@@ -603,7 +870,7 @@ describe('Model', () => {
         });
       }
 
-      if (sequelize.dialect.supports.returnValues) {
+      if (sequelize.dialect.supports.returnValues || sequelize.dialect.supports.returnIntoValues) {
         describe('returns values', () => {
           it('works with upsert on id', async function () {
             const [user0, created0] = await this.User.upsert(
@@ -708,6 +975,102 @@ describe('Model', () => {
             }
           });
 
+          it('returns the generated primary key when upserting on a unique key', async function () {
+            const User = this.sequelize.define('User', {
+              name: {
+                type: DataTypes.STRING,
+                unique: true,
+              },
+              city: DataTypes.STRING,
+            });
+            await User.sync({ force: true });
+
+            await User.upsert({ name: 'january', city: 'Amsterdam' }, { returning: true });
+            const [inserted] = await User.upsert(
+              { name: 'july', city: 'Brussels' },
+              { returning: true },
+            );
+            expect(inserted).to.be.instanceOf(User);
+            expect(inserted.id).to.equal(2);
+            expect(inserted.city).to.equal('Brussels');
+
+            const [updated] = await User.upsert(
+              { name: 'july', city: 'Copenhagen' },
+              { returning: true },
+            );
+            expect(updated).to.be.instanceOf(User);
+            expect(updated.id).to.equal(2);
+            expect(updated.city).to.equal('Copenhagen');
+          });
+
+          if (dialectName !== 'mssql') {
+            it('returns the generated primary key when no key identifies the row', async function () {
+              const User = this.sequelize.define('User', {
+                name: DataTypes.STRING,
+              });
+              await User.sync({ force: true });
+
+              await User.upsert({ name: 'january' }, { returning: true });
+              const [user] = await User.upsert({ name: 'july' }, { returning: true });
+
+              expect(user).to.be.instanceOf(User);
+              expect(user.id).to.equal(2);
+              expect(user.name).to.equal('july');
+            });
+          }
+
+          it('supports a list of columns in the "returning" option', async function () {
+            const User = this.sequelize.define('User', {
+              name: { type: DataTypes.STRING, unique: true },
+              city: DataTypes.STRING,
+            });
+            await User.sync({ force: true });
+
+            for (const city of ['Amsterdam', 'Brussels']) {
+              const [user] = await User.upsert({ name: 'january', city }, { returning: ['id'] });
+
+              expect(user.id).to.equal(1);
+            }
+
+            const users = await User.findAll();
+            expect(users.map(user => user.city)).to.deep.equal(['Brussels']);
+          });
+
+          it('returns the same values as a finder', async function () {
+            const { dataTypes } = sequelize.dialect.supports;
+            const Article = this.sequelize.define('Article', {
+              slug: { type: DataTypes.STRING, unique: true },
+              body: DataTypes.TEXT,
+              attachment: DataTypes.BLOB,
+              published: DataTypes.BOOLEAN,
+              publicationDate: DataTypes.DATEONLY,
+              ...(dataTypes.BIGINT && {
+                views: { type: DataTypes.BIGINT, columnName: 'view_count' },
+              }),
+              ...(dataTypes.DECIMAL && { rating: DataTypes.DECIMAL(10, 2) }),
+            });
+            await Article.sync({ force: true });
+
+            for (const [body, views] of [
+              ['first', '9007199254740993'],
+              ['second', '2'],
+            ]) {
+              const [article] = await Article.upsert({
+                slug: 'a',
+                body,
+                attachment: Buffer.from('attachment'),
+                published: true,
+                publicationDate: '2020-01-01',
+                ...(dataTypes.BIGINT && { views }),
+                ...(dataTypes.DECIMAL && { rating: '0.5' }),
+              });
+              const found = await Article.findOne({ rejectOnEmpty: true });
+
+              expect(found.body).to.equal(body);
+              expect(article.get()).to.deep.include(found.get());
+            }
+          });
+
           it('should return default value set by the database (upsert)', async function () {
             const User = this.sequelize.define('User', {
               name: { type: DataTypes.STRING, primaryKey: true },
@@ -771,6 +1134,25 @@ describe('Model', () => {
             expect(newRow).to.not.eq(null);
             expect(newRow.permissions).to.eq('member');
           });
+
+          for (const returning of [true, false]) {
+            it(`rejects conflictFields that match several rows (returning: ${returning})`, async () => {
+              const { Memberships } = vars;
+              await Memberships.bulkCreate([
+                { user_id: 1, group_id: 1, permissions: 'member' },
+                { user_id: 1, group_id: 2, permissions: 'member' },
+              ]);
+
+              await expect(
+                Memberships.upsert(
+                  { user_id: 1, permissions: 'admin' },
+                  { conflictFields: ['user_id'], returning },
+                ),
+              ).to.be.rejectedWith(DatabaseError);
+
+              expect(await Memberships.count({ where: { permissions: 'member' } })).to.equal(2);
+            });
+          }
 
           it('should use conflictFields as upsertKeys', async () => {
             const { Memberships } = vars;
@@ -932,6 +1314,15 @@ describe('Model', () => {
             expect(newRow.name).to.eq('John');
           });
 
+          it('should insert without conflictWhere', async () => {
+            const { User } = vars;
+
+            await User.upsert({ name: 'John', isUnique: false });
+            await User.upsert({ name: 'John', isUnique: false });
+
+            expect(await User.count()).to.eq(2);
+          });
+
           it('should update with another unique user', async () => {
             const { User } = vars;
 
@@ -972,6 +1363,18 @@ describe('Model', () => {
             const rowCount = await User.count();
 
             expect(rowCount).to.eq(1);
+          });
+
+          it('supports a conflictWhere that only contains operators', async () => {
+            const { User } = vars;
+            const options = { conflictWhere: { [Op.and]: [{ isUnique: true }] } };
+
+            await User.upsert({ name: 'John', isUnique: true, bio: 'before' }, options);
+            await User.upsert({ name: 'John', isUnique: true, bio: 'after' }, options);
+            await User.upsert({ name: 'John', isUnique: false, bio: 'not unique' }, options);
+
+            const users = await User.findAll({ order: ['id'] });
+            expect(users.map(user => user.bio)).to.deep.eq(['after', 'not unique']);
           });
 
           it('allows both unique and non-unique users with the same name', async () => {

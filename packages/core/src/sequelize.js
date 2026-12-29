@@ -36,7 +36,7 @@ import { Value } from './expression-builders/value';
 import { Where, where } from './expression-builders/where.js';
 import { importModels } from './import-models.js';
 import { Model } from './model';
-import { setTransactionFromCls } from './model-internals.js';
+import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
 import { ManualOnDelete } from './model-repository.types.js';
 import { Op } from './operators';
 import { SequelizeTypeScript } from './sequelize-typescript';
@@ -391,9 +391,12 @@ Use Sequelize#query if you wish to use replacements.`);
 
         return await query.run(sql, bindParameters);
       } finally {
-        await this.hooks.runAsync('afterQuery', options, query);
-        if (!options.transaction && !options.connection) {
-          this.pool.release(connection);
+        try {
+          await this.hooks.runAsync('afterQuery', options, query);
+        } finally {
+          if (!options.transaction && !options.connection) {
+            this.pool.release(connection);
+          }
         }
       }
     }, retryOptions);
@@ -461,7 +464,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @param {string} [options.schema='public'] The schema that the tables should be created in. This can be overridden for each table in sequelize.define
    * @param {string} [options.searchPath=DEFAULT] An optional parameter to specify the schema search_path (Postgres only)
    * @param {boolean} [options.hooks=true] If hooks is true then beforeSync, afterSync, beforeBulkSync, afterBulkSync hooks will be called
-   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model. Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not) requires this option, or a migration.
    * @param {boolean} [options.alter.drop=true] Prevents any drop statements while altering a table when set to `false`
    *
    * @returns {Promise}
@@ -496,16 +499,16 @@ Use Sequelize#query if you wish to use replacements.`);
     } else {
       const models = this.models.getModelsTopoSortedByForeignKey();
       if (models == null) {
-        return this._syncModelsWithCyclicReferences(options);
-      }
+        await this._syncModelsWithCyclicReferences(options);
+      } else {
+        // reverse to start with the one model that does not depend on anything
+        models.reverse();
 
-      // reverse to start with the one model that does not depend on anything
-      models.reverse();
-
-      // Topologically sort by foreign key constraints to give us an appropriate
-      // creation order
-      for (const model of models) {
-        await model.sync(options);
+        // Topologically sort by foreign key constraints to give us an appropriate
+        // creation order
+        for (const model of models) {
+          await model.sync(options);
+        }
       }
     }
 
@@ -523,7 +526,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @private
    */
   async _syncModelsWithCyclicReferences(options) {
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.add) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
@@ -534,14 +537,29 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    // create all tables, but don't create foreign key constraints
+    // filled by Model.sync
+    const createdTables = new Map();
+    const syncOptions = { ...options, createdTables, withoutForeignKeyConstraints: true };
+    const existingModels = [];
+
+    // create the missing tables first, because altering an existing table can add a reference to them
     for (const model of this.models) {
-      await model.sync({ ...options, withoutForeignKeyConstraints: true });
+      const table = options.schema ? { ...model.table, schema: options.schema } : model.table;
+
+      if (!options.force && (await this.queryInterface.tableExists(table, options))) {
+        existingModels.push(model);
+      } else {
+        await model.sync(syncOptions);
+      }
     }
 
-    // add foreign key constraints
-    for (const model of this.models) {
-      await model.sync({ ...options, force: false, alter: true });
+    for (const model of existingModels) {
+      await model.sync(syncOptions);
+    }
+
+    // add the foreign key constraints of the new tables
+    for (const [model, created] of createdTables) {
+      await this.queryInterface._addForeignKeys(created.tableName, model, created.options);
     }
   }
 
@@ -555,6 +573,8 @@ Use Sequelize#query if you wish to use replacements.`);
    * @returns {Promise}
    */
   async drop(options) {
+    const tableNames = Array.from(this.models, model => getTableNameWithSyncSchema(model, options));
+
     // if 'cascade' is specified, we don't have to worry about cyclic dependencies.
     if (options && options.cascade) {
       for (const model of this.models) {
@@ -575,7 +595,7 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.remove) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
@@ -587,15 +607,20 @@ Use Sequelize#query if you wish to use replacements.`);
     }
 
     // has cyclic dependency: we first remove each foreign key, then delete each model.
-    for (const model of this.models) {
-      const foreignKeys = await this.queryInterface.showConstraints(model, {
+    // The foreign key lookup must target the same schema as the drop itself (#18423).
+    for (const tableName of tableNames) {
+      const foreignKeys = await this.queryInterface.showConstraints(tableName, {
         ...options,
         constraintType: 'FOREIGN KEY',
       });
 
       await Promise.all(
         foreignKeys.map(foreignKey => {
-          return this.queryInterface.removeConstraint(model, foreignKey.constraintName, options);
+          return this.queryInterface.removeConstraint(
+            tableName,
+            foreignKey.constraintName,
+            options,
+          );
         }),
       );
     }
@@ -826,13 +851,25 @@ Sequelize.prototype.QueryTypes = Sequelize.QueryTypes = QueryTypes;
  */
 Sequelize.prototype.Validator = Sequelize.Validator = Validator;
 
-Sequelize.Model = Model;
+/**
+ * Lazy getters avoid a TDZ error from the circular `model.js`/`sequelize.js` import.
+ * See https://github.com/sequelize/sequelize/issues/18558
+ */
+for (const [name, getValue] of [
+  ['Model', () => Model],
+  ['BelongsToAssociation', () => BelongsToAssociation],
+  ['HasOneAssociation', () => HasOneAssociation],
+  ['HasManyAssociation', () => HasManyAssociation],
+  ['BelongsToManyAssociation', () => BelongsToManyAssociation],
+]) {
+  Object.defineProperty(Sequelize, name, {
+    configurable: true,
+    enumerable: true,
+    get: getValue,
+  });
+}
 
 Sequelize.AbstractQueryInterface = AbstractQueryInterface;
-Sequelize.BelongsToAssociation = BelongsToAssociation;
-Sequelize.HasOneAssociation = HasOneAssociation;
-Sequelize.HasManyAssociation = HasManyAssociation;
-Sequelize.BelongsToManyAssociation = BelongsToManyAssociation;
 
 Sequelize.DataTypes = DataTypes;
 for (const dataTypeName in DataTypes) {

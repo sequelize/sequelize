@@ -8,7 +8,6 @@ import type {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import { inspect, isBigInt, isNumber, isString } from '@sequelize/utils';
-import identity from 'lodash/identity.js';
 import assert from 'node:assert';
 import wkx from 'wkx';
 import { PostgresQueryGenerator } from '../query-generator';
@@ -258,8 +257,12 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
     return wkx.Geometry.parse(b).toGeoJSON({ shortCrs: true });
   }
 
-  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
+  escape(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
     return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
+  }
+
+  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOMETRY>): string {
+    return this.escape(value);
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOMETRY>, options: BindParamOptions) {
@@ -282,8 +285,12 @@ export class GEOGRAPHY extends BaseTypes.GEOGRAPHY {
     return result;
   }
 
-  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>) {
+  escape(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>): string {
     return `ST_GeomFromGeoJSON(${this._getDialect().escapeString(JSON.stringify(value))})`;
+  }
+
+  toBindableValue(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>) {
+    return this.escape(value);
   }
 
   getBindParamSql(value: AcceptableTypeOf<BaseTypes.GEOGRAPHY>, options: BindParamOptions) {
@@ -301,7 +308,7 @@ export class HSTORE extends BaseTypes.HSTORE {
   }
 }
 
-const defaultRangeParser = buildRangeParser(identity);
+const defaultRangeParser = buildRangeParser(value => value);
 
 export class RANGE<
   T extends BaseTypes.BaseNumberDataType | DATE | DATEONLY = INTEGER,

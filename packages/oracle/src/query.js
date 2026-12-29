@@ -10,12 +10,7 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { nameIndex } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { pojo } from '@sequelize/utils';
-import extend from 'lodash/extend';
-import isPlainObject from 'lodash/isPlainObject';
-import mapKeys from 'lodash/mapKeys';
-import mapValues from 'lodash/mapValues';
-import reduce from 'lodash/reduce';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import oracledb from 'oracledb';
 
 const debug = logger.debugContext('sql:oracle');
@@ -23,15 +18,13 @@ const debug = logger.debugContext('sql:oracle');
 export class OracleQuery extends AbstractQuery {
   constructor(connection, sequelize, options) {
     super(connection, sequelize, options);
-    this.options = extend(
-      {
-        // eslint-disable-next-line no-console
-        logging: console.log,
-        plain: false,
-        raw: false,
-      },
-      options || {},
-    );
+    this.options = {
+      // eslint-disable-next-line no-console
+      logging: console.log,
+      plain: false,
+      raw: false,
+      ...options,
+    };
 
     this.checkLoggingOption();
     this.outFormat = options.outFormat || oracledb.OBJECT;
@@ -76,19 +69,17 @@ export class OracleQuery extends AbstractQuery {
    */
   _convertBindAttributes(bindingDictionary) {
     if (this.model && this.options[bindingDictionary]) {
-      // check against model if we have some BIGINT
-      const keys = Object.keys(this.model.tableAttributes);
-      for (const key of keys) {
-        const keyValue = this.model.tableAttributes[key];
-        if (keyValue.type.getDataTypeId() === 'BIGINT') {
-          const oldBinding = this.options[bindingDictionary][key];
-          if (oldBinding) {
-            this.options[bindingDictionary][key] = {
-              ...oldBinding,
-              type: oracledb.STRING,
-              maxSize: 10_000_000, // TOTALLY ARBITRARY Number to prevent query failure
-            };
-          }
+      const bindings = this.options[bindingDictionary];
+      for (const attribute of this.model.modelDefinition.physicalAttributes.values()) {
+        const binding = bindings[attribute.columnName];
+        const typeId = attribute.type.getDataTypeId();
+        if (binding && (typeId === 'BIGINT' || (typeId === 'DECIMAL' && this.isUpsertQuery()))) {
+          bindings[attribute.columnName] = {
+            ...binding,
+            type: oracledb.STRING,
+            // PL/SQL can't assign a number to an out bind of more than 32,767 bytes, because that is a CLOB.
+            maxSize: bindingDictionary === 'outBindAttributes' ? 40 : 10_000_000,
+          };
         }
       }
     }
@@ -110,15 +101,15 @@ export class OracleQuery extends AbstractQuery {
 
     // When this.options.bindAttributes exists then it is an insertQuery/upsertQuery
     // So we insert the return bind direction and type
-    if (
-      this.options.outBindAttributes &&
-      (Array.isArray(parameters) || isPlainObject(parameters))
-    ) {
-      this._convertBindAttributes('outBindAttributes');
-      outParameters.push(...Object.values(this.options.outBindAttributes));
+    if (Array.isArray(parameters) || isPlainObject(parameters)) {
+      if (this.options.outBindAttributes) {
+        this._convertBindAttributes('outBindAttributes');
+        outParameters.push(...Object.values(this.options.outBindAttributes));
+      }
+
       // For upsertQuery we need to push the bindDef for isUpdate
       if (this.isUpsertQuery()) {
-        outParameters.push({ dir: oracledb.BIND_OUT });
+        outParameters.push({ dir: oracledb.BIND_OUT, type: oracledb.NUMBER });
       }
     }
 
@@ -203,6 +194,8 @@ export class OracleQuery extends AbstractQuery {
           autoCommit: this.autoCommit,
         });
 
+        await this._readUpsertLobs(result);
+
         return this.formatResults(result);
       } catch (error) {
         throw this.formatError(error);
@@ -272,12 +265,26 @@ export class OracleQuery extends AbstractQuery {
       : this.connection.execute(this.sql, this.bindParameters, execOpts);
     try {
       const result = await executePromise;
+      await this._readUpsertLobs(result);
 
       return this.formatResults(result);
     } catch (error) {
       throw this.formatError(error);
     } finally {
       complete();
+    }
+  }
+
+  async _readUpsertLobs(result) {
+    if (!this.isUpsertQuery()) {
+      return;
+    }
+
+    for (const [index, value] of result.outBinds.entries()) {
+      if (value instanceof oracledb.Lob) {
+        result.outBinds[index] = await value.getData();
+        value.destroy();
+      }
     }
   }
 
@@ -312,19 +319,10 @@ export class OracleQuery extends AbstractQuery {
    * @private
    */
   _getAttributeMap(attrsMap, rawAttributes) {
-    attrsMap = Object.assign(
-      attrsMap,
-      reduce(
-        rawAttributes,
-        (mp, _, key) => {
-          const catalogKey = this.sequelize.queryInterface.queryGenerator.getCatalogName(key);
-          mp[catalogKey] = key;
-
-          return mp;
-        },
-        {},
-      ),
-    );
+    for (const key of Object.keys(rawAttributes)) {
+      const catalogKey = this.sequelize.queryInterface.queryGenerator.getCatalogName(key);
+      attrsMap[catalogKey] = key;
+    }
   }
 
   /**
@@ -337,29 +335,20 @@ export class OracleQuery extends AbstractQuery {
    */
   _processRows(rows) {
     let result = rows;
-    let attrsMap = {};
+    const attrsMap = {};
 
     // When quoteIdentifiers is false we need to map the DB column names
     // To the one in attribute list
     if (this.sequelize.options.quoteIdentifiers === false) {
       // Building the attribute map from this.options.attributes
       // Needed in case of an aggregate function
-      attrsMap = reduce(
-        this.options.attributes,
-        (mp, v) => {
-          // Aggregate function is of form
-          // Fn {fn: 'min', min}, so we have the name in index one of the object
-          if (typeof v === 'object') {
-            v = v[1];
-          }
-
-          const catalogv = this.sequelize.queryInterface.queryGenerator.getCatalogName(v);
-          mp[catalogv] = v;
-
-          return mp;
-        },
-        {},
-      );
+      for (const attribute of this.options.attributes ?? []) {
+        // Aggregate function is of form
+        // Fn {fn: 'min', min}, so we have the name in index one of the object
+        const name = typeof attribute === 'object' ? attribute[1] : attribute;
+        const catalogName = this.sequelize.queryInterface.queryGenerator.getCatalogName(name);
+        attrsMap[catalogName] = name;
+      }
 
       // Building the attribute map by matching the column names received
       // from DB and the one in model.rawAttributes
@@ -370,14 +359,13 @@ export class OracleQuery extends AbstractQuery {
 
       // Modify the keys into the format that sequelize expects
       result = rows.map(row => {
-        return mapKeys(row, (value, key) => {
-          const targetAttr = attrsMap[key];
-          if (typeof targetAttr === 'string' && targetAttr !== key) {
-            return targetAttr;
-          }
+        return Object.fromEntries(
+          Object.entries(row).map(([key, value]) => {
+            const targetAttr = attrsMap[key];
 
-          return key;
-        });
+            return [typeof targetAttr === 'string' ? targetAttr : key, value];
+          }),
+        );
       });
     }
 
@@ -385,7 +373,10 @@ export class OracleQuery extends AbstractQuery {
     if (this.model) {
       const modelDefinition = this.model.modelDefinition;
       result = result.map(row => {
-        return mapValues(row, (value, key) => {
+        const parsedRow = { ...row };
+        for (const columnAlias of Object.keys(row)) {
+          const key = this.options.aliasesMapping?.get(columnAlias) ?? columnAlias;
+          let value = row[columnAlias];
           if (modelDefinition.rawAttributes[key] && modelDefinition.rawAttributes[key].type) {
             let typeid = modelDefinition.rawAttributes[key].type.toLocaleString();
             if (modelDefinition.rawAttributes[key].type.getDataTypeId() === 'JSON') {
@@ -408,8 +399,10 @@ export class OracleQuery extends AbstractQuery {
             }
           }
 
-          return value;
-        });
+          parsedRow[columnAlias] = value;
+        }
+
+        return parsedRow;
       });
     }
 
@@ -522,19 +515,19 @@ export class OracleQuery extends AbstractQuery {
     } else if (this.isDeleteQuery()) {
       result = data.rowsAffected;
     } else if (this.isUpsertQuery()) {
-      // Upsert Query, will return nothing
-      data = data.outBinds;
-      const keys = Object.keys(this.options.outBindAttributes);
-      const obj = {};
-      for (const k in keys) {
-        obj[keys[k]] = data[k];
+      const outBinds = data.outBinds;
+      const isUpdate = outBinds.at(-1);
+      const columnNames = Object.keys(this.options.outBindAttributes ?? {});
+      const isRowReturned = isUpdate != null && columnNames.length > 0;
+      const returnedRow = isRowReturned
+        ? Object.fromEntries(columnNames.map((name, index) => [name, outBinds[index]]))
+        : undefined;
+
+      if (returnedRow && this.instance) {
+        this._setReturnedValues(returnedRow);
       }
 
-      // eslint-disable-next-line unicorn/prefer-at
-      obj.isUpdate = data[data.length - 1];
-      data = obj;
-      // eslint-disable-next-line eqeqeq
-      result = [{ isNewRecord: data.isUpdate, value: data }, data.isUpdate == 0];
+      result = [this.instance ?? returnedRow, isUpdate === 0];
     } else if (this.isShowConstraintsQuery()) {
       result = this.handleShowConstraintsQuery(data);
     } else if (this.isRawQuery()) {
@@ -554,6 +547,20 @@ export class OracleQuery extends AbstractQuery {
     return result;
   }
 
+  _setReturnedValues(returnedRow) {
+    const { columns } = this.model.modelDefinition;
+    for (const [columnName, value] of Object.entries(returnedRow)) {
+      const attribute = columns.get(columnName);
+      this.instance.set(
+        attribute?.attributeName ?? columnName,
+        attribute?.type.getDataTypeId() === 'JSON'
+          ? JSON.parse(value)
+          : this._parseDatabaseValue(value, attribute?.type),
+        { raw: true, comesFromDatabase: true },
+      );
+    }
+  }
+
   handleShowConstraintsQuery(data) {
     // Convert snake_case keys to camelCase as its generated by stored procedure
     return data.rows.map(result => {
@@ -567,6 +574,8 @@ export class OracleQuery extends AbstractQuery {
   }
 
   formatError(err) {
+    err.sql = this.sql;
+
     let match;
     // ORA-00001: unique constraint (USER.XXXXXXX) violated
     match = err.message.match(/unique constraint ([\s\S]*) violated/);
@@ -633,9 +642,8 @@ export class OracleQuery extends AbstractQuery {
     }
 
     // ORA-02443: Cannot drop constraint  - nonexistent constraint
-    match = err.message.match(/ORA-02443/);
-    if (match && match.length > 0) {
-      return new UnknownConstraintError(match[1]);
+    if (err.message.includes('ORA-02443')) {
+      return new UnknownConstraintError({ cause: err });
     }
 
     return new DatabaseError(err);

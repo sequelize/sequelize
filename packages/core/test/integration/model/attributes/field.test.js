@@ -111,73 +111,71 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           through: 'userComments',
         });
 
-        await Promise.all([
-          queryInterface.createTable('users', {
-            userId: {
-              type: DataTypes.INTEGER,
-              allowNull: false,
-              primaryKey: true,
-              autoIncrement: true,
-            },
-            full_name: {
-              type: DataTypes.STRING,
-            },
-            task_count: {
-              type: DataTypes.INTEGER,
-              allowNull: false,
-              defaultValue: 0,
-            },
-          }),
-          queryInterface.createTable('tasks', {
-            taskId: {
-              type: DataTypes.INTEGER,
-              allowNull: false,
-              primaryKey: true,
-              autoIncrement: true,
-            },
-            user_id: {
-              type: DataTypes.INTEGER,
-            },
-            name: {
-              type: DataTypes.STRING,
-            },
-          }),
-          queryInterface.createTable('comments', {
-            commentId: {
-              type: DataTypes.INTEGER,
-              allowNull: false,
-              primaryKey: true,
-              autoIncrement: true,
-            },
-            task_id: {
-              type: DataTypes.INTEGER,
-            },
-            comment_text: {
-              type: DataTypes.STRING,
-            },
-            notes: {
-              type: DataTypes.STRING,
-            },
-            like_count: {
-              type: DataTypes.INTEGER,
-            },
-            created_at: {
-              type: DataTypes.DATE,
-              allowNull: false,
-            },
-            updated_at: {
-              type: DataTypes.DATE,
-            },
-          }),
-          queryInterface.createTable('userComments', {
-            commentId: {
-              type: DataTypes.INTEGER,
-            },
-            userId: {
-              type: DataTypes.INTEGER,
-            },
-          }),
-        ]);
+        await queryInterface.createTable('users', {
+          userId: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+            primaryKey: true,
+            autoIncrement: true,
+          },
+          full_name: {
+            type: DataTypes.STRING,
+          },
+          task_count: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+            defaultValue: 0,
+          },
+        });
+        await queryInterface.createTable('tasks', {
+          taskId: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+            primaryKey: true,
+            autoIncrement: true,
+          },
+          user_id: {
+            type: DataTypes.INTEGER,
+          },
+          name: {
+            type: DataTypes.STRING,
+          },
+        });
+        await queryInterface.createTable('comments', {
+          commentId: {
+            type: DataTypes.INTEGER,
+            allowNull: false,
+            primaryKey: true,
+            autoIncrement: true,
+          },
+          task_id: {
+            type: DataTypes.INTEGER,
+          },
+          comment_text: {
+            type: DataTypes.STRING,
+          },
+          notes: {
+            type: DataTypes.STRING,
+          },
+          like_count: {
+            type: DataTypes.INTEGER,
+          },
+          created_at: {
+            type: DataTypes.DATE,
+            allowNull: false,
+          },
+          updated_at: {
+            type: DataTypes.DATE,
+          },
+        });
+        await queryInterface.createTable('userComments', {
+          commentId: {
+            type: DataTypes.INTEGER,
+          },
+          userId: {
+            type: DataTypes.INTEGER,
+          },
+        });
       });
 
       describe('primaryKey', () => {
@@ -553,7 +551,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
 
       it('should work with a belongsTo association getter', async function () {
-        const userId = Math.floor(Math.random() * 100_000);
+        const userId = 12_345;
 
         const [user, task] = await Promise.all([
           this.User.create({

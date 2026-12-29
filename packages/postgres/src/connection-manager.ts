@@ -12,11 +12,13 @@ import {
 import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { isError } from '@sequelize/utils';
+import type { ConnectionOptions as TlsConnectionOptions } from 'node:tls';
 import type { ClientConfig } from 'pg';
 import * as Pg from 'pg';
 import type { TypeParser as PgTypeParser } from 'pg-types';
 import { parse as parseArray } from 'postgres-array';
 import semver from 'semver';
+import { assertPgNativeSupportsOptions } from './_internal/pg-native-options.js';
 import type { PostgresDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:pg');
@@ -51,6 +53,24 @@ export interface PostgresConnection extends AbstractConnection, Pg.Client {
   _ending?: boolean;
 }
 
+/**
+ * The SSL options of libpq. They only have an effect with the `native` option.
+ *
+ * @see https://www.postgresql.org/docs/current/libpq-ssl.html
+ */
+export interface PostgresNativeSslOptions {
+  sslmode?: 'disable' | 'allow' | 'prefer' | 'require' | 'verify-ca' | 'verify-full';
+
+  /** The path of the client certificate. */
+  sslcert?: string;
+
+  /** The path of the key of the client certificate. */
+  sslkey?: string;
+
+  /** The path of the certificates of the trusted certificate authorities. */
+  sslrootcert?: string;
+}
+
 export interface PostgresConnectionOptions extends Omit<
   ClientConfig,
   'types' | 'connectionString'
@@ -83,6 +103,12 @@ export interface PostgresConnectionOptions extends Omit<
    * Maximum wait time for lock requests in milliseconds. Added in pg v8.8.0.
    */
   lock_timeout?: number;
+
+  /**
+   * `pg` uses the options of `tls.connect`.
+   * With the `native` option, use the options of libpq instead, such as `{ sslmode: 'require' }`.
+   */
+  ssl?: boolean | (TlsConnectionOptions & PostgresNativeSslOptions);
 }
 
 export class PostgresConnectionManager extends AbstractConnectionManager<
@@ -114,6 +140,10 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
   }
 
   async connect(config: ConnectionOptions<PostgresDialect>): Promise<PostgresConnection> {
+    if (this.dialect.options.native) {
+      assertPgNativeSupportsOptions(config);
+    }
+
     const connectionConfig: ClientConfig = {
       port: 5432,
       ...config,
@@ -301,7 +331,7 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
     if (connection instanceof Sequelize) {
       results = (await connection.query(sql)).pop();
     } else {
-      results = await connection.query(sql);
+      results = await connection.query({ text: sql, rowMode: 'array' });
     }
 
     // When searchPath is prepended then two statements are executed and the result is
@@ -315,41 +345,53 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
     oidMap.clear();
 
     for (const row of results.rows) {
+      const [typeName, , oid, arrayOid, rangeName, rangeOid, rangeArrayOid] = Array.isArray(row)
+        ? row
+        : [
+            row.typname,
+            row.typtype,
+            row.oid,
+            row.typarray,
+            row.rngtypname,
+            row.rngtypid,
+            row.rngtyparray,
+          ];
+
       // Mapping base types and their arrays
       // Array types are declared twice, once as part of the same row as the base type, once as their own row.
-      if (!oidMap.has(row.oid)) {
-        oidMap.set(row.oid, {
-          oid: row.oid,
-          typeName: row.typname,
+      if (!oidMap.has(oid)) {
+        oidMap.set(oid, {
+          oid,
+          typeName,
           type: 'base',
         });
       }
 
-      if (row.typarray) {
-        oidMap.set(row.typarray, {
-          oid: row.typarray,
-          typeName: row.typname,
+      if (arrayOid) {
+        oidMap.set(arrayOid, {
+          oid: arrayOid,
+          typeName,
           type: 'array',
-          baseOid: row.oid,
+          baseOid: oid,
         });
       }
 
-      if (row.rngtypid) {
-        oidMap.set(row.rngtypid, {
-          oid: row.rngtypid,
-          typeName: row.rngtypname,
+      if (rangeOid) {
+        oidMap.set(rangeOid, {
+          oid: rangeOid,
+          typeName: rangeName,
           type: 'range',
-          baseOid: row.oid,
+          baseOid: oid,
         });
       }
 
-      if (row.rngtyparray) {
-        oidMap.set(row.rngtyparray, {
-          oid: row.rngtyparray,
-          typeName: row.rngtypname,
+      if (rangeArrayOid) {
+        oidMap.set(rangeArrayOid, {
+          oid: rangeArrayOid,
+          typeName: rangeName,
           type: 'range-array',
-          baseOid: row.oid,
-          rangeOid: row.rngtypid,
+          baseOid: oid,
+          rangeOid,
         });
       }
     }

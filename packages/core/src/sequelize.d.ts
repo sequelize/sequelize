@@ -56,6 +56,14 @@ export interface SyncOptions extends Logging, Hookable {
   /**
    * If alter is true, each DAO will do ALTER TABLE ... CHANGE ...
    * Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   *
+   * Without this option or `force`, tables that already exist are left as they are, with two exceptions: the enums
+   * they use are updated (PostgreSQL), and {@link Sequelize#sync} always enables this option to add the foreign keys
+   * of models that reference each other in a cycle (all dialects except SQLite). In that case, columns that are
+   * no longer in the model are also removed.
+   *
+   * Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not)
+   * therefore requires this option, or a migration.
    */
   alter?: boolean | SyncAlterOptions;
 
@@ -204,16 +212,17 @@ export interface QueryOptionsWithModel<M extends Model> extends QueryOptions {
 }
 
 /**
- * This is the main class, the entry point to sequelize. To use it, you just need to
- * import sequelize:
+ * This is the main class, the entry point to sequelize. To use it, you need to import it together with
+ * the dialect of your database:
  *
- * ```ts
+ * ```ts #create +imports
  * import { Sequelize } from '@sequelize/core';
+ * import { PostgresDialect } from '@sequelize/postgres';
+ *
+ * const sequelize = new Sequelize({ dialect: PostgresDialect });
  * ```
  *
- * In addition to sequelize, the connection library for the dialect you want to use
- * should also be installed in your project. You don't need to import it however, as
- * sequelize will take care of that.
+ * Each dialect has its own package, such as `@sequelize/postgres`, which should also be installed in your project.
  */
 export class Sequelize<
   Dialect extends AbstractDialect = AbstractDialect,
@@ -227,10 +236,10 @@ export class Sequelize<
    * not a strings.
    *
    * Convert a user's username to upper case
-   * ```ts
-   * instance.update({
-   *   username: fn('upper', col('username'))
-   * })
+   * ```ts #fn
+   * await user.update({
+   *   username: sql.fn('upper', sql.col('username')),
+   * });
    * ```
    *
    * @param fn The function you want to call
@@ -417,27 +426,29 @@ export class Sequelize<
    * hash
    * represents a column. A short table definition might look like this:
    *
-   * ```js
-   * class MyModel extends Model {}
-   * MyModel.init({
+   * ```ts #define +imports
+   * import { DataTypes } from '@sequelize/core';
+   *
+   * const MyModel = sequelize.define('MyModel', {
    *   columnA: {
-   *     type: DataTypes.BOOLEAN,
+   *     type: DataTypes.STRING,
    *     validate: {
-   *       is: ["[a-z]",'i'],    // will only allow letters
-   *       max: 23,          // only allow values <= 23
+   *       is: /^[a-z]+$/i, // will only allow letters
+   *       len: [2, 23], // only allow values between 2 and 23 characters
    *       isIn: {
-   *       args: [['en', 'zh']],
-   *       msg: "Must be English or Chinese"
-   *       }
+   *         args: [['en', 'zh']],
+   *         msg: 'Must be English or Chinese',
+   *       },
    *     },
-   *     field: 'column_a'
-   *     // Other attributes here
+   *     columnName: 'column_a',
+   *     // Other attribute options here
    *   },
    *   columnB: DataTypes.STRING,
-   *   columnC: 'MY VERY OWN COLUMN TYPE'
-   * }, { sequelize })
+   *   columnC: 'MY VERY OWN COLUMN TYPE',
+   * });
    *
-   * sequelize.models.modelName // The model will now be available in models under the name given to define
+   * // The model is now also available under the name given to define
+   * sequelize.models.get('MyModel');
    * ```
    *
    * As shown above, column definitions can be either strings, a reference to one of the datatypes that are
@@ -446,16 +457,16 @@ export class Sequelize<
    * getters.
    *
    * For a list of possible data types, see
-   * https://sequelize.org/docs/v7/other-topics/other-data-types
+   * https://sequelize.org/docs/v7/models/data-types/
    *
    * For more about getters and setters, see
-   * https://sequelize.org/docs/v7/core-concepts/getters-setters-virtuals/
+   * https://sequelize.org/docs/v7/models/getters-setters-virtuals/
    *
    * For more about instance and class methods, see
-   * https://sequelize.org/docs/v7/core-concepts/model-basics/#taking-advantage-of-models-being-classes
+   * https://sequelize.org/docs/v7/models/defining-models/#model-methods
    *
    * For more about validation, see
-   * https://sequelize.org/docs/v7/core-concepts/validations-and-constraints/
+   * https://sequelize.org/docs/v7/models/validations-and-constraints/
    *
    * @param modelName  The name of the model. The model will be stored in `sequelize.models` under this name
    * @param attributes An object, where each attribute is a column of the table. Each column can be either a
@@ -494,10 +505,14 @@ export class Sequelize<
    * If you are running a type of query where you don't need the metadata, for example a `SELECT` query, you
    * can pass in a query type to make sequelize format the results:
    *
-   * ```js
-   * const [results, metadata] = await sequelize.query('SELECT...'); // Raw query - use array destructuring
+   * ```ts #query +imports
+   * import { QueryTypes } from '@sequelize/core';
    *
-   * const results = await sequelize.query('SELECT...', { type: sequelize.QueryTypes.SELECT }); // SELECT query - no destructuring
+   * // Raw query - use array destructuring
+   * const [results, metadata] = await sequelize.query('SELECT * FROM users');
+   *
+   * // SELECT query - no destructuring
+   * const users = await sequelize.query('SELECT * FROM users', { type: QueryTypes.SELECT });
    * ```
    *
    * @param sql

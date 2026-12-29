@@ -5,12 +5,13 @@ const sinon = require('sinon');
 const {
   beforeEach2,
   createMultiTransactionalTestSequelizeInstance,
+  getTestDialect,
   sequelize,
 } = require('../support');
 const { AggregateError, col, DataTypes, Op } = require('@sequelize/core');
 
 const dialect = sequelize.dialect;
-const dialectName = dialect.name;
+const dialectName = getTestDialect();
 
 describe('Model', () => {
   beforeEach(async function () {
@@ -792,6 +793,53 @@ describe('Model', () => {
             expect(people[1].system).to.equal('system2');
             expect(people[1].name).to.equal('Bob');
           });
+
+          it('[#13545] when the composite unique index lists its fields as objects', async function () {
+            const Person = this.customSequelize.define(
+              'Person',
+              {
+                systemId: {
+                  type: DataTypes.INTEGER,
+                  allowNull: false,
+                  field: 'system_id',
+                },
+                system: {
+                  type: DataTypes.STRING,
+                  allowNull: false,
+                },
+                name: {
+                  type: DataTypes.STRING,
+                  allowNull: false,
+                },
+              },
+              {
+                indexes: [
+                  {
+                    unique: true,
+                    fields: [{ name: 'system_id' }, { name: 'system', order: 'DESC' }],
+                  },
+                ],
+              },
+            );
+
+            await Person.sync({ force: true });
+            await Person.bulkCreate([{ systemId: 1, system: 'system1', name: 'Alice' }]);
+
+            await Person.bulkCreate(
+              [
+                { systemId: 1, system: 'system1', name: 'CHANGED NAME' },
+                { systemId: 1, system: 'system2', name: 'Bob' },
+              ],
+              { updateOnDuplicate: ['name'] },
+            );
+
+            const people = await Person.findAll({ order: [['system', 'ASC']] });
+            expect(people.length).to.equal(2);
+            expect(people[0].system).to.equal('system1');
+            expect(people[0].name).to.equal('CHANGED NAME');
+            expect(people[1].system).to.equal('system2');
+            expect(people[1].name).to.equal('Bob');
+          });
         });
 
         it('should reject for non array updateOnDuplicate option', async function () {
@@ -1185,6 +1233,31 @@ describe('Model', () => {
         }
       });
     }
+
+    it('inserts rows that only use default values', async function () {
+      const Model = this.customSequelize.define(
+        'DefaultValuesOnly',
+        { day: DataTypes.DATEONLY },
+        { timestamps: false },
+      );
+
+      const returning = Boolean(dialect.supports.returnValues || dialect.supports.finalTable);
+
+      await Model.sync({ force: true });
+      const instances = await Model.bulkCreate([{}, {}], { returning });
+      await Model.create({});
+
+      if (returning) {
+        expect(instances.map(instance => instance.id)).to.deep.equal([1, 2]);
+      }
+
+      const rows = await Model.findAll({ order: [['id', 'ASC']], raw: true });
+      expect(rows).to.deep.equal([
+        { id: 1, day: null },
+        { id: 2, day: null },
+        { id: 3, day: null },
+      ]);
+    });
 
     if (dialect.supports.returnValues) {
       describe('return values', () => {

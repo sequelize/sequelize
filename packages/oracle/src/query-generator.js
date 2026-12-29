@@ -2,13 +2,10 @@
 
 'use strict';
 
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import includes from 'lodash/includes';
-import isPlainObject from 'lodash/isPlainObject';
-import toPath from 'lodash/toPath';
+import { inspect } from 'node:util';
 import oracledb from 'oracledb';
 
+import { Col } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
   ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
@@ -17,12 +14,15 @@ import {
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
+import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
   EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import { pojo } from '@sequelize/utils';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
+import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
@@ -280,7 +280,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
               return field;
             }
 
-            return field.attribute;
+            return field.attribute ?? field.name;
           });
 
           // Now we have to be sure that the constraint isn't already declared in uniqueKeys
@@ -298,7 +298,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
                 for (i = 0; i < currUnique.fields.length; i++) {
                   const field = currUnique.fields[i];
 
-                  if (includes(fields, field)) {
+                  if (fields.includes(field)) {
                     canContinue = false;
                   } else {
                     // We have at least one different column, even if we found the same columns previously, we let the constraint be created
@@ -314,7 +314,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             }
 
             if (canContinue) {
-              const indexName = 'name' in index ? index.name : '';
+              const indexName = index.name ?? generateIndexName(tableName, index);
               const constraintToAdd = {
                 name: indexName,
                 fields,
@@ -344,7 +344,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         return elem.replaceAll('"', '');
       });
       sortedPrimaryKeys.sort();
-      each(options.uniqueKeys, (columns, indexName) => {
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
+
         const sortedColumnFields = [...columns.fields];
         sortedColumnFields.sort();
         // if primary keys === unique keys, then skip adding new constraint
@@ -354,16 +358,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             return value === sortedPrimaryKeys[index];
           });
         if (uniqueIsPrimary) {
-          return true;
-        }
-
-        // generate Constraint name, if no indexName is given
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
+          continue;
         }
 
         values.attributes += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     // we replace single quotes by two quotes in order for the execute statement to work
@@ -395,7 +394,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       query += `(SELECT USERNAME AS "schema_name" FROM ALL_USERS WHERE ORACLE_MAINTAINED = 'N')`;
     }
 
-    return query;
+    return `${query} ORDER BY owner, table_name`;
   }
 
   dropTableQuery(tableName) {
@@ -598,6 +597,34 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)}`;
   }
 
+  generateReturnValues(modelAttributes, options) {
+    if (!Array.isArray(options.returning)) {
+      return super.generateReturnValues(modelAttributes, options);
+    }
+
+    const attributesByColumn = new Map(
+      Object.values(modelAttributes).map(attribute => [attribute.field, attribute]),
+    );
+    // Keyed by column name, so the columns have the same order as options.outBindAttributes
+    const returnedAttributes = pojo();
+    for (const column of options.returning) {
+      const columnName = column instanceof Col ? column.identifiers.at(-1) : column;
+      const attribute = attributesByColumn.get(columnName);
+      if (!attribute) {
+        throw new Error(
+          `Oracle can only return columns that belong to an attribute of the model, but the "returning" option includes ${inspect(column)}.`,
+        );
+      }
+
+      returnedAttributes[columnName] = attribute;
+    }
+
+    return super.generateReturnValues(
+      options.returning.length > 0 ? returnedAttributes : modelAttributes,
+      { ...options, returning: true },
+    );
+  }
+
   /**
    * Populates the returnAttributes array with outbind bindByPosition values
    * and also the options.outBindAttributes map with bindDef for outbind of InsertQuery
@@ -634,6 +661,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       returnAttributes.push(returnAttribute);
     });
     options.outBindAttributes = outBindAttributes;
+    options.outBindParams = returnAttributes.slice(-returningModelAttributes.length);
   }
 
   /**
@@ -651,21 +679,35 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const modelDefinition = model.modelDefinition;
     const rawAttributes = getObjectFromMap(modelDefinition.attributes);
     const updateQuery = this.updateQuery(tableName, updateValues, where, options, rawAttributes);
+    if (updateQuery.query && isWhereEmpty(where)) {
+      const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+      options.bind = insertQuery.bind;
+
+      return `BEGIN ${insertQuery.query} :isUpdate := 0; END;`;
+    }
+
     // This bind is passed so that the insert query starts appending to this same bind array
     options.bind = updateQuery.bind;
     const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+    const returnedValues = this.getUpsertReturnedValues(tableName, options);
 
     const sql = [
       'DECLARE ',
+      returnedValues.declarations,
       'BEGIN ',
       updateQuery.query
         ? [
             updateQuery.query,
+            returnedValues.updateReturning,
             '; ',
+            options.conflictFields?.length
+              ? ' IF ( SQL%ROWCOUNT > 1 ) THEN RAISE TOO_MANY_ROWS; END IF; '
+              : '',
             ' IF ( SQL%ROWCOUNT = 0 ) THEN ',
             insertQuery.query,
             ' :isUpdate := 0; ',
             'ELSE ',
+            returnedValues.assignments,
             ' :isUpdate := 1; ',
             ' END IF; ',
           ].join('')
@@ -688,6 +730,29 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     }
 
     return query;
+  }
+
+  getUpsertReturnedValues(tableName, options) {
+    const columns = Object.keys(options.outBindAttributes ?? {});
+    if (columns.length === 0) {
+      return { declarations: '', updateReturning: '', assignments: '' };
+    }
+
+    const quotedTable = this.quoteTable(tableName);
+    const variables = columns.map((_column, index) => `sequelize_returned_${index + 1}`);
+
+    return {
+      declarations: columns
+        .map(
+          (column, index) =>
+            `${variables[index]} ${quotedTable}.${this.quoteIdentifier(column)}%TYPE; `,
+        )
+        .join(''),
+      updateReturning: ` RETURNING ${columns.map(column => this.quoteIdentifier(column)).join(', ')} INTO ${variables.join(',')}`,
+      assignments: options.outBindParams
+        .map((outBind, index) => ` ${outBind} := ${variables[index]};`)
+        .join(''),
+    };
   }
 
   /**
@@ -719,12 +784,12 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     // auto-increment field and the value given is null and fieldMappedAttributes[key]
     // is valid for the specific column else it is set to false
     for (const fieldValueHash of fieldValueHashes) {
-      forOwn(fieldValueHash, (value, key) => {
+      for (const [key, value] of Object.entries(fieldValueHash)) {
         allColumns[key] =
           fieldMappedAttributes[key] &&
           fieldMappedAttributes[key].autoIncrement === true &&
           value === null;
-      });
+      }
     }
 
     // Building the inbind parameter
@@ -1009,22 +1074,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   }
 
   jsonPathExtractionQuery(column, path) {
-    let paths = toPath(path);
     const quotedColumn = this.isIdentifierQuoted(column) ? column : this.quoteIdentifier(column);
 
-    paths = paths.map(subPath => {
-      return /\D/.test(subPath) ? this.addTicks(subPath, '"') : subPath;
-    });
-
-    const pathStr = this.escape(
-      ['$']
-        .concat(paths)
-        .join('.')
-        .replaceAll(/\.(\d+)(?:(?=\.)|$)/g, (__, digit) => `[${digit}]`),
-    );
-    const extractQuery = `json_value(${quotedColumn},${pathStr})`;
-
-    return extractQuery;
+    return `json_value(${quotedColumn},${this.escape(buildJsonPath(path))})`;
   }
 
   booleanValue(value) {

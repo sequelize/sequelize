@@ -11,6 +11,7 @@ import sinon from 'sinon';
 import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
+  expectsql,
   getTestDialect,
   sequelize,
 } from '../../support';
@@ -108,6 +109,34 @@ function index(
     }
 
     expect(addIndexStub.called).to.equal(false);
+  }
+
+  it('accepts a bare data type', async () => {
+    await queryInterface.changeColumn('users', 'id', DataTypes.BIGINT);
+
+    expectsql(getAlterQuery(), {
+      default:
+        'ALTER TABLE [users] ALTER COLUMN [id] DROP NOT NULL;ALTER TABLE [users] ALTER COLUMN [id] DROP DEFAULT;ALTER TABLE [users] ALTER COLUMN [id] TYPE BIGINT;',
+      'mariadb mysql': 'ALTER TABLE `users` CHANGE `id` `id` BIGINT;',
+      mssql: 'ALTER TABLE [users] ALTER COLUMN [id] BIGINT NULL;',
+      'db2 ibmi': 'ALTER TABLE "users" ALTER COLUMN "id" SET DATA TYPE BIGINT;',
+      snowflake:
+        'ALTER TABLE "users" ALTER COLUMN "id" DROP NOT NULL;ALTER TABLE "users" ALTER COLUMN "id" DROP DEFAULT;ALTER TABLE "users" ALTER COLUMN "id" TYPE INTEGER;',
+      oracle: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "id" NUMBER(19, 0) NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "id" NUMBER(19, 0) '; ELSE RAISE; END IF; END; END;`,
+    });
+  });
+
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('supports default values on ARRAY(ENUM) columns', async () => {
+      await queryInterface.changeColumn({ tableName: 'users', schema: 'custom' }, 'roles', {
+        type: DataTypes.ARRAY(DataTypes.ENUM(['foo', 'bar'])),
+        defaultValue: ['foo'],
+      });
+
+      expect(getAlterQuery()).to.include(
+        `ALTER TABLE "custom"."users" ALTER COLUMN "roles" SET DEFAULT ARRAY['foo']::"custom"."enum_users_roles"[];`,
+      );
+    });
   }
 
   it('does not look for unique keys if unique is not set', async () => {

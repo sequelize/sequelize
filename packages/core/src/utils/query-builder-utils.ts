@@ -1,8 +1,8 @@
-import isEmpty from 'lodash/isEmpty.js';
+import { isPlainObject } from '@sequelize/utils';
 import type { AbstractDialect } from '../abstract-dialect/dialect.js';
 import * as DataTypes from '../data-types';
 import { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js';
-import { getOperators } from './where.js';
+import { getComplexSize } from './where.js';
 
 /**
  * Determine if the default value provided exists and can be described
@@ -40,5 +40,5 @@ export function defaultValueSchemable(value: unknown, dialect: AbstractDialect):
  * @param obj
  */
 export function isWhereEmpty(obj: object): boolean {
-  return Boolean(obj) && isEmpty(obj) && getOperators(obj).length === 0;
+  return (Array.isArray(obj) || isPlainObject(obj)) && getComplexSize(obj) === 0;
 }
