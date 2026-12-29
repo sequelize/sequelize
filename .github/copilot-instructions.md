@@ -73,7 +73,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 describe('Model#newFeature', () => {
   // Skip entire suite if feature is not supported
