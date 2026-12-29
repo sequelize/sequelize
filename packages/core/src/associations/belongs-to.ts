@@ -348,12 +348,12 @@ export class BelongsToAssociation<
     if (instances.length > 1) {
       where[this.targetKey] = {
         [Op.in]: instances
-          .map(instance => instance.get(this.foreignKey))
+          .map(instance => instance.get(this.foreignKey, { raw: true }))
           // only fetch entities that actually have a foreign key set
           .filter(foreignKey => foreignKey != null),
       };
     } else {
-      const foreignKeyValue = instances[0].get(this.foreignKey);
+      const foreignKeyValue = instances[0].get(this.foreignKey, { raw: true });
 
       if (foreignKeyValue == null) {
         return null;
@@ -394,7 +394,12 @@ export class BelongsToAssociation<
     let value = associatedInstance;
 
     if (associatedInstance != null && associatedInstance instanceof this.target) {
-      value = associatedInstance[this.targetKey];
+      value = this.getForeignKeyValue(
+        associatedInstance,
+        this.targetKey,
+        this.source,
+        this.foreignKey,
+      );
     }
 
     sourceInstance.set(this.foreignKey, value);

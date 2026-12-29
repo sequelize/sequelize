@@ -232,10 +232,10 @@ If having two associations does not make sense (for instance a "spouse" associat
 
     if (instances.length > 1) {
       where[this.foreignKey] = {
-        [Op.in]: instances.map(instance => instance.get(this.sourceKey)),
+        [Op.in]: instances.map(instance => instance.get(this.sourceKey, { raw: true })),
       };
     } else {
-      where[this.foreignKey] = instances[0].get(this.sourceKey);
+      where[this.foreignKey] = instances[0].get(this.sourceKey, { raw: true });
     }
 
     if (this.scope) {
@@ -349,7 +349,15 @@ This option is only available in BelongsTo associations.`);
       }
 
       Object.assign(associatedInstance, this.scope);
-      associatedInstance.set(this.foreignKey, sourceInstance.get(this.sourceKeyAttribute));
+      associatedInstance.set(
+        this.foreignKey,
+        this.getForeignKeyValue(
+          sourceInstance,
+          this.sourceKeyAttribute,
+          this.target,
+          this.foreignKey,
+        ),
+      );
 
       return associatedInstance.save(options);
     }
@@ -386,7 +394,12 @@ This option is only available in BelongsTo associations.`);
     }
 
     // @ts-expect-error -- implicit any, can't fix
-    values[this.foreignKey] = sourceInstance.get(this.sourceKeyAttribute);
+    values[this.foreignKey] = this.getForeignKeyValue(
+      sourceInstance,
+      this.sourceKeyAttribute,
+      this.target,
+      this.foreignKey,
+    );
     if (options.fields) {
       options.fields.push(this.foreignKey);
     }

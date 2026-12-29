@@ -416,18 +416,18 @@ export class HasManyAssociation<
 
     const oldAssociations = await this.get(sourceInstance, { ...options, scope: false, raw: true });
     const promises: Array<Promise<any>> = [];
+    const isSameTarget = (obj: T, old: T): boolean => {
+      const primaryKey = this.target.primaryKeyAttribute as TargetPrimaryKey;
+
+      return obj.get(primaryKey, { raw: true }) === old[primaryKey];
+    };
+
     const obsoleteAssociations = oldAssociations.filter(old => {
-      return !normalizedTargets.some(obj => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
-      });
+      return !normalizedTargets.some(obj => isSameTarget(obj, old));
     });
 
     const unassociatedObjects = normalizedTargets.filter(obj => {
-      return !oldAssociations.some(old => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
-      });
+      return !oldAssociations.some(old => isSameTarget(obj, old));
     });
 
     if (obsoleteAssociations.length > 0) {
@@ -441,7 +441,12 @@ export class HasManyAssociation<
 
     if (unassociatedObjects.length > 0) {
       const update = {
-        [this.foreignKey]: sourceInstance.get(this.sourceKey),
+        [this.foreignKey]: this.getForeignKeyValue(
+          sourceInstance,
+          this.sourceKey,
+          this.target,
+          this.foreignKey,
+        ),
         ...this.scope,
       } as UpdateValues<T>;
 
@@ -449,7 +454,7 @@ export class HasManyAssociation<
         // @ts-expect-error -- TODO: what if the target has no primary key?
         [this.target.primaryKeyAttribute]: unassociatedObjects.map(unassociatedObject => {
           // @ts-expect-error -- TODO: what if the target has no primary key?
-          return unassociatedObject.get(this.target.primaryKeyAttribute);
+          return unassociatedObject.get(this.target.primaryKeyAttribute, { raw: true });
         }),
       };
 
@@ -484,7 +489,12 @@ export class HasManyAssociation<
     }
 
     const update = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
+      [this.foreignKey]: this.getForeignKeyValue(
+        sourceInstance,
+        this.sourceKey,
+        this.target,
+        this.foreignKey,
+      ),
       ...this.scope,
     } as UpdateValues<T>;
 
@@ -492,7 +502,7 @@ export class HasManyAssociation<
       // @ts-expect-error -- TODO: what if the target has no primary key?
       [this.target.primaryKeyAttribute]: targetInstances.map(unassociatedObject => {
         // @ts-expect-error -- TODO: what if the target has no primary key?
-        return unassociatedObject.get(this.target.primaryKeyAttribute);
+        return unassociatedObject.get(this.target.primaryKeyAttribute, { raw: true });
       }),
     };
 
@@ -521,12 +531,12 @@ export class HasManyAssociation<
     }
 
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
+      [this.foreignKey]: sourceInstance.get(this.sourceKey, { raw: true }),
       // @ts-expect-error -- TODO: what if the target has no primary key?
       [this.target.primaryKeyAttribute]: normalizedTargets.map(targetInstance => {
         if (targetInstance instanceof this.target) {
           // @ts-expect-error -- TODO: what if the target has no primary key?
-          return targetInstance.get(this.target.primaryKeyAttribute);
+          return targetInstance.get(this.target.primaryKeyAttribute, { raw: true });
         }
 
         // raw entity
@@ -599,7 +609,12 @@ export class HasManyAssociation<
     return this.target.create(
       {
         ...values,
-        [this.foreignKey]: sourceInstance.get(this.sourceKey),
+        [this.foreignKey]: this.getForeignKeyValue(
+          sourceInstance,
+          this.sourceKey,
+          this.target,
+          this.foreignKey,
+        ),
       },
       options,
     );
