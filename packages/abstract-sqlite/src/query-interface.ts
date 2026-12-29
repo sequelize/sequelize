@@ -19,6 +19,7 @@ import {
   TransactionNestMode,
   UnknownConstraintError,
 } from '@sequelize/core';
+import { attributeTypeToSql } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import {
   noSchemaDelimiterParameter,
@@ -26,7 +27,11 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import type { AbstractSqliteDialect } from './dialect.js';
-import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
+import {
+  hasAutoIncrement,
+  isPartialIndex,
+  SqliteQueryInterfaceInternal,
+} from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
 export class SqliteQueryInterface<
@@ -94,11 +99,21 @@ export class SqliteQueryInterface<
         );
       }
 
+      const [createTable] = await this.sequelize.queryRaw<{ sql: string }>(
+        this.queryGenerator.describeCreateTableQuery(table),
+        { ...options, raw: true, type: QueryTypes.SELECT },
+      );
+      const isAutoIncrementTable = hasAutoIncrement(createTable?.sql ?? '');
+
       // This is handled by copying indexes over,
       // we don't use "unique" because it creates an index with a name
       // we can't control
       for (const column of Object.values(data)) {
         column.unique = false;
+      }
+
+      for (const column of Object.values(data)) {
+        column.autoIncrement = isAutoIncrementTable && column.primaryKey;
       }
 
       const indexes = await this.showIndex(tableName, options);
@@ -520,6 +535,15 @@ export class SqliteQueryInterface<
       options,
     );
     Object.assign(columns[columnName], attribute, addUniqueKey && { unique: true });
+
+    const primaryKeys = Object.values(columns).filter(column => column.primaryKey);
+    const supportsAutoIncrement =
+      primaryKeys.length === 1 && attributeTypeToSql(primaryKeys[0].type).includes('INT');
+    if (!supportsAutoIncrement && !attribute.autoIncrement) {
+      for (const column of primaryKeys) {
+        column.autoIncrement = false;
+      }
+    }
 
     await this.#internalQueryInterface.alterTableInternal(tableName, columns, options);
   }

@@ -127,7 +127,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
 
       expect(id.primaryKey).to.be.true;
 
-      if (['mysql', 'mssql', 'db2'].includes(dialect)) {
+      if (['mysql', 'mssql', 'db2', 'sqlite3'].includes(dialect)) {
         expect(id.autoIncrement).to.be.true;
       }
 

@@ -254,6 +254,23 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(data.age).to.eql('1');
   });
 
+  if (dialect === 'sqlite3') {
+    it('keeps AUTOINCREMENT on the primary key when altering a table', async () => {
+      const User = sequelize.define('testSync', { name: DataTypes.STRING });
+      await User.sync();
+      await User.sync({ alter: true });
+
+      const { id } = await User.describe();
+      expect(id.autoIncrement).to.be.true;
+
+      await User.create({ name: 'a' });
+      const deletedUser = await User.create({ name: 'b' });
+      await deletedUser.destroy();
+      const newUser = await User.create({ name: 'c' });
+      expect(newUser.id).to.be.greaterThan(deletedUser.id);
+    });
+  }
+
   it('should properly alter tables when there are foreign keys', async () => {
     const foreignKeyTestSyncA = sequelize.define('foreignKeyTestSyncA', {
       dummy: DataTypes.STRING,

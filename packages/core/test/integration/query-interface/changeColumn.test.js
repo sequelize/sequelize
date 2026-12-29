@@ -601,6 +601,71 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
     // The tests below address these problems
     // TODO: run in all dialects
     if (dialect === 'sqlite3') {
+      describe('AUTOINCREMENT', () => {
+        beforeEach(async function () {
+          await this.queryInterface.createTable('foos', {
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            name: { type: DataTypes.STRING, defaultValue: 'AUTOINCREMENT' },
+            age: DataTypes.INTEGER,
+          });
+        });
+
+        for (const [method, alterTable] of Object.entries({
+          changeColumn: async queryInterface =>
+            queryInterface.changeColumn('foos', 'age', { type: DataTypes.STRING }),
+          renameColumn: async queryInterface => queryInterface.renameColumn('foos', 'age', 'years'),
+          removeColumn: async queryInterface => queryInterface.removeColumn('foos', 'age'),
+        })) {
+          it(`is kept by ${method}`, async function () {
+            await alterTable(this.queryInterface);
+
+            const { id } = await this.queryInterface.describeTable('foos');
+            expect(id.autoIncrement).to.be.true;
+
+            await this.queryInterface.bulkInsert('foos', [{ name: 'a' }, { name: 'b' }]);
+            await this.queryInterface.bulkDelete('foos', { where: { name: 'b' } });
+            await this.queryInterface.bulkInsert('foos', [{ name: 'c' }]);
+
+            const rows = await this.queryInterface.select(null, 'foos', { order: ['id'] });
+            expect(rows.map(row => [row.id, row.name])).to.deep.equal([
+              [1, 'a'],
+              [3, 'c'],
+            ]);
+          });
+        }
+
+        it('is not added to a table that does not have it', async function () {
+          await this.queryInterface.createTable('bars', {
+            id: { type: DataTypes.INTEGER, primaryKey: true },
+            name: { type: DataTypes.STRING, defaultValue: 'AUTOINCREMENT' },
+          });
+
+          const { id } = await this.queryInterface.describeTable('bars');
+          expect(id.autoIncrement).to.be.false;
+        });
+
+        it('is removed if the primary key is changed to a type that does not support it', async function () {
+          await this.queryInterface.changeColumn('foos', 'id', { type: DataTypes.STRING });
+
+          const { id } = await this.queryInterface.describeTable('foos');
+          expect(id.type).to.equal('TEXT');
+          expect(id.primaryKey).to.be.true;
+          expect(id.autoIncrement).to.be.false;
+        });
+
+        it('is removed if a second column is added to the primary key', async function () {
+          await this.queryInterface.changeColumn('foos', 'age', {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          });
+
+          const { age, id } = await this.queryInterface.describeTable('foos');
+          expect(id.primaryKey).to.be.true;
+          expect(age.primaryKey).to.be.true;
+          expect(id.autoIncrement).to.be.false;
+        });
+      });
+
       it('should not loose indexes & unique constraints when adding or modifying columns', async function () {
         await this.queryInterface.createTable('foos', {
           id: {

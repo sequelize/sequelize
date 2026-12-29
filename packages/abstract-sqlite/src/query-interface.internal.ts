@@ -11,6 +11,13 @@ export function isPartialIndex(index: IndexDescription): boolean {
   return 'partial' in index && Boolean(index.partial);
 }
 
+const QUOTED_OR_COMMENT_REGEX =
+  /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g;
+
+export function hasAutoIncrement(createTableSql: string): boolean {
+  return /\bAUTOINCREMENT\b/i.test(createTableSql.replaceAll(QUOTED_OR_COMMENT_REGEX, ' '));
+}
+
 export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal {
   constructor(readonly dialect: AbstractSqliteDialect) {
     super(dialect);
