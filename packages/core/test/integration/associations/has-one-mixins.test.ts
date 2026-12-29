@@ -298,5 +298,9 @@ describe('hasOne set with a non-nullable foreign key', () => {
     const session = await user.setSession(startedAt);
     expect(session.startedAt).to.equal(startedAt);
     expect(await Session.count()).to.equal(1);
+
+    const sameSession = await Session.findOne();
+    expect(await user.setSession(sameSession)).to.equal(sameSession);
+    expect(await Session.count()).to.equal(1);
   });
 });

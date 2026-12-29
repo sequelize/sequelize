@@ -299,8 +299,14 @@ This option is only available in BelongsTo associations.`);
       !oldInstance || !associatedInstanceOrPk
         ? false
         : associatedInstanceOrPk instanceof getModelClass()
-          ? associatedInstanceOrPk.equals(oldInstance)
-          : this.#hasSamePrimaryKey(oldInstance, this.#toInstance(associatedInstanceOrPk));
+          ? isSameInitialModel(associatedInstanceOrPk.constructor as ModelStatic, this.target) &&
+            this.#hasSameValues(oldInstance, associatedInstanceOrPk, [
+              ...this.target.modelDefinition.primaryKeysAttributeNames,
+            ])
+          : this.#hasSameValues(oldInstance, this.#toInstance(associatedInstanceOrPk), [
+              // @ts-expect-error -- TODO: what if the target has no primary key?
+              this.target.primaryKeyAttribute,
+            ]);
 
     if (alreadyAssociated) {
       if (associatedInstanceOrPk instanceof getModelClass()) {
@@ -354,14 +360,16 @@ This option is only available in BelongsTo associations.`);
     return null;
   }
 
-  #hasSamePrimaryKey(instance: T, otherInstance: T): boolean {
-    // @ts-expect-error -- TODO: what if the target has no primary key?
-    const primaryKey: string = this.target.primaryKeyAttribute;
-    const type = this.target.modelDefinition.attributes.get(primaryKey)?.type;
-    const value = instance.get(primaryKey, { raw: true });
-    const otherValue = otherInstance.get(primaryKey, { raw: true });
+  #hasSameValues(instance: T, otherInstance: T, attributeNames: string[]): boolean {
+    return attributeNames.every(attributeName => {
+      const type = this.target.modelDefinition.attributes.get(attributeName)?.type;
+      const value = instance.get(attributeName, { raw: true });
+      const otherValue = otherInstance.get(attributeName, { raw: true });
 
-    return typeof type === 'object' ? type.areValuesEqual(value, otherValue) : value === otherValue;
+      return typeof type === 'object'
+        ? type.areValuesEqual(value, otherValue)
+        : value === otherValue;
+    });
   }
 
   #toInstance(instanceOrPk: T | T[TargetPrimaryKey]): T {
