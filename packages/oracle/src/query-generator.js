@@ -774,6 +774,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const allColumns = {};
     const inBindBindDefMap = {};
     const outBindBindDefMap = {};
+    const typedBindDefs = {};
 
     // Generating the allColumns map
     // The data is provided as an array of objects.
@@ -838,7 +839,15 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         return this.escape(value, {
           model: options.model,
           type,
-          bindParam: inbindParam,
+          bindParam:
+            inbindParam &&
+            (bind => {
+              if (!inBindPosition && isTypedBind(bind)) {
+                typedBindDefs[key] ??= { type: bind.type };
+              }
+
+              return inbindParam(bind);
+            }),
         });
       });
 
@@ -868,9 +877,10 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         // BindDef for the specific column
         const { type } = fieldMappedAttributes[key];
         const bindDef =
-          !allColumns[key] && type._getInBindDef
+          typedBindDefs[key] ??
+          (!allColumns[key] && type._getInBindDef
             ? type._getInBindDef(ORACLEDB_CONSTANTS)
-            : type._getBindDef(ORACLEDB_CONSTANTS);
+            : type._getBindDef(ORACLEDB_CONSTANTS));
         if (allColumns[key]) {
           // Binddef for outbinds
           bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
