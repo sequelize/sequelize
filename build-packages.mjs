@@ -1,19 +1,14 @@
 #!/usr/bin/env node
 
-import { build } from 'esbuild';
 import glob from 'fast-glob';
-import childProcess from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 // if this script is moved, this will need to be adjusted
-
-const exec = promisify(childProcess.exec);
-
-const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const packages = await fs.readdir(`${rootDir}/packages`);
+const packagesDir = path.join(import.meta.dirname, 'packages');
+const packages = await fs.readdir(packagesDir);
 
 const packageName = process.argv[2];
 if (!packageName || !packages.includes(packageName)) {
@@ -25,84 +20,27 @@ if (!packageName || !packages.includes(packageName)) {
 
 console.info(`Compiling package ${packageName}`);
 
-const packageDir = `${rootDir}/packages/${packageName}`;
+const packageDir = path.join(packagesDir, packageName);
 const sourceDir = path.join(packageDir, 'src');
 const libDir = path.join(packageDir, 'lib');
 
-const [sourceFiles] = await Promise.all([
-  // Find all .js and .ts files from /src.
-  glob(`${glob.convertPathToPattern(sourceDir)}/**/*.{mjs,cjs,js,mts,cts,ts}`, {
-    onlyFiles: true,
-    absolute: false,
-  }),
-  // Delete /lib for a full rebuild.
-  rmDir(libDir),
-]);
+await fs.rm(libDir, { recursive: true, force: true });
 
-const filesToCompile = [];
-const filesToCopyToLib = [];
-
-for (const file of sourceFiles) {
-  // mjs files cannot be built as they would be compiled to commonjs
-  if (file.endsWith('.mjs') || file.endsWith('.d.ts')) {
-    filesToCopyToLib.push(file);
-  } else {
-    filesToCompile.push(file);
-  }
-}
+// TypeScript does not emit .js files that have a .d.ts file next to them, so both are copied as they are.
+const filesToCopy = await glob('**/*.{js,d.ts}', { cwd: sourceDir });
 
 await Promise.all([
-  copyFiles(filesToCopyToLib, sourceDir, libDir),
-  build({
-    // Adds source mapping
-    sourcemap: true,
-    // The compiled code should be usable in node v22
-    target: 'node22',
-    // The source code's format is commonjs.
-    format: 'cjs',
-
-    outdir: libDir,
-    entryPoints: filesToCompile.map(file => path.resolve(file)),
+  ...filesToCopy.map(async file => {
+    const to = path.join(libDir, file);
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.copyFile(path.join(sourceDir, file), to);
   }),
-
-  exec('tsc --emitDeclarationOnly', {
-    env: {
-      // binaries installed from modules have symlinks in
-      // <pkg root>/node_modules/.bin.
-      PATH: `${process.env.PATH || ''}:${path.join(rootDir, 'node_modules/.bin')}`,
-    },
-    cwd: packageDir,
+  promisify(execFile)(
+    process.execPath,
+    [path.join(import.meta.dirname, 'node_modules/typescript/bin/tsc')],
+    { cwd: packageDir },
+  ).catch(error => {
+    console.error(error.stdout);
+    process.exitCode = 1;
   }),
 ]);
-
-const indexFiles = await glob(`${glob.convertPathToPattern(libDir)}/**/index.d.ts`, {
-  onlyFiles: true,
-  absolute: false,
-});
-
-// copy .d.ts files to .d.mts to provide typings for the ESM entrypoint
-await Promise.all(
-  indexFiles.map(async indexFile => {
-    await fs.copyFile(indexFile, indexFile.replace(/.d.ts$/, '.d.mts'));
-  }),
-);
-
-async function rmDir(dirName) {
-  try {
-    await fs.stat(dirName);
-    await fs.rm(dirName, { recursive: true });
-  } catch {
-    /* no-op */
-  }
-}
-
-async function copyFiles(files, fromFolder, toFolder) {
-  await Promise.all(
-    files.map(async file => {
-      const to = path.join(toFolder, path.relative(fromFolder, file));
-      const dir = path.dirname(to);
-      await fs.mkdir(dir, { recursive: true });
-      await fs.copyFile(file, to);
-    }),
-  );
-}

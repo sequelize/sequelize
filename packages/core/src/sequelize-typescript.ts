@@ -30,6 +30,7 @@ import { initDecoratedAssociations } from './decorators/legacy/associations.js';
 import { initDecoratedModel } from './decorators/shared/model.js';
 import { ConnectionError } from './errors/connection-error.js';
 import { ConnectionAcquireTimeoutError } from './errors/connection/connection-acquire-timeout-error.js';
+import type { LegacyAddHookFunction } from './hooks-legacy.js';
 import {
   legacyBuildAddAnyHook,
   legacyBuildAddHook,
@@ -292,15 +293,21 @@ export abstract class SequelizeTypeScript<Dialect extends AbstractDialect> {
   beforeBulkUpdate = legacyBuildAddHook(instanceSequelizeHooks, 'beforeBulkUpdate');
   afterBulkUpdate = legacyBuildAddHook(instanceSequelizeHooks, 'afterBulkUpdate');
 
-  beforeCount = legacyBuildAddHook(instanceSequelizeHooks, 'beforeCount');
-
-  beforeFind = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFind');
-  beforeFindAfterExpandIncludeAll = legacyBuildAddHook(
+  beforeCount: LegacyAddHookFunction<ModelHooks['beforeCount']> = legacyBuildAddHook(
     instanceSequelizeHooks,
-    'beforeFindAfterExpandIncludeAll',
+    'beforeCount',
   );
 
-  beforeFindAfterOptions = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterOptions');
+  beforeFind: LegacyAddHookFunction<ModelHooks['beforeFind']> = legacyBuildAddHook(
+    instanceSequelizeHooks,
+    'beforeFind',
+  );
+  beforeFindAfterExpandIncludeAll: LegacyAddHookFunction<
+    ModelHooks['beforeFindAfterExpandIncludeAll']
+  > = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterExpandIncludeAll');
+
+  beforeFindAfterOptions: LegacyAddHookFunction<ModelHooks['beforeFindAfterOptions']> =
+    legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterOptions');
   afterFind = legacyBuildAddHook(instanceSequelizeHooks, 'afterFind');
 
   beforeSync = legacyBuildAddHook(instanceSequelizeHooks, 'beforeSync');

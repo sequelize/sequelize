@@ -1,8 +1,12 @@
 {
   "compilerOptions": {
-    "target": "esnext",
+    "target": "es2023",
+    "lib": ["esnext"],
+    "sourceMap": true,
+    "inlineSources": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
     "allowJs": false,
     "declaration": true,
     "declarationMap": true,

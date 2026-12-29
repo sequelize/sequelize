@@ -19,25 +19,10 @@
   "homepage": "https://sequelize.org/",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
-  "type": "commonjs",
+  "type": "module",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    },
-    "./decorators-legacy": {
-      "import": "./lib/decorators/legacy/index.mjs",
-      "require": {
-        "types": "./lib/decorators/legacy/index.d.ts",
-        "default": "./lib/decorators/legacy/index.js"
-      }
-    },
+    ".": "./lib/index.js",
+    "./decorators-legacy": "./lib/decorators/legacy/index.js",
     "./_non-semver-use-at-your-own-risk_/*": "./lib/*",
     "./package.json": "./package.json"
   },

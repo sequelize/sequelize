@@ -100,8 +100,9 @@ jobs:
       # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
       - name: Provide libxml2.so.2 for the Db2 driver
         run: ./dev/db2/provide-libxml2.sh
-      - name: ESM / CJS export equivalence
-        run: yarn test-unit-esm
+      - name: Load the packages with require()
+        if: ${{ contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) }}
+        run: yarn test-require
       - name: Unit tests (validator.js)
         run: yarn nx run @sequelize/validator.js:test-unit
       - name: Unit tests (utils)

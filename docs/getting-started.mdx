@@ -126,29 +126,25 @@ This `tsconfig.json` file works for an application that runs in Node.js:
 }
 ```
 
-Our examples are ECMAScript modules, so you also need to set `"type": "module"` in your `package.json` file. See [CommonJS or ESM?](#commonjs-or-esm) if you use CommonJS.
+Our examples are ECMAScript modules, so you also need to set `"type": "module"` in your `package.json` file. See [CommonJS](#commonjs) if you use CommonJS.
 
 If you also enable [`verbatimModuleSyntax`](https://www.typescriptlang.org/tsconfig#verbatimModuleSyntax), which `tsc --init` does by default,
 add the `type` keyword when you import a type, such as `import { type InferAttributes } from '@sequelize/core'`.
 
 Node.js cannot run decorators, so you need to compile your code before you run it.
 
-## CommonJS or ESM?
+## CommonJS
 
-Our documentation makes heavy use of ECMAScript Modules (ESM), but CommonJS is fully supported by Sequelize.
-To use Sequelize in a CommonJS project, simply use `require` instead of `import`:
+Sequelize is published as [ECMAScript modules](https://nodejs.org/api/esm.html) (ESM), and so are the examples in our documentation.
+We recommend that your application uses them too. They also give you access to [top-level await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await), which many of our examples use.
+
+The versions of Node.js that Sequelize supports can load most ECMAScript modules with `require`, so this usually works in a CommonJS application:
 
 ```js
-// how you would import Sequelize in ESM
-import { Sequelize, Op, Model, DataTypes } from '@sequelize/core';
-
-// how you would import Sequelize in CommonJS
 const { Sequelize, Op, Model, DataTypes } = require('@sequelize/core');
 ```
 
-Most of the methods provided by Sequelize are asynchronous and therefore return [Promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise).
-we highly recommend using **ECMAScript Modules**, as they give you access to [Top-Level Await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await), which we use extensively in our examples.
-Head to [Node.js' documentation](https://nodejs.org/api/esm.html) to learn how to use them in Node.js.
+This is a feature of Node.js, and we do not guarantee that it keeps working with Sequelize. It does not work everywhere: [AWS Lambda](./other-topics/aws-lambda.md#ecmascript-modules-and-commonjs) and Jest need [extra configuration](./other-topics/upgrade.md#sequelize-is-published-as-ecmascript-modules).
 
 ## Logging
 
