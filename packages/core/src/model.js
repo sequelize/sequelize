@@ -68,7 +68,7 @@ import {
 import { toDefaultValue } from './utils/dialect';
 import { mapFinderOptions, mapOptionFieldNames, mapValueFieldNames } from './utils/format';
 import { logger } from './utils/logger';
-import { isModelStatic, isSameInitialModel } from './utils/model-utils';
+import { isModelStatic, isSameInitialModel, setModelClass } from './utils/model-utils';
 import {
   cloneDeep,
   defaults,
@@ -4832,6 +4832,8 @@ Instead of specifying a Model, either:
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
 }
+
+setModelClass(Model);
 
 /**
  * Whether an include, or one of its nested includes, is loaded separately.

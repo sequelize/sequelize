@@ -14,7 +14,7 @@ A DataType is little more than a class that extends `DataTypes.ABSTRACT`, and im
 import { Sequelize, DataTypes } from '@sequelize/core';
 
 // All DataTypes must inherit from DataTypes.ABSTRACT.
-export class MyDateType extends DataTypes.ABSTRACT {
+export class MyDateType extends DataTypes.ABSTRACT<Date> {
   // toSql must return the SQL that will be used in a CREATE TABLE statement.
   toSql() {
     return 'TIMESTAMP';
@@ -25,6 +25,7 @@ export class MyDateType extends DataTypes.ABSTRACT {
 You can then use your new data type in your models:
 
 ```typescript
+import { Sequelize } from '@sequelize/core';
 import { MyDateType } from './custom-types.js';
 
 const sequelize = new Sequelize(/* options */);
@@ -58,7 +59,7 @@ It has the same base behavior as if we set our [attribute's type to a string](..
 
 You can implement a series of methods to change the behavior of your data type:
 
-- `validate(value): void` - This method is called when setting a value on an instance of your model. If it returns `false`, the value will be rejected.
+- `validate(value): void` - This method is called when validating an instance of your model, such as before saving it. To reject the value, it must throw a `ValidationErrorItem`. Its return value is ignored.
 - `sanitize(value): unknown` - This method is called when setting a value on an instance of your model. It is called before validation. You can use it to normalize a value, such as converting a string to a Date object.
 - `areValuesEqual(a, b): boolean` - This method is called when comparing two values of your data type, when determining which attributes of your model need to be saved.
   If it returns `false`, the new value will be saved. By default, it uses lodash's `isEqual` method.
@@ -80,7 +81,7 @@ export class MyDateType extends DataTypes.ABSTRACT<Date> {
       return new Date(value);
     }
 
-    throw new ValidationErrorItem('Invalid date');
+    ValidationErrorItem.throwDataTypeValidationError('Invalid date');
   }
 
   validate(value: unknown): void {
@@ -105,6 +106,7 @@ We also have 4 methods that can be implemented to define how the Data Type seria
   By default, if `toBindableValue` returns a string, this method will escape that string as a SQL string.
 
 ```typescript
+import assert from 'node:assert';
 import { DataTypes } from '@sequelize/core';
 
 export class MyDateType extends DataTypes.ABSTRACT<Date> {
@@ -146,6 +148,7 @@ export class MyStringType extends DataTypes.STRING {
 Just like with custom data types, use your Data Type class instead of the type you are extending:
 
 ```typescript
+import { Sequelize } from '@sequelize/core';
 import { MyStringType } from './custom-types.js';
 
 const sequelize = new Sequelize(/* options */);
