@@ -295,19 +295,12 @@ This option is only available in BelongsTo associations.`);
     // calls the 'get' mixin
     const oldInstance: T | null = await this.get(sourceInstance, options);
 
-    const associatedInstance = associatedInstanceOrPk
-      ? this.#toInstance(associatedInstanceOrPk)
-      : null;
-
     const alreadyAssociated =
-      !oldInstance || !associatedInstance
+      !oldInstance || !associatedInstanceOrPk
         ? false
         : associatedInstanceOrPk instanceof getModelClass()
-          ? associatedInstance.equals(oldInstance)
-          : // @ts-expect-error -- TODO: what if the target has no primary key?
-            oldInstance.get(this.target.primaryKeyAttribute, { raw: true }) ===
-            // @ts-expect-error -- TODO: what if the target has no primary key?
-            associatedInstance.get(this.target.primaryKeyAttribute, { raw: true });
+          ? associatedInstanceOrPk.equals(oldInstance)
+          : this.#hasSamePrimaryKey(oldInstance, this.#toInstance(associatedInstanceOrPk));
 
     if (alreadyAssociated) {
       if (associatedInstanceOrPk instanceof getModelClass()) {
@@ -341,7 +334,8 @@ This option is only available in BelongsTo associations.`);
       }
     }
 
-    if (associatedInstance) {
+    if (associatedInstanceOrPk) {
+      const associatedInstance = this.#toInstance(associatedInstanceOrPk);
       Object.assign(associatedInstance, this.scope);
       associatedInstance.set(
         this.foreignKey,
@@ -358,6 +352,16 @@ This option is only available in BelongsTo associations.`);
 
     // disassociated
     return null;
+  }
+
+  #hasSamePrimaryKey(instance: T, otherInstance: T): boolean {
+    // @ts-expect-error -- TODO: what if the target has no primary key?
+    const primaryKey: string = this.target.primaryKeyAttribute;
+    const type = this.target.modelDefinition.attributes.get(primaryKey)?.type;
+    const value = instance.get(primaryKey, { raw: true });
+    const otherValue = otherInstance.get(primaryKey, { raw: true });
+
+    return typeof type === 'object' ? type.areValuesEqual(value, otherValue) : value === otherValue;
   }
 
   #toInstance(instanceOrPk: T | T[TargetPrimaryKey]): T {

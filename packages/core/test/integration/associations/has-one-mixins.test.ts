@@ -3,6 +3,7 @@ import type {
   HasOneSetAssociationMixin,
   InferAttributes,
   InferCreationAttributes,
+  ModelStatic,
 } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { AllowNull, Attribute, HasOne, NotNull } from '@sequelize/core/decorators-legacy';
@@ -245,5 +246,57 @@ describe('hasOne Mixins + transaction', () => {
 
       await t.rollback();
     });
+  });
+});
+
+describe('hasOne set with a non-nullable foreign key', () => {
+  setResetMode('destroy');
+
+  const vars = beforeAll2(async () => {
+    const User: ModelStatic<any> = sequelize.define('User', {});
+    const Passport: ModelStatic<any> = sequelize.define(
+      'Passport',
+      { isValid: { type: DataTypes.BOOLEAN, defaultValue: true } },
+      { scopes: { valid: { where: { isValid: true } } } },
+    );
+    const Session: ModelStatic<any> = sequelize.define('Session', {
+      startedAt: {
+        type: DataTypes.DATE,
+        primaryKey: true,
+        get() {
+          return this.getDataValue('startedAt').toISOString();
+        },
+      },
+    });
+
+    User.hasOne(Passport.withScope('valid'), {
+      as: 'passport',
+      foreignKey: { name: 'userId', allowNull: false },
+    });
+    User.hasOne(Session, { as: 'session', foreignKey: { name: 'userId', allowNull: false } });
+    await sequelize.sync({ force: true });
+
+    return { Passport, Session, User };
+  });
+
+  it('keeps the row if an instance of the unscoped target is set again', async () => {
+    const { Passport, User } = vars;
+    const user = await User.create();
+    const { id } = await user.createPassport();
+    const passport = await Passport.findByPk(id);
+
+    expect(await user.setPassport(passport)).to.equal(passport);
+    expect(await Passport.count()).to.equal(1);
+  });
+
+  it('keeps the row if its date primary key is set again', async () => {
+    const { Session, User } = vars;
+    const user = await User.create();
+    const startedAt = '2026-01-02T03:04:05.000Z';
+    await user.createSession({ startedAt });
+
+    const session = await user.setSession(startedAt);
+    expect(session.startedAt).to.equal(startedAt);
+    expect(await Session.count()).to.equal(1);
   });
 });
