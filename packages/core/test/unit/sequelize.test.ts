@@ -91,14 +91,25 @@ describe('Sequelize', () => {
       });
     }
 
-    it('accepts Date values before the year 1', async () => {
+    it('rejects Date values before the year 0, unless the connector binds them itself', async () => {
       const bceDate = new Date('-000001-01-01T00:00:00.123Z');
-      const parameters = await getBoundParameters(sequelize, 'SELECT $1', [bceDate]);
+      const promise = getBoundParameters(sequelize, 'SELECT $1', [bceDate]);
+
+      if (sequelize.dialect.name === 'postgres') {
+        expect(await promise).to.deep.equal([bceDate]);
+      } else if (sequelize.dialect.name === 'oracle') {
+        expect(await promise).to.deep.equal([{ type: 'DB_TYPE_TIMESTAMP_LTZ', val: bceDate }]);
+      } else {
+        await expect(promise).to.be.rejectedWith('is not a valid date');
+      }
+    });
+
+    it('accepts Date values in the first century', async () => {
+      const parameters = await getBoundParameters(sequelize, 'SELECT $1', [
+        new Date('0050-01-01T00:00:00.123Z'),
+      ]);
 
       expect(parameters).to.have.length(1);
-      if (sequelize.dialect.name === 'postgres') {
-        expect(parameters).to.deep.equal([bceDate]);
-      }
     });
 
     it('uses bind parameters changed by beforeQuery, if the dialect binds them by name', async () => {

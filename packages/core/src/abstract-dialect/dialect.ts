@@ -739,6 +739,7 @@ export abstract class AbstractDialect<
   toBindableRawValue(value: unknown): unknown {
     if (value instanceof Date) {
       this.#rawDateType ??= new BaseDataTypes.DATE(3).toDialectDataType(this);
+      this.#rawDateType.validate(value);
 
       return this.#rawDateType.toBindableValue(value);
     }
