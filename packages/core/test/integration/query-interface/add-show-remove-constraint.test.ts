@@ -14,11 +14,12 @@ import { assert, expect } from 'chai';
 import {
   createSingleTestSequelizeInstance,
   createSingleTransactionalTestSequelizeInstance,
+  getTestDialect,
   sequelize,
 } from '../support';
 
 const queryInterface = sequelize.queryInterface;
-const dialect = sequelize.dialect.name;
+const dialect = getTestDialect();
 
 describe('QueryInterface#{add,show,removeConstraint}', () => {
   describe('Without schema', () => {

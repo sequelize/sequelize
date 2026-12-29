@@ -128,7 +128,7 @@ function mapBindParametersAndReplacements(
       continue;
     }
 
-    if (char === '[' && dialect.name === 'sqlite3') {
+    if (char === '[' && dialect.supports.bracketQuotedIdentifiers) {
       isColumn = true;
       columnEndChar = ']';
       continue;
