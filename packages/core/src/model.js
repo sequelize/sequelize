@@ -47,6 +47,7 @@ import {
   alignRowsWithRecords,
   combineIncludes,
   getIndexColumnNames,
+  getInstancesPkWhere,
   getModelPkWhere,
   getTableNameWithSyncSchema,
   setTransactionFromCls,
@@ -2921,11 +2922,16 @@ ${associationOwner._getAssociationDebugList()}`);
     if (options.individualHooks) {
       instances = await this.findAll({
         where: options.where,
+        limit: options.limit || null,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,
         benchmark: options.benchmark,
       });
+
+      if (options.limit) {
+        options.where = getInstancesPkWhere(instances) ?? options.where;
+      }
 
       await Promise.all(
         instances.map(instance => {
@@ -3166,12 +3172,17 @@ ${associationOwner._getAssociationDebugList()}`);
     if (options.individualHooks) {
       instances = await this.findAll({
         where: options.where,
+        limit: options.limit || null,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,
         benchmark: options.benchmark,
         paranoid: options.paranoid,
       });
+
+      if (options.limit) {
+        options.where = getInstancesPkWhere(instances) ?? options.where;
+      }
 
       if (instances.length > 0) {
         // Run beforeUpdate hooks on each record and check whether beforeUpdate hook changes values uniformly

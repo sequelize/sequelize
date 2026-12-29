@@ -287,6 +287,34 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         }
       });
 
+      for (const changesUniformly of [true, false]) {
+        it(`should only update and run the hooks of the rows selected by the limit when the hooks change the rows ${changesUniformly ? 'uniformly' : 'differently'}`, async function () {
+          const updatedIds: number[] = [];
+          const afterUpdate = sinon.spy();
+
+          this.User.beforeUpdate((user: any) => {
+            updatedIds.push(user.id);
+            user.username = changesUniformly ? 'updated' : `User${user.id}`;
+          });
+          this.User.afterUpdate(afterUpdate);
+
+          await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+
+          const [affectedCount] = await this.User.update(
+            { aNumber: 10 },
+            { where: { aNumber: 1 }, limit: 2, individualHooks: true },
+          );
+
+          expect(affectedCount).to.equal(2);
+          expect(updatedIds).to.have.length(2);
+          expect(afterUpdate).to.have.been.calledTwice;
+
+          const updatedUsers = await this.User.findAll({ where: { aNumber: 10 } });
+          expect(updatedUsers.map((user: any) => user.id)).to.have.members(updatedIds);
+          expect(await this.User.count({ where: { aNumber: 1, username: '' } })).to.equal(1);
+        });
+      }
+
       it('should run the after/before functions for each item created with an error', async function () {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
@@ -401,6 +429,42 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         expect(beforeHook).to.be.true;
         expect(afterHook).to.be.true;
       });
+
+      for (const paranoid of [true, false]) {
+        it(`should only destroy and run the hooks of the rows selected by the limit when paranoid is ${paranoid}`, async function () {
+          const User = this.sequelize.define(
+            'LimitedUser',
+            { aNumber: DataTypes.INTEGER },
+            { paranoid },
+          );
+          await User.sync({ force: true });
+
+          const destroyedIds: number[] = [];
+          const afterDestroy = sinon.spy();
+          User.beforeDestroy((user: any) => {
+            destroyedIds.push(user.id);
+          });
+          User.afterDestroy(afterDestroy);
+
+          await User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+          const allIds = (await User.findAll()).map((user: any) => user.id);
+
+          const destroyedCount = await User.destroy({
+            where: { aNumber: 1 },
+            limit: 2,
+            individualHooks: true,
+          });
+
+          expect(destroyedCount).to.equal(2);
+          expect(destroyedIds).to.have.length(2);
+          expect(afterDestroy).to.have.been.calledTwice;
+
+          const remainingIds = (await User.findAll()).map((user: any) => user.id);
+          expect(remainingIds).to.have.members(
+            allIds.filter((id: any) => !destroyedIds.includes(id)),
+          );
+        });
+      }
 
       it('should run the after/before functions for each item created with an error', async function () {
         let beforeBulk = false;

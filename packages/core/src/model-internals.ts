@@ -19,6 +19,7 @@ import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import type { ModelDefinition } from './model-definition.js';
 import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
+import { Op } from './operators.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
@@ -314,6 +315,37 @@ export function getModelPkWhere<M extends Model>(
   }
 
   return where;
+}
+
+/**
+ * Returns a Where Object that selects all of the given instances, using their primary keys.
+ * Returns null if there are no instances, or if one of them is missing a primary key value.
+ *
+ * @param instances The instances of a single model for which the where options should be built.
+ */
+export function getInstancesPkWhere(instances: readonly Model[]): WhereAttributeHash | null {
+  if (instances.length === 0) {
+    return null;
+  }
+
+  const wheres: WhereAttributeHash[] = [];
+  for (const instance of instances) {
+    const where = getModelPkWhere(instance, false, true);
+    if (where === null) {
+      return null;
+    }
+
+    wheres.push(where);
+  }
+
+  const { primaryKeysAttributeNames } = instances[0].modelDefinition;
+  if (primaryKeysAttributeNames.size > 1) {
+    return { [Op.or]: wheres };
+  }
+
+  const [primaryKeyName] = primaryKeysAttributeNames;
+
+  return { [primaryKeyName]: { [Op.in]: wheres.map(where => where[primaryKeyName]) } };
 }
 
 export function assertHasPrimaryKey(modelDefinition: ModelDefinition<any>) {
