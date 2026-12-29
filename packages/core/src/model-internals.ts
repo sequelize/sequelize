@@ -543,3 +543,25 @@ export async function runWithReplaceablePrimaryKey(
     primaryKeyReplacementWindows.set(instance, primaryKeyReplacementWindows.get(instance)! - 1);
   }
 }
+
+/**
+ * Runs a callback that cannot replace the primary key of the instance, even inside of a hook that can.
+ *
+ * @param instance
+ * @param callback
+ */
+export async function runWithoutReplaceablePrimaryKey<T>(
+  instance: Model,
+  callback: () => Promise<T>,
+): Promise<T> {
+  const windows = primaryKeyReplacementWindows.get(instance) ?? 0;
+  primaryKeyReplacementWindows.set(instance, 0);
+  try {
+    return await callback();
+  } finally {
+    primaryKeyReplacementWindows.set(
+      instance,
+      primaryKeyReplacementWindows.get(instance)! + windows,
+    );
+  }
+}
