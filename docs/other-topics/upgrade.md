@@ -1437,7 +1437,7 @@ The `sql` tag automatically escapes values, so you don't need to worry about SQL
 
 ### Database drivers are loaded when Sequelize connects
 
-_Pull Requests [#MSSQL], [#ORACLE], [#DRIVERS]_
+_Pull Requests [#18863], [#18864], [#18865]_
 
 The dialect packages now load their database driver when Sequelize opens its first connection, instead of when you import the package or create the Sequelize instance.
 If you do not connect, for instance because you only generate SQL, the driver is never loaded.
@@ -1587,3 +1587,6 @@ stop working in a future major release.
 [#18689]: https://github.com/sequelize/sequelize/pull/18689
 [#18711]: https://github.com/sequelize/sequelize/pull/18711
 [#18861]: https://github.com/sequelize/sequelize/pull/18861
+[#18863]: https://github.com/sequelize/sequelize/pull/18863
+[#18864]: https://github.com/sequelize/sequelize/pull/18864
+[#18865]: https://github.com/sequelize/sequelize/pull/18865
