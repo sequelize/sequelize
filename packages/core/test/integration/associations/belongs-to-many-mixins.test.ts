@@ -37,29 +37,16 @@ describe('belongsToMany Mixins', () => {
       declare createAuthor: BelongsToManyCreateAssociationMixin<User>;
       declare hasAuthors: BelongsToManyHasAssociationsMixin<User, User['id']>;
       declare countAuthors: BelongsToManyCountAssociationsMixin<User>;
-
-      @BelongsToMany(() => Tag, { through: 'ArticleTag' })
-      declare tags?: Tag[];
-
-      declare setTags: BelongsToManySetAssociationsMixin<Tag, Tag['id']>;
-      declare hasTags: BelongsToManyHasAssociationsMixin<Tag, Tag['id']>;
     }
 
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
       declare id: CreationOptional<number>;
     }
 
-    class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
-      @Attribute(DataTypes.BIGINT)
-      @AutoIncrement
-      @PrimaryKey
-      declare id: CreationOptional<number | string | bigint>;
-    }
-
-    sequelize.addModels([Article, User, Tag]);
+    sequelize.addModels([Article, User]);
     await sequelize.sync({ force: true });
 
-    return { Article, Tag, User };
+    return { Article, User };
   });
 
   describe('setAssociations', () => {
@@ -275,6 +262,36 @@ describe('belongsToMany Mixins', () => {
         expect(await article.hasAuthors([user1, key2])).to.be.false;
       });
     }
+  });
+});
+
+if (sequelize.dialect.supports.dataTypes.BIGINT) {
+  describe('belongsToMany Mixins with BIGINT primary keys', () => {
+    setResetMode('destroy');
+
+    const vars = beforeAll2(async () => {
+      class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Article>> {
+        declare id: CreationOptional<number>;
+
+        @BelongsToMany(() => Tag, { through: 'ArticleTag' })
+        declare tags?: Tag[];
+
+        declare setTags: BelongsToManySetAssociationsMixin<Tag, Tag['id']>;
+        declare hasTags: BelongsToManyHasAssociationsMixin<Tag, Tag['id']>;
+      }
+
+      class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
+        @Attribute(DataTypes.BIGINT)
+        @AutoIncrement
+        @PrimaryKey
+        declare id: CreationOptional<number | string | bigint>;
+      }
+
+      sequelize.addModels([Article, Tag]);
+      await sequelize.sync({ force: true });
+
+      return { Article, Tag };
+    });
 
     for (const [type, convert] of Object.entries({
       string: String,
@@ -308,4 +325,4 @@ describe('belongsToMany Mixins', () => {
       expect(await article.hasTags([tag])).to.be.true;
     });
   });
-});
+}
