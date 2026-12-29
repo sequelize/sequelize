@@ -176,8 +176,8 @@ packages/{dialect}/
 
 ### Build & Export System
 
-- Dual CommonJS/ESM exports via `exports` field in package.json
-- TypeScript compiled to `lib/` directory with both `.d.ts` and `.d.mts` files
+- All packages are ES modules only, with one file per entry point in the `exports` field of package.json
+- TypeScript compiled to `lib/` directory, with `.d.ts` files
 - Legacy decorators exported separately as `@sequelize/core/decorators-legacy`
 
 ## Common Gotchas

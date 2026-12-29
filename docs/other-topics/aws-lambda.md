@@ -297,7 +297,9 @@ export const handler = async function (event, context) {
     throw err; // equivalent of: callback(err);
   }
 };
+```
 
+```js
 // Promise
 export const handler = function (event, context) {
   /*
@@ -335,14 +337,18 @@ export const handler = function () {
   // Lambda finishes AFTER `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
 };
+```
 
+```js
 // callback invoked
 export const handler = function (event, context, callback) {
   // Lambda finishes AFTER `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
   callback(null, 'Hello World!');
 };
+```
 
+```js
 // callback invoked, context.callbackWaitsForEmptyEventLoop = false
 export const handler = function (event, context, callback) {
   // Lambda finishes BEFORE `doSomething()` is invoked
@@ -350,14 +356,18 @@ export const handler = function (event, context, callback) {
   setTimeout(() => doSomething(), 2000);
   setTimeout(() => callback(null, 'Hello World!'), 1000);
 };
+```
 
+```js
 // async/await
 export const handler = async function () {
   // Lambda finishes BEFORE `doSomething()` is invoked
   setTimeout(() => doSomething(), 1000);
   return 'Hello World!';
 };
+```
 
+```js
 // Promise
 export const handler = function () {
   // Lambda finishes BEFORE `doSomething()` is invoked
