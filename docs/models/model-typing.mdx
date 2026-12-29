@@ -16,7 +16,13 @@ directly from the Model:
 
 ```typescript
 import { Attribute, PrimaryKey, AutoIncrement, NotNull } from '@sequelize/core/decorators-legacy';
-import { Model, InferAttributes, InferCreationAttributes, CreationOptional } from '@sequelize/core';
+import {
+  DataTypes,
+  Model,
+  InferAttributes,
+  InferCreationAttributes,
+  CreationOptional,
+} from '@sequelize/core';
 
 // order of InferAttributes & InferCreationAttributes is important.
 export class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
@@ -60,7 +66,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   @NotNull
   declare firstName: string;
 
-  // there is no need to use CreationOptional on firstName because nullable attributes
+  // there is no need to use CreationOptional on lastName because nullable attributes
   // are always optional when creating an instance of the model.
   @Attribute(DataTypes.STRING)
   declare lastName: string | null;
@@ -81,7 +87,8 @@ Example of a minimal TypeScript project with strict type-checking for attributes
 although it is much more verbose:
 
 ```typescript
-import { Model } from '@sequelize/core';
+import { DataTypes, Model } from '@sequelize/core';
+import { Attribute, PrimaryKey, AutoIncrement, NotNull } from '@sequelize/core/decorators-legacy';
 import type { PartialBy } from '@sequelize/utils';
 
 type UserAttributes = {
@@ -101,6 +108,6 @@ class User extends Model<UserAttributes, UserCreationAttributes> {
 
   @Attribute(DataTypes.STRING)
   @NotNull
-  declare string: number;
+  declare name: string;
 }
 ```

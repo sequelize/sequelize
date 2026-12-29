@@ -45,7 +45,14 @@ We plan on adding a way to easily declare check constraints on models. See [issu
 This example showcases how to add a check constraint after a table has been created though [`sync`](./model-synchronization.md):
 
 ```ts
-import { Sequelize, Model, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import {
+  DataTypes,
+  Op,
+  Sequelize,
+  Model,
+  InferAttributes,
+  InferCreationAttributes,
+} from '@sequelize/core';
 import { NotNull, Attribute, AfterSync } from '@sequelize/core/decorators-legacy';
 import { SqliteDialect } from '@sequelize/sqlite3';
 
@@ -59,7 +66,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
     // highlight-next-line
     await this.sequelize.queryInterface.addConstraint(this.table, {
       fields: ['email'],
-      type: 'check',
+      type: 'CHECK',
       where: {
         email: {
           [Op.like]: '%@sequelizejs.com',
@@ -103,11 +110,13 @@ class User extends Model {
   @Attribute(DataTypes.STRING)
   @NotNull
   // highlight-start
-  @ValidateAttribute((value: unknown, user: User, attributeName: string) => {
-    // this function will run when this attribute is validated.
-    if (name.length === 0) {
-      throw new Error('Name cannot be empty');
-    }
+  @ValidateAttribute({
+    notEmptyName(value: string) {
+      // this function will run when this attribute is validated.
+      if (value.length === 0) {
+        throw new Error('Name cannot be empty');
+      }
+    },
   })
   // highlight-end
   declare name: string;
@@ -163,7 +172,8 @@ class Place extends Model {
   // highlight-start
   @ModelValidator
   validateCoords() {
-    if ((this.latitude === null) !== (this.longitude === null)) {
+    // attributes that were not provided are `undefined`, so we check for both `null` and `undefined`
+    if ((this.latitude == null) !== (this.longitude == null)) {
       throw new Error('Either both latitude and longitude, or neither!');
     }
   }
@@ -187,7 +197,7 @@ class Place extends Model {
   // highlight-start
   @ModelValidator
   static validateCoords(place: Place) {
-    if ((place.latitude === null) !== (place.longitude === null)) {
+    if ((place.latitude == null) !== (place.longitude == null)) {
       throw new Error('Either both latitude and longitude, or neither!');
     }
   }
@@ -200,7 +210,10 @@ class Place extends Model {
 As stated above, model validators are always run.
 
 If you did not load every attribute of a model, and you have a model validator that depends on an attribute that was not loaded,
-it will still run but the attribute will be `undefined`. Make sure your model validator can handle this case (for instance, by stopping validation if the attribute is `undefined`).
+it will still run but the attribute will be `undefined`. Make sure your model validator can handle this case
+(for instance, by stopping validation if the attribute is `undefined` and the `isNewRecord` property of the instance is `false`).
+
+The static `Model.update` method also runs model validators, on a new instance that only contains the values that are being updated and the default values of the model.
 
 :::
 
@@ -212,16 +225,18 @@ This makes it possible to, for instance, load data from the database to validate
 
 ### Validation of nullable attributes
 
-The nullability validation takes precedence over the attribute validation. If the value of an attribute is null, its [**attribute validators**](#attribute-validators) are not executed.
-Only its nullability validation is run.
+The nullability validation takes precedence over the attribute validation. If the value of an attribute is null, its built-in [**attribute validators**](#attribute-validators),
+such as `@IsEmail`, are not executed.
+
+Custom attribute validators are not executed either, unless you explicitly made the attribute nullable by using the `@AllowNull` decorator or the `allowNull: true` option.
+In that case, your validator must be able to handle `null` and `undefined`.
 
 On the other hand, [**model validators**](#model-validators) are always executed, even if the value of an attribute is null.
 This means that you can use model validators to implement custom nullability validation:
 
 ```ts
 import { Model, DataTypes } from '@sequelize/core';
-import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
-import { IsEmail } from '@sequelize/validator.js';
+import { Attribute, ModelValidator } from '@sequelize/core/decorators-legacy';
 
 class User extends Model {
   @Attribute(DataTypes.STRING)
@@ -233,7 +248,7 @@ class User extends Model {
   // highlight-start
   @ModelValidator
   onValidate() {
-    if (this.name === null && this.age !== 10) {
+    if (this.name == null && this.age !== 10) {
       throw new Error("name can't be null unless age is 10");
     }
   }
