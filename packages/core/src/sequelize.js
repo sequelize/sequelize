@@ -400,7 +400,6 @@ Use Sequelize#query if you wish to use replacements.`);
         await this.hooks.runAsync('beforeQuery', options, query);
         checkTransaction();
 
-        // "beforeQuery" can change the bind parameters, so they are converted after it
         const convertedBindParameters = Array.isArray(bindParameters)
           ? bindParameters.map(toBindableRawValue)
           : bindParameters && mapValues(bindParameters, toBindableRawValue);

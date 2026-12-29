@@ -112,17 +112,17 @@ describe('Sequelize', () => {
       expect(parameters).to.have.length(1);
     });
 
-    it('uses bind parameters changed by beforeQuery, if the dialect binds them by name', async () => {
+    it('converts Date values set by beforeQuery, if the dialect binds parameters by name', async () => {
       const sequelizeWithHook = createSequelizeInstance();
       sequelizeWithHook.hooks.addListener('beforeQuery', options => {
-        (options.bind as Record<string, unknown>).id = 2;
+        (options.bind as Record<string, unknown>).date = date;
       });
 
-      const parameters = await getBoundParameters(sequelizeWithHook, 'SELECT $id', { id: 1 });
+      const parameters = await getBoundParameters(sequelizeWithHook, 'SELECT $date', { date: 1 });
 
       expectPerDialect(() => parameters, {
         default: [1],
-        'mssql sqlite3': [2],
+        'mssql sqlite3': ['2012-01-10 09:10:10.123 +00:00'],
       });
     });
 
