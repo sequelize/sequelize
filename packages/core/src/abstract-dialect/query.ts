@@ -633,17 +633,13 @@ function getKeyPart(obj: unknown) {
 }
 
 /**
- * Preserves component boundaries for composite keys containing dates. Adjacent
- * text can contain digits or any delimiter we might put around a timestamp.
+ * Keep timestamps separate from adjacent key values and include aliases.
+ * Only dates produce numeric parts. Retain the existing encoding for other keys.
  *
- * @param parts - The formatted key values in attribute order.
+ * @param parts - The optional include prefix followed by the formatted key values.
  * @returns The hash for this key.
  */
 function joinKeyParts(parts: Array<string | number>): string {
-  if (parts.length === 1) {
-    return String(parts[0]);
-  }
-
   for (let i = 0; i < parts.length; i++) {
     if (typeof parts[i] === 'number') {
       return JSON.stringify(parts);
@@ -708,7 +704,7 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
 /**
  * Returns or computes the `HashEntry` for the given dotted include prefix.
  *
- * The hash of an item is defined as `parentHash + prefix + attributeValues`, where
+ * The hash of an item is defined as `parentHash + joinKeyParts([prefix, ...attributeValues])`, where
  * `attributeValues` are the PK or unique key values at this prefix. This makes each
  * child's hash dependent on its parent, preventing collisions across siblings.
  *
@@ -749,7 +745,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: Array<string | number> = [];
+  const hashParts: Array<string | number> = [prefix];
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -798,7 +794,7 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = prefix + joinKeyParts(hashParts);
+  const hash = joinKeyParts(hashParts);
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,

@@ -195,6 +195,37 @@ describe('OracleQuery#run', () => {
     expect(sensor.get('readings')).to.have.length(2);
   });
 
+  it('separates a date primary key from digits in the include alias', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect });
+    const Sensor = sequelize.define('Sensor', {});
+    const Reading = sequelize.define('Reading', {
+      recordedAt: { type: DataTypes.DATE(3), primaryKey: true },
+    });
+    const readings = Sensor.hasMany(Reading, { as: 'readings' });
+    const readings1 = Sensor.hasMany(Reading, { as: 'readings1' });
+    const connection = {
+      async execute() {
+        return {
+          rows: [
+            {
+              id: 1,
+              'readings.recordedAt': new Date(12),
+              'readings1.recordedAt': new Date(2),
+            },
+          ],
+        };
+      },
+    } as any;
+
+    const [sensor] = await Sensor.findAll({ include: [readings, readings1], connection });
+
+    expect(sensor.get({ plain: true })).to.deep.equal({
+      id: 1,
+      readings: [{ recordedAt: new Date(12) }],
+      readings1: [{ recordedAt: new Date(2) }],
+    });
+  });
+
   it('adds the SQL of the query to the error', async () => {
     const sequelize = new Sequelize({ dialect: OracleDialect });
     const driverError = new Error('ORA-02443: Cannot drop constraint  - nonexistent constraint');
