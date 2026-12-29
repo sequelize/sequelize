@@ -4,7 +4,7 @@ import type { TableNameWithSchema } from '../abstract-dialect/query-interface.js
 import type { Model, ModelStatic } from '../model';
 import { ModelDefinition } from '../model-definition.js';
 
-let modelClass: typeof Model;
+let modelClass: typeof Model | undefined;
 
 // model.js registers its class here, because importing it in this file would be circular.
 export function setModelClass(model: typeof Model): void {
@@ -12,7 +12,7 @@ export function setModelClass(model: typeof Model): void {
 }
 
 export function getModelClass(): typeof Model {
-  return modelClass;
+  return modelClass!;
 }
 
 /**
@@ -21,7 +21,9 @@ export function getModelClass(): typeof Model {
  * @param val The value whose type will be checked
  */
 export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> {
-  return typeof val === 'function' && val.prototype instanceof getModelClass();
+  return (
+    modelClass !== undefined && typeof val === 'function' && val.prototype instanceof modelClass
+  );
 }
 
 /**

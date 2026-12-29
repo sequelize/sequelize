@@ -44,4 +44,17 @@ describe('load order', () => {
 
     expect(JSON.parse(output)).to.deep.equal([]);
   });
+
+  it('can use isModelStatic before the Model class is loaded', () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        `console.log(JSON.stringify(require('./utils/model-utils.js').isModelStatic(class {})))`,
+      ],
+      { cwd: LIB_DIR, encoding: 'utf8' },
+    );
+
+    expect(JSON.parse(output)).to.equal(false);
+  });
 });
