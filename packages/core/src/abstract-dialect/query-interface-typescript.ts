@@ -958,16 +958,20 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
   /**
    * Insert multiple records into a table
    *
-   * @example
-   * queryInterface.bulkInsert('roles', [{
-   *    label: 'user',
-   *    createdAt: new Date(),
-   *    updatedAt: new Date()
-   *  }, {
-   *    label: 'admin',
-   *    createdAt: new Date(),
-   *    updatedAt: new Date()
-   *  }]);
+   * ```ts #bulk-insert
+   * await queryInterface.bulkInsert('roles', [
+   *   {
+   *     label: 'user',
+   *     createdAt: new Date(),
+   *     updatedAt: new Date(),
+   *   },
+   *   {
+   *     label: 'admin',
+   *     createdAt: new Date(),
+   *     updatedAt: new Date(),
+   *   },
+   * ]);
+   * ```
    *
    * @param tableOrModel Table or model to insert records into
    * @param records List of records to insert, keyed by column name
