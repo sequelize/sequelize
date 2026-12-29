@@ -34,16 +34,8 @@ import type { TableNameWithSchema } from './query-interface.js';
 // TODO: try merging "validate" & "sanitize" by making sanitize coerces the type, and if it cannot, throw a ValidationError.
 //       right now, they share a lot of the same logic.
 
-// legacy support
-let Moment: any;
-try {
-  Moment = require('moment');
-} catch {
-  /* ignore */
-}
-
 function isMoment(value: any): boolean {
-  return Moment?.isMoment(value) ?? false;
+  return value?._isAMomentObject != null;
 }
 
 // If T is a constructor, returns the type of what `new T()` would return,
