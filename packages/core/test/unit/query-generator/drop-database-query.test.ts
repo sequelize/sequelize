@@ -2,11 +2,10 @@ import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   expectsql,
-  getTestDialect,
   sequelize,
 } from '../../support';
 
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 const notSupportedError = new Error(`Databases are not supported in ${dialectName}.`);
 

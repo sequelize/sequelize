@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support';
 
 describe('QueryInterface#changeColumn', () => {
-  if (sequelize.dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     return;
   }
 
@@ -66,12 +66,11 @@ describe('QueryInterface#changeColumn', () => {
       defaultValue: 'pending',
     });
 
-    // mssql and oracle drop the default: their attributeToSQL never emits a DEFAULT clause
-    // for changeColumn, so the column keeps whatever default it had.
+    // TODO: mssql rejects DEFAULT and CHECK in ALTER COLUMN. See https://github.com/sequelize/sequelize/issues/14294
     expectsql(vars.stub.lastCall.args[0], {
       ibmi: 'ALTER TABLE "users" ALTER COLUMN "level_id" SET DATA TYPE VARCHAR(255) ADD CHECK ("level_id" IN(\'pending\', \'complete\')) DEFAULT \'pending\'',
       mssql:
-        "ALTER TABLE [users] ALTER COLUMN [level_id] NVARCHAR(255) CHECK ([level_id] IN(N'pending', N'complete'));",
+        "ALTER TABLE [users] ALTER COLUMN [level_id] NVARCHAR(255) DEFAULT N'pending' CHECK ([level_id] IN(N'pending', N'complete'));",
       db2: 'ALTER TABLE "users" ALTER COLUMN "level_id" SET DATA TYPE VARCHAR(255) CHECK ("level_id" IN(\'pending\', \'complete\')) DEFAULT \'pending\';',
       mariadb:
         "ALTER TABLE `users` CHANGE `level_id` `level_id` ENUM('pending', 'complete') DEFAULT 'pending';",
@@ -81,7 +80,7 @@ describe('QueryInterface#changeColumn', () => {
         'ALTER TABLE "users" ALTER COLUMN "level_id" DROP NOT NULL;ALTER TABLE "users" ALTER COLUMN "level_id" DROP DEFAULT;DO \'BEGIN CREATE TYPE "public"."enum_users_level_id" AS ENUM(\'\'pending\'\', \'\'complete\'\'); EXCEPTION WHEN duplicate_object THEN null; END\';ALTER TABLE "users" ALTER COLUMN "level_id" TYPE "public"."enum_users_level_id" USING ("level_id"::"public"."enum_users_level_id");ALTER TABLE "users" ALTER COLUMN "level_id" SET DEFAULT \'pending\';',
       snowflake:
         'ALTER TABLE "users" ALTER COLUMN "level_id" DROP NOT NULL;ALTER TABLE "users" ALTER COLUMN "level_id" SET DEFAULT \'pending\';ALTER TABLE "users" ALTER COLUMN "level_id" TYPE VARCHAR(255);',
-      oracle: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" VARCHAR2(512) CHECK ("level_id" IN(''pending'', ''complete''))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" VARCHAR2(512) CHECK ("level_id" IN(''pending'', ''complete''))'; ELSE RAISE; END IF; END; END;`,
+      oracle: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" VARCHAR2(512) DEFAULT ''pending'' CHECK ("level_id" IN(''pending'', ''complete''))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" VARCHAR2(512) DEFAULT ''pending'' CHECK ("level_id" IN(''pending'', ''complete''))'; ELSE RAISE; END IF; END; END;`,
     });
   });
 

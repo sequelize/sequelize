@@ -30,7 +30,9 @@ export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> 
  * return true if one of the models is scoped, or a variant with a different schema.
  *
  * @example
- * isSameInitialModel(a, a.withScope('myScope')) // true;
+ * ```ts #is-same-initial-model
+ * isSameInitialModel(User, User.withScope('myScope')); // true
+ * ```
  *
  * @param a
  * @param b

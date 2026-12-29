@@ -5,12 +5,14 @@
     "prepare": "husky",
     "version-all": "nx release --preid alpha --skip-publish",
     "pack-all": "bash dev/pack-all.sh",
-    "format": "npm run format:eslint && npm run format:prettier",
+    "format": "npm run format:eslint && npm run format:prettier && npm run format:examples",
     "format:eslint": "eslint . --fix --report-unused-disable-directives",
     "format:prettier": "prettier --write .",
+    "format:examples": "node dev/sync-examples.mjs",
     "test:format": "concurrently \"npm:test:format:*\"",
     "test:format:eslint": "eslint . --quiet --report-unused-disable-directives",
     "test:format:prettier": "prettier --check .",
+    "test:format:examples": "node dev/sync-examples.mjs --check-outdated",
     "test-typings": "nx run-many -t test-typings",
     "test-exports": "nx run-many -t test-exports",
     "test-unit": "yarn test-unit-esm && nx run-many -t test-unit",
@@ -20,6 +22,8 @@
     "test-integration-postgres": "nx run-many -t test-integration-postgres",
     "test-integration-postgres-native": "nx run-many -t test-integration-postgres-native",
     "test-integration-sqlite3": "nx run-many -t test-integration-sqlite3",
+    "test-integration-node-sqlite": "nx run-many -t test-integration-node-sqlite",
+    "test-integration-better-sqlite3": "nx run-many -t test-integration-better-sqlite3",
     "test-integration-mssql": "nx run-many -t test-integration-mssql",
     "test-integration-db2": "nx run-many -t test-integration-db2",
     "test-integration-ibmi": "nx run-many -t test-integration-ibmi",
@@ -66,6 +70,8 @@
     "sscce-postgres": "cross-env DIALECT=postgres yarn sscce",
     "sscce-postgres-native": "cross-env DIALECT=postgres-native yarn sscce",
     "sscce-sqlite3": "cross-env DIALECT=sqlite3 yarn sscce",
+    "sscce-node-sqlite": "cross-env DIALECT=node-sqlite yarn sscce",
+    "sscce-better-sqlite3": "cross-env DIALECT=better-sqlite3 yarn sscce",
     "sscce-mssql": "cross-env DIALECT=mssql yarn sscce",
     "sscce-db2": "cross-env DIALECT=db2 yarn sscce",
     "sscce-oracle": "cross-env DIALECT=oracle yarn sscce"
@@ -122,6 +128,9 @@
     "@ephys/eslint-config-typescript/eslint": "10.17.0"
   },
   "dependenciesMeta": {
+    "better-sqlite3": {
+      "built": false
+    },
     "esbuild": {
       "built": true
     },
