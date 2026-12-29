@@ -1,7 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
-import oracledb from 'oracledb';
 import * as Support from '../../../support.js';
 
 if (Support.getTestDialect() === 'oracle') {
@@ -45,8 +44,8 @@ if (Support.getTestDialect() === 'oracle') {
           expectBind: [['foo'], ['bar']],
           outBindAttributes: {
             id: {
-              type: oracledb.DB_TYPE_NUMBER,
-              dir: oracledb.BIND_OUT,
+              type: 'DB_TYPE_NUMBER',
+              dir: 'BIND_OUT',
             },
           },
         },
@@ -72,8 +71,8 @@ if (Support.getTestDialect() === 'oracle') {
           expectBind: [['foo'], ['bar']],
           outBindAttributes: {
             id: {
-              type: oracledb.DB_TYPE_NUMBER,
-              dir: oracledb.BIND_OUT,
+              type: 'DB_TYPE_NUMBER',
+              dir: 'BIND_OUT',
             },
           },
           context: { options: { quoteIdentifiers: false } },

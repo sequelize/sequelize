@@ -5,9 +5,7 @@ import type { AcceptedDate } from '@sequelize/core/_non-semver-use-at-your-own-r
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
-
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
-type Lib = typeof import('oracledb');
+import type { OracledbConstants } from './bind-definition.js';
 
 dayjs.extend(utc);
 
@@ -36,7 +34,7 @@ export class STRING extends BaseTypes.STRING {
     return `RAW(${this.options.length ?? 255})`;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     if (this.options.binary) {
       return { type: oracledb.DB_TYPE_RAW, maxSize: this.options.length || 255 };
     }
@@ -50,7 +48,7 @@ export class BOOLEAN extends BaseTypes.BOOLEAN {
     return 'CHAR(1)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_CHAR, maxSize: 1 };
   }
 
@@ -76,7 +74,7 @@ export class UUID extends BaseTypes.UUID {
     return 'VARCHAR2(36)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 36 };
   }
 }
@@ -97,7 +95,7 @@ export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {
     return 'VARCHAR2(512)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 512 };
   }
 }
@@ -107,7 +105,7 @@ export class TEXT extends BaseTypes.TEXT {
     return 'CLOB';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_CLOB };
   }
 }
@@ -128,7 +126,7 @@ export class CHAR extends BaseTypes.CHAR {
     return super.toSql();
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     if (this.options.binary) {
       return { type: oracledb.DB_TYPE_RAW, maxSize: this.options.length };
     }
@@ -142,7 +140,7 @@ export class DATE extends BaseTypes.DATE {
     return 'TIMESTAMP WITH LOCAL TIME ZONE';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_TIMESTAMP_LTZ };
   }
 
@@ -192,7 +190,7 @@ export class DECIMAL extends BaseTypes.DECIMAL {
     return result;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 
@@ -211,7 +209,7 @@ export class TINYINT extends BaseTypes.TINYINT {
     return 'NUMBER(3)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -225,7 +223,7 @@ export class SMALLINT extends BaseTypes.SMALLINT {
     return 'SMALLINT';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -235,7 +233,7 @@ export class MEDIUMINT extends BaseTypes.MEDIUMINT {
     return 'NUMBER(8)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -249,7 +247,7 @@ export class INTEGER extends BaseTypes.INTEGER {
     return 'INTEGER';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -278,7 +276,7 @@ export class REAL extends BaseTypes.REAL {
     return value as string | number;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_DOUBLE };
   }
 }
@@ -297,7 +295,7 @@ export class BIGINT extends BaseTypes.BIGINT {
     return 'NUMBER(19, 0)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -307,7 +305,7 @@ export class FLOAT extends BaseTypes.FLOAT {
     return 'BINARY_FLOAT';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_FLOAT };
   }
 }
@@ -318,7 +316,7 @@ export class BLOB extends BaseTypes.BLOB {
   }
   // check for hexify
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BLOB };
   }
 }
@@ -341,7 +339,7 @@ export class JSON extends BaseTypes.JSON {
     return 'BLOB';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BLOB };
   }
 
@@ -379,7 +377,7 @@ export class DOUBLE extends BaseTypes.DOUBLE {
     return 'BINARY_DOUBLE';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_DOUBLE };
   }
 }
@@ -401,7 +399,7 @@ export class DATEONLY extends BaseTypes.DATEONLY {
     return value;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_DATE };
   }
 
