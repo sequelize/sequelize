@@ -8,7 +8,7 @@ Finder methods are the ones that generate `SELECT` queries. All of the following
 
 ## `findAll`
 
-The [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAll) method is the most basic finder method.
+The [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findall) method is the most basic finder method.
 It returns all the records in the database that match the query.
 
 It generates a standard `SELECT` query which will retrieve all entries from the table (unless restricted by something like a `where` clause, for example).
@@ -31,7 +31,7 @@ This method accepts many options, which are described in detail in [the second p
 
 ## `findOne`
 
-The [`findOne`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findOne) method obtains the first entry it finds (that fulfills the optional query options, if provided).  
+The [`findOne`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findone) method obtains the first entry it finds (that fulfills the optional query options, if provided).  
 It is equivalent to using `limit: 1` in a [`findAll`](#findall) query.
 
 ```js
@@ -61,7 +61,7 @@ const project = await Project.findOne({
 
 ## `findByPk`
 
-The [`findByPk`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findByPk) method obtains only a single entry from the table, using the provided primary key.
+The [`findByPk`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findbypk) method obtains only a single entry from the table, using the provided primary key.
 
 ```ts
 const project: Project | null = await Project.findByPk(123);
@@ -85,7 +85,7 @@ This means that only runtime checks will ensure that the primary key is passed c
 
 ## `findAndCountAll`
 
-The [`findAndCountAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAndCountAll) method is a convenience method that combines `findAll` and `count`. This is useful when dealing with queries related to pagination where you want to retrieve data with a `limit` and `offset` but also need to know the total number of records that match the query.
+The [`findAndCountAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findandcountall) method is a convenience method that combines `findAll` and `count`. This is useful when dealing with queries related to pagination where you want to retrieve data with a `limit` and `offset` but also need to know the total number of records that match the query.
 
 ### Interactions with the `group` option
 

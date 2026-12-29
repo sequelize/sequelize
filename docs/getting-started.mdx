@@ -22,9 +22,12 @@ If you're looking for Sequelize v6 (published as `sequelize` instead of `@sequel
 :::
 
 ```bash npm2yarn
-# This will install Sequelize 7, the latest alpha release of Sequelize
-npm i @sequelize/core@alpha
+# This will install the latest release of Sequelize 7
+npm i @sequelize/core
 ```
+
+You also need [the package of your database](#connecting-to-a-database), such as `@sequelize/postgres`.
+Always use the same version for all `@sequelize` packages.
 
 ## Connecting to a database
 
@@ -108,6 +111,27 @@ You may need to update your `tsconfig.json` configuration to make sure TypeScrip
 To do this, set [`moduleResolution`](https://www.typescriptlang.org/tsconfig#moduleResolution) to `node16`, `nodenext`, or `bundler`.
 
 :::
+
+Most of our examples use decorators. To use them, enable [`experimentalDecorators`](https://www.typescriptlang.org/tsconfig#experimentalDecorators).
+This `tsconfig.json` file works for an application that runs in Node.js:
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "strict": true,
+    "experimentalDecorators": true
+  }
+}
+```
+
+Our examples are ECMAScript modules, so you also need to set `"type": "module"` in your `package.json` file. See [CommonJS or ESM?](#commonjs-or-esm) if you use CommonJS.
+
+If you also enable [`verbatimModuleSyntax`](https://www.typescriptlang.org/tsconfig#verbatimModuleSyntax), which `tsc --init` does by default,
+add the `type` keyword when you import a type, such as `import { type InferAttributes } from '@sequelize/core'`.
+
+Node.js cannot run decorators, so you need to compile your code before you run it.
 
 ## CommonJS or ESM?
 

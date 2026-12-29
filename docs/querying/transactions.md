@@ -67,7 +67,7 @@ await sequelize.transaction(async () => {
 ```
 
 You can also configure the default behavior globally
-by setting the [`defaultTransactionNestMode`](pathname:///api/v7/interfaces/_sequelize_core.index.options#defaultTransactionNestMode) that the Sequelize constructor accepts.
+by setting the [`defaultTransactionNestMode`](pathname:///api/v7/interfaces/_sequelize_core.index._internal_.PersistedSequelizeOptions.html#defaulttransactionnestmode) that the Sequelize constructor accepts.
 
 ```ts
 new Sequelize({
@@ -384,7 +384,7 @@ await sequelize.transaction(
 
 ### The `afterCommit` hook
 
-The [`afterCommit`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#afterCommit) hook can be used to execute code immediately after the transaction has been committed.
+The [`afterCommit`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#aftercommit) hook can be used to execute code immediately after the transaction has been committed.
 
 This hook is supported by both managed and unmanaged transaction objects:
 
@@ -434,7 +434,7 @@ User.hooks.addListener('afterSave', (instance, options) => {
 
 ### The `afterRollback` hook
 
-The [`afterRollback`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#afterRollback)
+The [`afterRollback`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#afterrollback)
 hook can be used to execute code immediately after the transaction has been rolled back.
 
 It works the same way as the [`afterCommit`](#the-aftercommit-hook) hook,
@@ -442,7 +442,7 @@ except that it is called when the transaction is rolled back.
 
 ### The `afterTransaction` hook
 
-The [`afterTransaction`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#afterTransaction)
+The [`afterTransaction`](pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#aftertransaction)
 hook can be used to execute code immediately after the transaction has been committed or rolled back.
 
 It works the same way as the previous hooks, but it is called for both commits and rollbacks.
@@ -474,7 +474,7 @@ await User.findAll({
 ```
 
 [`sequelize.transaction`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#transaction
-[`sequelize.startUnmanagedTransaction`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#startUnmanagedTransaction
-[`sequelize.getCurrentClsTransaction`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#getCurrentClsTransaction
+[`sequelize.startUnmanagedTransaction`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#startunmanagedtransaction
+[`sequelize.getCurrentClsTransaction`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#getcurrentclstransaction
 [`commit`]: pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#commit
 [`rollback`]: pathname:///api/v7/classes/_sequelize_core.index.Transaction.html#rollback

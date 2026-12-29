@@ -7,13 +7,13 @@ sidebar_position: 5
 import { SupportTable } from '@site/src/components/support-table';
 
 [In Finder Methods](./select-methods.md), we've seen what the various finder methods are. In this guide,
-we'll focus on how to use [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAll) in depth. The information of this guide
+we'll focus on how to use [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findall) in depth. The information of this guide
 is still relevant for other finder methods, as they are built on top of `findAll`.
 
 ## Simple SELECT queries
 
-Without any options, [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findAll) will return all rows of a table as instances of the model,
-and [`findOne`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findOne) will return the first row of a table as an instance of the model:
+Without any options, [`findAll`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findall) will return all rows of a table as instances of the model,
+and [`findOne`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#findone) will return the first row of a table as an instance of the model:
 
 ```ts
 const users = await User.findAll();

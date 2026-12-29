@@ -92,5 +92,5 @@ Having multiple models attempting to declare the same foreign key is not possibl
 Similarly, you cannot use the `inverse` option on [`@BelongsTo`](../associations/belongs-to.md) associations on inherited models,
 as this option declares an association on the target model, whose name must be unique.
 
-[`@Table.Abstract`]: pathname:///v7/variables/_sequelize_core.decorators_legacy.table.abstract
-[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.table-1
+[`@Table.Abstract`]: pathname:///api/v7/functions/_sequelize_core.decorators-legacy.Table.html#abstract
+[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators-legacy.Table.html
