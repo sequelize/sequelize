@@ -1,9 +1,9 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import upperFirst from 'lodash/upperFirst';
+import upperFirst from 'lodash/upperFirst.js';
 import promiseProps from 'p-props';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const dialect = Support.sequelize.dialect;
 

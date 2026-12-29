@@ -1,6 +1,6 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const SEARCH_PATH_ONE = 'schema_one,public';
 const SEARCH_PATH_TWO = 'schema_two,public';

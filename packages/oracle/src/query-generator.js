@@ -22,7 +22,7 @@ import {
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 

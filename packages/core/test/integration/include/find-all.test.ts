@@ -1,10 +1,10 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import partition from 'lodash/partition';
-import upperFirst from 'lodash/upperFirst';
+import partition from 'lodash/partition.js';
+import upperFirst from 'lodash/upperFirst.js';
 import promiseProps from 'p-props';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 function sortById(a: any, b: any) {
   return a.id < b.id ? -1 : 1;

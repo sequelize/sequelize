@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
+import each from 'lodash/each.js';
 import * as oracledb from 'oracledb';
-import * as Support from '../../../support';
+import * as Support from '../../../support.js';
 
 if (Support.getTestDialect() === 'oracle') {
   describe('[Oracle Specific] QueryGenerator', () => {

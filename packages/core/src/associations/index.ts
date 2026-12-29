@@ -1,13 +1,13 @@
 import type { Class } from 'type-fest';
-import type { Model, ModelStatic } from '../model';
-import type { Sequelize } from '../sequelize';
-import type { Association } from './base';
+import type { Model, ModelStatic } from '../model.js';
+import type { Sequelize } from '../sequelize.js';
+import type { Association } from './base.js';
 
-export * from './base';
-export * from './belongs-to';
-export * from './belongs-to-many';
-export * from './has-many';
-export * from './has-one';
+export * from './base.js';
+export * from './belongs-to-many.js';
+export * from './belongs-to.js';
+export * from './has-many.js';
+export * from './has-one.js';
 
 export interface BeforeAssociateEventData {
   source: ModelStatic<Model>;

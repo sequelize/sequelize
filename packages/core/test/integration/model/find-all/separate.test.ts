@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const current = Support.sequelize;
 

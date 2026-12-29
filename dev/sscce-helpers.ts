@@ -1,6 +1,5 @@
-import type { AbstractDialect } from '@sequelize/core';
-import type { Options, Sequelize } from '../packages/core';
-import * as Support from '../packages/core/test/support';
+import type { AbstractDialect, Options, Sequelize } from '@sequelize/core';
+import * as Support from '../packages/core/test/support.js';
 
 export function createSequelizeInstance<Dialect extends AbstractDialect>(
   options: Options<Dialect>,

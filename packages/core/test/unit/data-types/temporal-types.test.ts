@@ -1,7 +1,7 @@
 import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
-import { createSequelizeInstance, expectPerDialect, expectsql, sequelize } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { createSequelizeInstance, expectPerDialect, expectsql, sequelize } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const dialect = sequelize.dialect;
 

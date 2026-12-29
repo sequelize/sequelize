@@ -8,7 +8,7 @@ import { DataTypes, IndexHints, Op, TableHints, or, sql as sqlTag } from '@seque
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { expect } from 'chai';
-import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const { attribute, col, cast, where, fn, literal } = sqlTag;
 const dialectName = sequelize.dialect.name;

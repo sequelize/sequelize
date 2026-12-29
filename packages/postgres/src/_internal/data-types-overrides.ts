@@ -10,7 +10,7 @@ import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/ab
 import { inspect, isBigInt, isNumber, isString } from '@sequelize/utils';
 import assert from 'node:assert';
 import wkx from 'wkx';
-import { PostgresQueryGenerator } from '../query-generator';
+import { PostgresQueryGenerator } from '../query-generator.js';
 import { stringifyHstore } from './hstore.js';
 import { buildRangeParser, stringifyRange } from './range.js';
 

@@ -1,5 +1,5 @@
 import { ConstraintChecking, DataTypes, Deferrable, Model } from '@sequelize/core';
-import { sequelize, User } from './_setup';
+import { sequelize, User } from './_setup.js';
 
 export function deferrable() {
   // #region deferrable

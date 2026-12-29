@@ -2,7 +2,7 @@ import type { Model } from '@sequelize/core';
 import { DataTypes, sql, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const current = Support.sequelize;
 

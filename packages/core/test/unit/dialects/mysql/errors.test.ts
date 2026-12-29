@@ -1,6 +1,6 @@
 import { DataTypes, ForeignKeyConstraintError, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../../support';
+import * as Support from '../../../support.js';
 
 const dialect = Support.getTestDialect();
 const queryProto = Support.sequelize.dialect.Query.prototype;

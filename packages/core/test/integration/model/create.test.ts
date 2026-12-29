@@ -8,10 +8,10 @@ import {
 } from '@sequelize/core';
 import { expect } from 'chai';
 import delay from 'delay';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import pTimeout, { TimeoutError } from 'p-timeout';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const current = Support.sequelize;
 const dialect = current.dialect;

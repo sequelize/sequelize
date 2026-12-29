@@ -7,9 +7,9 @@ import {
   UniqueConstraintError,
 } from '@sequelize/core';
 import { expect } from 'chai';
-import uniq from 'lodash/uniq';
+import uniq from 'lodash/uniq.js';
 import semver from 'semver';
-import * as Support from './support';
+import * as Support from './support.js';
 
 const dialectName = Support.getTestDialect();
 const dialect = Support.sequelize.dialect;

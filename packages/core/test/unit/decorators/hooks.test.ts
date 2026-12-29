@@ -39,7 +39,7 @@ import {
   ValidationFailed,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 // map of hook name to hook decorator
 const hookMap: Partial<Record<keyof ModelHooks, Function>> = {
