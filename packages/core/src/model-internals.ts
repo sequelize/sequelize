@@ -534,27 +534,45 @@ export async function findInstancesWithoutRow(
   key: string,
   options: Pick<FindOptions, 'connection' | 'transaction' | 'logging'>,
 ): Promise<Set<Model>> {
-  const instancesWithKey = instances.filter(instance => instance.get(key, { raw: true }) != null);
-  if (instancesWithKey.length === 0) {
-    return new Set(instances);
-  }
-
+  const model = instances[0].constructor as ModelStatic;
   const getText = (instance: Model) => {
     const value = instance.get(key, { raw: true });
 
-    return Buffer.isBuffer(value) ? value.toString('hex') : String(value).toLowerCase();
+    return Buffer.isBuffer(value) ? value.toString('hex') : String(value);
   };
 
-  const model = instances[0].constructor as ModelStatic;
-  const findOptions: FindOptions & Hookable = {
-    ...options,
-    attributes: [key],
-    where: { [key]: instancesWithKey.map(instance => instance.get(key, { raw: true })) },
-    paranoid: false,
-    hooks: false,
-  };
-  const rows = await model.withoutScope().findAll(findOptions);
-  const existingKeys = new Set(rows.map(getText));
+  const findKeys = async (keyInstances: Model[]) => {
+    if (keyInstances.length === 0) {
+      return new Set<string>();
+    }
 
-  return new Set(instances.filter(instance => !existingKeys.has(getText(instance))));
+    const findOptions: FindOptions & Hookable = {
+      ...options,
+      attributes: [key],
+      where: { [key]: keyInstances.map(instance => instance.get(key, { raw: true })) },
+      paranoid: false,
+      hooks: false,
+    };
+    const rows = await model.withoutScope().findAll(findOptions);
+
+    return new Set(rows.map(getText));
+  };
+
+  const toLowerCase = (keys: Set<string>) => new Set([...keys].map(text => text.toLowerCase()));
+
+  const existingKeys = await findKeys(
+    instances.filter(instance => instance.get(key, { raw: true }) != null),
+  );
+  const instancesWithoutRow = instances.filter(instance => !existingKeys.has(getText(instance)));
+
+  const lowerCaseKeys = toLowerCase(existingKeys);
+  const similarKeys = toLowerCase(
+    await findKeys(
+      instancesWithoutRow.filter(instance => lowerCaseKeys.has(getText(instance).toLowerCase())),
+    ),
+  );
+
+  return new Set(
+    instancesWithoutRow.filter(instance => !similarKeys.has(getText(instance).toLowerCase())),
+  );
 }

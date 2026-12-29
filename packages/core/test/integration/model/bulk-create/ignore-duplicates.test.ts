@@ -43,6 +43,11 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
       @BelongsTo(() => Tag, 'tagId')
       declare tag?: { id?: string; name: string };
+
+      declare labelCode: CreationOptional<string | null>;
+
+      @BelongsTo(() => Label, 'labelCode')
+      declare label?: { code: string; name: string };
     }
 
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
@@ -63,6 +68,16 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
       @BelongsToMany(() => Tag, { through: 'UserTag' })
       declare tags?: Array<{ id?: string; name: string }>;
+    }
+
+    class Label extends Model<InferAttributes<Label>, InferCreationAttributes<Label>> {
+      @Attribute(DataTypes.STRING(20))
+      @PrimaryKey
+      declare code: string;
+
+      @Attribute(DataTypes.STRING)
+      @Unique
+      declare name: string;
     }
 
     class Group extends Model<InferAttributes<Group>, InferCreationAttributes<Group>> {
@@ -124,10 +139,10 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       declare takenAt: CreationOptional<Date | null>;
     }
 
-    sequelize.addModels([User, Email, Phone, Group, Tag, Weight, Booking, Reading]);
+    sequelize.addModels([User, Email, Phone, Group, Tag, Weight, Booking, Reading, Label]);
     await sequelize.sync({ force: true });
 
-    return { Booking, Email, Group, Phone, Reading, Tag, User, Weight };
+    return { Booking, Email, Group, Phone, Reading, Tag, User, Weight, Label };
   });
 
   it('saves included instances under their own parent if the database skipped no record', async () => {
@@ -248,6 +263,20 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       expect(alice.tags!.map(({ name }) => name)).to.deep.equal(['new']);
     });
   }
+
+  it('does not link a skipped instance to a row whose primary key only differs in case', async () => {
+    const { Label, Phone } = vars;
+    await Label.create({ code: 'a', name: 'old' });
+
+    await Phone.bulkCreate(
+      ['A', 'a'].map(code => ({ number: code, label: { code, name: 'old' }, userId: null })),
+      { ignoreDuplicates: true, include: ['label'] },
+    );
+
+    const isCaseSensitive = (await Label.count({ where: { code: 'A' } })) === 0;
+    const phones = await Phone.findAll({ order: ['id'] });
+    expect(phones.map(phone => phone.labelCode)).to.deep.equal([isCaseSensitive ? null : 'A', 'a']);
+  });
 
   it('links a skipped instance if a row has its primary key', async () => {
     const { Phone, Tag, User } = vars;
