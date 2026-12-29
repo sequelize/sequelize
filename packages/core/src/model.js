@@ -944,7 +944,7 @@ ${associationOwner._getAssociationDebugList()}`);
           }
 
           const currentAttribute = columnDefs[columnName];
-          if (!currentAttribute) {
+          if (!currentAttribute || currentAttribute.type instanceof DataTypes.VIRTUAL) {
             await this.queryInterface.removeColumn(tableName, columnName, options);
             continue;
           }

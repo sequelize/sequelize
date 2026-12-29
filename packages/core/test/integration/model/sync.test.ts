@@ -137,6 +137,36 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(descr2).to.not.have.ownProperty('badge_number');
   });
 
+  it('removes a column if its attribute became virtual', async () => {
+    const User = sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      label: DataTypes.STRING,
+    });
+
+    await sequelize.sync();
+    expect(await User.describe()).to.have.ownProperty('label');
+
+    const UpdatedUser = sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      label: {
+        type: DataTypes.VIRTUAL,
+        get() {
+          return `label of ${this.get('name')}`;
+        },
+      },
+    });
+
+    await sequelize.sync({ alter: true });
+
+    const description = await UpdatedUser.describe();
+    expect(description).to.have.ownProperty('name');
+    expect(description).not.to.have.ownProperty('label');
+
+    await UpdatedUser.create({ name: 'foo' });
+    const user = await UpdatedUser.findOne({ rejectOnEmpty: true });
+    expect(user.get('label')).to.equal('label of foo');
+  });
+
   it('adds a column if it exists in the model but not the database', async () => {
     const testSync = sequelize.define('testSync', {
       name: DataTypes.STRING,
