@@ -2557,6 +2557,7 @@ ${associationOwner._getAssociationDebugList()}`);
                 }
 
                 const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
+                  ignoreDuplicates: options.ignoreDuplicates,
                   connection: options.connection,
                   transaction: options.transaction,
                   logging: options.logging,
@@ -2754,6 +2755,7 @@ ${associationOwner._getAssociationDebugList()}`);
               }
 
               const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
+                ignoreDuplicates: options.ignoreDuplicates,
                 connection: options.connection,
                 transaction: options.transaction,
                 logging: options.logging,
@@ -2782,6 +2784,14 @@ ${associationOwner._getAssociationDebugList()}`);
                     // Include values defined in the association
                     ...include.association.through.scope,
                   };
+                  if (
+                    (options.ignoreDuplicates || includeOptions.ignoreDuplicates) &&
+                    (values[include.association.foreignKey] == null ||
+                      values[include.association.otherKey] == null)
+                  ) {
+                    continue;
+                  }
+
                   if (associationInstance[include.association.through.model.name]) {
                     const throughDefinition = include.association.through.model.modelDefinition;
 
@@ -2807,9 +2817,14 @@ ${associationOwner._getAssociationDebugList()}`);
                   valueSets.push(values);
                 }
 
+                if (valueSets.length === 0) {
+                  return;
+                }
+
                 const throughOptions = defaultsLodash(
                   omit(cloneDeep(include), ['association', 'attributes']),
                   {
+                    ignoreDuplicates: options.ignoreDuplicates,
                     connection: options.connection,
                     transaction: options.transaction,
                     logging: options.logging,

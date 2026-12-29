@@ -1284,6 +1284,7 @@ export interface BulkCreateOptions<TAttributes = any>
 
   /**
    * Ignore duplicate values for primary keys?
+   * This also applies to the instances created through {@link BulkCreateOptions.include}.
    *
    * @default false
    */

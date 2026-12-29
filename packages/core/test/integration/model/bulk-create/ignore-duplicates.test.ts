@@ -1,6 +1,13 @@
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model, sql } from '@sequelize/core';
-import { Attribute, Default, HasMany, PrimaryKey, Unique } from '@sequelize/core/decorators-legacy';
+import { DataTypes, Model, UniqueConstraintError, sql } from '@sequelize/core';
+import {
+  Attribute,
+  BelongsToMany,
+  Default,
+  HasMany,
+  PrimaryKey,
+  Unique,
+} from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support';
 
@@ -44,6 +51,17 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
       @HasMany(() => Phone, 'userId')
       declare phones?: Array<{ id?: number; number: string }>;
+
+      @BelongsToMany(() => Group, { through: 'UserGroup' })
+      declare groups?: Array<{ id?: number; name: string }>;
+    }
+
+    class Group extends Model<InferAttributes<Group>, InferCreationAttributes<Group>> {
+      declare id: CreationOptional<number>;
+
+      @Attribute(DataTypes.STRING)
+      @Unique
+      declare name: string;
     }
 
     class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
@@ -97,10 +115,10 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       declare takenAt: CreationOptional<Date | null>;
     }
 
-    sequelize.addModels([User, Email, Phone, Tag, Weight, Booking, Reading]);
+    sequelize.addModels([User, Email, Phone, Group, Tag, Weight, Booking, Reading]);
     await sequelize.sync({ force: true });
 
-    return { Booking, Email, Phone, Reading, Tag, User, Weight };
+    return { Booking, Email, Group, Phone, Reading, Tag, User, Weight };
   });
 
   it('saves included instances under their own parent if the database skipped no record', async () => {
@@ -121,6 +139,91 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       ['alice@example.com', alice.id],
       ['bob@example.com', bob.id],
     ]);
+  });
+
+  it('ignores the duplicates of included hasMany instances', async () => {
+    const { Email, User } = vars;
+    await Email.create({ address: 'old@example.com', userId: null });
+
+    await User.bulkCreate(
+      [
+        {
+          name: 'Alice',
+          emails: [{ address: 'old@example.com' }, { address: 'alice@example.com' }],
+        },
+      ],
+      { ignoreDuplicates: true, include: ['emails'] },
+    );
+
+    const alice = await User.findOne({ where: { name: 'Alice' }, rejectOnEmpty: true });
+    const emails = await Email.findAll({ order: ['address'] });
+    expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
+      ['alice@example.com', alice.id],
+      ['old@example.com', null],
+    ]);
+  });
+
+  it('ignores the duplicates of included belongsTo instances', async () => {
+    const { Email, User } = vars;
+    const bob = await User.create({ name: 'Bob' });
+
+    await Email.bulkCreate(
+      [{ address: 'bob@example.com', user: { id: bob.id, name: 'Bob' } } as any],
+      { ignoreDuplicates: true, include: ['user'] },
+    );
+
+    const email = await Email.findOne({ rejectOnEmpty: true });
+    expect(await User.count()).to.equal(1);
+    expect(email.userId).to.equal(bob.id);
+  });
+
+  it('ignores the duplicates of included belongsToMany instances and of their through model', async () => {
+    const { Group, User } = vars;
+    const group = { id: 10, name: 'admins' };
+    const user = { id: 20, name: 'Alice' };
+    const options = { ignoreDuplicates: true, include: ['groups'] };
+
+    await User.bulkCreate([{ ...user, groups: [group] }], options);
+    await User.bulkCreate(
+      [
+        { ...user, groups: [group] },
+        { id: 21, name: 'Bob', groups: [group] },
+      ],
+      options,
+    );
+
+    const users = await User.findAll({ include: ['groups'], order: ['id'] });
+    expect(await Group.count()).to.equal(1);
+    expect(users.map(({ groups, name }) => [name, groups!.map(({ id }) => id)])).to.deep.equal([
+      ['Alice', [10]],
+      ['Bob', [10]],
+    ]);
+  });
+
+  it('does not link a skipped belongsToMany instance if its primary key is unknown', async () => {
+    const { Group, User } = vars;
+    await Group.create({ name: 'admins' });
+
+    await User.bulkCreate([{ name: 'Alice', groups: [{ name: 'admins' }] }], {
+      ignoreDuplicates: true,
+      include: ['groups'],
+    });
+
+    const alice = await User.findOne({ include: ['groups'], rejectOnEmpty: true });
+    expect(await Group.count()).to.equal(1);
+    expect(alice.groups).to.deep.equal([]);
+  });
+
+  it('does not ignore the duplicates of an association that disables it', async () => {
+    const { Email, User } = vars;
+    await Email.create({ address: 'old@example.com', userId: null });
+
+    await expect(
+      User.bulkCreate([{ name: 'Alice', emails: [{ address: 'old@example.com' }] }], {
+        ignoreDuplicates: true,
+        include: [{ association: 'emails', ignoreDuplicates: false } as any],
+      }),
+    ).to.be.rejectedWith(UniqueConstraintError);
   });
 
   it('does not keep a primary key that was not sent if the database skipped a record', async () => {
