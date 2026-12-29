@@ -30,6 +30,14 @@ describe('PostgresConnectionManager#getTypeParser', () => {
     });
   });
 
+  it('requires a connection for the parsers of pg', async () => {
+    const { connectionManager } = new Sequelize({ dialect: PostgresDialect }).dialect;
+
+    expect(() => connectionManager.getTypeParser(23, 'text')).to.throw(
+      'only available after Sequelize has connected',
+    );
+  });
+
   it('caches parsers per type', async () => {
     const connectionManager = await buildConnectionManager();
 

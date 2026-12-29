@@ -429,16 +429,22 @@ export class PostgresConnectionManager extends AbstractConnectionManager<
       return customParser;
     }
 
+    if (!this.#lib) {
+      throw new Error(
+        'The parsers of the "pg" module are only available after Sequelize has connected to the database, or when the "pgModule" option is used.',
+      );
+    }
+
     // This verbose switch statement is here because `getTypeParser` is missing a signature
     // where "format" is a union of 'text' and 'binary' and undefined, so TypeScript can't
     // infer the correct return type.
     switch (format) {
       case 'text':
-        return this.#lib!.types.getTypeParser(oid, format);
+        return this.#lib.types.getTypeParser(oid, format);
       case 'binary':
-        return this.#lib!.types.getTypeParser(oid, format);
+        return this.#lib.types.getTypeParser(oid, format);
       default:
-        return this.#lib!.types.getTypeParser(oid);
+        return this.#lib.types.getTypeParser(oid);
     }
   }
 
