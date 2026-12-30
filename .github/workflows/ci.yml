@@ -15,7 +15,8 @@ permissions:
 # pull_request_target would use the ref of the target branch, which would not be suitable
 concurrency:
   group: '${{ github.workflow_ref }}'
-  cancel-in-progress: true
+  # Manual runs can be a release that is waiting for approval
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 # Pull requests run a reduced matrix, with Node 26 as the primary version.
 # The merge queue and manual runs use the full matrix, so nothing is merged without it.
@@ -56,7 +57,7 @@ jobs:
         with:
           name: install-build-artifact-node-${{ matrix.node-version }}
           path: install-build-node-${{ matrix.node-version }}.tar
-          retention-days: 1
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 5 || 1 }}
   lint:
     name: Lint code
     runs-on: ubuntu-latest
@@ -96,49 +97,55 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
-      - name: ESM / CJS export equivalence
-        run: yarn test-unit-esm
+      - name: Load the packages with require()
+        if: ${{ contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) }}
+        run: yarn test-require
       - name: Unit tests (validator.js)
-        run: yarn lerna run test-unit --scope=@sequelize/validator.js
+        run: yarn nx run @sequelize/validator.js:test-unit
       - name: Unit tests (utils)
-        run: yarn lerna run test-unit --scope=@sequelize/utils
+        run: yarn nx run @sequelize/utils:test-unit
       - name: Unit tests (core - mariadb)
-        run: yarn lerna run test-unit-mariadb --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mariadb
       - name: Unit tests (mariadb package)
-        run: yarn lerna run test-unit --scope=@sequelize/mariadb
+        run: yarn nx run @sequelize/mariadb:test-unit
       - name: Unit tests (core - mysql)
-        run: yarn lerna run test-unit-mysql --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mysql
       - name: Unit tests (mysql package)
-        run: yarn lerna run test-unit --scope=@sequelize/mysql
+        run: yarn nx run @sequelize/mysql:test-unit
       - name: Unit tests (core - postgres)
-        run: yarn lerna run test-unit-postgres --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-postgres
       - name: Unit tests (postgres package)
-        run: yarn lerna run test-unit --scope=@sequelize/postgres
+        run: yarn nx run @sequelize/postgres:test-unit
       - name: Unit tests (core - sqlite3)
-        run: yarn lerna run test-unit-sqlite3 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-sqlite3
       - name: Unit tests (sqlite3 package)
-        run: yarn lerna run test-unit --scope=@sequelize/sqlite3
+        run: yarn nx run @sequelize/sqlite3:test-unit
+      - name: Unit tests (core - node-sqlite)
+        run: yarn nx run @sequelize/core:test-unit-node-sqlite
+      - name: Unit tests (node-sqlite package)
+        run: yarn nx run @sequelize/node-sqlite:test-unit
+      - name: Unit tests (core - better-sqlite3)
+        run: yarn nx run @sequelize/core:test-unit-better-sqlite3
+      - name: Unit tests (better-sqlite3 package)
+        run: yarn nx run @sequelize/better-sqlite3:test-unit
       - name: Unit tests (core - mssql)
-        run: yarn lerna run test-unit-mssql --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-mssql
       - name: Unit tests (mssql package)
-        run: yarn lerna run test-unit --scope=@sequelize/mssql
+        run: yarn nx run @sequelize/mssql:test-unit
       - name: Unit tests (core - db2)
-        run: yarn lerna run test-unit-db2 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-db2
       - name: Unit tests (db2 package)
-        run: yarn lerna run test-unit --scope=@sequelize/db2
+        run: yarn nx run @sequelize/db2:test-unit
       - name: Unit tests (core - ibmi)
-        run: yarn lerna run test-unit-ibmi --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-ibmi
       - name: Unit tests (core - snowflake)
-        run: yarn lerna run test-unit-snowflake --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-snowflake
       - name: Unit tests (core - oracle)
-        run: yarn lerna run test-unit-oracle --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-unit-oracle
       - name: Unit tests (oracle package)
-        run: yarn lerna run test-unit --scope=@sequelize/oracle
+        run: yarn nx run @sequelize/oracle:test-unit
       - name: Unit tests (cli)
-        run: yarn lerna run test-unit --scope=@sequelize/cli
+        run: yarn nx run @sequelize/cli:test-unit
       - name: SQLite SSCCE
         run: yarn sscce-sqlite3
   test-win:
@@ -162,13 +169,13 @@ jobs:
       - name: Build sequelize
         run: yarn build
       - name: Unit tests
-        run: yarn lerna run test-unit
+        run: yarn nx run-many -t test-unit
       - name: SSCCE
         run: yarn sscce-sqlite3
       - name: Integration tests (sqlite3)
-        run: yarn lerna run test-integration-sqlite3 --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration-sqlite3
       - name: Smoke tests (sqlite3)
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
         env:
           DIALECT: sqlite3
   docs:
@@ -188,11 +195,49 @@ jobs:
       - name: Extract artifact
         run: tar -xf install-build-node-26.tar
       - run: yarn docs
+  docs-website:
+    name: Build documentation website
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sequelize
+          fetch-depth: 2
+          persist-credentials: false
+      # A problem in the website repository must not block changes that don't touch the documentation
+      - name: Check if the documentation changed
+        id: docs
+        run: |
+          if git -C sequelize diff --quiet HEAD^ HEAD -- docs; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.docs.outputs.changed == 'true'
+        with:
+          repository: sequelize/website
+          path: website
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.docs.outputs.changed == 'true'
+        with:
+          node-version: 24.x
+      - name: Build the website with this documentation
+        if: steps.docs.outputs.changed == 'true'
+        working-directory: website
+        run: |
+          mkdir .sequelize
+          mv ../sequelize .sequelize/v7
+          yarn install --immutable
+          yarn build
   test-typings:
     strategy:
       fail-fast: false
       matrix:
-        ts-version: ['5.8', '5.9', '6.0']
+        # Reduced: only tsrs, a port of the latest TypeScript version
+        ts-version: ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '["tsrs", "5.8", "5.9", "6.0", "7.0", "7.1"]' || '["tsrs"]') }}
     name: TS Typings (${{ matrix.ts-version }})
     runs-on: ubuntu-latest
     needs: lint
@@ -216,20 +261,23 @@ jobs:
           name: install-build-artifact-node-26
       - name: Extract artifact
         run: tar -xf install-build-node-26.tar
-      - name: Install TypeScript
-        run: yarn add typescript@~${{ matrix.ts-version }}
-      - name: Typing Tests
+      - name: Typing Tests (tsrs)
+        if: matrix.ts-version == 'tsrs'
         run: yarn test-typings
+      - name: Install TypeScript
+        if: matrix.ts-version != 'tsrs'
+        run: yarn add typescript@~${{ matrix.ts-version }}
+      - name: Typing Tests (tsc)
+        if: matrix.ts-version != 'tsrs'
+        run: yarn test-typings-tsc
   test-sqlite3:
     strategy:
       fail-fast: false
       matrix:
         node-version: [22, 24, 26]
-    name: sqlite3 (Node ${{ matrix.node-version }})
+    name: sqlite (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     needs: [unit-test, test-typings]
-    env:
-      DIALECT: sqlite3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,41 +290,39 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
-      - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+      - name: Integration Tests (sqlite3)
+        run: yarn nx run @sequelize/core:test-integration-sqlite3
+      - name: Integration Tests (node-sqlite)
+        run: yarn nx run @sequelize/core:test-integration-node-sqlite
+      - name: Integration Tests (better-sqlite3)
+        run: yarn nx run @sequelize/core:test-integration-better-sqlite3
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
+        env:
+          DIALECT: sqlite3
   test-postgres:
     strategy:
       fail-fast: false
       matrix:
         node-version: [22, 24, 26]
         postgres-version: [oldest, latest]
-        minify-aliases: [true, false]
-        native: [true, false]
-        # Reduced: every pair of options on Node 26, and the default options on the oldest and latest version elsewhere
+        native: [false]
+        # Reduced: the default options on the oldest and latest version
         exclude: >-
           ${{ fromJSON(contains(fromJSON('["merge_group", "workflow_dispatch"]'), github.event_name) && '[]' || '[
             {"node-version": 22, "postgres-version": "latest"},
-            {"node-version": 22, "minify-aliases": true},
-            {"node-version": 22, "native": true},
             {"node-version": 24, "postgres-version": "oldest"},
-            {"node-version": 24, "minify-aliases": true},
-            {"node-version": 24, "native": true},
-            {"node-version": 26, "postgres-version": "oldest", "minify-aliases": true, "native": true},
-            {"node-version": 26, "postgres-version": "oldest", "minify-aliases": false, "native": false},
-            {"node-version": 26, "postgres-version": "latest", "minify-aliases": true, "native": false},
-            {"node-version": 26, "postgres-version": "latest", "minify-aliases": false, "native": true}
+            {"node-version": 26, "postgres-version": "oldest"}
           ]') }}
-    name: postgres ${{ matrix.postgres-version }}${{ matrix.native && ' (native)' || '' }} (Node ${{ matrix.node-version }})${{ matrix.minify-aliases && ' (minified aliases)' || '' }}
+        include:
+          - node-version: 26
+            postgres-version: latest
+            native: true
+    name: postgres ${{ matrix.postgres-version }}${{ matrix.native && ' (native)' || '' }} (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     needs: [unit-test, test-typings]
     env:
       DIALECT: ${{ matrix.native && 'postgres-native' || 'postgres' }}
-      SEQ_PG_MINIFY_ALIASES: ${{ matrix.minify-aliases && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -297,17 +343,14 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
-      - name: Provide libxml2.so.2 for the Db2 driver
-        run: ./dev/db2/provide-libxml2.sh
       - name: Install pg-native
         run: yarn workspace @sequelize/core add pg-native
         if: matrix.native
       - run: yarn start-postgres-${{ matrix.postgres-version }}
       - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
   test-oldest-latest:
     strategy:
       fail-fast: false
@@ -339,14 +382,15 @@ jobs:
           name: install-build-artifact-node-${{ matrix.node-version }}
       - name: Extract artifact
         run: tar -xf install-build-node-${{ matrix.node-version }}.tar
-      # ibm_db is loaded by every test run, and its Db2 driver needs libxml2.so.2, which ubuntu-latest no longer provides
+      # The Db2 driver of ibm_db needs libxml2.so.2, which ubuntu-latest no longer provides
       - name: Provide libxml2.so.2 for the Db2 driver
+        if: matrix.dialect == 'db2'
         run: ./dev/db2/provide-libxml2.sh
       - run: yarn start-${{ matrix.dialect }}-${{ matrix.database-version }}
       - name: Integration Tests
-        run: yarn lerna run test-integration --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-integration
       - name: Smoke Tests
-        run: yarn lerna run test-smoke --scope=@sequelize/core
+        run: yarn nx run @sequelize/core:test-smoke
   ci-result:
     # Renovate branches are tested by the "push" run. The other run must not report the same check name.
     name: ${{ github.event.pull_request.user.login == 'renovate[bot]' && 'CI result (see push run)' || 'CI result' }}
@@ -359,6 +403,7 @@ jobs:
         unit-test,
         test-win,
         docs,
+        docs-website,
         test-typings,
         test-sqlite3,
         test-postgres,
@@ -373,13 +418,14 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
-  release:
-    name: Release
+  release-version:
+    name: Create release
     runs-on: ubuntu-latest
     needs: [docs, test-sqlite3, test-postgres, test-oldest-latest]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    env:
-      NPM_TOKEN: '${{ secrets.NPM_TOKEN }}'
+    environment: release
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Generate Sequelize Bot Token
         id: generate-token
@@ -394,7 +440,7 @@ jobs:
           # We need the entire history to generate the changelog properly
           fetch-depth: 0
           # The credentials used for checkout are persisted
-          # Lerna will use the same credentials later for "git push".
+          # nx release will use the same credentials later for "git push".
           # This must be done using the Sequelize bot.
           token: '${{ steps.generate-token.outputs.token }}'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -409,18 +455,69 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "bot@sequelize.org"
-      - name: Set npm auth token
-        run: npm config set '//registry.npmjs.org/:_authToken' "${NPM_TOKEN}"
-      - run: yarn publish-all
+      - name: Check that all packages can be packed
+        run: yarn pack-all "$RUNNER_TEMP/check"
+      - name: Create the version commit, tag and GitHub release
+        id: version
+        run: |
+          yarn version-all
+          # Also set if this commit was already released, so that a new run can finish a release that failed halfway
+          echo "tag=$(git tag --points-at HEAD)" >> "$GITHUB_OUTPUT"
         env:
-          GITHUB_TOKEN: '${{ steps.generate-token.outputs.token }}'
           GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
-      - id: sequelize
-        uses: sdepold/github-action-get-latest-release@aa12fcb2943e8899cbcc29ff6f73409b32b48fa1 # master
+      - name: Pack the released version
+        if: steps.version.outputs.tag
+        run: yarn pack-all "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.tag
         with:
-          repository: sequelize/sequelize
+          name: release-packages
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 5
+  release-publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    needs: release-version
+    if: needs.release-version.outputs.tag
+    environment: release
+    # This job can publish to npm, so it must not run any code from the repository or its dependencies.
+    permissions:
+      id-token: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+      - name: Publish
+        id: publish
+        run: |
+          mapfile -t tarballs < order.txt
+          for tarball in "${tarballs[@]}"; do
+            package="$(tar -xOf "$tarball" package/package.json | jq -r '"\(.name)@\(.version)"')"
+            if [ -n "$(npm view "$package" version 2> /dev/null)" ]; then
+              echo "$package is already published"
+            else
+              npm publish "./$tarball" --tag latest
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+  release-notify:
+    name: Announce release
+    runs-on: ubuntu-latest
+    needs: [release-version, release-publish]
+    if: needs.release-publish.outputs.published
+    permissions:
+      contents: write
+    steps:
       - name: Notify channels
-        run: gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$RELEASE_ID"
+        run: |
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type='Release notifier' -F "client_payload[release-id]=$release_id"
         env:
-          GH_TOKEN: '${{ steps.generate-token.outputs.token }}'
-          RELEASE_ID: '${{ steps.sequelize.outputs.id }}'
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-version.outputs.tag }}

@@ -11,4 +11,4 @@ docker compose -p sequelize-mariadb-oldest up -d
 docker exec sequelize-mariadb-oldest \
   mariadb --host 127.0.0.1 --port 3306 -uroot -psequelize_test -e "GRANT ALL ON *.* TO 'sequelize_test'@'%' with grant option; FLUSH PRIVILEGES;"
 
-DIALECT=mariadb ts-node ../../check-connection.ts
+DIALECT=mariadb node --import @oxc-node/core/register ../../check-connection.ts

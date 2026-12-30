@@ -1,6 +1,6 @@
 import type { CreationAttributes } from '@sequelize/core';
 import { Model } from '@sequelize/core';
-import { sequelize } from './connection';
+import { sequelize } from './connection.js';
 
 class TestModel extends Model {
   declare id: number;

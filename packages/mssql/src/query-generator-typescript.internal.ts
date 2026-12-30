@@ -406,23 +406,8 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
       attribute.onUpdate = '';
     }
 
-    let template: string;
-
-    if (attribute.type instanceof DataTypes.ENUM) {
-      // enums are a special case
-      template = attribute.type.toSql();
-      template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
-        .map(value => {
-          // these options are not escape options, but they were passed through in the JS version
-          return this.escape(value);
-        })
-        .join(', ')}))`;
-
-      return template;
-    }
-
     const sqlType = attributeTypeToSql(attribute.type);
-    template = sqlType;
+    let template = sqlType;
 
     if (attribute.allowNull === false) {
       template += ' NOT NULL';
@@ -439,6 +424,12 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
 
     if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
       template += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
+    }
+
+    if (attribute.type instanceof DataTypes.ENUM) {
+      template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
+        .map(value => this.escape(value))
+        .join(', ')}))`;
     }
 
     if (

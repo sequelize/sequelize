@@ -2,16 +2,7 @@
   "bugs": "https://github.com/sequelize/sequelize/issues",
   "description": "Snowflake Connector for Sequelize",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    }
+    ".": "./lib/index.js"
   },
   "files": [
     "lib"
@@ -22,15 +13,19 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/snowflake",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/snowflake"
+  },
   "scripts": {
     "build": "../../build-packages.mjs snowflake",
     "test": "concurrently \"npm:test-*\"",
-    "test-typings": "tsc --noEmit --project tsconfig.json",
+    "test-typings": "tsrs --noEmit --project tsconfig.json",
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated",
     "sync-exports": "../../dev/sync-exports.mjs ./src"
   },
-  "type": "commonjs",
+  "type": "module",
   "version": "7.0.0-alpha.48",
   "publishConfig": {
     "access": "public"

@@ -1,7 +1,7 @@
 import type { Rangable } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { createSequelizeInstance, sequelize } from '../../../support';
+import { createSequelizeInstance, sequelize } from '../../../support.js';
 
 const dialectName = sequelize.dialect.name;
 

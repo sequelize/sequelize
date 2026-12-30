@@ -1,5 +1,5 @@
 import { ConstraintChecking } from '@sequelize/core';
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 const { name } = sequelize.dialect;
 const queryGenerator = sequelize.queryGenerator;
