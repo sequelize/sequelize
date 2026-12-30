@@ -370,7 +370,7 @@ export async function findInstancesForHooks(
 
   if (options.limit && primaryKeys.length > 0) {
     const { attributes } = (model as any)._scope;
-    const instances = await model.findAll({
+    const foundInstances = await model.findAll({
       ...findOptions,
       attributes: Array.isArray(attributes)
         ? primaryKeys
@@ -380,6 +380,8 @@ export async function findInstancesForHooks(
       useMaster: true,
     });
 
+    const instances =
+      typeof options.limit === 'number' ? foundInstances.slice(0, options.limit) : foundInstances;
     const instancesCondition = getInstancesPkCondition(model, instances);
     if (instancesCondition) {
       return { instances, instancesCondition };

@@ -489,6 +489,34 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         expect(items.map((item: any) => item.id)).to.deep.equal([1, 3]);
       });
 
+      it('should not exceed the limit when a beforeFind hook removes it', async function () {
+        const Item = this.sequelize.define(
+          'UnlimitedItem',
+          { aNumber: DataTypes.INTEGER },
+          { timestamps: false },
+        );
+        await Item.sync({ force: true });
+        await Item.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+
+        Item.beforeFind((options: any) => {
+          options.limit = null;
+        });
+        const beforeUpdate = sinon.spy();
+        const beforeDestroy = sinon.spy();
+        Item.beforeUpdate(beforeUpdate);
+        Item.beforeDestroy(beforeDestroy);
+
+        const options = { where: { aNumber: 1 }, limit: 1, individualHooks: true };
+
+        await Item.update({ aNumber: 2 }, options);
+        expect(beforeUpdate).to.have.been.calledOnce;
+        expect(await Item.count({ where: { aNumber: 2 } })).to.equal(1);
+
+        await Item.destroy(options);
+        expect(beforeDestroy).to.have.been.calledOnce;
+        expect(await Item.count()).to.equal(2);
+      });
+
       it('should not change rows without running their hooks when a beforeFind hook excludes them', async function () {
         const Item = this.sequelize.define(
           'SkippedItem',
