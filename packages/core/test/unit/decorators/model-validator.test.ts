@@ -1,7 +1,7 @@
 import { Model } from '@sequelize/core';
 import { ModelValidator } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('@ModelValidator legacy decorator', () => {
   it('can add instance validators', async () => {

@@ -5,7 +5,7 @@ import { inspect } from 'node:util';
 // @ts-expect-error -- toposort-class definition will be added to sequelize/toposort later
 import Toposort from 'toposort-class';
 import type { AbstractDialect } from './abstract-dialect/dialect.js';
-import type { Model, ModelStatic } from './model';
+import type { Model, ModelStatic } from './model.js';
 import type { SequelizeTypeScript } from './sequelize-typescript.js';
 
 export class ModelSetView<Dialect extends AbstractDialect> extends SetView<ModelStatic> {

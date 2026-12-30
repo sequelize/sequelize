@@ -1,6 +1,5 @@
-import isObject from 'lodash/isObject';
-import upperFirst from 'lodash/upperFirst';
-import { AssociationError } from '../errors';
+import { isAnyObject } from '@sequelize/utils';
+import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
   Attributes,
@@ -9,22 +8,23 @@ import type {
   FindOptions,
   InstanceDestroyOptions,
   InstanceUpdateOptions,
+  Model,
   ModelStatic,
-} from '../model';
-import { Model } from '../model';
-import { Op } from '../operators';
-import { isSameInitialModel } from '../utils/model-utils.js';
+} from '../model.js';
+import { Op } from '../operators.js';
+import { getModelClass, isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
-import type { AssociationOptions, SingleAssociationAccessors } from './base';
-import { Association } from './base';
+import { upperFirst } from '../utils/string.js';
+import type { AssociationOptions, SingleAssociationAccessors } from './base.js';
+import { Association } from './base.js';
 import { BelongsToAssociation } from './belongs-to.js';
-import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers';
+import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers.js';
 import {
   defineAssociation,
   mixinMethods,
   normalizeBaseAssociationOptions,
   normalizeInverseAssociation,
-} from './helpers';
+} from './helpers.js';
 
 /**
  * One-to-one association.
@@ -322,13 +322,13 @@ This option is only available in BelongsTo associations.`);
     const alreadyAssociated =
       !oldInstance || !associatedInstanceOrPk
         ? false
-        : associatedInstanceOrPk instanceof Model
+        : associatedInstanceOrPk instanceof getModelClass()
           ? associatedInstanceOrPk.equals(oldInstance)
           : // @ts-expect-error -- TODO: what if the target has no primary key?
             oldInstance.get(this.target.primaryKeyAttribute) === associatedInstanceOrPk;
 
     if (alreadyAssociated) {
-      if (associatedInstanceOrPk instanceof Model) {
+      if (associatedInstanceOrPk instanceof getModelClass()) {
         return associatedInstanceOrPk;
       }
 
@@ -346,7 +346,7 @@ This option is only available in BelongsTo associations.`);
 
       if (options.destroyPrevious || !foreignKeyIsNullable) {
         await oldInstance.destroy({
-          ...(isObject(options.destroyPrevious) ? options.destroyPrevious : undefined),
+          ...(isAnyObject(options.destroyPrevious) ? options.destroyPrevious : undefined),
           logging: options.logging,
           benchmark: options.benchmark,
           transaction: options.transaction,
@@ -519,7 +519,7 @@ export interface HasOneGetAssociationMixinOptions<T extends Model> extends FindO
  * The getAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare getRole: HasOneGetAssociationMixin<Role>;
  * }
@@ -555,7 +555,7 @@ export interface HasOneSetAssociationMixinOptions<T extends Model>
  * The setAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare setRole: HasOneSetAssociationMixin<Role, Role['id']>;
  * }
@@ -582,9 +582,9 @@ export interface HasOneCreateAssociationMixinOptions<T extends Model>
  * The createAssociation mixin applied to models with hasOne.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare createRole: HasOneCreateAssociationMixin<Role>;
+ *   declare createRole: HasOneCreateAssociationMixin<Role>;
  * }
  *
  * User.hasOne(Role);

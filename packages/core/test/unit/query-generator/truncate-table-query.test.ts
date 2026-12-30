@@ -1,5 +1,5 @@
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import { createSequelizeInstance, expectPerDialect, sequelize } from '../../support';
+import { createSequelizeInstance, expectPerDialect, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

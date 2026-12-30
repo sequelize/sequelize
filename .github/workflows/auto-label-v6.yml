@@ -1,0 +1,39 @@
+name: Label v6 PRs
+on:
+  # GitHub blocks pull_request_target in public repositories by default,
+  # and pull_request only gets a read-only token for PRs from forks.
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions: {}
+
+jobs:
+  label_v6_prs:
+    if: github.repository == 'sequelize/sequelize'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: "v6",
+              state: "open",
+              per_page: 100
+            })
+
+            for (const pull of pulls) {
+              if (pull.labels.some(label => label.name === "v6")) {
+                continue
+              }
+
+              await github.rest.issues.addLabels({
+                issue_number: pull.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                labels: ["v6"]
+              })
+            }

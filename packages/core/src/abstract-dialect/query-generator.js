@@ -1,42 +1,42 @@
-'use strict';
-
 import { inspect, pojo } from '@sequelize/utils';
-import compact from 'lodash/compact';
-import defaults from 'lodash/defaults';
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import get from 'lodash/get';
-import isEmpty from 'lodash/isEmpty';
-import isObject from 'lodash/isObject';
-import isPlainObject from 'lodash/isPlainObject';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
-import reduce from 'lodash/reduce';
-import uniq from 'lodash/uniq';
+import compact from 'lodash/compact.js';
+import defaults from 'lodash/defaults.js';
+import each from 'lodash/each.js';
+import forOwn from 'lodash/forOwn.js';
+import get from 'lodash/get.js';
+import isEmpty from 'lodash/isEmpty.js';
+import isObject from 'lodash/isObject.js';
+import isPlainObject from 'lodash/isPlainObject.js';
+import omit from 'lodash/omit.js';
+import pick from 'lodash/pick.js';
+import reduce from 'lodash/reduce.js';
+import uniq from 'lodash/uniq.js';
 import crypto from 'node:crypto';
 import NodeUtil from 'node:util';
-import { Association } from '../associations/base';
-import { BelongsToAssociation } from '../associations/belongs-to';
-import { BelongsToManyAssociation } from '../associations/belongs-to-many';
-import { HasManyAssociation } from '../associations/has-many';
-import * as DataTypes from '../data-types';
+import { Association } from '../associations/base.js';
+import { BelongsToManyAssociation } from '../associations/belongs-to-many.js';
+import { BelongsToAssociation } from '../associations/belongs-to.js';
+import { HasManyAssociation } from '../associations/has-many.js';
+import * as DataTypes from '../data-types.js';
 import { ParameterStyle } from '../enums.js';
-import * as sequelizeError from '../errors';
+import * as sequelizeError from '../errors/index.js';
+import { and } from '../expression-builders/and-or.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
-import { _validateIncludedElements, conformIndex } from '../model-internals';
-import { Op } from '../operators';
-import { and } from '../sequelize';
-import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format';
-import { joinSQLFragments } from '../utils/join-sql-fragments';
-import { isModelStatic } from '../utils/model-utils';
+import { _validateIncludedElements, conformIndex } from '../model-internals.js';
+import { Op } from '../operators.js';
+import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format.js';
+import { joinSQLFragments } from '../utils/join-sql-fragments.js';
+import { isModelStatic } from '../utils/model-utils.js';
+import { isWhereEmpty } from '../utils/query-builder-utils.js';
 import { createBindParamGenerator } from '../utils/sql.js';
-import { nameIndex, spliceStr } from '../utils/string';
-import { attributeTypeToSql } from './data-types-utils';
+import { nameIndex, spliceStr } from '../utils/string.js';
+import { attributeTypeToSql } from './data-types-utils.js';
+import { MinifiedAliases } from './minified-aliases.js';
 import { AbstractQueryGeneratorInternal } from './query-generator-internal.js';
-import { AbstractQueryGeneratorTypeScript } from './query-generator-typescript';
-import { joinWithLogicalOperator } from './where-sql-builder';
+import { AbstractQueryGeneratorTypeScript } from './query-generator-typescript.js';
+import { joinWithLogicalOperator } from './where-sql-builder.js';
 
 const { propertyIsEnumerable } = Object.prototype;
 
@@ -248,7 +248,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     let onDuplicateKeyUpdate = '';
 
-    if (!isEmpty(options.conflictWhere) && !this.dialect.supports.inserts.onConflictWhere) {
+    const hasConflictWhere = options.conflictWhere && !isWhereEmpty(options.conflictWhere);
+    if (hasConflictWhere && !this.dialect.supports.inserts.onConflictWhere) {
       throw new Error('missing dialect support for conflictWhere option');
     }
 
@@ -266,7 +267,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         const fragments = ['ON CONFLICT', '(', conflictKeys.join(','), ')'];
 
-        if (!isEmpty(options.conflictWhere)) {
+        if (hasConflictWhere) {
           fragments.push(this.whereQuery(options.conflictWhere, options));
         }
 
@@ -283,6 +284,19 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const valueKeys = options.updateOnDuplicate.map(
           attr => `${this.quoteIdentifier(attr)}=${values[attr]}`,
         );
+
+        if (
+          this.dialect.supports.inserts.requiresLastInsertIdOnDuplicate &&
+          options.instance &&
+          options.upsertKeys?.length === 1
+        ) {
+          const [key] = options.upsertKeys;
+          if (modelAttributeMap[key]?.autoIncrement && !options.updateOnDuplicate.includes(key)) {
+            const column = this.quoteIdentifier(key);
+            valueKeys.push(`${column}=LAST_INSERT_ID(${column})`);
+          }
+        }
+
         // the rough equivalent to ON CONFLICT DO NOTHING in mysql, etc is ON DUPLICATE KEY UPDATE id = id
         // So, if no update values were provided, fall back to the identifier columns provided in the upsertKeys array.
         // This will be the primary key in most cases, but it could be some other constraint.
@@ -677,7 +691,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const columnName = model
         ? model.modelDefinition.getColumnNameLoose(attributeName)
         : attributeName;
-      const incrementAmount = incrementAmountsByAttribute[columnName];
+      const incrementAmount = incrementAmountsByAttribute[attributeName];
       const quotedField = this.quoteIdentifier(columnName);
       const escapedAmount = this.escape(incrementAmount, escapeOptions);
       updateSetSqlFragments.push(`${quotedField}=${quotedField}${operator} ${escapedAmount}`);
@@ -688,7 +702,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ? model.modelDefinition.getColumnNameLoose(attributeName)
         : attributeName;
 
-      const newValue = extraAttributesToBeUpdated[columnName];
+      const newValue = extraAttributesToBeUpdated[attributeName];
       const quotedField = this.quoteIdentifier(columnName);
       const escapedValue = this.escape(newValue, escapeOptions);
       updateSetSqlFragments.push(`${quotedField}=${escapedValue}`);
@@ -894,7 +908,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         const parts = collection.split('.');
         const columnName = parts.pop();
         const tableAlias = parts.join('->');
-        const minifiedTableAlias = this.#internals.getTableAlias(tableAlias, options);
+        const minifiedTableAlias = options?.minifiedAliases?.getTable(tableAlias) ?? tableAlias;
 
         if (minifiedTableAlias !== tableAlias) {
           if (columnName === '*') {
@@ -1042,9 +1056,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         sql += `${this.quoteIdentifier(parent.name)}.`;
       }
 
+      const itemOptions = i > 0 ? { ...options, getMinifiedColumnAlias: undefined } : options;
+
       // loop through everything past i and append to the sql
       for (const collectionItem of collection.slice(i)) {
-        sql += this.quote(collectionItem, parent, connector, options);
+        sql += this.quote(collectionItem, parent, connector, itemOptions);
       }
 
       return sql;
@@ -1135,10 +1151,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     let subJoinQueries = [];
     let query;
 
-    // Aliases can be passed through subqueries and we don't want to reset them
-    if (options.minifyAliases && !options.aliasesMapping) {
-      options.aliasesMapping = new Map();
-      options.aliasesByTable = {};
+    if (options.minifyAliases) {
+      options.minifiedAliases ||= new MinifiedAliases(this.dialect.supports.maxTableAliasLength);
+      options.aliasesMapping = options.minifiedAliases.originalColumnAliases;
     }
 
     // resolve table name options
@@ -1148,21 +1163,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       mainTable.as = mainTable.model.name;
     }
 
-    if (options.minifyAliases) {
-      options.includeAliases ||= new Map();
-      options.reservedTableAliases ||= new Set(options.includeAliases.values());
-
+    if (options.minifiedAliases) {
       if (mainTable.as) {
-        options.reservedTableAliases.add(mainTable.as);
+        options.minifiedAliases.reserveTable(mainTable.as);
       }
 
       const includes = [...(options.include ?? [])];
 
       for (const include of includes) {
-        options.reservedTableAliases.add(include.as);
+        options.minifiedAliases.reserveTable(include.as);
 
         if (include.through?.as) {
-          options.reservedTableAliases.add(include.through.as);
+          options.minifiedAliases.reserveTable(include.through.as);
         }
 
         includes.push(...(include.include ?? []));
@@ -1221,7 +1233,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           include,
           { externalAs: mainTable.as, internalAs: mainTable.as },
           topLevelInfo,
-          { replacements: options.replacements, minifyAliases: options.minifyAliases },
+          { replacements: options.replacements, minifiedAliases: options.minifiedAliases },
         );
 
         subJoinQueries = subJoinQueries.concat(joinQueries.subQuery);
@@ -1346,11 +1358,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             offset: options.offset,
             limit: options.groupedLimit.limit,
             order: groupedLimitOrder,
-            minifyAliases: options.minifyAliases,
-            aliasesMapping: options.aliasesMapping,
-            aliasesByTable: options.aliasesByTable,
-            includeAliases: options.includeAliases,
-            reservedTableAliases: options.reservedTableAliases,
+            minifiedAliases: options.minifiedAliases,
             where,
             include,
             model,
@@ -1472,8 +1480,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add GROUP BY to sub or main query
     if (options.group) {
       options.group = Array.isArray(options.group)
-        ? options.group.map(t => this.aliasGrouping(t, model, mainTable.as, options)).join(', ')
-        : this.aliasGrouping(options.group, model, mainTable.as, options);
+        ? options.group
+            .map(t => this.aliasGrouping(t, model, mainTable.as, options, subQuery))
+            .join(', ')
+        : this.aliasGrouping(options.group, model, mainTable.as, options, subQuery);
 
       if (subQuery && options.group) {
         subQueryItems.push(` GROUP BY ${options.group}`);
@@ -1485,7 +1495,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Add HAVING to sub or main query
     if (Object.hasOwn(options, 'having')) {
       options.having = this.whereItemsQuery(options.having, {
-        ...options,
+        ...this._withColumnAliasLookup(options, mainTable.as, model, subQuery),
         model,
         mainAlias: mainTable.as || tableName,
       });
@@ -1608,14 +1618,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return `${query};`;
   }
 
-  aliasGrouping(field, model, tableName, options) {
+  aliasGrouping(field, model, tableName, options, subQuery) {
     const src = Array.isArray(field) ? field[0] : field;
 
+    const alias = this._hasColumn(src, model, options, subQuery)
+      ? null
+      : options.minifiedAliases?.findColumn(tableName, src);
+
     return this.quote(
-      this._getAliasForField(tableName, src, options) || src,
+      alias || src,
       model,
       undefined,
-      options,
+      this._withColumnAliasLookup(options, tableName, model, subQuery),
     );
   }
 
@@ -1648,11 +1662,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             attr[0] = this.quoteIdentifier(attr[0]);
           }
 
-          let alias = attr[1];
-
-          if (options.minifyAliases) {
-            alias = this._getMinifiedAlias(alias, mainTableAs, options);
-          }
+          const alias = options.minifiedAliases?.addColumn(mainTableAs, attr[1]) ?? attr[1];
 
           attr = [attr[0], this.quoteIdentifier(alias)].join(' AS ');
         } else {
@@ -1685,6 +1695,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       subQuery: [],
     };
 
+    const { minifiedAliases } = topLevelInfo.options;
+
     topLevelInfo.options.keysEscaped = true;
 
     // Index hints should not be passed down to any include subqueries
@@ -1700,9 +1712,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       includeAs.externalAs = `${parentTableName.externalAs}.${include.as}`;
     }
 
-    const quotedInternalAs = this.#internals.quoteTableAlias(
-      includeAs.internalAs,
-      topLevelInfo.options,
+    const minifiedInternalAs =
+      minifiedAliases?.addTable(includeAs.internalAs) ?? includeAs.internalAs;
+    const quotedInternalAs = this.quoteIdentifier(
+      minifiedInternalAs,
+      minifiedInternalAs.startsWith('%'),
     );
 
     // includeIgnoreAttributes is used by aggregate functions
@@ -1710,6 +1724,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       include.model._expandAttributes(include);
       mapFinderOptions(include, include.model);
 
+      const attributeOptions = { ...options, model: include.model, mainAlias: minifiedInternalAs };
       const includeAttributes = include.attributes.map(attr => {
         let attrAs = attr;
         let verbatim = false;
@@ -1721,7 +1736,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
           attr = attr.map(attrPart => {
             return attrPart instanceof BaseSqlExpression
-              ? this.formatSqlExpression(attrPart, options)
+              ? this.formatSqlExpression(attrPart, attributeOptions)
               : attrPart;
           });
 
@@ -1731,7 +1746,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         if (attr instanceof Literal) {
           // We trust the user to rename the field correctly
-          return this.#internals.formatLiteral(attr, options);
+          return this.#internals.formatLiteral(attr, attributeOptions);
         }
 
         if (attr instanceof BaseSqlExpression) {
@@ -1753,13 +1768,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           prefix = `${quotedInternalAs}.${this.quoteIdentifier(attr)}`;
         }
 
-        let alias = `${includeAs.externalAs}.${attrAs}`;
+        const alias = `${includeAs.externalAs}.${attrAs}`;
+        const minifiedAlias = minifiedAliases?.addColumn(includeAs.internalAs, alias) ?? alias;
 
-        if (options.minifyAliases) {
-          alias = this._getMinifiedAlias(alias, includeAs.internalAs, topLevelInfo.options);
-        }
-
-        return joinSQLFragments([prefix, 'AS', this.quoteIdentifier(alias, true)]);
+        return joinSQLFragments([prefix, 'AS', this.quoteIdentifier(minifiedAlias, true)]);
       });
       if (include.subQuery && topLevelInfo.subQuery) {
         for (const attr of includeAttributes) {
@@ -1779,7 +1791,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         includeAs,
         parentTableName.internalAs,
         topLevelInfo,
-        { minifyAliases: options.minifyAliases },
       );
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -1895,84 +1906,43 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     };
   }
 
-  _getMinifiedAlias(alias, tableName, options) {
-    // We do not want to re-alias in case of a subquery
-    if (options.aliasesByTable[`${tableName}${alias}`]) {
-      return options.aliasesByTable[`${tableName}${alias}`];
+  _withColumnAliasLookup(options, tableName, model, subQuery) {
+    if (!options.minifiedAliases) {
+      return options;
     }
 
-    // Do not alias custom suquery_orders
-    if (/subquery_order_\d/.test(alias)) {
-      return alias;
-    }
-
-    const minifiedAlias = `_${options.aliasesMapping.size}`;
-
-    options.aliasesMapping.set(minifiedAlias, alias);
-    options.aliasesByTable[`${tableName}${alias}`] = minifiedAlias;
-
-    return minifiedAlias;
+    return {
+      ...options,
+      getMinifiedColumnAlias: name => {
+        return this._hasColumn(name, model, options, subQuery)
+          ? undefined
+          : options.minifiedAliases.getColumn(tableName, name);
+      },
+    };
   }
 
-  _getAliasForField(tableName, field, options) {
-    if (!options.minifyAliases || !options.aliasesByTable) {
-      return null;
-    }
+  _hasColumn(name, model, options, subQuery) {
+    const isColumnOf = target => Boolean(target?.modelDefinition?.columns.has(name));
 
-    const candidates = new Set();
-    const tableNameString = typeof tableName === 'string' ? tableName : undefined;
-    const tableVariants = [];
+    return (
+      isColumnOf(model) ||
+      (options.include ?? []).some(
+        include =>
+          !include.separate &&
+          (!subQuery || include.subQuery) &&
+          (this._hasColumn(name, include.model, include, subQuery) ||
+            isColumnOf(include.through?.model)),
+      )
+    );
+  }
 
-    if (tableNameString) {
-      tableVariants.push(tableNameString);
+  _minifyOrderedAlias(expression, tableName, options) {
+    const name = this.#internals.getSingleIdentifier(expression);
 
-      const normalizedTable = tableNameString.replaceAll('->', '.');
-      if (normalizedTable !== tableNameString) {
-        tableVariants.push(normalizedTable);
-      }
-    }
+    const alias =
+      name === undefined ? undefined : options.minifiedAliases?.getColumn(tableName, name);
 
-    const fieldVariants = new Set();
-
-    if (typeof field === 'string') {
-      fieldVariants.add(field);
-
-      const dotVariant = field.replaceAll('->', '.');
-      const arrowVariant = field.replaceAll('.', '->');
-
-      fieldVariants.add(dotVariant);
-      fieldVariants.add(arrowVariant);
-
-      if (field.includes('.')) {
-        fieldVariants.add(field.slice(field.lastIndexOf('.') + 1));
-      }
-    } else if (field != null) {
-      fieldVariants.add(field);
-    }
-
-    for (const variant of fieldVariants) {
-      candidates.add(variant);
-    }
-
-    if (tableVariants.length > 0) {
-      for (const tableVariant of tableVariants) {
-        for (const fieldVariant of fieldVariants) {
-          if (typeof fieldVariant === 'string' && fieldVariant.length > 0) {
-            candidates.add(`${tableVariant}.${fieldVariant}`);
-          }
-        }
-      }
-    }
-
-    for (const candidate of candidates) {
-      const alias = options.aliasesByTable[`${tableName}${candidate}`];
-
-      if (alias) {
-        return alias;
-      }
-    }
-
-    return null;
+    return alias ? new Literal(this.quoteIdentifier(alias)) : expression;
   }
 
   _getAliasForFieldFromQueryOptions(field, options) {
@@ -2237,14 +2207,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const quotedAsLeft = parentIsTop
       ? topLevelInfo.names?.quotedAs || this.quoteIdentifier(asLeft)
       : this.#internals.quoteTableAlias(asLeft, topLevelInfo.options);
-    const minifiedAsRight = this.#internals.getMinifiedTableAlias(asRight, topLevelInfo.options);
+    const { minifiedAliases } = topLevelInfo.options;
+    const minifiedAsRight = minifiedAliases?.addTable(asRight) ?? asRight;
     const quotedAsRight = this.quoteIdentifier(minifiedAsRight, minifiedAsRight.startsWith('%'));
 
     // TODO: use whereItemsQuery to generate the entire "ON" condition.
     const joinConditions = [];
     const subqueryAttributes = [];
-    for (const condition of conditions) {
-      let joinLeft = `${quotedAsLeft}.${this.quoteIdentifier(condition.columnNameLeft)}`;
+    for (const { attrNameLeft, columnNameLeft, fieldRight } of conditions) {
+      let joinLeft = `${quotedAsLeft}.${this.quoteIdentifier(columnNameLeft)}`;
 
       if (
         (topLevelInfo.options.groupedLimit && parentIsTop) ||
@@ -2256,31 +2227,30 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
 
           // Check for potential aliased JOIN condition
-          joinLeft =
-            this._getAliasForField(tableName, condition.attrNameLeft, topLevelInfo.options) ||
-            `${quotedTableName}.${this.quoteIdentifier(condition.attrNameLeft)}`;
+          const alias = minifiedAliases?.findColumn(tableName, attrNameLeft);
+          joinLeft = alias
+            ? this.quoteIdentifier(alias)
+            : `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
 
           if (topLevelInfo.subQuery) {
-            const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(condition.columnNameLeft)}`;
+            const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(columnNameLeft)}`;
             subqueryAttributes.push(
               dbIdentifier !== joinLeft
-                ? `${dbIdentifier} AS ${this.quoteIdentifier(condition.attrNameLeft)}`
+                ? `${dbIdentifier} AS ${this.quoteIdentifier(attrNameLeft)}`
                 : dbIdentifier,
             );
           }
         } else {
-          const joinSource = `${asLeft.replaceAll('->', '.')}.${condition.attrNameLeft}`;
+          const joinSource = `${asLeft.replaceAll('->', '.')}.${attrNameLeft}`;
 
           // Check for potential aliased JOIN condition
-          joinLeft =
-            this._getAliasForField(asLeft, joinSource, topLevelInfo.options) ||
-            this.quoteIdentifier(joinSource);
+          joinLeft = this.quoteIdentifier(
+            minifiedAliases?.findColumn(asLeft, joinSource) ?? joinSource,
+          );
         }
       }
 
-      joinConditions.push(
-        `${joinLeft} = ${quotedAsRight}.${this.quoteIdentifier(condition.fieldRight)}`,
-      );
+      joinConditions.push(`${joinLeft} = ${quotedAsRight}.${this.quoteIdentifier(fieldRight)}`);
     }
 
     let joinOn = joinConditions.join(' AND ');
@@ -2290,9 +2260,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         mainAlias: minifiedAsRight,
         model: include.model,
         replacements: options?.replacements,
-        minifyAliases: topLevelInfo.options.minifyAliases,
-        includeAliases: topLevelInfo.options.includeAliases,
-        reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        minifiedAliases,
       });
     }
 
@@ -2301,9 +2269,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         mainAlias: minifiedAsRight,
         model: include.model,
         replacements: options?.replacements,
-        minifyAliases: topLevelInfo.options.minifyAliases,
-        includeAliases: topLevelInfo.options.includeAliases,
-        reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+        minifiedAliases,
       });
       if (joinWhere) {
         joinOn = joinWithLogicalOperator([joinOn, joinWhere], include.or ? Op.or : Op.and);
@@ -2404,23 +2370,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return { outputFragment, returnFields, returnTypes, returningFragment, tmpTable };
   }
 
-  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo, options) {
+  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
     const isRootParent =
       !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
-    const isMinified = topLevelInfo.options.minifyAliases;
+    const { minifiedAliases } = topLevelInfo.options;
 
     const through = include.through;
     const throughTable = through.model.table;
     const throughAs = `${includeAs.internalAs}->${through.as}`;
     const externalThroughAs = `${includeAs.externalAs}.${through.as}`;
-    const minifiedThroughAs = this.#internals.getMinifiedTableAlias(
-      throughAs,
-      topLevelInfo.options,
-    );
-    const minifiedIncludeAs = this.#internals.getMinifiedTableAlias(
-      includeAs.internalAs,
-      topLevelInfo.options,
-    );
+    const minifiedThroughAs = minifiedAliases?.addTable(throughAs) ?? throughAs;
+    const minifiedIncludeAs =
+      minifiedAliases?.addTable(includeAs.internalAs) ?? includeAs.internalAs;
     const quotedThroughAs = this.quoteIdentifier(
       minifiedThroughAs,
       minifiedThroughAs.startsWith('%'),
@@ -2434,16 +2395,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       : this.#internals.quoteTableAlias(parentTableName, topLevelInfo.options);
 
     const throughAttributes = through.attributes.map(attr => {
-      let alias = `${externalThroughAs}.${Array.isArray(attr) ? attr[1] : attr}`;
-
-      if (options.minifyAliases) {
-        alias = this._getMinifiedAlias(alias, throughAs, topLevelInfo.options);
-      }
+      const alias = `${externalThroughAs}.${Array.isArray(attr) ? attr[1] : attr}`;
 
       return joinSQLFragments([
         `${quotedThroughAs}.${this.quoteIdentifier(Array.isArray(attr) ? attr[0] : attr)}`,
         'AS',
-        this.quoteIdentifier(alias),
+        this.quoteIdentifier(minifiedAliases?.addColumn(throughAs, alias) ?? alias),
       ]);
     });
 
@@ -2468,7 +2425,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       : include.right && this.dialect.supports['RIGHT JOIN']
         ? 'RIGHT OUTER JOIN'
         : 'LEFT OUTER JOIN';
-    let joinBody;
     let joinCondition;
     const attributes = {
       main: [],
@@ -2485,7 +2441,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     // Figure out if we need to use field or attribute
-
     if (!topLevelInfo.subQuery) {
       attrSources = isCompositeKey ? association.sourceKeyFields : [association.sourceKeyField];
     }
@@ -2501,24 +2456,21 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Build source side of the JOIN predicate for the through association.
     // This condition is reused by the actual JOIN and any subquery WHERE filters.
+
     const sourceConditions = [];
-    each(attrSources, (attrSource, i) => {
+    for (const [i, attrSource] of attrSources.entries()) {
       let sourceLeft;
 
-      if (topLevelInfo.subQuery && !include.subQuery && include.parent.subQuery && isMinified) {
+      if (
+        topLevelInfo.subQuery &&
+        !include.subQuery &&
+        include.parent.subQuery &&
+        minifiedAliases
+      ) {
         // When the parent include is also part of a subquery (especially with minified aliases),
         // the source key may only be available under a projected alias. Thus, we resolve
         // and reference the aliased attribute (or project it if missing) instead of the raw column
         // name to avoid referencing a missing column.
-        const aliasCandidates = new Set();
-
-        const dottedTableSource = tableSource.replaceAll('->', '.');
-
-        if (attrSource) {
-          aliasCandidates.add(attrSource);
-          aliasCandidates.add(`${tableSource}.${attrSource}`);
-          aliasCandidates.add(`${dottedTableSource}.${attrSource}`);
-        }
 
         // Use the indexed plural getter for composite associations; the singular
         // `sourceKeyField` getter throws when no single sourceKey is defined.
@@ -2526,21 +2478,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           ? association.sourceKeyFields?.[i]
           : association.sourceKeyField;
 
-        if (sourceKeyField && sourceKeyField !== attrSource) {
-          aliasCandidates.add(sourceKeyField);
-          aliasCandidates.add(`${tableSource}.${sourceKeyField}`);
-          aliasCandidates.add(`${dottedTableSource}.${sourceKeyField}`);
-        }
-
-        let aliasedSource = null;
-
-        for (const candidate of aliasCandidates) {
-          aliasedSource = this._getAliasForField(tableSource, candidate, topLevelInfo.options);
-
-          if (aliasedSource) {
-            break;
-          }
-        }
+        let aliasedSource =
+          minifiedAliases.findColumn(tableSource, attrSource) ??
+          minifiedAliases.findColumn(tableSource, sourceKeyField);
 
         if (!aliasedSource) {
           const joinColumn = sourceKeyField || attrSource || identSources[i];
@@ -2548,9 +2488,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           if (isRootParent) {
             sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)}`;
           } else {
-            const aliasBase = `${dottedTableSource}.${joinColumn}`;
+            const aliasBase = `${tableSource.replaceAll('->', '.')}.${joinColumn}`;
 
-            aliasedSource = this._getMinifiedAlias(aliasBase, tableSource, topLevelInfo.options);
+            aliasedSource = minifiedAliases.addColumn(tableSource, aliasBase);
 
             const projection = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} AS ${this.quoteIdentifier(aliasedSource)}`;
 
@@ -2569,27 +2509,14 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         include.parent.subQuery &&
         !isRootParent
       ) {
-        // Subquery + non-root parent: when alias minification is enabled,
-        // the parent path's source key may have been projected under a generated alias.
-        // Resolve and use the projected alias for the source side of the JOIN;
-        // If no alias is found, fall back to the table-qualified column, prefixed
-        // by the main subquery alias when available.
-        const aliasedSource = this._getAliasForField(
-          tableSource,
-          `${tableSource}.${attrSource}`,
-          topLevelInfo.options,
-        );
+        // Subquery + non-root parent: use the source key that the subquery selects for the parent path,
+        // prefixed by the main subquery alias when available.
+        const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
 
-        if (aliasedSource) {
-          sourceLeft = this.quoteIdentifier(aliasedSource);
+        if (mainAlias) {
+          sourceLeft = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)}`;
         } else {
-          const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
-
-          if (mainAlias) {
-            sourceLeft = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)}`;
-          } else {
-            sourceLeft = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)}`;
-          }
+          sourceLeft = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)}`;
         }
       } else {
         sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)}`;
@@ -2598,7 +2525,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       sourceConditions.push(
         `${sourceLeft} = ${quotedThroughAs}.${this.quoteIdentifier(identSources[i])}`,
       );
-    });
+    }
+
     const sourceJoinOn = sourceConditions.join(' AND ');
 
     // Filter statement for right side of through
@@ -2619,12 +2547,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     }
 
     // Generate a wrapped join so that the through table join can be dependent on the target join
-    joinBody = `( ${this.quoteTable(throughTable, getQuoteTableOptions(minifiedThroughAs, topLevelInfo.options, include))} INNER JOIN ${this.quoteTable(include.model.table, getQuoteTableOptions(minifiedIncludeAs, topLevelInfo.options, include))} ON ${targetJoinOn}`;
-    if (throughWhere) {
-      joinBody += ` AND ${throughWhere}`;
-    }
-
-    joinBody += ')';
+    const joinBody = `( ${this.quoteTable(throughTable, getQuoteTableOptions(minifiedThroughAs, topLevelInfo.options, include))} INNER JOIN ${this.quoteTable(include.model.table, getQuoteTableOptions(minifiedIncludeAs, topLevelInfo.options, include))} ON ${joinWithLogicalOperator([targetJoinOn, throughWhere], Op.and)})`;
     joinCondition = sourceJoinOn;
 
     if ((include.where || include.through.where) && include.where) {
@@ -2633,9 +2556,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         model: include.model,
         mainAlias: minifiedIncludeAs,
       });
-      if (targetWhere) {
-        joinCondition += ` AND ${targetWhere}`;
-      }
+      joinCondition = joinWithLogicalOperator([joinCondition, targetWhere], Op.and);
     }
 
     this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -2717,11 +2638,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             ],
           },
           includeIgnoreAttributes: false,
-          minifyAliases: topLevelInfo.options.minifyAliases,
-          aliasesMapping: topLevelInfo.options.aliasesMapping,
-          aliasesByTable: topLevelInfo.options.aliasesByTable,
-          includeAliases: topLevelInfo.options.includeAliases,
-          reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          minifiedAliases: topLevelInfo.options.minifiedAliases,
         },
         topInclude.through.model,
       );
@@ -2744,10 +2661,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             )
           : [topAssociation.identifierField];
 
-      const minifiedTopIncludeAs = this.#internals.getMinifiedTableAlias(
-        topInclude.as,
-        topLevelInfo.options,
-      );
+      const minifiedTopIncludeAs =
+        topLevelInfo.options.minifiedAliases?.addTable(topInclude.as) ?? topInclude.as;
       const quotedTopIncludeAs = this.quoteIdentifier(
         minifiedTopIncludeAs,
         minifiedTopIncludeAs.startsWith('%'),
@@ -2785,11 +2700,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           },
           tableAs: minifiedTopIncludeAs,
           includeIgnoreAttributes: false,
-          minifyAliases: topLevelInfo.options.minifyAliases,
-          aliasesMapping: topLevelInfo.options.aliasesMapping,
-          aliasesByTable: topLevelInfo.options.aliasesByTable,
-          includeAliases: topLevelInfo.options.includeAliases,
-          reservedTableAliases: topLevelInfo.options.reservedTableAliases,
+          minifiedAliases: topLevelInfo.options.minifiedAliases,
         },
         topInclude.model,
       );
@@ -2820,6 +2731,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   getQueryOrders(options, model, subQuery) {
     const mainQueryOrder = [];
     const subQueryOrder = [];
+    const mainTableAs = options.tableAs || model?.name;
+    const quoteOptions = this._withColumnAliasLookup(options, mainTableAs, model, subQuery);
 
     if (Array.isArray(options.order)) {
       for (const rawOrder of options.order) {
@@ -2831,11 +2744,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             order = [order];
           }
 
+          order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);
+
           const associationOrderInfo = this._getAssociationOrderInfo(order, model, options);
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
             const subOrder = [...order];
-            subQueryOrder.push(this.quote(subOrder, model, '->', options));
+            subQueryOrder.push(this.quote(subOrder, model, '->', quoteOptions));
           }
 
           if (
@@ -2855,7 +2770,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           ) {
             // TODO - refactor this.quote() to not change the first argument
             const columnName = model.modelDefinition.getColumnNameLoose(order[0]);
-            const subQueryAlias = this._getAliasForField(model.name, columnName, options);
+            const subQueryAlias = options.minifiedAliases?.findColumn(model.name, columnName);
 
             let parent = null;
             let orderToQuote = [];
@@ -2863,7 +2778,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             // we need to ensure that the parent is null if we use the subquery alias, else we'll get an exception since
             // "model_name"."alias" doesn't exist - only "alias" does. we also need to ensure that we preserve order direction
             // by pushing order[1] to the subQueryOrder as well - in case it doesn't exist, we want to push "ASC"
-            if (subQueryAlias === null) {
+            if (!subQueryAlias) {
               orderToQuote = order;
               parent = model;
             } else {
@@ -2871,13 +2786,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               parent = null;
             }
 
-            subQueryOrder.push(this.quote(orderToQuote, parent, '->', options));
+            subQueryOrder.push(this.quote(orderToQuote, parent, '->', quoteOptions));
           }
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
             const aliasField = `${associationOrderInfo.externalPath}.${associationOrderInfo.attribute}`;
             const alias =
-              this._getAliasForField(associationOrderInfo.internalPath, aliasField, options) ||
+              options.minifiedAliases?.findColumn(associationOrderInfo.internalPath, aliasField) ??
               aliasField;
             const aliasLiteral = new Literal(this.quoteIdentifier(alias));
 
@@ -2891,17 +2806,20 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             const aliasedAttribute = this._getAliasForFieldFromQueryOptions(order[0], options);
 
             if (aliasedAttribute) {
-              const alias = this._getAliasForField(model.name, aliasedAttribute[1], options);
+              const alias = options.minifiedAliases?.findColumn(model.name, aliasedAttribute[1]);
 
-              order[0] = new Col(alias || aliasedAttribute[1]);
+              order[0] = alias
+                ? new Literal(this.quoteIdentifier(alias))
+                : new Col(aliasedAttribute[1]);
             }
           }
 
-          mainQueryOrder.push(this.quote(order, model, '->', options));
+          mainQueryOrder.push(this.quote(order, model, '->', quoteOptions));
         }
       }
     } else if (options.order instanceof BaseSqlExpression) {
-      const sql = this.quote(options.order, model, '->', options);
+      const order = this._minifyOrderedAlias(options.order, mainTableAs, options);
+      const sql = this.quote(order, model, '->', quoteOptions);
       if (subQuery) {
         subQueryOrder.push(sql);
       }

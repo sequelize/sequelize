@@ -1,8 +1,8 @@
 import { ConnectionError } from '@sequelize/core';
 import { assert, expect } from 'chai';
 import sinon from 'sinon';
-import { AsyncQueueError } from '../async-queue-error';
-import { AsyncQueue } from './async-queue';
+import { AsyncQueueError } from '../async-queue-error.js';
+import { AsyncQueue } from './async-queue.js';
 
 const asyncFunction = async () => 'test';
 

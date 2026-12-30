@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { createSingleTestSequelizeInstance } from '../support';
+import { createSingleTestSequelizeInstance } from '../support.js';
 
 describe('sequelize.withConnection', () => {
   it('reserves a connection, to ensure multiple queries run on the same connection', async () => {

@@ -3,7 +3,7 @@ import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import type { MsSqlConnection } from '@sequelize/mssql';
 import { AsyncQueueError } from '@sequelize/mssql';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../../support';
+import { beforeAll2, sequelize, setResetMode } from '../../support.js';
 
 describe('[MSSQL Specific] Async Queue', () => {
   if (!sequelize.dialect.name.startsWith('mssql')) {
@@ -86,7 +86,9 @@ describe('[MSSQL Specific] Async Queue', () => {
       sequelize.transaction(async transaction => {
         const connection = transaction.getConnection() as MsSqlConnection;
         const wrappedExecSql = connection.execSql;
-        connection.execSql = async function execSql(...args) {
+        connection.execSql = async function execSql(
+          ...args: Parameters<MsSqlConnection['execSql']>
+        ) {
           await sequelize.dialect.connectionManager.disconnect(connection);
 
           return wrappedExecSql.call(this, ...args);

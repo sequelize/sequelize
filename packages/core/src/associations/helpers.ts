@@ -1,20 +1,16 @@
-import isArray from 'lodash/isArray';
-import isEmpty from 'lodash/isEmpty';
-import isEqual from 'lodash/isEqual';
-import isPlainObject from 'lodash/isPlainObject.js';
-import lowerFirst from 'lodash/lowerFirst';
-import omit from 'lodash/omit';
-import some from 'lodash/some';
+import { isPlainObject } from '@sequelize/utils';
+import isEmpty from 'lodash/isEmpty.js';
+import isEqual from 'lodash/isEqual.js';
 import assert from 'node:assert';
 import NodeUtils from 'node:util';
 import type { Class } from 'type-fest';
 import { AssociationError } from '../errors/index.js';
-import type { Model, ModelStatic } from '../model';
-import type { Sequelize } from '../sequelize';
+import type { Model, ModelStatic } from '../model.js';
+import type { Sequelize } from '../sequelize.js';
 import * as deprecations from '../utils/deprecations.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
-import { pluralize, singularize } from '../utils/string.js';
+import { lowerFirst, pluralize, singularize } from '../utils/string.js';
 import type { OmitConstructors } from '../utils/types.js';
 import type {
   Association,
@@ -22,7 +18,7 @@ import type {
   CompositeForeignKeysOptions,
   ForeignKeyOptions,
   NormalizedAssociationOptions,
-} from './base';
+} from './base.js';
 import type { ThroughOptions } from './belongs-to-many.js';
 
 export function checkNamingCollision(source: ModelStatic<any>, associationName: string): void {
@@ -128,10 +124,10 @@ That association would be re-used if compatible, but it is incompatible because 
           : `their options are not reconcilable:
 
 Options of the association to create:
-${NodeUtils.inspect(omit(options, 'inverse'), { sorted: true })}
+${NodeUtils.inspect(omitInverse(options), { sorted: true })}
 
 Options of the existing association:
-${NodeUtils.inspect(omit(existingAssociation.options as any, 'inverse'), { sorted: true })}
+${NodeUtils.inspect(omitInverse(existingAssociation.options), { sorted: true })}
 `
     }`.trim(),
   );
@@ -144,6 +140,12 @@ enum IncompatibilityStatus {
   DIFFERENT_TYPES = 0,
   DIFFERENT_TARGETS = 1,
   DIFFERENT_OPTIONS = 2,
+}
+
+function omitInverse(options: object): object {
+  const { inverse: ignoreInverse, ...rest } = options as { inverse?: unknown };
+
+  return rest;
 }
 
 function getAssociationsIncompatibilityStatus(
@@ -160,8 +162,14 @@ function getAssociationsIncompatibilityStatus(
     return IncompatibilityStatus.DIFFERENT_TARGETS;
   }
 
-  const opts1 = omit(existingAssociation.options as any, 'inverse', 'foreignKeys');
-  const opts2 = omit(newOptions, 'inverse', 'foreignKeys');
+  const { foreignKeys: ignoreForeignKeys1, ...opts1 } = omitInverse(
+    existingAssociation.options,
+  ) as {
+    foreignKeys?: unknown;
+  };
+  const { foreignKeys: ignoreForeignKeys2, ...opts2 } = omitInverse(newOptions) as {
+    foreignKeys?: unknown;
+  };
   if (!isEqual(opts1, opts2)) {
     return IncompatibilityStatus.DIFFERENT_OPTIONS;
   }
@@ -360,7 +368,7 @@ export function normalizeCompositeForeignKeyOptions<T extends string>(
   foreignKey: AssociationOptions<T>['foreignKey'],
 ): CompositeForeignKeysOptions[] {
   // @ts-expect-error -- foreignKeys is not in the AssociationOptions type
-  if (isArray(foreignKey?.keys) && !some(foreignKey?.keys, isEmpty)) {
+  if (Array.isArray(foreignKey?.keys) && !foreignKey.keys.some(isEmpty)) {
     // @ts-expect-error -- foreignKeys is not in the AssociationOptions type
     return foreignKey.keys.map(fk => {
       return typeof fk === 'string' ? { sourceKey: fk, targetKey: fk } : fk;

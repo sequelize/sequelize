@@ -1,11 +1,10 @@
 import type { MapView } from '@sequelize/utils';
+import { isAnyObject } from '@sequelize/utils';
 import isEmpty from 'lodash/isEmpty.js';
-import isEqual from 'lodash/isEqual';
-import isObject from 'lodash/isObject.js';
-import upperFirst from 'lodash/upperFirst';
-import assert from 'node:assert';
+import { isDeepStrictEqual } from 'node:util';
 import { cloneDataType } from '../abstract-dialect/data-types-utils.js';
-import { AssociationError } from '../errors';
+import { AssociationError } from '../errors/index.js';
+import { normalizeReference } from '../model-definition.js';
 import type {
   AttributeNames,
   AttributeReferencesOptions,
@@ -17,19 +16,18 @@ import type {
   ModelStatic,
   NormalizedAttributeOptions,
   SaveOptions,
-} from '../model';
-import { normalizeReference } from '../model-definition.js';
-import { Op } from '../operators';
+} from '../model.js';
+import { Op } from '../operators.js';
 import { getColumnName } from '../utils/format.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { cloneDeep, removeUndefined } from '../utils/object.js';
-import { camelize } from '../utils/string.js';
-import type { AssociationOptions, Key, SingleAssociationAccessors } from './base';
-import { Association } from './base';
+import { camelize, upperFirst } from '../utils/string.js';
+import type { AssociationOptions, Key, SingleAssociationAccessors } from './base.js';
+import { Association } from './base.js';
 import { HasManyAssociation } from './has-many.js';
 import { HasOneAssociation } from './has-one.js';
-import type { NormalizeBaseAssociationOptions } from './helpers';
-import { defineAssociation, mixinMethods, normalizeBaseAssociationOptions } from './helpers';
+import type { NormalizeBaseAssociationOptions } from './helpers.js';
+import { defineAssociation, mixinMethods, normalizeBaseAssociationOptions } from './helpers.js';
 
 /**
  * One-to-one association
@@ -204,10 +202,7 @@ export class BelongsToAssociation<
 
       let foreignKey: string | undefined;
       let foreignKeyAttributeOptions;
-      if (isObject(this.options?.foreignKey)) {
-        // lodash has poor typings
-        assert(typeof this.options?.foreignKey === 'object');
-
+      if (isAnyObject(this.options?.foreignKey)) {
         foreignKeyAttributeOptions = this.options.foreignKey;
         foreignKey = this.options.foreignKey.name || this.options.foreignKey.fieldName;
       } else if (this.options?.foreignKey) {
@@ -247,7 +242,7 @@ export class BelongsToAssociation<
 
         const newReference: AttributeReferencesOptions = {};
         if (existingReferencedTable) {
-          if (!isEqual(existingReferencedTable, newReferencedTable)) {
+          if (!isDeepStrictEqual(existingReferencedTable, newReferencedTable)) {
             throw new Error(
               `Foreign key ${this.foreignKey} on ${this.source.name} already references ${queryGenerator.quoteTable(existingReferencedTable)}, but this association needs to make it reference ${queryGenerator.quoteTable(newReferencedTable)} instead.`,
             );
@@ -645,9 +640,9 @@ export interface BelongsToGetAssociationMixinOptions<T extends Model> extends Fi
  * The getAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare getRole: BelongsToGetAssociationMixin<Role>;
+ *   declare getRole: BelongsToGetAssociationMixin<Role>;
  * }
  *
  * User.belongsTo(Role);
@@ -680,9 +675,9 @@ export interface BelongsToSetAssociationMixinOptions<T extends Model> extends Sa
  * The setAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
- *  declare setRole: BelongsToSetAssociationMixin<Role, Role['id']>;
+ *   declare setRole: BelongsToSetAssociationMixin<Role, Role['id']>;
  * }
  *
  * User.belongsTo(Role);
@@ -709,7 +704,7 @@ export interface BelongsToCreateAssociationMixinOptions<T extends Model>
  * The createAssociation mixin applied to models with belongsTo.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare createRole: BelongsToCreateAssociationMixin<Role>;
  * }

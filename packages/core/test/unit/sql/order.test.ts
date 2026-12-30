@@ -1,7 +1,7 @@
 import { DataTypes, sql } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { expect } from 'chai';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.queryGenerator;
 
@@ -330,6 +330,40 @@ describe('QueryGenerator#selectQuery with "order"', () => {
         postgres:
           'SELECT "Subtask"."id", "Subtask"."name", "Subtask"."createdAt", "Task"."id" AS "Task.id", "Task"."name" AS "Task.name", "Task"."created_at" AS "Task.createdAt", "Task->Project"."id" AS "Task.Project.id", "Task->Project"."name" AS "Task.Project.name", "Task->Project"."created_at" AS "Task.Project.createdAt" FROM "subtask" AS "Subtask" INNER JOIN "task" AS "Task" ON "Subtask"."task_id" = "Task"."id" INNER JOIN "project" AS "Task->Project" ON "Task"."project_id" = "Task->Project"."id" ORDER BY "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Subtask"."created_at" ASC, "Subtask"."created_at", "Subtask"."created_at";',
         oracle: `SELECT "Subtask"."id", "Subtask"."name", "Subtask"."createdAt", "Task"."id" AS "Task.id", "Task"."name" AS "Task.name", "Task"."created_at" AS "Task.createdAt", "Task->Project"."id" AS "Task.Project.id", "Task->Project"."name" AS "Task.Project.name", "Task->Project"."created_at" AS "Task.Project.createdAt" FROM "subtask" "Subtask" INNER JOIN "task" "Task" ON "Subtask"."task_id" = "Task"."id" INNER JOIN "project" "Task->Project" ON "Task"."project_id" = "Task->Project"."id" ORDER BY "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Task->Project"."created_at" ASC, "Task->Project"."created_at", "Task"."created_at" ASC, "Task"."created_at", "Subtask"."created_at" ASC, "Subtask"."created_at", "Subtask"."created_at";`,
+      },
+    );
+  });
+
+  it('supports "order" without a model', () => {
+    expectsql(
+      queryGenerator.selectQuery('myTable', {
+        order: ['id', ['id', 'DESC'], 'myTable.id', ['myTable.id', 'DESC']],
+      }),
+      {
+        default:
+          'SELECT * FROM [myTable] ORDER BY [id], [id] DESC, [myTable].[id], [myTable].[id] DESC;',
+      },
+    );
+  });
+
+  it('treats strings as identifiers, even if they look like a direction', () => {
+    const { Subtask } = vars;
+
+    expectsql(queryGenerator.selectQuery('myTable', { order: ['id', 'DESC', 'id DESC'] }), {
+      default: 'SELECT * FROM [myTable] ORDER BY [id], [DESC], [id DESC];',
+    });
+
+    expectsql(
+      queryGenerator.selectQuery(
+        Subtask.table,
+        { model: Subtask, order: ['id', 'DESC', 'id DESC'] },
+        Subtask,
+      ),
+      {
+        default:
+          'SELECT * FROM [subtask] AS [Subtask] ORDER BY [Subtask].[id], [Subtask].[DESC], [Subtask].[id DESC];',
+        oracle:
+          'SELECT * FROM "subtask" "Subtask" ORDER BY "Subtask"."id", "Subtask"."DESC", "Subtask"."id DESC";',
       },
     );
   });
