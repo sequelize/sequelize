@@ -298,7 +298,11 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           });
           this.User.afterUpdate(afterUpdate);
 
-          await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+          await this.User.bulkCreate([
+            { username: 'initial', aNumber: 1 },
+            { username: 'initial', aNumber: 1 },
+            { username: 'initial', aNumber: 1 },
+          ]);
 
           const [affectedCount] = await this.User.update(
             { aNumber: 10 },
@@ -311,9 +315,77 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
           const updatedUsers = await this.User.findAll({ where: { aNumber: 10 } });
           expect(updatedUsers.map((user: any) => user.id)).to.have.members(updatedIds);
-          expect(await this.User.count({ where: { aNumber: 1, username: '' } })).to.equal(1);
+          expect(await this.User.count({ where: { aNumber: 1, username: 'initial' } })).to.equal(1);
         });
       }
+
+      it('should not update a row selected by the limit that a hook changed so that it no longer matches', async function () {
+        const user = await this.User.create({ username: 'initial', aNumber: 1 });
+
+        this.User.beforeUpdate(async () => {
+          await this.User.update({ aNumber: 2 }, { where: { id: user.id }, hooks: false });
+        });
+
+        await this.User.update(
+          { username: 'updated' },
+          { where: { aNumber: 1 }, limit: 1, individualHooks: true },
+        );
+
+        await user.reload();
+        expect(user.aNumber).to.equal(2);
+        expect(user.username).to.equal('initial');
+      });
+
+      it('should support limit with a composite primary key', async function () {
+        const Item = this.sequelize.define(
+          'LimitedItem',
+          {
+            firstKey: { type: DataTypes.INTEGER, primaryKey: true },
+            secondKey: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'second_key' },
+            aNumber: DataTypes.INTEGER,
+          },
+          { timestamps: false },
+        );
+        await Item.sync({ force: true });
+        await Item.bulkCreate([
+          { firstKey: 1, secondKey: 1, aNumber: 1 },
+          { firstKey: 1, secondKey: 2, aNumber: 1 },
+          { firstKey: 2, secondKey: 1, aNumber: 1 },
+        ]);
+
+        const beforeUpdate = sinon.spy();
+        Item.beforeUpdate(beforeUpdate);
+
+        await Item.update(
+          { aNumber: 2 },
+          { where: { aNumber: 1 }, limit: 2, individualHooks: true },
+        );
+
+        expect(beforeUpdate).to.have.been.calledTwice;
+        expect(await Item.count({ where: { aNumber: 2 } })).to.equal(2);
+        expect(await Item.count({ where: { aNumber: 1 } })).to.equal(1);
+      });
+
+      it('should support limit without a primary key', async function () {
+        const Log = this.sequelize.define(
+          'LimitedLog',
+          { aNumber: DataTypes.INTEGER },
+          { timestamps: false, noPrimaryKey: true },
+        );
+        await Log.sync({ force: true });
+        await Log.create({ aNumber: 1 });
+
+        const beforeUpdate = sinon.spy();
+        Log.beforeUpdate(beforeUpdate);
+
+        await Log.update(
+          { aNumber: 2 },
+          { where: { aNumber: 1 }, limit: 1, individualHooks: true },
+        );
+
+        expect(beforeUpdate).to.have.been.calledOnce;
+        expect(await Log.count({ where: { aNumber: 2 } })).to.equal(1);
+      });
 
       it('should run the after/before functions for each item created with an error', async function () {
         const beforeBulk = sinon.spy();
@@ -465,6 +537,37 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
           );
         });
       }
+
+      it('should not destroy a row selected by the limit that a hook changed so that it no longer matches', async function () {
+        const user = await this.User.create({ username: 'initial', aNumber: 1 });
+
+        this.User.beforeDestroy(async () => {
+          await this.User.update({ aNumber: 2 }, { where: { id: user.id }, hooks: false });
+        });
+
+        await this.User.destroy({ where: { aNumber: 1 }, limit: 1, individualHooks: true });
+
+        expect(await this.User.count({ where: { aNumber: 2 } })).to.equal(1);
+      });
+
+      it('should destroy the soft-deleted rows selected by the limit when force is true', async function () {
+        const User = this.sequelize.define(
+          'LimitedUser',
+          { aNumber: DataTypes.INTEGER },
+          { paranoid: true },
+        );
+        await User.sync({ force: true });
+        await User.bulkCreate([{ aNumber: 1 }, { aNumber: 2 }]);
+        await User.destroy({ where: { aNumber: 1 } });
+
+        const beforeDestroy = sinon.spy();
+        User.beforeDestroy(beforeDestroy);
+
+        await User.destroy({ where: {}, limit: 2, individualHooks: true, force: true });
+
+        expect(beforeDestroy).to.have.been.calledTwice;
+        expect(await User.count({ paranoid: false })).to.equal(0);
+      });
 
       it('should run the after/before functions for each item created with an error', async function () {
         let beforeBulk = false;

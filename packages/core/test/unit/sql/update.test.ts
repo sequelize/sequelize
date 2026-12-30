@@ -1,4 +1,4 @@
-import { DataTypes, sql } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
@@ -137,6 +137,35 @@ describe('QueryGenerator#updateQuery', () => {
         },
       },
     );
+  });
+
+  it('works with limit and a condition that only contains operators', () => {
+    const User = sequelize.define(
+      'User',
+      { username: DataTypes.STRING, age: DataTypes.INTEGER },
+      { timestamps: false },
+    );
+
+    const { query } = queryGenerator.updateQuery(
+      User.table,
+      { username: 'new' },
+      { [Op.or]: [{ username: 'old' }, { age: 1 }] },
+      { limit: 1 },
+    );
+
+    expectsql(query, {
+      default:
+        'UPDATE [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2 OR [age] = $sequelize_3',
+      'mariadb mysql snowflake':
+        'UPDATE [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2 OR [age] = $sequelize_3 LIMIT 1',
+      mssql:
+        'UPDATE TOP(1) [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2 OR [age] = $sequelize_3',
+      sqlite3:
+        'UPDATE `Users` SET `username`=$sequelize_1 WHERE rowid IN (SELECT rowid FROM `Users` WHERE `username` = $sequelize_2 OR `age` = $sequelize_3 LIMIT 1)',
+      db2: 'SELECT * FROM FINAL TABLE (UPDATE (SELECT * FROM "Users" WHERE "username" = $sequelize_2 OR "age" = $sequelize_3 FETCH NEXT 1 ROWS ONLY) SET "username"=$sequelize_1);',
+      oracle:
+        'UPDATE "Users" SET "username"=$sequelize_1 WHERE ("username" = $sequelize_2 OR "age" = $sequelize_3) AND rownum <= 1',
+    });
   });
 
   if (sequelize.dialect.supports.dataTypes.JSON) {

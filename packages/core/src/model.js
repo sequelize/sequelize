@@ -2920,17 +2920,20 @@ ${associationOwner._getAssociationDebugList()}`);
     let instances;
     // Get daos and run beforeDestroy hook on each record individually
     if (options.individualHooks) {
+      const selectsLimitedRows = Boolean(options.limit) && this.primaryKeyAttributes.length > 0;
       instances = await this.findAll({
         where: options.where,
-        limit: options.limit || null,
+        limit: selectsLimitedRows ? options.limit : null,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,
         benchmark: options.benchmark,
+        paranoid: selectsLimitedRows ? !options.force : undefined,
       });
 
-      if (options.limit) {
-        options.where = getInstancesPkWhere(instances) ?? options.where;
+      const instancesWhere = selectsLimitedRows ? getInstancesPkWhere(instances) : null;
+      if (instancesWhere) {
+        options.where = combineWheresWithAnd(options.where, instancesWhere);
       }
 
       await Promise.all(
@@ -3170,9 +3173,10 @@ ${associationOwner._getAssociationDebugList()}`);
     let instances;
     let updateDoneRowByRow = false;
     if (options.individualHooks) {
+      const selectsLimitedRows = Boolean(options.limit) && this.primaryKeyAttributes.length > 0;
       instances = await this.findAll({
         where: options.where,
-        limit: options.limit || null,
+        limit: selectsLimitedRows ? options.limit : null,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,
@@ -3180,8 +3184,9 @@ ${associationOwner._getAssociationDebugList()}`);
         paranoid: options.paranoid,
       });
 
-      if (options.limit) {
-        options.where = getInstancesPkWhere(instances) ?? options.where;
+      const instancesWhere = selectsLimitedRows ? getInstancesPkWhere(instances) : null;
+      if (instancesWhere) {
+        options.where = combineWheresWithAnd(options.where, instancesWhere);
       }
 
       if (instances.length > 0) {
