@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import size from 'lodash/size';
-import { getTestDialectTeaser, sequelize } from '../../support';
+import size from 'lodash/size.js';
+import { getTestDialectTeaser, sequelize } from '../../support.js';
 
 describe(getTestDialectTeaser('Model'), () => {
   describe('removeAttribute', () => {

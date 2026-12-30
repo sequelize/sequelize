@@ -2,16 +2,7 @@
   "bugs": "https://github.com/sequelize/sequelize/issues",
   "description": "SQLite Connector for Sequelize, based on Node's built-in node:sqlite module",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    }
+    ".": "./lib/index.js"
   },
   "files": [
     "lib"
@@ -35,7 +26,7 @@
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated",
     "sync-exports": "../../dev/sync-exports.mjs ./src"
   },
-  "type": "commonjs",
+  "type": "module",
   "version": "7.0.0-alpha.48",
   "publishConfig": {
     "access": "public"

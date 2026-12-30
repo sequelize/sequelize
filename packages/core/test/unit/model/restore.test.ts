@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 describe('Model.restore', () => {
   const vars = beforeAll2(() => {

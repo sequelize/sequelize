@@ -1,5 +1,5 @@
 import { IsolationLevel, Lock, TransactionType } from '@sequelize/core';
-import { sequelize, Task, User } from './_setup';
+import { sequelize, Task, User } from './_setup.js';
 
 export async function transactionType() {
   // #region transaction-type

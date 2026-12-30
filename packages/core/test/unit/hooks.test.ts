@@ -1,9 +1,9 @@
 import { DataTypes, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import noop from 'lodash/noop';
+import noop from 'lodash/noop.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import * as Support from '../support';
+import * as Support from '../support.js';
 
 const sequelize = Support.sequelize;
 

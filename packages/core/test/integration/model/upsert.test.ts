@@ -16,7 +16,7 @@ import {
   getTestDialect,
   sequelize,
   useFakeTimers,
-} from '../support';
+} from '../support.js';
 
 const dialectName = getTestDialect();
 

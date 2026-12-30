@@ -1,6 +1,6 @@
 import { DataTypes, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, getTestDialect, sequelize } from '../support';
+import { beforeAll2, getTestDialect, sequelize } from '../support.js';
 
 const driverErrors: Partial<Record<string, object>> = {
   mariadb: {

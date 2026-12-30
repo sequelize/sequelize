@@ -4,9 +4,6 @@ import { MsSqlDialect } from '@sequelize/mssql';
 import { assert, expect } from 'chai';
 import sinon from 'sinon';
 import { Connection as TediousConnection } from 'tedious';
-import { getTestDialect } from '../../../support';
-
-const dialect = getTestDialect();
 
 type TestConnection = Omit<TediousConnection, 'once' | 'removeListener' | 'on'> & {
   once(event: string, cb: () => void): void;
@@ -14,11 +11,7 @@ type TestConnection = Omit<TediousConnection, 'once' | 'removeListener' | 'on'> 
   on(): void;
 };
 
-describe('[MSSQL Specific] Connection Manager', () => {
-  if (dialect !== 'mssql') {
-    return;
-  }
-
+describe('MsSqlConnectionManager#connect', () => {
   let config: Options<MsSqlDialect>;
   let instance: Sequelize<MsSqlDialect>;
   let Connection: Partial<TestConnection>;
@@ -51,10 +44,9 @@ describe('[MSSQL Specific] Connection Manager', () => {
     instance = new Sequelize<MsSqlDialect>(config);
   });
 
-  it('connectionManager.connect() should reject if end was called and connect was not', async () => {
+  it('should reject if end was called and connect was not', async () => {
     Connection = {
       STATE: TediousConnection.prototype.STATE,
-      state: undefined,
       once(event, cb) {
         if (event === 'end') {
           setTimeout(() => {
@@ -66,7 +58,10 @@ describe('[MSSQL Specific] Connection Manager', () => {
       on: () => {},
     };
 
-    const error = await expect(instance.dialect.connectionManager.connect(config)).to.be.rejected;
+    const error = await instance.dialect.connectionManager.connect(config).then(
+      () => null,
+      (error_: unknown) => error_,
+    );
 
     assert(error instanceof ConnectionError);
     expect(error.name).to.equal('SequelizeConnectionError');
@@ -74,7 +69,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
     expect(error.cause.message).to.equal('Connection was closed by remote server');
   });
 
-  it('connectionManager.connect() should call connect if state is initialized', async () => {
+  it('should call connect if state is initialized', async () => {
     const connectStub = sinon.stub();
     Connection = {
       STATE: TediousConnection.prototype.STATE,
@@ -95,7 +90,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
     expect(connectStub.called).to.equal(true);
   });
 
-  it('connectionManager.connect() should not fail with an instanceName but no port specified in config', async () => {
+  it('should not fail with an instanceName but no port specified in config', async () => {
     const connectStub = sinon.stub();
     Connection = {
       STATE: TediousConnection.prototype.STATE,

@@ -2,9 +2,9 @@ import { DataTypes } from '@sequelize/core';
 import type { SqliteDialect } from '@sequelize/sqlite3';
 import { expect } from 'chai';
 import fsJetpack from 'fs-jetpack';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
-const jetpack = fsJetpack.cwd(__dirname);
+const jetpack = fsJetpack.cwd(import.meta.dirname);
 
 const dialect = Support.getTestDialect();
 

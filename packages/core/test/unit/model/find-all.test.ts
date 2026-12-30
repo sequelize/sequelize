@@ -3,7 +3,7 @@ import { Logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/
 import { expect } from 'chai';
 import type { SinonSpy, SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 // _warnOnInvalidOptions is a private method that is not part of the typings
 interface PrivateModelStatic {

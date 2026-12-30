@@ -7,7 +7,7 @@ import {
 } from '@sequelize/core';
 import type { MariaDbDialect } from '@sequelize/mariadb';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import * as Support from '../../support.js';
 
 const dialect = Support.getTestDialect();
 const env = process.env;

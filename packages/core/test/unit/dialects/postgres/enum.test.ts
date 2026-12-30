@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import type { PostgresQueryGenerator } from '@sequelize/postgres';
 import { expect } from 'chai';
-import { beforeAll2, expectsql, sequelize } from '../../../support';
+import { beforeAll2, expectsql, sequelize } from '../../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator as PostgresQueryGenerator;
 

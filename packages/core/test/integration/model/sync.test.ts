@@ -1,13 +1,13 @@
 import { DataTypes, Deferrable, Model, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import isEqual from 'lodash/isEqual';
+import isEqual from 'lodash/isEqual.js';
 import sinon from 'sinon';
 import {
   createSingleTestSequelizeInstance,
   getTestDialect,
   getTestDialectTeaser,
   sequelize,
-} from '../support';
+} from '../support.js';
 
 const dialect = getTestDialect();
 

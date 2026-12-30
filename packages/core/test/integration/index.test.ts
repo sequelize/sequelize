@@ -1,8 +1,6 @@
-'use strict';
-
 import { DataTypes, DatabaseError } from '@sequelize/core';
 import { expect } from 'chai';
-import { expectPerDialect, getTestDialect, getTestDialectTeaser, sequelize } from './support';
+import { expectPerDialect, getTestDialect, getTestDialectTeaser, sequelize } from './support.js';
 
 const dialect = getTestDialect();
 

@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, createSequelizeInstance, sequelize } from '../../support';
+import { beforeAll2, createSequelizeInstance, sequelize } from '../../support.js';
 
 describe('Model', () => {
   describe('define', () => {
