@@ -286,7 +286,10 @@ export class SqliteQueryInterface<
 
       for (const attribute of attributes) {
         const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
-        const isPrimaryKey = /\bPRIMARY KEY\b/.test(type);
+        const typeWithoutLiterals = type?.replaceAll(/'(?:[^']|'')*'/g, "''");
+        const isPrimaryKey = /\bPRIMARY KEY\b/.test(typeWithoutLiterals);
+        const [, referencedTableName, referencedColumnNames] =
+          typeWithoutLiterals?.match(/\bREFERENCES `(\S+)` \(`(\S+)`\)/) || [];
         if (isPrimaryKey) {
           data.push({
             constraintSchema: '',
@@ -298,11 +301,9 @@ export class SqliteQueryInterface<
           });
         }
 
-        if (/\bREFERENCES\b/.test(type)) {
-          const deleteAction = type.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = type.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
-          const [, referencedTableName, referencedColumnNames] =
-            type.match(/REFERENCES `(\S+)` \(`(\S+)`\)/) || [];
+        if (isPrimaryKey ? referencedTableName : /\bREFERENCES\b/.test(typeWithoutLiterals)) {
+          const deleteAction = typeWithoutLiterals.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
+          const updateAction = typeWithoutLiterals.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
 
           data.push({
             constraintSchema: '',
@@ -317,7 +318,7 @@ export class SqliteQueryInterface<
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
-        } else if (!isPrimaryKey && /\bUNIQUE\b/.test(type)) {
+        } else if (!isPrimaryKey && /\bUNIQUE\b/.test(typeWithoutLiterals)) {
           data.push({
             constraintSchema: '',
             constraintName: 'UNIQUE',
@@ -326,7 +327,7 @@ export class SqliteQueryInterface<
             tableName: constraintTableName,
             columnNames: [column],
           });
-        } else if (!isPrimaryKey && /\bCHECK\b/.test(type)) {
+        } else if (!isPrimaryKey && /\bCHECK\b/.test(typeWithoutLiterals)) {
           const definition = type.match(/CHECK (.+)/);
 
           data.push({

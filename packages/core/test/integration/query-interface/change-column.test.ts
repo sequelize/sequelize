@@ -825,6 +825,36 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         expect(foreignKey).to.have.property('updateAction', 'CASCADE');
       });
 
+      it('should not add an invalid foreign key to a primary key after another column is changed', async function () {
+        await this.queryInterface.createTable('literal_default', {
+          id: {
+            type: DataTypes.STRING,
+            primaryKey: true,
+            defaultValue: 'REFERENCES',
+          },
+          name: DataTypes.STRING,
+        });
+        await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+        await this.sequelize.query('INSERT INTO `level` VALUES (1)');
+        await this.sequelize.query(
+          'CREATE TABLE `unquoted_reference` (`id` INTEGER PRIMARY KEY REFERENCES level(id), `name` TEXT)',
+        );
+
+        for (const tableName of ['literal_default', 'unquoted_reference']) {
+          await this.queryInterface.changeColumn(tableName, 'name', {
+            type: DataTypes.STRING,
+            defaultValue: 'foo',
+          });
+          await this.queryInterface.bulkInsert(tableName, [{ id: 1, name: 'bar' }]);
+        }
+
+        expect(
+          await this.queryInterface.showConstraints('literal_default', {
+            constraintType: 'FOREIGN KEY',
+          }),
+        ).to.deep.equal([]);
+      });
+
       it('should retain the foreign key of a primary key after another column is changed', async function () {
         await this.queryInterface.createTable('level', {
           id: {
