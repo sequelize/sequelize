@@ -6,13 +6,13 @@ import { expect } from 'chai';
 import { Pool } from 'sequelize-pool';
 import type { SinonSandbox, SinonStub } from 'sinon';
 import sinon from 'sinon';
-import type { DialectConnectionConfigs } from '../config/config';
+import type { DialectConnectionConfigs } from '../config/config.js';
 import {
   createSequelizeInstance,
   getSqliteDatabasePath,
   getTestDialect,
   sequelize,
-} from '../support';
+} from '../support.js';
 
 const dialectName = getTestDialect();
 

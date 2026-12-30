@@ -1,9 +1,8 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
-'use strict';
+import { inspect } from 'node:util';
 
-import oracledb from 'oracledb';
-
+import { Col } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
   ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
@@ -12,14 +11,16 @@ import {
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
+import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
-  EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { isPlainObject, pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
+import { ORACLEDB_CONSTANTS } from './_internal/bind-definition.js';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 
@@ -593,6 +594,34 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)}`;
   }
 
+  generateReturnValues(modelAttributes, options) {
+    if (!Array.isArray(options.returning)) {
+      return super.generateReturnValues(modelAttributes, options);
+    }
+
+    const attributesByColumn = new Map(
+      Object.values(modelAttributes).map(attribute => [attribute.field, attribute]),
+    );
+    // Keyed by column name, so the columns have the same order as options.outBindAttributes
+    const returnedAttributes = pojo();
+    for (const column of options.returning) {
+      const columnName = column instanceof Col ? column.identifiers.at(-1) : column;
+      const attribute = attributesByColumn.get(columnName);
+      if (!attribute) {
+        throw new Error(
+          `Oracle can only return columns that belong to an attribute of the model, but the "returning" option includes ${inspect(column)}.`,
+        );
+      }
+
+      returnedAttributes[columnName] = attribute;
+    }
+
+    return super.generateReturnValues(
+      options.returning.length > 0 ? returnedAttributes : modelAttributes,
+      { ...options, returning: true },
+    );
+  }
+
   /**
    * Populates the returnAttributes array with outbind bindByPosition values
    * and also the options.outBindAttributes map with bindDef for outbind of InsertQuery
@@ -622,13 +651,17 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         element = element.slice(1, -1);
       }
 
-      outBindAttributes[element] = Object.assign(returnTypes[index]._getBindDef(oracledb), {
-        dir: oracledb.BIND_OUT,
-      });
+      outBindAttributes[element] = Object.assign(
+        returnTypes[index]._getBindDef(ORACLEDB_CONSTANTS),
+        {
+          dir: ORACLEDB_CONSTANTS.BIND_OUT,
+        },
+      );
       const returnAttribute = `${outbindParam(undefined)}`;
       returnAttributes.push(returnAttribute);
     });
     options.outBindAttributes = outBindAttributes;
+    options.outBindParams = returnAttributes.slice(-returningModelAttributes.length);
   }
 
   /**
@@ -646,21 +679,35 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const modelDefinition = model.modelDefinition;
     const rawAttributes = getObjectFromMap(modelDefinition.attributes);
     const updateQuery = this.updateQuery(tableName, updateValues, where, options, rawAttributes);
+    if (updateQuery.query && isWhereEmpty(where)) {
+      const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+      options.bind = insertQuery.bind;
+
+      return `BEGIN ${insertQuery.query} :isUpdate := 0; END;`;
+    }
+
     // This bind is passed so that the insert query starts appending to this same bind array
     options.bind = updateQuery.bind;
     const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+    const returnedValues = this.getUpsertReturnedValues(tableName, options);
 
     const sql = [
       'DECLARE ',
+      returnedValues.declarations,
       'BEGIN ',
       updateQuery.query
         ? [
             updateQuery.query,
+            returnedValues.updateReturning,
             '; ',
+            options.conflictFields?.length
+              ? ' IF ( SQL%ROWCOUNT > 1 ) THEN RAISE TOO_MANY_ROWS; END IF; '
+              : '',
             ' IF ( SQL%ROWCOUNT = 0 ) THEN ',
             insertQuery.query,
             ' :isUpdate := 0; ',
             'ELSE ',
+            returnedValues.assignments,
             ' :isUpdate := 1; ',
             ' END IF; ',
           ].join('')
@@ -683,6 +730,29 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     }
 
     return query;
+  }
+
+  getUpsertReturnedValues(tableName, options) {
+    const columns = Object.keys(options.outBindAttributes ?? {});
+    if (columns.length === 0) {
+      return { declarations: '', updateReturning: '', assignments: '' };
+    }
+
+    const quotedTable = this.quoteTable(tableName);
+    const variables = columns.map((_column, index) => `sequelize_returned_${index + 1}`);
+
+    return {
+      declarations: columns
+        .map(
+          (column, index) =>
+            `${variables[index]} ${quotedTable}.${this.quoteIdentifier(column)}%TYPE; `,
+        )
+        .join(''),
+      updateReturning: ` RETURNING ${columns.map(column => this.quoteIdentifier(column)).join(', ')} INTO ${variables.join(',')}`,
+      assignments: options.outBindParams
+        .map((outBind, index) => ` ${outBind} := ${variables[index]};`)
+        .join(''),
+    };
   }
 
   /**
@@ -788,10 +858,10 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       // and return clause else we can skip it
       if (fieldMappedAttributes[key]) {
         // BindDef for the specific column
-        const bindDef = fieldMappedAttributes[key].type._getBindDef(oracledb);
+        const bindDef = fieldMappedAttributes[key].type._getBindDef(ORACLEDB_CONSTANTS);
         if (allColumns[key]) {
           // Binddef for outbinds
-          bindDef.dir = oracledb.BIND_OUT;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
           outBindBindDefMap[key] = bindDef;
 
           // Building the outbind parameter list
@@ -803,7 +873,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
           returnColumnBindPositions.push(`:${tuples[0].length + returnColumn.length}`);
         } else {
           // Binddef for inbinds
-          bindDef.dir = oracledb.BIND_IN;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_IN;
           inBindBindDefMap[key] = bindDef;
         }
       }
@@ -1006,21 +1076,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   jsonPathExtractionQuery(column, path) {
     const quotedColumn = this.isIdentifierQuoted(column) ? column : this.quoteIdentifier(column);
 
-    const paths = path.map(segment => {
-      const subPath = String(segment);
-
-      return /\D/.test(subPath) ? this.addTicks(subPath, '"') : subPath;
-    });
-
-    const pathStr = this.escape(
-      ['$']
-        .concat(paths)
-        .join('.')
-        .replaceAll(/\.(\d+)(?:(?=\.)|$)/g, (__, digit) => `[${digit}]`),
-    );
-    const extractQuery = `json_value(${quotedColumn},${pathStr})`;
-
-    return extractQuery;
+    return `json_value(${quotedColumn},${this.escape(buildJsonPath(path))})`;
   }
 
   booleanValue(value) {

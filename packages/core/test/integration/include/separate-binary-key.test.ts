@@ -7,7 +7,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, HasMany, NotNull, PrimaryKey } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 const dialectName = sequelize.dialect.name;
 

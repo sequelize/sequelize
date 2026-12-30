@@ -1,8 +1,8 @@
 import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
 import { AbstractConnectionManager, ConnectionRefusedError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
+import type Odbc from 'odbc';
 import type { ConnectionParameters, NodeOdbcError, Connection as OdbcConnection } from 'odbc';
-import * as Odbc from 'odbc';
 import type { IBMiDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:ibmi');
@@ -41,11 +41,12 @@ export interface IBMiConnectionOptions extends Omit<ConnectionParameters, 'conne
 }
 
 export class IBMiConnectionManager extends AbstractConnectionManager<IBMiDialect, IBMiConnection> {
-  readonly #lib: OdbcModule;
+  #lib: OdbcModule | undefined;
 
-  constructor(dialect: IBMiDialect) {
-    super(dialect);
-    this.#lib = this.dialect.options.odbcModule ?? Odbc;
+  async #loadLib(): Promise<OdbcModule> {
+    this.#lib ??= this.dialect.options.odbcModule ?? (await import('odbc')).default;
+
+    return this.#lib;
   }
 
   async connect(config: ConnectionOptions<IBMiDialect>): Promise<IBMiConnection> {
@@ -79,9 +80,11 @@ export class IBMiConnectionManager extends AbstractConnectionManager<IBMiDialect
       connectionString += ';';
     }
 
+    const lib = await this.#loadLib();
+
     let connection;
     try {
-      connection = (await this.#lib.connect(connectionString)) as IBMiConnection;
+      connection = (await lib.connect(connectionString)) as IBMiConnection;
     } catch (error) {
       if (!(error instanceof Error)) {
         throw error;

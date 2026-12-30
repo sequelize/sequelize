@@ -1,7 +1,7 @@
 import type { DataType, NormalizedAttributeOptions } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialectTeaser, sequelize } from '../../support';
+import { getTestDialectTeaser, sequelize } from '../../support.js';
 
 function assertDataType(property: NormalizedAttributeOptions, dataType: DataType) {
   expect(property.type).to.be.instanceof(dataType);

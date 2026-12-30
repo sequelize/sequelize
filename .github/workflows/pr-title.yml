@@ -30,6 +30,8 @@ jobs:
             docs
             meta
           scopes: |
+            abstract-sqlite
+            better-sqlite3
             cli
             core
             db2
@@ -37,6 +39,7 @@ jobs:
             mariadb
             mssql
             mysql
+            node-sqlite
             oracle
             postgres
             snowflake

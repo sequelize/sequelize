@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import { beforeEach2, sequelize } from '../../support';
+import { beforeEach2, sequelize } from '../../support.js';
 
 describe('Model#isSoftDeleted', () => {
   const vars = beforeEach2(() => {

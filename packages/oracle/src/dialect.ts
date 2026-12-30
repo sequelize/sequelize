@@ -6,9 +6,9 @@ import type { SupportableNumericOptions } from '@sequelize/core/_non-semver-use-
 import { createSpecifiedOrderedBindCollector } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { EMPTY_ARRAY } from '@sequelize/utils';
 import { CONNECTION_OPTION_NAMES } from './_internal/connection-options.js';
-import * as DataTypes from './_internal/data-types-overrides';
-import { OracleConnectionManager } from './connection-manager';
+import * as DataTypes from './_internal/data-types-overrides.js';
 import type { OracleConnectionOptions } from './connection-manager.js';
+import { OracleConnectionManager } from './connection-manager.js';
 import { OracleQueryGenerator } from './query-generator.js';
 import { OracleQueryInterface } from './query-interface.js';
 import { OracleQuery } from './query.js';
@@ -44,6 +44,7 @@ export class OracleDialect extends AbstractDialect<OracleDialectOptions, OracleC
     schemas: true,
     inserts: {
       ignoreDuplicates: false,
+      conflictFields: true,
     },
     indexViaAlter: false,
     dataTypes: {
@@ -104,7 +105,7 @@ export class OracleDialect extends AbstractDialect<OracleDialectOptions, OracleC
 
   parseConnectionUrl(): OracleConnectionOptions {
     throw new Error(
-      'The "url" option is not supported by the Oracle dialect. Instead, please use the "connectionString" option.',
+      'The "url" option is not supported by the Oracle dialect. Instead, please use the "connectString" option.',
     );
   }
 

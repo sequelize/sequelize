@@ -5,7 +5,7 @@ import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   getTestDialect,
-} from '../../../support';
+} from '../../../support.js';
 
 describe('SnowflakeQuery', () => {
   if (getTestDialect() !== 'snowflake') {
