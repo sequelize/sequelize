@@ -153,6 +153,9 @@ const nonCascadingOptions = [
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 
+// Track the persisted values while a query applies RETURNING or a hook reloads the instance.
+const savesInProgress = new WeakMap();
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -3907,6 +3910,18 @@ Instead of specifying a Model, either:
         this.changed(key, true);
       }
 
+      // Dialects apply RETURNING directly to the instance. Keep the database value
+      // as the baseline, but do not overwrite a newer edit or an unsaved field.
+      const save = options.comesFromDatabase && savesInProgress.get(this);
+      if (save && !attributeDefinition?.autoIncrement) {
+        const { savedValues, fields } = save;
+        const edited = !isEqual(this.dataValues[key], savedValues[key]);
+        savedValues[key] = value;
+        if (edited || (!fields.has(key) && this.changed(key))) {
+          return this;
+        }
+      }
+
       // set data value
       this.dataValues[key] = value;
     }
@@ -4283,7 +4298,23 @@ Instead of specifying a Model, either:
       args = [this, this.constructor.table, values, options];
     }
 
-    const [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
+    // Snapshot the values by attribute name after the beforeSave hooks have run.
+    const save = { savedValues: { ...this.dataValues }, fields: new Set(options.fields) };
+    savesInProgress.set(this, save);
+
+    let result;
+    let rowsUpdated;
+    try {
+      [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
+    } finally {
+      savesInProgress.delete(this);
+    }
+
+    // Some dialects assign the insert id directly, without RETURNING.
+    const autoIncrementAttr = modelDefinition.autoIncrementAttributeName;
+    if (wasNewRecord && autoIncrementAttr) {
+      save.savedValues[autoIncrementAttr] = result.dataValues[autoIncrementAttr];
+    }
 
     if (versionAttr) {
       // Check to see that a row was updated, otherwise it's an optimistic locking error.
@@ -4295,6 +4326,7 @@ Instead of specifying a Model, either:
         });
       } else {
         result.dataValues[versionAttr] = values[versionColumnName];
+        save.savedValues[versionAttr] = values[versionColumnName];
       }
     }
 
@@ -4400,13 +4432,18 @@ Instead of specifying a Model, either:
 
     // Run after hook
     if (options.hooks) {
-      await this.constructor.hooks.runAsync(`after${hook}`, result, options);
-      await this.constructor.hooks.runAsync(`afterSave`, result, options);
+      savesInProgress.set(result, save);
+      try {
+        await this.constructor.hooks.runAsync(`after${hook}`, result, options);
+        await this.constructor.hooks.runAsync(`afterSave`, result, options);
+      } finally {
+        savesInProgress.delete(result);
+      }
     }
 
     for (const field of options.fields) {
-      result._previousDataValues[field] = result.dataValues[field];
-      this.changed(field, false);
+      result._previousDataValues[field] = save.savedValues[field];
+      this.changed(field, !isEqual(result.dataValues[field], save.savedValues[field]));
     }
 
     this.isNewRecord = false;
@@ -4434,6 +4471,17 @@ Instead of specifying a Model, either:
       throw new SequelizeErrors.InstanceError(
         'Instance could not be reloaded because it does not exist anymore (find call returned null)',
       );
+    }
+
+    // Mirror the reset below. A full reload can omit scoped attributes,
+    // while a partial reload must keep the other fields' saved values.
+    const save = savesInProgress.get(this);
+    if (save) {
+      if (options.attributes) {
+        Object.assign(save.savedValues, reloaded.dataValues);
+      } else {
+        save.savedValues = { ...reloaded.dataValues };
+      }
     }
 
     // update the internal options of the instance

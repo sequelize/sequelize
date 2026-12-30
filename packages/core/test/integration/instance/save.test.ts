@@ -117,6 +117,80 @@ describe('Model#save', () => {
       expect(users0[0].publishedAt).to.equalDate(new Date(1984, 8, 23));
     });
 
+    for (const operation of ['insert', 'update']) {
+      it(`keeps changes made while an ${operation} is in progress`, async () => {
+        const { Book } = vars;
+        const book = operation === 'insert' ? Book.build() : await Book.create({ title: 'old' });
+        book.title = 'first';
+
+        // The query has already been built, but its result has not been applied yet.
+        const unhook = sequelize.hooks.addListener('beforeQuery', options => {
+          if (options.instance === book) {
+            book.title = 'second';
+          }
+        });
+
+        try {
+          await book.save();
+        } finally {
+          unhook();
+        }
+
+        const stored = await Book.findByPk(book.id, { rejectOnEmpty: true });
+        expect(stored.title).to.equal('first');
+        expect(book.title).to.equal('second');
+        expect(book.changed()).to.deep.equal(['title']);
+        expect(book.previous('title')).to.equal('first');
+
+        await book.save();
+        expect(book.changed()).to.be.false;
+        expect((await stored.reload()).title).to.equal('second');
+      });
+    }
+
+    it('does not write back a value reloaded by an afterUpdate hook', async () => {
+      const { Book } = vars;
+      const book = await Book.create({ title: 'old' });
+      const unhook = Book.hooks.addListener('afterUpdate', async instance => {
+        await instance.reload();
+      });
+
+      try {
+        await book.update({ title: sql.fn('upper', 'first') }, { returning: false });
+      } finally {
+        unhook();
+      }
+
+      expect(book.title).to.equal('FIRST');
+      expect(book.previous('title')).to.equal('FIRST');
+      expect(book.changed()).to.be.false;
+
+      await Book.update({ title: 'external' }, { where: { id: book.id } });
+      book.integer1 = 1;
+      await book.save();
+      expect((await book.reload()).title).to.equal('external');
+    });
+
+    it('keeps fields excluded by a scoped reload clean after saving', async () => {
+      const { Book } = vars;
+      Book.addScope('withoutTitle', { attributes: { exclude: ['title'] } });
+      const ScopedBook = Book.withScope('withoutTitle');
+      const book = await ScopedBook.create({ title: 'old' });
+      const unhook = ScopedBook.hooks.addListener('afterUpdate', async instance => {
+        await instance.reload();
+      });
+
+      try {
+        await book.update({ title: 'first' });
+      } finally {
+        unhook();
+      }
+
+      expect(book.title).to.be.undefined;
+      expect(book.changed()).to.be.false;
+      expect(book.previous('title')).to.be.undefined;
+    });
+
     it('only updates fields in passed array', async () => {
       const date = new Date(1990, 1, 1);
       const originalPublishedAt = new Date(2000, 0, 1);
