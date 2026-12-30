@@ -1,4 +1,4 @@
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import * as Support from '../support.js';
@@ -514,6 +514,23 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
         await Item.destroy(options);
         expect(beforeDestroy).to.have.been.calledOnce;
+        expect(await Item.count()).to.equal(2);
+      });
+
+      it('should not exceed a literal limit when a beforeFind hook removes it', async function () {
+        const Item = this.sequelize.define(
+          'UnlimitedItem',
+          { aNumber: DataTypes.INTEGER },
+          { timestamps: false },
+        );
+        await Item.sync({ force: true });
+        await Item.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+
+        Item.beforeFind((options: any) => {
+          options.limit = null;
+        });
+
+        await Item.destroy({ where: { aNumber: 1 }, limit: literal('1'), individualHooks: true });
         expect(await Item.count()).to.equal(2);
       });
 

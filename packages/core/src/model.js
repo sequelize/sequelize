@@ -2965,7 +2965,10 @@ ${associationOwner._getAssociationDebugList()}`);
     } else {
       result = await this.queryInterface.bulkDelete(this, {
         ...options,
-        ...(instancesCondition && { limit: undefined, offset: undefined }),
+        ...(instancesCondition && {
+          limit: typeof options.limit === 'number' ? undefined : options.limit,
+          offset: undefined,
+        }),
         where: statementWhere,
       });
     }
