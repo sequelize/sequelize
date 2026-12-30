@@ -66,7 +66,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           { username: 'fred', email: 'fred@foobar.com', access_level: 3, other_value: 7 },
         ];
         await this.ScopeMe.bulkCreate(records0);
-        const records = await this.ScopeMe.findAll();
+        const records = await this.ScopeMe.findAll({ order: ['id'] });
 
         await Promise.all([
           records[0].createChild({
