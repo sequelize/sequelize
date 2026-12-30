@@ -17,7 +17,13 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support.js';
+import {
+  beforeAll2,
+  createSequelizeInstance,
+  getTestDialect,
+  sequelize,
+  setResetMode,
+} from '../../support.js';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;
@@ -364,6 +370,13 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       isSupported: JSONB,
     },
     {
+      name: 'JSONB (number)',
+      type: DataTypes.JSONB,
+      stored: 1,
+      sent: [1, '1'],
+      isSupported: JSONB,
+    },
+    {
       name: 'ARRAY',
       type: ARRAY ? DataTypes.ARRAY(DataTypes.INTEGER) : DataTypes.INTEGER,
       stored: [1, 2],
@@ -379,21 +392,21 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     }
 
     it(`only links skipped instances to rows that the database finds by their ${name} key`, async () => {
-      const Target: ModelStatic<any> = sequelize.define(
+      const db =
+        type === DataTypes.JSONB
+          ? createSequelizeInstance({ nullJsonStringification: 'sql' })
+          : sequelize;
+      const Target: ModelStatic<any> = db.define(
         'Target',
         { key: { type, primaryKey: true }, name: { type: DataTypes.STRING, unique: true } },
         { rejectOnEmpty: true, timestamps: false } as ModelOptions,
       );
-      const Source: ModelStatic<any> = sequelize.define('Source', {}, { timestamps: false });
-      Source.belongsTo(Target, {
-        as: 'target',
-        foreignKey: 'targetKey',
-        foreignKeyConstraints: name !== 'JSONB',
-      });
-      await sequelize.sync({ force: true });
+      const Source: ModelStatic<any> = db.define('Source', {}, { timestamps: false });
+      Source.belongsTo(Target, { as: 'target', foreignKey: 'targetKey' });
+      await db.sync({ force: true });
       await Target.create({ key: stored, name: 'old' });
 
-      const select = sinon.spy(sequelize.queryInterface, 'select');
+      const select = sinon.spy(db.queryInterface, 'select');
       try {
         await Source.bulkCreate(
           sent.map(key => ({ target: { key, name: 'old' } })),

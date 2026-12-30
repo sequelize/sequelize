@@ -10,6 +10,7 @@ import {
   DATE,
   DATEONLY,
   ENUM,
+  JSON as JSON_TYPE,
   STRING,
   TEXT,
   UUID,
@@ -557,26 +558,30 @@ export async function findInstancesWithoutRow(
     return value instanceof Date ? value.toISOString() : String(value);
   };
 
-  const [instancesWithObjectKey, instancesWithTextKey] = partition(
+  const isJsonKey = model.modelDefinition.attributes.get(key)?.type instanceof JSON_TYPE;
+  const [instancesToCheckSeparately, instancesToCheckTogether] = partition(
     instances.filter(instance => getKey(instance) != null),
     instance => {
       const value: unknown = getKey(instance);
 
-      return typeof value === 'object' && !Buffer.isBuffer(value) && !(value instanceof Date);
+      return (
+        isJsonKey ||
+        (typeof value === 'object' && !Buffer.isBuffer(value) && !(value instanceof Date))
+      );
     },
   );
   const rows =
-    instancesWithTextKey.length > 0
-      ? await findRows({ [Op.in]: instancesWithTextKey.map(getKey) })
+    instancesToCheckTogether.length > 0
+      ? await findRows({ [Op.in]: instancesToCheckTogether.map(getKey) })
       : [];
   const existingKeys = new Set(rows.map(getText));
   const instancesWithRow = new Set(
-    instancesWithTextKey.filter(instance => existingKeys.has(getText(instance))),
+    instancesToCheckTogether.filter(instance => existingKeys.has(getText(instance))),
   );
   const instancesToCheck = [
-    ...instancesWithObjectKey,
+    ...instancesToCheckSeparately,
     ...(rows.length > 0
-      ? instancesWithTextKey.filter(instance => !instancesWithRow.has(instance))
+      ? instancesToCheckTogether.filter(instance => !instancesWithRow.has(instance))
       : []),
   ];
   await Promise.all(
