@@ -1,11 +1,11 @@
 import type { Options as RetryAsPromisedOptions } from 'retry-as-promised';
-import type { DataTypes, Op, Options, QueryTypes } from '.';
 import type { DataType } from './abstract-dialect/data-types.js';
 import type { AbstractDialect, ConnectionOptions } from './abstract-dialect/dialect.js';
 import type {
   ColumnsDescription,
   RawConstraintDescription,
-} from './abstract-dialect/query-interface.types';
+} from './abstract-dialect/query-interface.types.js';
+import type { and, or } from './expression-builders/and-or.js';
 import type {
   BaseSqlExpression,
   DynamicSqlExpression,
@@ -16,6 +16,7 @@ import type { Fn, fn } from './expression-builders/fn.js';
 import type { json } from './expression-builders/json.js';
 import type { literal } from './expression-builders/literal.js';
 import type { where } from './expression-builders/where.js';
+import type { DataTypes, Op, Options, QueryTypes } from './index.js';
 import type {
   AttributeOptions,
   Attributes,
@@ -29,7 +30,7 @@ import type {
   ModelStatic,
   Poolable,
   Transactionable,
-} from './model';
+} from './model.js';
 import { SequelizeTypeScript } from './sequelize-typescript.js';
 
 export type RetryOptions = RetryAsPromisedOptions;
@@ -212,16 +213,17 @@ export interface QueryOptionsWithModel<M extends Model> extends QueryOptions {
 }
 
 /**
- * This is the main class, the entry point to sequelize. To use it, you just need to
- * import sequelize:
+ * This is the main class, the entry point to sequelize. To use it, you need to import it together with
+ * the dialect of your database:
  *
- * ```ts
+ * ```ts #create +imports
  * import { Sequelize } from '@sequelize/core';
+ * import { PostgresDialect } from '@sequelize/postgres';
+ *
+ * const sequelize = new Sequelize({ dialect: PostgresDialect });
  * ```
  *
- * In addition to sequelize, the connection library for the dialect you want to use
- * should also be installed in your project. You don't need to import it however, as
- * sequelize will take care of that.
+ * Each dialect has its own package, such as `@sequelize/postgres`, which should also be installed in your project.
  */
 export class Sequelize<
   Dialect extends AbstractDialect = AbstractDialect,
@@ -235,10 +237,10 @@ export class Sequelize<
    * not a strings.
    *
    * Convert a user's username to upper case
-   * ```ts
-   * instance.update({
-   *   username: fn('upper', col('username'))
-   * })
+   * ```ts #fn
+   * await user.update({
+   *   username: sql.fn('upper', sql.col('username')),
+   * });
    * ```
    *
    * @param fn The function you want to call
@@ -425,27 +427,29 @@ export class Sequelize<
    * hash
    * represents a column. A short table definition might look like this:
    *
-   * ```js
-   * class MyModel extends Model {}
-   * MyModel.init({
+   * ```ts #define +imports
+   * import { DataTypes } from '@sequelize/core';
+   *
+   * const MyModel = sequelize.define('MyModel', {
    *   columnA: {
-   *     type: DataTypes.BOOLEAN,
+   *     type: DataTypes.STRING,
    *     validate: {
-   *       is: ["[a-z]",'i'],    // will only allow letters
-   *       max: 23,          // only allow values <= 23
+   *       is: /^[a-z]+$/i, // will only allow letters
+   *       len: [2, 23], // only allow values between 2 and 23 characters
    *       isIn: {
-   *       args: [['en', 'zh']],
-   *       msg: "Must be English or Chinese"
-   *       }
+   *         args: [['en', 'zh']],
+   *         msg: 'Must be English or Chinese',
+   *       },
    *     },
-   *     field: 'column_a'
-   *     // Other attributes here
+   *     columnName: 'column_a',
+   *     // Other attribute options here
    *   },
    *   columnB: DataTypes.STRING,
-   *   columnC: 'MY VERY OWN COLUMN TYPE'
-   * }, { sequelize })
+   *   columnC: 'MY VERY OWN COLUMN TYPE',
+   * });
    *
-   * sequelize.models.modelName // The model will now be available in models under the name given to define
+   * // The model is now also available under the name given to define
+   * sequelize.models.get('MyModel');
    * ```
    *
    * As shown above, column definitions can be either strings, a reference to one of the datatypes that are
@@ -502,10 +506,14 @@ export class Sequelize<
    * If you are running a type of query where you don't need the metadata, for example a `SELECT` query, you
    * can pass in a query type to make sequelize format the results:
    *
-   * ```js
-   * const [results, metadata] = await sequelize.query('SELECT...'); // Raw query - use array destructuring
+   * ```ts #query +imports
+   * import { QueryTypes } from '@sequelize/core';
    *
-   * const results = await sequelize.query('SELECT...', { type: sequelize.QueryTypes.SELECT }); // SELECT query - no destructuring
+   * // Raw query - use array destructuring
+   * const [results, metadata] = await sequelize.query('SELECT * FROM users');
+   *
+   * // SELECT query - no destructuring
+   * const users = await sequelize.query('SELECT * FROM users', { type: QueryTypes.SELECT });
    * ```
    *
    * @param sql
@@ -661,20 +669,6 @@ export class Sequelize<
   static get version(): string;
 }
 
-// Utilities
-
-/**
- * An AND query
- *
- * @param args Each argument will be joined by AND
- */
-export function and<T extends any[]>(...args: T): { [Op.and]: T };
-
-/**
- * An OR query
- *
- * @param args Each argument will be joined by OR
- */
-export function or<T extends any[]>(...args: T): { [Op.or]: T };
+export { and, or } from './expression-builders/and-or.js';
 
 export type Expression = ColumnReference | DynamicSqlExpression | unknown;

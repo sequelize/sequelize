@@ -6,7 +6,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, fn } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect, sequelize } from '../../../support';
+import { getTestDialect, sequelize } from '../../../support.js';
 
 if (getTestDialect() === 'postgres') {
   describe('[POSTGRES Specific] Data Types', () => {

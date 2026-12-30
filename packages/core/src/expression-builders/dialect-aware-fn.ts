@@ -59,7 +59,7 @@ export abstract class DialectAwareFn extends BaseSqlExpression {
    * This is useful when the SQL version must be bypassed due to a limitation of the dialect that Sequelize cannot detect,
    * such as a missing extension.
    *
-   * ```ts
+   * ```ts #as-java-script
    * const User = sequelize.define('User', {
    *   uuid: {
    *     type: DataTypes.UUID,

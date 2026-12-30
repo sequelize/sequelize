@@ -10,7 +10,7 @@ import {
 import { expect } from 'chai';
 import type { Class } from 'type-fest';
 // registers the "throwWithCause" chai assertion
-import '../../support';
+import '../../support.js';
 
 type SyntaxKind = 'attribute' | 'json path';
 

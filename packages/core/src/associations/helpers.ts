@@ -1,11 +1,11 @@
 import { isPlainObject } from '@sequelize/utils';
-import isEqual from 'lodash/isEqual';
+import isEqual from 'lodash/isEqual.js';
 import assert from 'node:assert';
 import NodeUtils from 'node:util';
 import type { Class } from 'type-fest';
 import { AssociationError } from '../errors/index.js';
-import type { Model, ModelStatic } from '../model';
-import type { Sequelize } from '../sequelize';
+import type { Model, ModelStatic } from '../model.js';
+import type { Sequelize } from '../sequelize.js';
 import * as deprecations from '../utils/deprecations.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
@@ -16,7 +16,7 @@ import type {
   AssociationOptions,
   ForeignKeyOptions,
   NormalizedAssociationOptions,
-} from './base';
+} from './base.js';
 import type { ThroughOptions } from './belongs-to-many.js';
 
 export function checkNamingCollision(source: ModelStatic<any>, associationName: string): void {

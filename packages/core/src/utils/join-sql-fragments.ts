@@ -1,4 +1,4 @@
-import type { SQLFragment, TruthySQLFragment } from '../generic/sql-fragment';
+import type { SQLFragment, TruthySQLFragment } from '../generic/sql-fragment.js';
 
 function doesNotWantLeadingSpace(str: string): boolean {
   return /^[),;]/.test(str);

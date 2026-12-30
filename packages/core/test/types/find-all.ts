@@ -1,7 +1,7 @@
 import type { Attributes } from '@sequelize/core';
 import { cast, col } from '@sequelize/core';
 import { expectTypeOf } from 'expect-type';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 (async () => {
   {
