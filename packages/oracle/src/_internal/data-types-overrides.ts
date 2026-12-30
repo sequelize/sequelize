@@ -6,12 +6,9 @@ import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/ab
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import type { OracledbConstants } from './bind-definition.js';
+import { ORACLEDB_CONSTANTS } from './bind-definition.js';
 
 dayjs.extend(utc);
-
-function isMoment(value: any): boolean {
-  return value?._isAMomentObject != null;
-}
 
 export class STRING extends BaseTypes.STRING {
   protected _checkOptionSupport(dialect: AbstractDialect) {
@@ -158,11 +155,10 @@ export class DATE extends BaseTypes.DATE {
    * @override
    */
   getBindParamSql(value: AcceptedDate, options: BindParamOptions): string {
-    if (dayjs.isDayjs(value) || isMoment(value)) {
-      return options.bindParam(this._sanitize(value));
-    }
-
-    return options.bindParam(value);
+    return options.bindParam({
+      ...this._getBindDef(ORACLEDB_CONSTANTS),
+      val: this._sanitize(value),
+    });
   }
 
   _sanitize(value: any) {
