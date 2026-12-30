@@ -1078,6 +1078,12 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     expectsql(getGroupBy([[fn('YEAR', col('User.createdAt')), 'createdAt']], ['createdAt', 'id']), {
       default: 'GROUP BY [createdAt], [User].[id];',
     });
+    expectsql(getGroupBy([['id', 'username']], ['username', 'id']), {
+      default: 'GROUP BY [User].[username], [User].[id];',
+    });
+    expectsql(getGroupBy([['username', 'projects.id']], ['projects.id', 'username']), {
+      default: 'GROUP BY [projects].[id], [User].[username];',
+    });
   });
 
   describe('include with a globally set schema', () => {

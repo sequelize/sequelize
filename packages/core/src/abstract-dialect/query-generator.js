@@ -1604,6 +1604,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   _getGroupedMainColumn(name, model, tableName, options) {
     if (
       typeof name !== 'string' ||
+      name.includes('.') ||
       !tableName ||
       !model ||
       !options.include?.some(include => !include.separate)
@@ -1614,11 +1615,16 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const aliasedAttribute = options.attributes?.find(
       attribute => Array.isArray(attribute) && attribute[1] === name,
     );
-    const source = aliasedAttribute ? aliasedAttribute[0] : name;
+    if (aliasedAttribute && typeof aliasedAttribute[0] !== 'string') {
+      return undefined;
+    }
 
-    const { attributes, columns } = model.modelDefinition;
+    const { physicalAttributes } = model.modelDefinition;
+    const columnNames = Array.from(physicalAttributes.values(), attribute => attribute.columnName);
 
-    return columns.has(source) ? source : attributes.get(source)?.columnName;
+    return [name, aliasedAttribute?.[0], physicalAttributes.get(name)?.columnName].find(source =>
+      columnNames.includes(source),
+    );
   }
 
   escapeAttributes(attributes, options, mainTableAs) {
