@@ -388,6 +388,10 @@ export class DATEONLY extends BaseTypes.DATEONLY {
   }
 
   parseDatabaseValue(value: any) {
+    if (value instanceof Date) {
+      return dayjs(value).format('YYYY-MM-DD');
+    }
+
     if (value) {
       return dayjs.utc(value).format('YYYY-MM-DD');
     }
@@ -399,16 +403,21 @@ export class DATEONLY extends BaseTypes.DATEONLY {
     return { type: oracledb.DB_TYPE_DATE };
   }
 
+  _getInBindDef(oracledb: OracledbConstants) {
+    return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 10 };
+  }
+
   /**
-   * Uses native temporal binds instead of the inline TO_DATE wrapper.
+   * Binds the calendar day as text: node-oracledb writes a JS Date in local time,
+   * and not every day has a local midnight.
    *
    * @override
    */
   getBindParamSql(value: AcceptedDate, options: BindParamOptions): string {
-    if (typeof value === 'string') {
-      return options.bindParam(new Date(value));
-    }
+    return this._wrapBindParam(options.bindParam(this.toBindableValue(value)));
+  }
 
-    return options.bindParam(value);
+  _wrapBindParam(bindParam: string): string {
+    return `TO_DATE(${bindParam}, ${this._getDialect().escapeString('YYYY-MM-DD')})`;
   }
 }

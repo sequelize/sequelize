@@ -1,4 +1,4 @@
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
 import * as Support from '../../../support.js';
@@ -10,6 +10,7 @@ if (Support.getTestDialect() === 'oracle') {
     const dialect = sequelize.dialect;
     const integerDialect = new DataTypes.INTEGER().toDialectDataType(dialect);
     const dateDialect = new DataTypes.DATE().toDialectDataType(dialect);
+    const dateOnlyDialect = new DataTypes.DATEONLY().toDialectDataType(dialect);
 
     const suites: Record<string, any[]> = {
       changeColumnQuery: [
@@ -43,6 +44,36 @@ if (Support.getTestDialect() === 'oracle') {
           ],
           expectation: `INSERT INTO "myTable" ("date") VALUES (:1)`,
           expectBind: [[new Date('2012-11-10T09:10:10Z')], [new Date('2012-07-10T09:10:10Z')]],
+        },
+        {
+          arguments: [
+            'myTable',
+            [{ day: '2012-11-10' }, { day: new Date('2012-07-10T22:10:10Z') }],
+            {},
+            { day: { type: dateOnlyDialect } },
+          ],
+          expectation: `INSERT INTO "myTable" ("day") VALUES (TO_DATE(:1, 'YYYY-MM-DD'))`,
+          expectBind: [['2012-11-10'], ['2012-07-10']],
+        },
+        {
+          arguments: [
+            'myTable',
+            [{ day: null }, { day: '2012-07-10' }, { day: null }],
+            {},
+            { day: { type: dateOnlyDialect } },
+          ],
+          expectation: `INSERT INTO "myTable" ("day") VALUES (TO_DATE(:1, 'YYYY-MM-DD'))`,
+          expectBind: [[null], ['2012-07-10'], [null]],
+        },
+        {
+          arguments: [
+            'myTable',
+            [{ count: null }, { count: sql.fn('COALESCE', 7, sql.literal('0')) }],
+            {},
+            { count: { type: integerDialect } },
+          ],
+          expectation: `INSERT INTO "myTable" ("count") VALUES (:1)`,
+          expectBind: [[null], [7]],
         },
         {
           arguments: [
