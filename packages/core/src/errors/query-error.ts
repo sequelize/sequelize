@@ -1,4 +1,4 @@
-import { BaseError } from './base-error';
+import { BaseError } from './base-error.js';
 
 /**
  * Thrown when a query is passed invalid options (see message for details)

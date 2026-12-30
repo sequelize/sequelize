@@ -7,7 +7,11 @@ import { registerModelOptions } from '../shared/model.js';
  * Using this decorator is completely optional, you only need to use it if you want to configure one of the options of your model.
  *
  * @example
- * ```ts
+ * ```ts #table +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { Model } from '@sequelize/core';
+ * import { Table } from '@sequelize/core/decorators-legacy';
+ *
  * @Table({
  *   tableName: 'users',
  *   timestamps: false,

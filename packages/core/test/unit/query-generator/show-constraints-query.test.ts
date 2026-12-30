@@ -1,6 +1,6 @@
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import sinon from 'sinon';
-import { createSequelizeInstance, expectsql } from '../../support';
+import { createSequelizeInstance, expectsql } from '../../support.js';
 
 const sequelize = createSequelizeInstance();
 const dialect = sequelize.dialect;

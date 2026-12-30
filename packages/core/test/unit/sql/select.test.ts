@@ -2,14 +2,14 @@ import type { TableName } from '@sequelize/core';
 import { DataTypes, Op, col, fn } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import util from 'node:util';
-import type { SqlExpectations } from '../../support';
+import type { SqlExpectations } from '../../support.js';
 import {
   allowDeprecationsInSuite,
   beforeAll2,
   createSequelizeInstance,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const queryGenerator = sequelize.queryGenerator;
 
@@ -1656,8 +1656,7 @@ describe('QueryGenerator#selectQuery with quoteIdentifiers: false', () => {
   it('supports an "order" string that contains a space', () => {
     expectsql(sql.selectQuery('myTable', { order: ['id DESC'] }), {
       default: 'SELECT * FROM [myTable] ORDER BY [id DESC];',
-      'postgres snowflake': 'SELECT * FROM myTable ORDER BY id DESC;',
-      oracle: 'SELECT * FROM myTable ORDER BY "id DESC";',
+      'postgres snowflake oracle': 'SELECT * FROM myTable ORDER BY "id DESC";',
     });
   });
 

@@ -1,5 +1,3 @@
-'use strict';
-
 import { AbstractQueryInterface, QueryTypes } from '@sequelize/core';
 import { getObjectFromMap } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import {
