@@ -3,7 +3,7 @@ import type { ENUM } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abs
 import type { PostgresQueryGenerator } from '@sequelize/postgres';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../../support';
+import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator as PostgresQueryGenerator;
 

@@ -2,8 +2,7 @@ import type { AbstractDialect } from '@sequelize/core';
 import type { AcceptedDate } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-import maxBy from 'lodash/maxBy.js';
+import utc from 'dayjs/plugin/utc.js';
 
 dayjs.extend(utc);
 
@@ -234,7 +233,7 @@ export class DECIMAL extends BaseTypes.DECIMAL {
 
 export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {
   toSql() {
-    const minLength = maxBy(this.options.values, value => value.length)?.length ?? 0;
+    const minLength = Math.max(0, ...this.options.values.map(value => value.length));
 
     // db2 does not have an ENUM type, we use VARCHAR instead.
     return `VARCHAR(${Math.max(minLength, 255)})`;

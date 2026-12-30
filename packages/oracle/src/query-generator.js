@@ -1,14 +1,8 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
-'use strict';
+import { inspect } from 'node:util';
 
-import each from 'lodash/each';
-import forOwn from 'lodash/forOwn';
-import includes from 'lodash/includes';
-import isPlainObject from 'lodash/isPlainObject';
-import toPath from 'lodash/toPath';
-import oracledb from 'oracledb';
-
+import { Col } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
   ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
@@ -17,13 +11,16 @@ import {
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
+import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
-  EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import { pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
+import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
+import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
+import { ORACLEDB_CONSTANTS } from './_internal/bind-definition.js';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 
@@ -188,13 +185,31 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       table: this.quoteTable(tableName),
     };
 
+    // Oracle rejects two unique constraints on the same columns (ORA-02261),
+    // so columns that have a single-column unique key don't get UNIQUE in their definition.
+    // Unique indexes are converted to unique keys below, but only if there are unique keys.
+    const uniqueKeyColumns = new Set();
+    for (const uniqueKey of [
+      ...Object.values(options?.uniqueKeys ?? {}),
+      ...(options?.uniqueKeys ? (options.indexes ?? []).filter(index => index.unique) : []),
+    ]) {
+      if (uniqueKey.fields.length === 1) {
+        const field = uniqueKey.fields[0];
+        uniqueKeyColumns.add(typeof field === 'string' ? field : (field.attribute ?? field.name));
+      }
+    }
+
     // Starting by dealing with all attributes
     for (let attr in attributes) {
       if (!Object.hasOwn(attributes, attr)) {
         continue;
       }
 
-      const dataType = attributes[attr];
+      let dataType = attributes[attr];
+      if (uniqueKeyColumns.has(attr)) {
+        dataType = dataType.replace(/ UNIQUE(?= REFERENCES| PRIMARY KEY|$)/, '');
+      }
+
       attr = this.quoteIdentifier(attr);
 
       // ORACLE doesn't support inline REFERENCES declarations: move to the end
@@ -262,7 +277,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
               return field;
             }
 
-            return field.attribute;
+            return field.attribute ?? field.name;
           });
 
           // Now we have to be sure that the constraint isn't already declared in uniqueKeys
@@ -280,7 +295,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
                 for (i = 0; i < currUnique.fields.length; i++) {
                   const field = currUnique.fields[i];
 
-                  if (includes(fields, field)) {
+                  if (fields.includes(field)) {
                     canContinue = false;
                   } else {
                     // We have at least one different column, even if we found the same columns previously, we let the constraint be created
@@ -296,7 +311,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             }
 
             if (canContinue) {
-              const indexName = 'name' in index ? index.name : '';
+              const indexName = index.name ?? generateIndexName(tableName, index);
               const constraintToAdd = {
                 name: indexName,
                 fields,
@@ -326,7 +341,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         return elem.replaceAll('"', '');
       });
       sortedPrimaryKeys.sort();
-      each(options.uniqueKeys, (columns, indexName) => {
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
+
         const sortedColumnFields = [...columns.fields];
         sortedColumnFields.sort();
         // if primary keys === unique keys, then skip adding new constraint
@@ -336,16 +355,11 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             return value === sortedPrimaryKeys[index];
           });
         if (uniqueIsPrimary) {
-          return true;
-        }
-
-        // generate Constraint name, if no indexName is given
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
+          continue;
         }
 
         values.attributes += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     // we replace single quotes by two quotes in order for the execute statement to work
@@ -377,7 +391,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       query += `(SELECT USERNAME AS "schema_name" FROM ALL_USERS WHERE ORACLE_MAINTAINED = 'N')`;
     }
 
-    return query;
+    return `${query} ORDER BY owner, table_name`;
   }
 
   dropTableQuery(tableName) {
@@ -509,14 +523,18 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
    * @param {string} definition The operation that needs to be performed on the attribute
    * @param {object|string} table The table that needs to be altered
    * @param {string} attributeName The name of the attribute which would get altered
+   * @param {boolean} [addUniqueKey] Whether to add a unique constraint on the attribute in the same statement
    */
-  _modifyQuery(definition, table, attributeName) {
+  _modifyQuery(definition, table, attributeName, addUniqueKey) {
     const query = joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(table),
       'MODIFY',
       this.quoteIdentifier(attributeName),
       definition,
+      // Schema changes are not transactional in Oracle,
+      // so the unique key is added in the same statement, which applies both changes, or neither.
+      addUniqueKey && `ADD ${this._uniqueKeySnippet(table, attributeName)}`,
     ]);
     const secondQuery = query.replace('NOT NULL', '').replace('NULL', '');
 
@@ -535,7 +553,14 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     ].join(' ');
   }
 
-  changeColumnQuery(table, attributes) {
+  _uniqueKeySnippet(table, attributeName) {
+    // the same name as with addConstraint
+    const name = `${this.extractTableDetails(table).tableName}_${attributeName}_uk`;
+
+    return `CONSTRAINT ${this.quoteIdentifier(name)} UNIQUE (${this.quoteIdentifier(attributeName)})`;
+  }
+
+  changeColumnQuery(table, attributes, columns) {
     const sql = ['DECLARE', 'CONS_NAME VARCHAR2(200);', 'BEGIN'];
     for (const attributeName in attributes) {
       if (!Object.hasOwn(attributes, attributeName)) {
@@ -543,12 +568,18 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       }
 
       const definition = attributes[attributeName];
+      const addUniqueKey = columns?.[attributeName]?.unique === true;
       // eslint-disable-next-line unicorn/prefer-regexp-test
       if (definition.match(/REFERENCES/)) {
         sql.push(this._alterForeignKeyConstraint(definition, table, attributeName));
+
+        if (addUniqueKey) {
+          const addUniqueKeyQuery = `ALTER TABLE ${this.quoteTable(table)} ADD ${this._uniqueKeySnippet(table, attributeName)}`;
+          sql.push(`EXECUTE IMMEDIATE ${this.escape(addUniqueKeyQuery)};`);
+        }
       } else {
         // Building the modify query
-        sql.push(this._modifyQuery(definition, table, attributeName));
+        sql.push(this._modifyQuery(definition, table, attributeName, addUniqueKey));
       }
     }
 
@@ -561,6 +592,34 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const newName = Object.keys(attributes)[0];
 
     return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)}`;
+  }
+
+  generateReturnValues(modelAttributes, options) {
+    if (!Array.isArray(options.returning)) {
+      return super.generateReturnValues(modelAttributes, options);
+    }
+
+    const attributesByColumn = new Map(
+      Object.values(modelAttributes).map(attribute => [attribute.field, attribute]),
+    );
+    // Keyed by column name, so the columns have the same order as options.outBindAttributes
+    const returnedAttributes = pojo();
+    for (const column of options.returning) {
+      const columnName = column instanceof Col ? column.identifiers.at(-1) : column;
+      const attribute = attributesByColumn.get(columnName);
+      if (!attribute) {
+        throw new Error(
+          `Oracle can only return columns that belong to an attribute of the model, but the "returning" option includes ${inspect(column)}.`,
+        );
+      }
+
+      returnedAttributes[columnName] = attribute;
+    }
+
+    return super.generateReturnValues(
+      options.returning.length > 0 ? returnedAttributes : modelAttributes,
+      { ...options, returning: true },
+    );
   }
 
   /**
@@ -592,13 +651,17 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         element = element.slice(1, -1);
       }
 
-      outBindAttributes[element] = Object.assign(returnTypes[index]._getBindDef(oracledb), {
-        dir: oracledb.BIND_OUT,
-      });
+      outBindAttributes[element] = Object.assign(
+        returnTypes[index]._getBindDef(ORACLEDB_CONSTANTS),
+        {
+          dir: ORACLEDB_CONSTANTS.BIND_OUT,
+        },
+      );
       const returnAttribute = `${outbindParam(undefined)}`;
       returnAttributes.push(returnAttribute);
     });
     options.outBindAttributes = outBindAttributes;
+    options.outBindParams = returnAttributes.slice(-returningModelAttributes.length);
   }
 
   /**
@@ -616,21 +679,35 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const modelDefinition = model.modelDefinition;
     const rawAttributes = getObjectFromMap(modelDefinition.attributes);
     const updateQuery = this.updateQuery(tableName, updateValues, where, options, rawAttributes);
+    if (updateQuery.query && isWhereEmpty(where)) {
+      const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+      options.bind = insertQuery.bind;
+
+      return `BEGIN ${insertQuery.query} :isUpdate := 0; END;`;
+    }
+
     // This bind is passed so that the insert query starts appending to this same bind array
     options.bind = updateQuery.bind;
     const insertQuery = this.insertQuery(tableName, insertValues, rawAttributes, options);
+    const returnedValues = this.getUpsertReturnedValues(tableName, options);
 
     const sql = [
       'DECLARE ',
+      returnedValues.declarations,
       'BEGIN ',
       updateQuery.query
         ? [
             updateQuery.query,
+            returnedValues.updateReturning,
             '; ',
+            options.conflictFields?.length
+              ? ' IF ( SQL%ROWCOUNT > 1 ) THEN RAISE TOO_MANY_ROWS; END IF; '
+              : '',
             ' IF ( SQL%ROWCOUNT = 0 ) THEN ',
             insertQuery.query,
             ' :isUpdate := 0; ',
             'ELSE ',
+            returnedValues.assignments,
             ' :isUpdate := 1; ',
             ' END IF; ',
           ].join('')
@@ -653,6 +730,29 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     }
 
     return query;
+  }
+
+  getUpsertReturnedValues(tableName, options) {
+    const columns = Object.keys(options.outBindAttributes ?? {});
+    if (columns.length === 0) {
+      return { declarations: '', updateReturning: '', assignments: '' };
+    }
+
+    const quotedTable = this.quoteTable(tableName);
+    const variables = columns.map((_column, index) => `sequelize_returned_${index + 1}`);
+
+    return {
+      declarations: columns
+        .map(
+          (column, index) =>
+            `${variables[index]} ${quotedTable}.${this.quoteIdentifier(column)}%TYPE; `,
+        )
+        .join(''),
+      updateReturning: ` RETURNING ${columns.map(column => this.quoteIdentifier(column)).join(', ')} INTO ${variables.join(',')}`,
+      assignments: options.outBindParams
+        .map((outBind, index) => ` ${outBind} := ${variables[index]};`)
+        .join(''),
+    };
   }
 
   /**
@@ -684,12 +784,12 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     // auto-increment field and the value given is null and fieldMappedAttributes[key]
     // is valid for the specific column else it is set to false
     for (const fieldValueHash of fieldValueHashes) {
-      forOwn(fieldValueHash, (value, key) => {
+      for (const [key, value] of Object.entries(fieldValueHash)) {
         allColumns[key] =
           fieldMappedAttributes[key] &&
           fieldMappedAttributes[key].autoIncrement === true &&
           value === null;
-      });
+      }
     }
 
     // Building the inbind parameter
@@ -758,10 +858,10 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       // and return clause else we can skip it
       if (fieldMappedAttributes[key]) {
         // BindDef for the specific column
-        const bindDef = fieldMappedAttributes[key].type._getBindDef(oracledb);
+        const bindDef = fieldMappedAttributes[key].type._getBindDef(ORACLEDB_CONSTANTS);
         if (allColumns[key]) {
           // Binddef for outbinds
-          bindDef.dir = oracledb.BIND_OUT;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
           outBindBindDefMap[key] = bindDef;
 
           // Building the outbind parameter list
@@ -773,7 +873,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
           returnColumnBindPositions.push(`:${tuples[0].length + returnColumn.length}`);
         } else {
           // Binddef for inbinds
-          bindDef.dir = oracledb.BIND_IN;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_IN;
           inBindBindDefMap[key] = bindDef;
         }
       }
@@ -974,22 +1074,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   }
 
   jsonPathExtractionQuery(column, path) {
-    let paths = toPath(path);
     const quotedColumn = this.isIdentifierQuoted(column) ? column : this.quoteIdentifier(column);
 
-    paths = paths.map(subPath => {
-      return /\D/.test(subPath) ? this.addTicks(subPath, '"') : subPath;
-    });
-
-    const pathStr = this.escape(
-      ['$']
-        .concat(paths)
-        .join('.')
-        .replaceAll(/\.(\d+)(?:(?=\.)|$)/g, (__, digit) => `[${digit}]`),
-    );
-    const extractQuery = `json_value(${quotedColumn},${pathStr})`;
-
-    return extractQuery;
+    return `json_value(${quotedColumn},${this.escape(buildJsonPath(path))})`;
   }
 
   booleanValue(value) {

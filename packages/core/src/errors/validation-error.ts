@@ -1,5 +1,5 @@
-import type { Model } from '..';
-import { BaseError } from './base-error';
+import type { Model } from '../index.js';
+import { BaseError } from './base-error.js';
 
 /**
  * An enum that is used internally by the `ValidationErrorItem` class

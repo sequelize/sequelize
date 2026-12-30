@@ -6,21 +6,21 @@ import {
   parseSafeInteger,
 } from '@sequelize/utils';
 import dayjs from 'dayjs';
-import isEqual from 'lodash/isEqual';
-import isObject from 'lodash/isObject';
+import isEqual from 'lodash/isEqual.js';
+import isObject from 'lodash/isObject.js';
 import { Blob } from 'node:buffer';
 import util from 'node:util';
 import type { Class } from 'type-fest';
-import { ValidationErrorItem } from '../errors';
+import { ValidationErrorItem } from '../errors/index.js';
 import type { GeoJson, GeoJsonType } from '../geo-json.js';
 import { assertIsGeoJson } from '../geo-json.js';
 import type { ModelStatic, Rangable, RangePart } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
 import { makeBufferFromTypedArray } from '../utils/buffer.js';
-import { isValidTimeZone } from '../utils/dayjs.js';
+import { getTimeZoneOffset, isValidTimeZone, parseUtcOffset } from '../utils/dayjs.js';
 import { doNotUseRealDataType } from '../utils/deprecations.js';
-import { joinSQLFragments } from '../utils/join-sql-fragments';
-import { Validator } from '../utils/validator-extras';
+import { joinSQLFragments } from '../utils/join-sql-fragments.js';
+import { Validator } from '../utils/validator-extras.js';
 import {
   attributeTypeToSql,
   dataTypeClassOrInstanceToInstance,
@@ -34,16 +34,8 @@ import type { TableNameWithSchema } from './query-interface.js';
 // TODO: try merging "validate" & "sanitize" by making sanitize coerces the type, and if it cannot, throw a ValidationError.
 //       right now, they share a lot of the same logic.
 
-// legacy support
-let Moment: any;
-try {
-  Moment = require('moment');
-} catch {
-  /* ignore */
-}
-
 function isMoment(value: any): boolean {
-  return Moment?.isMoment(value) ?? false;
+  return value?._isAMomentObject != null;
 }
 
 // If T is a constructor, returns the type of what `new T()` would return,
@@ -69,6 +61,8 @@ export interface BindParamOptions {
 export type DataTypeUseContext =
   | { model: ModelStatic; attributeName: string; sequelize: Sequelize }
   | { tableName: TableNameWithSchema; columnName: string; sequelize: Sequelize };
+
+const MAX_DAYJS_OFFSET_IN_HOURS = 16;
 
 /**
  * A symbol that can be used as the key for a static property on a DataType class to uniquely identify it.
@@ -394,7 +388,7 @@ export interface StringTypeOptions {
  *   If none is available, an error will be raised instead.
  *
  * @example
- * ```ts
+ * ```ts #string
  * DataTypes.STRING(255)
  * ```
  *
@@ -502,7 +496,7 @@ export class STRING extends AbstractDataType<string | Buffer> {
  * - If this DataType is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #char
  * DataTypes.CHAR(1000)
  * ```
  *
@@ -541,7 +535,7 @@ export interface TextOptions {
  * Represents an unlimited length string type.
  *
  * @example
- * ```ts
+ * ```ts #text
  * DataTypes.TEXT('tiny') // TINYTEXT
  * ```
  *
@@ -604,7 +598,7 @@ export class TEXT extends AbstractDataType<string> {
  * - If this DataType is not supported, and no case-insensitive text alternative exists, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #citext
  * DataTypes.CITEXT
  * ```
  *
@@ -851,12 +845,12 @@ export class BaseIntegerDataType extends BaseNumberDataType<IntegerOptions> {
  *
  * __Fallback policy:__
  * - If this type or its unsigned option is unsupported by the dialect, it will be replaced by a SMALLINT or greater,
- *   with a CHECK constraint to ensure the value is withing the bounds of an 8-bit integer.
+ *   with a CHECK constraint to ensure the value is within the bounds of an 8-bit integer.
  * - If the zerofill option is unsupported by the dialect, an error will be raised.
  * - If the length option is unsupported by the dialect, it will be discarded.
  *
  * @example
- * ```ts
+ * ```ts #tinyint
  * DataTypes.TINYINT
  * ```
  *
@@ -876,12 +870,12 @@ export class TINYINT extends BaseIntegerDataType {
  *
  * __Fallback policy:__
  * - If this type or its unsigned option is unsupported by the dialect, it will be replaced by a MEDIUMINT or greater,
- *   with a CHECK constraint to ensure the value is withing the bounds of an 16-bit integer.
+ *   with a CHECK constraint to ensure the value is within the bounds of an 16-bit integer.
  * - If the zerofill option is unsupported by the dialect, an error will be raised.
  * - If the length option is unsupported by the dialect, it will be discarded.
  *
  * @example
- * ```ts
+ * ```ts #smallint
  * DataTypes.SMALLINT
  * ```
  *
@@ -901,12 +895,12 @@ export class SMALLINT extends BaseIntegerDataType {
  *
  * __Fallback policy:__
  * - If this type or its unsigned option is unsupported by the dialect, it will be replaced by a INTEGER (32 bits) or greater,
- *   with a CHECK constraint to ensure the value is withing the bounds of an 32-bit integer.
+ *   with a CHECK constraint to ensure the value is within the bounds of an 32-bit integer.
  * - If the zerofill option is unsupported by the dialect, an error will be raised.
  * - If the length option is unsupported by the dialect, it will be discarded.
  *
  * @example
- * ```ts
+ * ```ts #mediumint
  * DataTypes.MEDIUMINT
  * ```
  *
@@ -926,12 +920,12 @@ export class MEDIUMINT extends BaseIntegerDataType {
  *
  * __Fallback policy:__
  * - When this type or its unsigned option is unsupported by the dialect, it will be replaced by a BIGINT,
- *   with a CHECK constraint to ensure the value is withing the bounds of an 32-bit integer.
+ *   with a CHECK constraint to ensure the value is within the bounds of an 32-bit integer.
  * - If the zerofill option is unsupported by the dialect, an error will be raised.
  * - If the length option is unsupported by the dialect, it will be discarded.
  *
  * @example
- * ```ts
+ * ```ts #integer
  * DataTypes.INTEGER
  * ```
  *
@@ -955,7 +949,7 @@ export class INTEGER extends BaseIntegerDataType {
  * - If the length option is unsupported by the dialect, it will be discarded.
  *
  * @example
- * ```ts
+ * ```ts #bigint
  * DataTypes.BIGINT
  * ```
  *
@@ -1137,7 +1131,7 @@ export class BaseDecimalNumberDataType extends BaseNumberDataType<DecimalNumberO
  * - If the unsigned option is unsupported, it will be replaced by a CHECK > 0 constraint.
  *
  * @example
- * ```ts
+ * ```ts #float
  * DataTypes.FLOAT
  * ```
  *
@@ -1193,7 +1187,7 @@ export class REAL extends BaseDecimalNumberDataType {
  * - If the unsigned option is unsupported, it will be replaced by a CHECK > 0 constraint.
  *
  * @example
- * ```ts
+ * ```ts #double
  * DataTypes.DOUBLE
  * ```
  *
@@ -1222,7 +1216,7 @@ export class DOUBLE extends BaseDecimalNumberDataType {
  * - If the unsigned option is unsupported, it will be replaced by a CHECK > 0 constraint.
  *
  * @example
- * ```ts
+ * ```ts #decimal
  * DataTypes.DECIMAL
  * ```
  *
@@ -1293,7 +1287,7 @@ export class DECIMAL extends BaseDecimalNumberDataType {
  * - If a native boolean type is not available, a dialect-specific numeric replacement (bit, tinyint) will be used instead.
  *
  * @example
- * ```ts
+ * ```ts #boolean
  * DataTypes.BOOLEAN
  * ```
  *
@@ -1368,7 +1362,7 @@ export interface TimeOptions {
  * and a CHECK constraint to enforce a valid ISO 8601 time format.
  *
  * @example
- * ```ts
+ * ```ts #time
  * DataTypes.TIME(3)
  * ```
  *
@@ -1426,7 +1420,7 @@ export type AcceptedDate = RawDate | dayjs.Dayjs | number;
  * and a CHECK constraint to enforce a valid ISO 8601 date-only format.
  *
  * @example
- * ```ts
+ * ```ts #date
  * DataTypes.DATE(3)
  * ```
  *
@@ -1511,24 +1505,62 @@ export class DATE extends AbstractDataType<AcceptedDate> {
     return false;
   }
 
-  protected _applyTimezone(date: AcceptedDate) {
+  #getUtcOffset(date: AcceptedDate): number {
     const timezone = this._getDialect().sequelize.options.timezone;
-
-    if (timezone) {
-      if (isValidTimeZone(timezone)) {
-        return dayjs(date).tz(timezone);
-      }
-
-      return dayjs(date).utcOffset(timezone);
+    if (!timezone || !dayjs(date).isValid()) {
+      return dayjs(date).utcOffset();
     }
 
-    return dayjs(date);
+    if (isValidTimeZone(timezone)) {
+      return getTimeZoneOffset(dayjs(date).valueOf(), timezone);
+    }
+
+    return parseUtcOffset(timezone) ?? dayjs(date).utcOffset(timezone).utcOffset();
+  }
+
+  protected _applyTimezone(date: AcceptedDate) {
+    if (!this._getDialect().sequelize.options.timezone) {
+      return dayjs(date);
+    }
+
+    return shiftToUtcOffset(date, this.#getUtcOffset(date));
   }
 
   toBindableValue(date: AcceptedDate) {
     // Z here means current timezone, _not_ UTC
-    return this._applyTimezone(date).format('YYYY-MM-DD HH:mm:ss.SSS Z');
+    return shiftToUtcOffset(date, Math.round(this.#getUtcOffset(date))).format(
+      'YYYY-MM-DD HH:mm:ss.SSS Z',
+    );
   }
+}
+
+// dayjs(date).utcOffset(offset) converts through the time zone of the process,
+// and is off by the daylight saving shift close to a change of that time zone.
+// This shifts the date in UTC instead, then sets the offset without converting again.
+// Only format the result: its toDate() is not the input date unless the process runs in UTC.
+function shiftToUtcOffset(date: AcceptedDate, offset: number) {
+  const dayjsOffset = Math.abs(offset) <= MAX_DAYJS_OFFSET_IN_HOURS ? offset / 60 : offset;
+
+  return dayjs(date)
+    .utc()
+    .add(Math.round(offset * 60), 'second')
+    .utcOffset(dayjsOffset, true);
+}
+
+const LOW_YEAR_PREFIX = /^00\d{2}(?=-)/;
+
+function formatDateOnly(value: AcceptedDate): string {
+  if (typeof value !== 'string' || !LOW_YEAR_PREFIX.test(value)) {
+    return dayjs.utc(value).format('YYYY-MM-DD');
+  }
+
+  // Date.UTC treats years from 0 to 99 as 1900 to 1999. Parse the same date 2,000 years
+  // later, which preserves the Gregorian calendar and timezone offset, then restore the year.
+  const supportedYearValue = `${Number(value.slice(0, 4)) + 2000}${value.slice(4)}`;
+  const normalizedDate = dayjs.utc(supportedYearValue).toDate();
+  normalizedDate.setUTCFullYear(normalizedDate.getUTCFullYear() - 2000);
+
+  return dayjs.utc(normalizedDate).format('YYYY-MM-DD');
 }
 
 /**
@@ -1539,7 +1571,7 @@ export class DATE extends AbstractDataType<AcceptedDate> {
  * and a CHECK constraint to enforce a valid ISO 8601 datetime format.
  *
  * @example
- * ```ts
+ * ```ts #dateonly
  * DataTypes.DATEONLY
  * ```
  *
@@ -1554,7 +1586,7 @@ export class DATEONLY extends AbstractDataType<AcceptedDate> {
   }
 
   toBindableValue(date: AcceptedDate) {
-    return dayjs.utc(date).format('YYYY-MM-DD');
+    return formatDateOnly(date);
   }
 
   sanitize(value: unknown): unknown {
@@ -1563,7 +1595,7 @@ export class DATEONLY extends AbstractDataType<AcceptedDate> {
     }
 
     if (value) {
-      return dayjs.utc(value).format('YYYY-MM-DD');
+      return formatDateOnly(value);
     }
 
     return value;
@@ -1592,7 +1624,7 @@ export type HstoreRecord = Record<string, boolean | number | string | null>;
  * If the dialect does not support this type natively, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #hstore
  * DataTypes.HSTORE
  * ```
  *
@@ -1645,7 +1677,7 @@ export class HSTORE extends AbstractDataType<HstoreRecord> {
  * If neither are available, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #json
  * DataTypes.JSON
  * ```
  *
@@ -1698,7 +1730,7 @@ export class JSON extends AbstractDataType<any> {
  * If the dialect does not support this type natively, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #jsonb
  * DataTypes.JSONB
  * ```
  *
@@ -1736,7 +1768,7 @@ export class JsonPathExtractionResult extends JSON {
  * A default value of the current timestamp. Not a valid type.
  *
  * @example
- * ```ts
+ * ```ts #now
  * const User = sequelize.define('User', {
  *   registeredAt: {
  *     type: DataTypes.DATE,
@@ -1773,7 +1805,7 @@ export interface BlobOptions {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #blob
  * const User = sequelize.define('User', {
  *   profilePicture: {
  *     type: DataTypes.BLOB,
@@ -1859,8 +1891,8 @@ export class BLOB extends AbstractDataType<AcceptedBlob> {
     return this._getDialect().escapeBuffer(buf);
   }
 
-  getBindParamSql(value: AcceptedBlob, options: BindParamOptions) {
-    return options.bindParam(value);
+  toBindableValue(value: AcceptedBlob): unknown {
+    return value;
   }
 }
 
@@ -1876,17 +1908,17 @@ export interface RangeOptions {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #range
  * // A range of integers
- * DataTypes.RANGE(DataTypes.INTEGER)
+ * DataTypes.RANGE(DataTypes.INTEGER);
  * // A range of bigints
- * DataTypes.RANGE(DataTypes.BIGINT)
+ * DataTypes.RANGE(DataTypes.BIGINT);
  * // A range of decimals
- * DataTypes.RANGE(DataTypes.DECIMAL)
+ * DataTypes.RANGE(DataTypes.DECIMAL);
  * // A range of timestamps
- * DataTypes.RANGE(DataTypes.DATE)
+ * DataTypes.RANGE(DataTypes.DATE);
  * // A range of dates
- * DataTypes.RANGE(DataTypes.DATEONLY)
+ * DataTypes.RANGE(DataTypes.DATEONLY);
  * ```
  *
  * @category DataTypes
@@ -1996,7 +2028,7 @@ export interface UuidOptions {
  * If this type is not supported, it will be replaced by a string type with a CHECK constraint to enforce a GUID format.
  *
  * @example
- * ```ts
+ * ```ts #uuid
  * const User = sequelize.define('User', {
  *   id: {
  *     type: DataTypes.UUID.V4,
@@ -2133,39 +2165,43 @@ export interface NormalizedVirtualOptions {
  * Return type is mostly useful for setups that rely on types like GraphQL.
  *
  * @example Checking password length before hashing it
- * ```ts
- * sequelize.define('user', {
- *   password_hash: DataTypes.STRING,
+ * ```ts #virtual
+ * sequelize.define('User', {
+ *   passwordHash: DataTypes.STRING,
  *   password: {
  *     type: DataTypes.VIRTUAL,
- *     set: function (val) {
- *        // Remember to set the data value, otherwise it won't be validated
- *        this.setDataValue('password', val);
- *        this.setDataValue('password_hash', this.salt + val);
- *      },
- *      validate: {
- *         isLongEnough: function (val) {
- *           if (val.length < 7) {
- *             throw new Error("Please choose a longer password")
- *          }
- *       }
- *     }
- *   }
- * })
+ *     set(value: string) {
+ *       // Remember to set the data value, otherwise it won't be validated
+ *       this.setDataValue('password', value);
+ *       this.setDataValue('passwordHash', hash(value));
+ *     },
+ *     validate: {
+ *       isLongEnough(value: string) {
+ *         if (value.length < 7) {
+ *           throw new Error('Please choose a longer password');
+ *         }
+ *       },
+ *     },
+ *   },
+ * });
  * ```
  *
  * In the above code the password is stored plainly in the password field so it can be validated, but is never stored in the DB.
  *
  * @example Virtual with dependency fields
- * ```ts
- * {
+ * ```ts #virtual-dependencies
+ * sequelize.define('User', {
  *   active: {
  *     type: new DataTypes.VIRTUAL(DataTypes.BOOLEAN, ['createdAt']),
- *     get: function() {
- *       return this.get('createdAt') > Date.now() - (7 * 24 * 60 * 60 * 1000)
- *     }
- *   }
- * }
+ *     get() {
+ *       const createdAt = this.get('createdAt') as Date | undefined;
+ *
+ *       return (
+ *         createdAt !== undefined && createdAt.getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+ *       );
+ *     },
+ *   },
+ * });
  * ```
  *
  * @category DataTypes
@@ -2270,9 +2306,9 @@ export interface NormalizedEnumOptions<Member extends string> {
  * If this type is not supported, it will be replaced by a string type with a CHECK constraint to enforce a list of values.
  *
  * @example
- * ```ts
- * DataTypes.ENUM('value', 'another value')
- * DataTypes.ENUM(['value', 'another value'])
+ * ```ts #enum
+ * DataTypes.ENUM('value', 'another value');
+ * DataTypes.ENUM(['value', 'another value']);
  * DataTypes.ENUM({
  *   values: ['value', 'another value'],
  * });
@@ -2436,7 +2472,7 @@ interface NormalizedArrayOptions {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #array
  * DataTypes.ARRAY(DataTypes.DECIMAL)
  * ```
  *
@@ -2552,7 +2588,9 @@ export class ARRAY<T extends AbstractDataType<any>> extends AbstractDataType<
 
   attachUsageContext(usageContext: DataTypeUseContext): this {
     if (!isString(this.options.type)) {
-      this.options.type.attachUsageContext(usageContext);
+      // The element type can be shared with the ARRAY this one was built from (see "clone" and "toDialectDataType"),
+      // so we attach a copy of it instead of attaching it in place.
+      this.options.type = this.options.type.withUsageContext(usageContext);
     }
 
     return super.attachUsageContext(usageContext);
@@ -2583,45 +2621,61 @@ export interface GeometryOptions {
  * If this type is not supported, an error will be raised.
  *
  * @example Defining a Geometry type attribute
- * ```ts
- * DataTypes.GEOMETRY
- * DataTypes.GEOMETRY('POINT')
- * DataTypes.GEOMETRY('POINT', 4326)
+ * ```ts #geometry +imports
+ * import { DataTypes, GeoJsonType } from '@sequelize/core';
+ *
+ * DataTypes.GEOMETRY;
+ * DataTypes.GEOMETRY(GeoJsonType.Point);
+ * DataTypes.GEOMETRY(GeoJsonType.Point, 4326);
  * ```
  *
  * @example Create a new point
- * ```ts
- * const point = { type: 'Point', coordinates: [-76.984722, 39.807222]}; // GeoJson format: [lng, lat]
+ * ```ts #geometry-point
+ * const point: GeoJsonPoint = { type: 'Point', coordinates: [-76.9847, 39.8072] }; // GeoJson format: [lng, lat]
  *
- * User.create({username: 'username', geometry: point });
+ * await User.create({ username: 'username', geometry: point });
  * ```
  *
  * @example Create a new linestring
- * ```ts
- * const line = { type: 'LineString', 'coordinates': [ [100.0, 0.0], [101.0, 1.0] ] };
+ * ```ts #geometry-line-string
+ * const line: GeoJsonLineString = {
+ *   type: 'LineString',
+ *   coordinates: [
+ *     [100, 0],
+ *     [101, 1],
+ *   ],
+ * };
  *
- * User.create({username: 'username', geometry: line });
+ * await User.create({ username: 'username', geometry: line });
  * ```
  *
  * @example Create a new polygon
- * ```ts
- * const polygon = { type: 'Polygon', coordinates: [
- *                 [ [100.0, 0.0], [101.0, 0.0], [101.0, 1.0],
- *                   [100.0, 1.0], [100.0, 0.0] ]
- *                 ]};
+ * ```ts #geometry-polygon
+ * const polygon: GeoJsonPolygon = {
+ *   type: 'Polygon',
+ *   coordinates: [
+ *     [
+ *       [100, 0],
+ *       [101, 0],
+ *       [101, 1],
+ *       [100, 1],
+ *       [100, 0],
+ *     ],
+ *   ],
+ * };
  *
- * User.create({username: 'username', geometry: polygon });
+ * await User.create({ username: 'username', geometry: polygon });
  * ```
  *
  * @example Create a new point with a custom SRID
- * ```ts
- * const point = {
+ * ```ts #geometry-srid
+ * const point: GeoJsonPoint = {
  *   type: 'Point',
- *   coordinates: [-76.984722, 39.807222], // GeoJson format: [lng, lat]
- *   crs: { type: 'name', properties: { name: 'EPSG:4326'} }
+ *   coordinates: [-76.9847, 39.8072], // GeoJson format: [lng, lat]
+ *   crs: { type: 'name', properties: { name: 'EPSG:4326' } },
  * };
  *
- * User.create({username: 'username', geometry: point })
+ * await User.create({ username: 'username', geometry: point });
  * ```
  *
  * @category DataTypes
@@ -2697,10 +2751,12 @@ export class GEOMETRY extends AbstractDataType<GeoJson> {
  * If this type is not supported, an error will be raised.
  *
  * @example Defining a Geography type attribute
- * ```ts
- * DataTypes.GEOGRAPHY
- * DataTypes.GEOGRAPHY('POINT')
- * DataTypes.GEOGRAPHY('POINT', 4326)
+ * ```ts #geography +imports
+ * import { DataTypes, GeoJsonType } from '@sequelize/core';
+ *
+ * DataTypes.GEOGRAPHY;
+ * DataTypes.GEOGRAPHY(GeoJsonType.Point);
+ * DataTypes.GEOGRAPHY(GeoJsonType.Point, 4326);
  * ```
  *
  * @category DataTypes
@@ -2729,7 +2785,7 @@ export class GEOGRAPHY extends GEOMETRY {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #cidr
  * DataTypes.CIDR
  * ```
  *
@@ -2767,7 +2823,7 @@ export class CIDR extends AbstractDataType<string> {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #inet
  * DataTypes.INET
  * ```
  *
@@ -2805,7 +2861,7 @@ export class INET extends AbstractDataType<string> {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #macaddr
  * DataTypes.MACADDR
  * ```
  *
@@ -2843,7 +2899,7 @@ export class MACADDR extends AbstractDataType<string> {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #macaddr8
  * DataTypes.MACADDR8
  * ```
  *
@@ -2881,7 +2937,7 @@ export class MACADDR8 extends AbstractDataType<string> {
  * If this type is not supported, an error will be raised.
  *
  * @example
- * ```ts
+ * ```ts #tsvector
  * DataTypes.TSVECTOR
  * ```
  *

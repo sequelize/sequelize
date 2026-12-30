@@ -1,11 +1,19 @@
 import { isString } from '@sequelize/utils';
 import type { TableOrModel } from '../abstract-dialect/query-generator.types.js';
 import type { TableNameWithSchema } from '../abstract-dialect/query-interface.js';
-import type { Model, ModelStatic } from '../model';
 import { ModelDefinition } from '../model-definition.js';
+import type { Model, ModelStatic } from '../model.js';
 
-// Cached because isModelStatic runs on hot paths, see the lazy require below.
-let cachedModelClass: typeof Model | undefined;
+let modelClass: typeof Model | undefined;
+
+// model.js registers its class here, because importing it in this file would be circular.
+export function setModelClass(model: typeof Model): void {
+  modelClass = model;
+}
+
+export function getModelClass(): typeof Model {
+  return modelClass!;
+}
 
 /**
  * Returns true if the value is a model subclass.
@@ -13,12 +21,9 @@ let cachedModelClass: typeof Model | undefined;
  * @param val The value whose type will be checked
  */
 export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> {
-  if (cachedModelClass == null) {
-    // Cyclic import: a static import of Model here breaks the module load order.
-    cachedModelClass = require('../model').Model as typeof Model;
-  }
-
-  return typeof val === 'function' && val.prototype instanceof cachedModelClass;
+  return (
+    modelClass !== undefined && typeof val === 'function' && val.prototype instanceof modelClass
+  );
 }
 
 /**
@@ -28,7 +33,9 @@ export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> 
  * return true if one of the models is scoped, or a variant with a different schema.
  *
  * @example
- * isSameInitialModel(a, a.withScope('myScope')) // true;
+ * ```ts #is-same-initial-model
+ * isSameInitialModel(User, User.withScope('myScope')); // true
+ * ```
  *
  * @param a
  * @param b

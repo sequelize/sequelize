@@ -1,19 +1,18 @@
-'use strict';
-
-import { map } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import find from 'lodash/find';
-import intersection from 'lodash/intersection';
-import isObject from 'lodash/isObject';
-import mapValues from 'lodash/mapValues';
-import uniq from 'lodash/uniq';
-import * as DataTypes from '../data-types';
-import { QueryTypes } from '../enums';
-import { cloneDeep, getObjectFromMap } from '../utils/object';
-import { assertNoReservedBind, combineBinds } from '../utils/sql';
-import { AbstractDataType } from './data-types';
+import { map, pojo } from '@sequelize/utils';
+import defaults from 'lodash/defaults.js';
+import find from 'lodash/find.js';
+import intersection from 'lodash/intersection.js';
+import isObject from 'lodash/isObject.js';
+import mapValues from 'lodash/mapValues.js';
+import uniq from 'lodash/uniq.js';
+import * as DataTypes from '../data-types.js';
+import { QueryTypes } from '../enums.js';
+import { getIndexColumnNames } from '../model-internals.js';
+import { cloneDeep, getObjectFromMap } from '../utils/object.js';
+import { assertNoReservedBind, combineBinds } from '../utils/sql.js';
+import { AbstractDataType } from './data-types.js';
 import { AbstractQueryInterfaceInternal } from './query-interface-internal.js';
-import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript';
+import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript.js';
 
 /**
  * The interface that Sequelize uses to talk to all databases
@@ -89,11 +88,25 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     options = { ...options };
 
     // TODO: the sqlite implementation of createTableQuery should be improved so it also generates a CREATE UNIQUE INDEX query
-    if (model && this.sequelize.dialect.name !== 'sqlite3') {
+    if (model && this.sequelize.dialect.supports.createTable.uniqueKeys) {
       options.uniqueKeys = options.uniqueKeys || model.uniqueKeys;
     }
 
     attributes = mapValues(attributes, attribute => this.sequelize.normalizeAttribute(attribute));
+
+    for (const uniqueKey of Object.values(options.uniqueKeys ?? {})) {
+      for (const field of uniqueKey.fields) {
+        const columnName = typeof field === 'string' ? field : field.name;
+        const attribute =
+          Object.values(attributes).find(
+            attr => attr.columnName === columnName || attr.field === columnName,
+          ) ?? attributes[columnName];
+
+        if (attribute?.type) {
+          this.queryGenerator.assertTypeCanBeUnique(columnName, attribute.type);
+        }
+      }
+    }
 
     const modelTable = model?.table;
 
@@ -124,6 +137,73 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     const sql = this.queryGenerator.createTableQuery(tableName, attributes, options);
 
     return await this.sequelize.queryRaw(sql, options);
+  }
+
+  /**
+   * Tables in the default schema are created without a schema in their name, so the search path decides where they end up.
+   * {@link tableExists} only looks in the default schema.
+   *
+   * @param {object} tableName
+   * @param {object} [options] Query options
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async _tableExistsInSearchPath(tableName, options) {
+    const { dialect } = this.sequelize;
+    if (!dialect.supports.searchPath || tableName.schema !== dialect.getDefaultSchema()) {
+      return false;
+    }
+
+    const [row] = await this.sequelize.query('SELECT current_schema() AS "schema"', {
+      ...options,
+      type: QueryTypes.SELECT,
+    });
+
+    return this.tableExists({ ...tableName, schema: row.schema }, options);
+  }
+
+  /**
+   * Adds the foreign keys that were left out by the `withoutForeignKeyConstraints` option of {@link createTable}.
+   *
+   * @param {object} tableName The table that was created for the model
+   * @param {Model} model
+   * @param {object} [options] Query options
+   * @private
+   */
+  async _addForeignKeys(tableName, model, options) {
+    const isInOtherSchema = tableName.schema !== model.table.schema;
+    // changeColumnQuery drops the type of a foreign key, but cannot do that for every type (such as ENUM)
+    const type = this.sequelize.normalizeDataType(DataTypes.INTEGER);
+    const columns = pojo();
+    for (const [attributeName, attribute] of model.modelDefinition.physicalAttributes) {
+      if (attribute.references) {
+        const { columnName, Model, onDelete, onUpdate, references, unique } = isInOtherSchema
+          ? this.#internals.withReferencesSchema(attribute, tableName.schema)
+          : attribute;
+        columns[attributeName] = {
+          columnName,
+          Model,
+          onDelete,
+          onUpdate,
+          references,
+          type,
+          unique,
+        };
+      }
+    }
+
+    // All columns are passed together, because the referential actions of one can depend on the others
+    const definitions = this.queryGenerator.attributesToSql(columns, {
+      context: 'changeColumn',
+      tableOrModel: tableName,
+    });
+
+    for (const [columnName, definition] of Object.entries(definitions)) {
+      await this.sequelize.queryRaw(
+        this.queryGenerator.changeColumnQuery(tableName, { [columnName]: definition }),
+        options,
+      );
+    }
   }
 
   /**
@@ -183,7 +263,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   normalizeAttribute(dataTypeOrOptions) {
     let attribute;
     if (Object.values(DataTypes).includes(dataTypeOrOptions)) {
-      attribute = { type: dataTypeOrOptions, allowNull: true };
+      attribute = { type: dataTypeOrOptions };
     } else {
       attribute = dataTypeOrOptions;
     }
@@ -217,6 +297,11 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   /**
    * Change a column definition
    *
+   * If the new definition sets "unique: true", a unique key is added to the column,
+   * unless the table already has a unique constraint, unique index or primary key on exactly that column.
+   * Named and composite unique keys must be added with {@link AbstractQueryInterface#addConstraint}.
+   * Setting "unique" to false does not remove existing unique keys.
+   *
    * @param {string} tableName          Table name to change from
    * @param {string} attributeName      Column name
    * @param {object} dataTypeOrOptions  Attribute definition for new column
@@ -225,13 +310,33 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
   async changeColumn(tableName, attributeName, dataTypeOrOptions, options) {
     options ||= {};
 
-    const column = this.normalizeAttribute(dataTypeOrOptions);
-    const columns = { [column.field || column.columnName || attributeName]: column };
+    const { unique, ...column } = this.normalizeAttribute(dataTypeOrOptions);
+    const columnName = column.field || column.columnName || attributeName;
+
+    // Adding "unique" every time would add a new unique key each time changeColumn is called
+    const addUniqueKey = await this.#internals.needsUniqueKey(
+      tableName,
+      columnName,
+      unique,
+      options,
+    );
+    if (addUniqueKey) {
+      this.queryGenerator.assertTypeCanBeUnique(columnName, column.type);
+    }
+
+    // Adding it in the same query as the column change applies both, or neither
+    const addUniqueKeyInQuery = addUniqueKey && this.sequelize.dialect.supports.alterColumn.unique;
+
+    const columns = { [columnName]: addUniqueKeyInQuery ? { ...column, unique: true } : column };
     const query = this.queryGenerator.attributesToSql(columns, {
       context: 'changeColumn',
       tableOrModel: tableName,
     });
     const sql = this.queryGenerator.changeColumnQuery(tableName, query, columns);
+
+    if (addUniqueKey && !addUniqueKeyInQuery) {
+      return this.#internals.changeColumnAndAddUniqueKey(tableName, columnName, sql, options);
+    }
 
     return this.sequelize.queryRaw(sql, options);
   }
@@ -437,8 +542,9 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       );
 
       const uniqueColumnNames = Object.values(model.getIndexes())
-        .filter(c => c.unique && c.fields.length > 0)
-        .map(c => c.fields);
+        .filter(c => c.unique && (!c.where || options.conflictWhere) && c.fields.length > 0)
+        .map(c => getIndexColumnNames(c))
+        .filter(columnNames => columnNames != null);
       // For fields in updateValues, try to find a constraint or unique index
       // that includes given field. Only first matching upsert key is used.
       for (const field of options.updateOnDuplicate) {
@@ -493,9 +599,14 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
    * @param {object} options     Various options, please see Model.bulkCreate options
    * @param {object} attributes  Various attributes mapped by field name
    *
-   * @returns {Promise}
+   * @returns {Promise} An empty array if `records` is empty, in which case no query is executed.
    */
   async bulkInsert(tableName, records, options, attributes) {
+    // An INSERT statement without any row is invalid SQL, there is nothing to insert.
+    if (records.length === 0) {
+      return [];
+    }
+
     options = { ...options, type: QueryTypes.INSERT };
 
     const sql = this.queryGenerator.bulkInsertQuery(tableName, records, options, attributes);
@@ -669,6 +780,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       raw: true,
       plain: true,
       type: QueryTypes.SELECT,
+      minifyAliases: this.sequelize.options.minifyAliases,
     });
 
     const sql = this.queryGenerator.selectQuery(tableName, options, Model);

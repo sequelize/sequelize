@@ -1,6 +1,5 @@
 import type { RequiredBy } from '@sequelize/utils';
-import { EMPTY_OBJECT, isPlainObject, isString, join, map, pojo } from '@sequelize/utils';
-import isObject from 'lodash/isObject';
+import { EMPTY_OBJECT, isAnyObject, isPlainObject, join, map, pojo } from '@sequelize/utils';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Class } from 'type-fest';
@@ -36,9 +35,11 @@ import {
   extractTableIdentifier,
   isModelStatic,
 } from '../utils/model-utils.js';
+import { attributeTypeToSql } from './data-types-utils.js';
 import type { BindParamOptions, DataType, NormalizedDataType } from './data-types.js';
-import { AbstractDataType } from './data-types.js';
+import { AbstractDataType, ARRAY, ENUM } from './data-types.js';
 import type { AbstractDialect } from './dialect.js';
+import type { UniqueTypeOptions } from './query-generator-internal.js';
 import { AbstractQueryGeneratorInternal } from './query-generator-internal.js';
 import type {
   AttributesToSqlColumns,
@@ -161,7 +162,7 @@ export interface FormatWhereOptions extends Partial<BindParamOptions>, Parameter
    * The alias of the main table corresponding to {@link FormatWhereOptions.model}.
    * Used as the prefix for attributes that do not reference an association, e.g.
    *
-   * ```ts
+   * ```ts #main-alias
    * const where = { name: 'foo' };
    * ```
    *
@@ -299,6 +300,27 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
     }
 
     throw new Error(`Schemas are not supported in ${this.dialect.name}.`);
+  }
+
+  /**
+   * Throws if columns of this type cannot be unique in this dialect,
+   * to throw a clear error instead of the one of the database.
+   *
+   * @param columnName The name of the column
+   * @param type The type of the column
+   * @param options The length of the prefix of the column that is part of the unique index, if any (prefixLength)
+   */
+  assertTypeCanBeUnique(
+    columnName: string | undefined,
+    type: AbstractDataType<any> | string,
+    options?: UniqueTypeOptions,
+  ): void {
+    // enums can always be unique, and their SQL type can depend on the table they are attached to (postgres)
+    if (type instanceof ENUM || (type instanceof ARRAY && type.options.type instanceof ENUM)) {
+      return;
+    }
+
+    this.#internals.assertTypeCanBeUnique(columnName, attributeTypeToSql(type), options);
   }
 
   describeTableQuery(tableName: TableOrModel) {
@@ -637,7 +659,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
 
     const tableName = this.extractTableDetails(param);
 
-    if (isObject(param) && ('as' in param || 'name' in param)) {
+    if (isAnyObject(param) && ('as' in param || 'name' in param)) {
       throw new Error(
         'parameters "as" and "name" are not allowed in the first parameter of quoteTable, pass them as the second parameter.',
       );
@@ -757,15 +779,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
     }
 
     if (piece instanceof Identifier) {
-      return piece.values
-        .map(value => {
-          if (isString(value)) {
-            return this.quoteIdentifier(value);
-          }
-
-          return this.quoteTable(value);
-        })
-        .join('.');
+      return this.#internals.formatIdentifier(piece, options);
     }
 
     if (piece instanceof Cast) {
@@ -893,9 +907,9 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param options
    *
    * @example
-   * ```ts
-   * const values = [1, 2, 3];
+   * ```ts #escape-list
    * queryGenerator.escapeList([1, 2, 3]); // '(1, 2, 3)'
+   * ```
    */
   escapeList(values: unknown[], options?: EscapeOptions): string {
     return `(${values.map(value => this.escape(value, options)).join(', ')})`;
@@ -1010,7 +1024,7 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
    * @param query The SQL query to wrap inside the COUNT(*) subquery.
    *
    * @example
-   * ```ts
+   * ```ts #generate-count-all-query
    * const subQuery = `SELECT * FROM "Users" WHERE "active" = true`;
    * const countQuery = queryGenerator.generateCountAllQuery(subQuery);
    * // SELECT COUNT(*) AS count FROM (SELECT * FROM "Users" WHERE "active" = true) AS Z

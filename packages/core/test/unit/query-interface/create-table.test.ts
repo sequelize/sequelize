@@ -1,7 +1,7 @@
 import { DataTypes, JSON_NULL, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 
@@ -148,6 +148,40 @@ describe('QueryInterface#createTable', () => {
       oracle: `BEGIN EXECUTE IMMEDIATE 'CREATE TABLE "table" ("json" BLOB CHECK ("json" IS JSON))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF; END;`,
     });
   });
+
+  if (['mysql', 'mssql', 'db2', 'ibmi', 'oracle'].includes(dialect.name)) {
+    it('checks the type of the columns of unique keys by column name', async () => {
+      const stub = sinon.stub(sequelize, 'queryRaw');
+
+      await expect(
+        sequelize.queryInterface.createTable(
+          'table',
+          {
+            name: { type: DataTypes.TEXT, field: 'value' },
+            value: { type: DataTypes.STRING, field: 'other_value' },
+          },
+          { uniqueKeys: { table_value: { fields: ['value'] } } },
+        ),
+      ).to.be.rejectedWith(Error, 'Column "value" cannot be unique');
+      expect(stub.called).to.equal(false);
+    });
+  }
+
+  if (dialect.supports.dataTypes.ARRAY) {
+    it('supports default values on ARRAY(ENUM) columns', async () => {
+      const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], []] as any);
+      const type = DataTypes.ARRAY(DataTypes.ENUM(['foo', 'bar']));
+
+      await sequelize.queryInterface.createTable('table', {
+        first: { type, allowNull: false, defaultValue: ['foo'] },
+        second: { type, field: 'custom', defaultValue: [] },
+      });
+
+      expectsql(stub.lastCall.args[0], {
+        postgres: `CREATE TABLE IF NOT EXISTS "table" ("first" "public"."enum_table_first"[] NOT NULL DEFAULT ARRAY['foo']::"public"."enum_table_first"[], "custom" "public"."enum_table_custom"[] DEFAULT ARRAY[]::"public"."enum_table_custom"[]);`,
+      });
+    });
+  }
 
   it('rejects the removed "schema" option', async () => {
     await expect(

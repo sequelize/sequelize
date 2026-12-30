@@ -3,8 +3,8 @@ import { DataTypes, JSON_NULL, SQL_NULL, ValidationErrorItem } from '@sequelize/
 import type { ENUM } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import { expect } from 'chai';
 import assert from 'node:assert';
-import { createSequelizeInstance, expectsql, sequelize, typeTest } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { createSequelizeInstance, expectsql, sequelize, typeTest } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const { queryGenerator, dialect } = sequelize;
 const dialectName = dialect.name;

@@ -3,19 +3,17 @@
  *
  * @param input
  * @example
- * ```ts
- * export interface Db2DialectOptions {
+ * ```ts #get-synchronized-type-keys
+ * interface Db2DialectOptions {
  *   db2Module?: Db2Module;
  * }
  *
- * const DIALECT_OPTION_NAMES = getSynchronizedKeys<Db2DialectOptions>({
+ * const DIALECT_OPTION_NAMES = getSynchronizedTypeKeys<Db2DialectOptions>({
  *   // if a key is missing, TypeScript will throw an error
  *   db2Module: undefined,
  * });
- *
  * // Output is ['db2Module']
- *
- * @param input
+ * ```
  */
 export function getSynchronizedTypeKeys<Interface>(
   input: Record<Extract<keyof Interface, string>, undefined>,

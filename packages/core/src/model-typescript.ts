@@ -1,6 +1,16 @@
 import type { PartialBy } from '@sequelize/utils';
 import { isPlainObject } from '@sequelize/utils';
 import { inspect } from 'node:util';
+import { isDecoratedModel } from './decorators/shared/model.js';
+import { and } from './expression-builders/and-or.js';
+import type { LegacyAddHookFunction } from './hooks-legacy.js';
+import {
+  legacyBuildAddAnyHook,
+  legacyBuildAddHook,
+  legacyBuildHasHook,
+  legacyBuildRemoveHook,
+  legacyBuildRunHook,
+} from './hooks-legacy.js';
 import type {
   AbstractQueryGenerator,
   AbstractQueryInterface,
@@ -19,28 +29,20 @@ import type {
   NormalizedAttributeOptions,
   Sequelize,
   TableNameWithSchema,
-} from '.';
-import { isDecoratedModel } from './decorators/shared/model.js';
-import {
-  legacyBuildAddAnyHook,
-  legacyBuildAddHook,
-  legacyBuildHasHook,
-  legacyBuildRemoveHook,
-  legacyBuildRunHook,
-} from './hooks-legacy.js';
+} from './index.js';
 import {
   ModelDefinition,
   getModelDefinition,
   hasModelDefinition,
   registerModelDefinition,
 } from './model-definition.js';
+import type { ModelHooks } from './model-hooks.js';
 import { staticModelHooks } from './model-hooks.js';
 import type { ModelRepository } from './model-repository.js';
 import { getModelRepository } from './model-repository.js';
-import type { DestroyOptions } from './model.js';
-import { Model } from './model.js';
-import { and } from './sequelize.js';
+import type { DestroyOptions, Model } from './model.js';
 import { noModelTableName } from './utils/deprecations.js';
+import { getModelClass } from './utils/model-utils.js';
 import { getObjectFromMap } from './utils/object.js';
 
 // DO NOT MAKE THIS CLASS PUBLIC!
@@ -261,15 +263,21 @@ export class ModelTypeScript {
   static beforeBulkUpdate = legacyBuildAddHook(staticModelHooks, 'beforeBulkUpdate');
   static afterBulkUpdate = legacyBuildAddHook(staticModelHooks, 'afterBulkUpdate');
 
-  static beforeCount = legacyBuildAddHook(staticModelHooks, 'beforeCount');
-
-  static beforeFind = legacyBuildAddHook(staticModelHooks, 'beforeFind');
-  static beforeFindAfterExpandIncludeAll = legacyBuildAddHook(
+  static beforeCount: LegacyAddHookFunction<ModelHooks['beforeCount']> = legacyBuildAddHook(
     staticModelHooks,
-    'beforeFindAfterExpandIncludeAll',
+    'beforeCount',
   );
 
-  static beforeFindAfterOptions = legacyBuildAddHook(staticModelHooks, 'beforeFindAfterOptions');
+  static beforeFind: LegacyAddHookFunction<ModelHooks['beforeFind']> = legacyBuildAddHook(
+    staticModelHooks,
+    'beforeFind',
+  );
+  static beforeFindAfterExpandIncludeAll: LegacyAddHookFunction<
+    ModelHooks['beforeFindAfterExpandIncludeAll']
+  > = legacyBuildAddHook(staticModelHooks, 'beforeFindAfterExpandIncludeAll');
+
+  static beforeFindAfterOptions: LegacyAddHookFunction<ModelHooks['beforeFindAfterOptions']> =
+    legacyBuildAddHook(staticModelHooks, 'beforeFindAfterOptions');
   static afterFind = legacyBuildAddHook(staticModelHooks, 'afterFind');
 
   static beforeSync = legacyBuildAddHook(staticModelHooks, 'beforeSync');
@@ -285,30 +293,36 @@ export class ModelTypeScript {
    * Each attribute of the hash represents a column.
    *
    * @example
-   * ```javascript
-   * Project.init({
-   *   columnA: {
-   *     type: DataTypes.BOOLEAN,
-   *     validate: {
-   *       is: ['[a-z]','i'],        // will only allow letters
-   *       max: 23,                  // only allow values <= 23
-   *       isIn: {
-   *         args: [['en', 'zh']],
-   *         msg: "Must be English or Chinese"
-   *       }
+   * ```ts #init +imports
+   * import { DataTypes } from '@sequelize/core';
+   *
+   * Project.init(
+   *   {
+   *     columnA: {
+   *       type: DataTypes.STRING,
+   *       validate: {
+   *         is: /^[a-z]+$/i, // will only allow letters
+   *         len: [2, 23], // only allow values between 2 and 23 characters
+   *         isIn: {
+   *           args: [['en', 'zh']],
+   *           msg: 'Must be English or Chinese',
+   *         },
+   *       },
+   *       columnName: 'column_a',
+   *       // Other attribute options here
    *     },
-   *     field: 'column_a'
-   *     // Other attributes here
+   *     columnB: DataTypes.STRING,
+   *     columnC: 'MY VERY OWN COLUMN TYPE',
    *   },
-   *   columnB: DataTypes.STRING,
-   *   columnC: 'MY VERY OWN COLUMN TYPE'
-   * }, {sequelize})
+   *   { sequelize },
+   * );
+   *
+   * // The model is now also available under the class name
+   * sequelize.models.get('Project');
    * ```
    *
-   * sequelize.models.modelName // The model will now be available in models under the class name
-   *
-   * @see https://sequelize.org/docs/v7/core-concepts/model-basics/
-   * @see https://sequelize.org/docs/v7/core-concepts/validations-and-constraints/
+   * @see https://sequelize.org/docs/v7/models/defining-models/
+   * @see https://sequelize.org/docs/v7/models/validations-and-constraints/
    *
    * @param attributes An object, where each attribute is a column of the table. Each column can be either a
    *   DataType, a string or a type-description object.
@@ -527,7 +541,7 @@ export class ModelTypeScript {
     }
 
     // Bypass a possible overloaded findOne
-    return Model.findOne.call(this, {
+    return getModelClass().findOne.call(this, {
       ...options,
       where: options?.where ? and(options?.where, pkWhere) : pkWhere,
     });
@@ -552,39 +566,8 @@ export function initModel<M extends Model>(
   // @ts-expect-error -- TODO: type
   model._scopeNames = ['defaultScope'];
 
-  model.sequelize.hooks.runSync('afterDefine', model);
-
-  addAttributeGetterAndSetters(model);
-  model.hooks.addListener('afterDefinitionRefresh', () => {
-    addAttributeGetterAndSetters(model);
-  });
-}
-
-function addAttributeGetterAndSetters(model: ModelStatic) {
-  const modelDefinition = model.modelDefinition;
-
-  // add attributes to the DAO prototype
-  for (const attribute of modelDefinition.attributes.values()) {
-    const attributeName = attribute.attributeName;
-
-    if (attributeName in Model.prototype) {
-      model.sequelize.log(
-        `Attribute ${attributeName} in model ${model.name} is shadowing a built-in property of the Model prototype. This is not recommended. Consider renaming your attribute.`,
-      );
-
-      continue;
-    }
-
-    const attributeProperty: PropertyDescriptor = {
-      configurable: true,
-      get(this: Model) {
-        return this.get(attributeName);
-      },
-      set(this: Model, value: unknown) {
-        return this.set(attributeName, value);
-      },
-    };
-
-    Object.defineProperty(model.prototype, attributeName, attributeProperty);
+  // Model variants (withScope, withSchema, etc.) are not new models
+  if (model.getInitialModel() === model) {
+    model.sequelize.hooks.runSync('afterDefine', model);
   }
 }

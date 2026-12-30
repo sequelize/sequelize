@@ -12,7 +12,10 @@ import {
  * Used to register a function that will be called when an attribute is being validated.
  *
  * @example
- * ```ts
+ * ```ts #validate-attribute +imports
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, ValidateAttribute } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model {
  *   @Attribute(DataTypes.STRING)
  *   @ValidateAttribute({
@@ -38,8 +41,13 @@ export const ValidateAttribute = createRequiredAttributeOptionsDecorator<ColumnV
  * Available as both an instance and static method (static method receives the model as a parameter).
  *
  * @example
- * ```ts
+ * ```ts #model-validator +imports
+ * import { Model } from '@sequelize/core';
+ * import { ModelValidator } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model {
+ *   declare name: string;
+ *
  *   @ModelValidator
  *   onValidate() {
  *     if (this.name !== VALID_NAME) {
@@ -48,7 +56,7 @@ export const ValidateAttribute = createRequiredAttributeOptionsDecorator<ColumnV
  *   }
  *
  *   @ModelValidator
- *   static onValidate(instance) {
+ *   static onValidate(instance: User) {
  *     if (instance.name !== VALID_NAME) {
  *       throw new Error(ERROR_MESSAGE);
  *     }

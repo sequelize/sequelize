@@ -1,5 +1,3 @@
-'use strict';
-
 import { DataTypes, QueryTypes, isModelStatic } from '@sequelize/core';
 import { PostgresQueryInterfaceTypescript } from './query-interface-typescript.internal.js';
 
