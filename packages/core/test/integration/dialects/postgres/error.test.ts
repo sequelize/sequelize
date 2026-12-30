@@ -1,6 +1,5 @@
 import { DataTypes, ExclusionConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import delay from 'delay';
 import each from 'lodash/each.js';
 import * as Support from '../../support.js';
 
@@ -66,10 +65,14 @@ if (dialect.startsWith('postgres')) {
       const transaction = await this.sequelize.startUnmanagedTransaction();
       await Tag.create({ label: 'red, green (dark)' }, { transaction });
 
-      const [[tag, created]] = await Promise.all([
-        Tag.findOrCreate({ where: { label: 'red, green (dark)' } }),
-        delay(100).then(async () => transaction.commit()),
-      ]);
+      // The other transaction commits right after findOrCreate looked for the row.
+      const removeHook = Tag.hooks.addListener('afterFind', async (found: unknown) => {
+        removeHook();
+        expect(found).to.equal(null);
+        await transaction.commit();
+      });
+
+      const [tag, created] = await Tag.findOrCreate({ where: { label: 'red, green (dark)' } });
 
       expect(tag.label).to.equal('red, green (dark)');
       expect(created).to.equal(false);
