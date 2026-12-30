@@ -455,7 +455,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 3,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
     });
 
     it('supports optional one-to-one association with nested required association', async function () {
@@ -503,7 +503,11 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 3,
       });
 
-      expect(result.map(parent => parent.name)).to.deep.equal(['parent 1', 'parent 2', 'parent 3']);
+      expect(result.map((parent: any) => parent.name)).to.deep.equal([
+        'parent 1',
+        'parent 2',
+        'parent 3',
+      ]);
       expect(result[1].child).to.equal(null);
       expect(result[2].child).to.equal(null);
     });
@@ -541,7 +545,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['c']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['c']);
     });
 
     it('supports an optional many-to-one association with a required nested many-to-many association', async function () {
@@ -576,10 +580,10 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
       expect(result[0].post).to.equal(null);
       expect(result[1].post).to.equal(null);
-      expect(result[2].post.tags.map(tag => tag.name)).to.deep.equal(['atag']);
+      expect(result[2].post.tags.map((tag: any) => tag.name)).to.deep.equal(['atag']);
     });
 
     it('supports ordering by an optional included column with a limit', async function () {
@@ -614,7 +618,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(result.map(comment => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
+      expect(result.map((comment: any) => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
     });
 
     it('supports on and where on an optional include that reference an unselected root column', async function () {
@@ -633,30 +637,34 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         comments[2].update({ status: 'published' }),
       ]);
 
-      for (const includeExtra of [
-        { where: { '$Comment.status$': 'published' } },
-        { on: { '$Comment.status$': 'published' } },
-      ]) {
-        const result = await this.Comment.findAll({
-          attributes: ['name'],
-          include: [
-            {
-              model: this.Post,
-              required: false,
-              include: [
-                {
-                  model: this.Footnote,
-                  required: true,
-                },
-              ],
-              ...includeExtra,
-            },
-          ],
-          order: ['name'],
-          limit: 5,
-        });
+      const results = await Promise.all(
+        [
+          { where: { '$Comment.status$': 'published' } },
+          { on: { '$Comment.status$': 'published' } },
+        ].map(includeExtra =>
+          this.Comment.findAll({
+            attributes: ['name'],
+            include: [
+              {
+                model: this.Post,
+                required: false,
+                include: [
+                  {
+                    model: this.Footnote,
+                    required: true,
+                  },
+                ],
+                ...includeExtra,
+              },
+            ],
+            order: ['name'],
+            limit: 5,
+          }),
+        ),
+      );
 
-        expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      for (const result of results) {
+        expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
         expect(result[0].post).to.equal(null);
         expect(result[1].post).to.equal(null);
         expect(result[2].post.name).to.equal('post 2');
@@ -728,9 +736,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['c1', 'c2', 'c3']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['c1', 'c2', 'c3']);
       expect(result[0].post).to.equal(null);
-      expect(result[1].post.author.awards.map(award => award.name)).to.deep.equal(['award']);
+      expect(result[1].post.author.awards.map((award: any) => award.name)).to.deep.equal(['award']);
       expect(result[2].post).to.equal(null);
     });
 
@@ -783,8 +791,8 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['c1', 'c2']);
-      expect(result[0].post.footnotes.map(footnote => footnote.name)).to.deep.equal(['f1']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['c1', 'c2']);
+      expect(result[0].post.footnotes.map((footnote: any) => footnote.name)).to.deep.equal(['f1']);
       expect(result[1].post).to.equal(null);
     });
 
@@ -822,7 +830,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(withReplacement.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withReplacement.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
       expect(withReplacement[2].post.name).to.equal('post 2');
 
       const withFalseOn = await this.Comment.findAll({
@@ -843,8 +851,8 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(withFalseOn.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
-      expect(withFalseOn.every(comment => comment.post === null)).to.equal(true);
+      expect(withFalseOn.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withFalseOn.every((comment: any) => comment.post === null)).to.equal(true);
 
       await footnotes[0].destroy();
       await this.Footnote.create({ name: 'null foreign key', postId: null });
@@ -867,7 +875,11 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 5,
       });
 
-      expect(withNullableForeignKeyOn.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(withNullableForeignKeyOn.map((comment: any) => comment.name)).to.deep.equal([
+        'a',
+        'b',
+        'c',
+      ]);
       expect(withNullableForeignKeyOn[2].post.name).to.equal('post 2');
     });
 
@@ -1022,9 +1034,9 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       });
 
       if (this.sequelize.dialect.supports['RIGHT JOIN']) {
-        expect(result.map(comment => comment.name)).to.deep.equal(['c']);
+        expect(result.map((comment: any) => comment.name)).to.deep.equal(['c']);
       } else {
-        expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+        expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
       }
     });
 
@@ -1064,7 +1076,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 3,
       });
 
-      expect(filtered.map(comment => comment.name)).to.deep.equal(['b']);
+      expect(filtered.map((comment: any) => comment.name)).to.deep.equal(['b']);
 
       const ordered = await this.Comment.findAll({
         include,
@@ -1075,7 +1087,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 3,
       });
 
-      expect(ordered.map(comment => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
+      expect(ordered.map((comment: any) => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
     });
 
     it('supports optional include with required nested association when join key is not selected', async function () {
@@ -1111,7 +1123,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         limit: 3,
       });
 
-      expect(result.map(comment => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
     });
 
     it('supports 2 required many-to-many association', async function () {
