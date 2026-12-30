@@ -1,4 +1,5 @@
 import { isAnyObject } from '@sequelize/utils';
+import { BaseIntegerDataType } from '../abstract-dialect/data-types.js';
 import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
@@ -316,6 +317,10 @@ This option is only available in BelongsTo associations.`);
       return oldInstance;
     }
 
+    const associatedInstance = associatedInstanceOrPk
+      ? this.#toInstance(associatedInstanceOrPk)
+      : null;
+
     if (oldInstance) {
       const foreignKeyIsNullable =
         this.target.modelDefinition.attributes.get(this.foreignKey)?.allowNull ?? true;
@@ -340,8 +345,7 @@ This option is only available in BelongsTo associations.`);
       }
     }
 
-    if (associatedInstanceOrPk) {
-      const associatedInstance = this.#toInstance(associatedInstanceOrPk);
+    if (associatedInstance) {
       Object.assign(associatedInstance, this.scope);
       associatedInstance.set(
         this.foreignKey,
@@ -366,6 +370,10 @@ This option is only available in BelongsTo associations.`);
       const value = instance.get(attributeName, { raw: true });
       const otherValue = otherInstance.get(attributeName, { raw: true });
 
+      if (type instanceof BaseIntegerDataType) {
+        return String(value) === String(otherValue);
+      }
+
       return typeof type === 'object'
         ? type.areValuesEqual(value, otherValue)
         : value === otherValue;
@@ -375,6 +383,20 @@ This option is only available in BelongsTo associations.`);
   #toInstance(instanceOrPk: T | T[TargetPrimaryKey]): T {
     if (instanceOrPk instanceof this.target) {
       return instanceOrPk;
+    }
+
+    if (instanceOrPk instanceof getModelClass()) {
+      const model = instanceOrPk.constructor as ModelStatic;
+      if (
+        isSameInitialModel(model, this.target) &&
+        model.modelDefinition.attributes.has(this.foreignKey)
+      ) {
+        return instanceOrPk as T;
+      }
+
+      throw new AssociationError(
+        `${this.source.name}#${this.accessors.set} received an instance of ${model.name} that cannot be associated, because it is not an instance of the target model ${this.target.name} or does not have the foreign key "${this.foreignKey}". Pass its primary key instead.`,
+      );
     }
 
     const tmpInstance = Object.create(null);

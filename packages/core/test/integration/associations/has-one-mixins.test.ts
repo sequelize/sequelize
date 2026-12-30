@@ -250,6 +250,8 @@ describe('hasOne Mixins + transaction', () => {
 });
 
 describe('hasOne set with a non-nullable foreign key', () => {
+  const supportsBigInt = sequelize.dialect.supports.dataTypes.BIGINT;
+
   setResetMode('destroy');
 
   const vars = beforeAll2(async () => {
@@ -269,6 +271,11 @@ describe('hasOne set with a non-nullable foreign key', () => {
       },
     });
 
+    const Account: ModelStatic<any> = sequelize.define('Account', {
+      id: { type: supportsBigInt ? DataTypes.BIGINT : DataTypes.INTEGER, primaryKey: true },
+    });
+
+    User.hasOne(Account, { as: 'account', foreignKey: { name: 'userId', allowNull: false } });
     User.hasOne(Passport.withScope('valid'), {
       as: 'passport',
       foreignKey: { name: 'userId', allowNull: false },
@@ -276,7 +283,7 @@ describe('hasOne set with a non-nullable foreign key', () => {
     User.hasOne(Session, { as: 'session', foreignKey: { name: 'userId', allowNull: false } });
     await sequelize.sync({ force: true });
 
-    return { Passport, Session, User };
+    return { Account, Passport, Session, User };
   });
 
   it('keeps the row if an instance of the unscoped target is set again', async () => {
@@ -288,6 +295,34 @@ describe('hasOne set with a non-nullable foreign key', () => {
     expect(await user.setPassport(passport)).to.equal(passport);
     expect(await Passport.count()).to.equal(1);
   });
+
+  it('keeps the row if the new instance does not have the foreign key', async () => {
+    const { Passport, User } = vars;
+    const [user, otherUser] = await Promise.all([User.create(), User.create()]);
+    const oldPassport = await user.createPassport();
+    const { id } = await otherUser.createPassport();
+    const passport = await Passport.findByPk(id);
+
+    await expect(user.setPassport(passport)).to.be.rejectedWith(
+      'does not have the foreign key "userId"',
+    );
+    expect((await user.getPassport()).id).to.equal(oldPassport.id);
+
+    await user.setPassport(id);
+    expect((await user.getPassport()).id).to.equal(id);
+    expect(await Passport.count()).to.equal(1);
+  });
+
+  for (const id of [2n, 2, '2']) {
+    it(`keeps the row if its integer primary key is set again as a ${typeof id}`, async () => {
+      const { Account, User } = vars;
+      const user = await User.create();
+      await user.createAccount({ id: '2' });
+
+      await user.setAccount(id);
+      expect(await Account.count()).to.equal(1);
+    });
+  }
 
   it('keeps the row if its date primary key is set again', async () => {
     const { Session, User } = vars;
