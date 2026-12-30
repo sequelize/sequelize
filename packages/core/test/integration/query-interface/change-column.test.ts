@@ -894,6 +894,42 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         }
       }
 
+      for (const constraint of ['', 'CONSTRAINT `level_fk` ']) {
+        it(`should only read the action of ${constraint}FOREIGN KEY`, async function () {
+          await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+          await this.sequelize.query(
+            `CREATE TABLE \`level_details\` (\`level_id\` INTEGER, ${constraint}FOREIGN KEY (\`level_id\`) REFERENCES \`level\` (\`id\`) ON DELETE CASCADE DEFERRABLE)`,
+          );
+
+          const [foreignKey] = await this.queryInterface.showConstraints('level_details', {
+            constraintType: 'FOREIGN KEY',
+          });
+          expect(foreignKey).to.include({ deleteAction: 'CASCADE', updateAction: '' });
+        });
+      }
+
+      it('should not read an action from the name of a constraint or of a referenced table', async function () {
+        await this.sequelize.query('CREATE TABLE `on update cascade` (`id` INTEGER PRIMARY KEY)');
+        await this.sequelize.query(
+          'CREATE TABLE `level_details` (`level_id` INTEGER CONSTRAINT "on delete cascade" REFERENCES `on update cascade` (`id`), `name` TEXT)',
+        );
+
+        await this.queryInterface.changeColumn('level_details', 'name', {
+          type: DataTypes.STRING,
+          defaultValue: 'foo',
+        });
+
+        const foreignKeys = await this.sequelize.query('PRAGMA foreign_key_list(`level_details`)', {
+          type: QueryTypes.SELECT,
+        });
+        expect(foreignKeys).to.have.length(1);
+        expect(foreignKeys[0]).to.include({
+          table: 'on update cascade',
+          on_delete: 'NO ACTION',
+          on_update: 'NO ACTION',
+        });
+      });
+
       for (const action of ['CASCADE', 'RESTRICT', 'SET NULL', 'SET DEFAULT', 'NO ACTION']) {
         for (const suffix of [' PRIMARY KEY', ' UNIQUE', ' NOT NULL', ' ON UPDATE CASCADE']) {
           it(`should retain ON DELETE ${action}${suffix} after another column is changed`, async function () {

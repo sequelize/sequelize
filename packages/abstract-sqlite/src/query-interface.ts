@@ -36,6 +36,15 @@ const REFERENCES_REGEX = new RegExp(
 const DELETE_ACTION_REGEX = /ON DELETE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/i;
 const UPDATE_ACTION_REGEX = /ON UPDATE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/i;
 
+function getReferentialActions(sql: string): { deleteAction: string; updateAction: string } {
+  const sqlWithoutQuotedText = sql.replaceAll(/`[^`]*`|"[^"]*"|'[^']*'/g, "''");
+
+  return {
+    deleteAction: DELETE_ACTION_REGEX.exec(sqlWithoutQuotedText)?.[1] ?? '',
+    updateAction: UPDATE_ACTION_REGEX.exec(sqlWithoutQuotedText)?.[1] ?? '',
+  };
+}
+
 function unquoteIdentifier(identifier: string): string {
   const quote = identifier[0];
 
@@ -321,9 +330,6 @@ export class SqliteQueryInterface<
         }
 
         if (isPrimaryKey ? referencedTableName : /\bREFERENCES\b/.test(typeWithoutLiterals)) {
-          const deleteAction = typeWithoutLiterals.match(DELETE_ACTION_REGEX);
-          const updateAction = typeWithoutLiterals.match(UPDATE_ACTION_REGEX);
-
           data.push({
             constraintSchema: '',
             constraintName: 'FOREIGN',
@@ -334,8 +340,7 @@ export class SqliteQueryInterface<
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
             referencedColumnNames: [referencedColumnName],
-            deleteAction: deleteAction?.at(1) ?? '',
-            updateAction: updateAction?.at(1) ?? '',
+            ...getReferentialActions(typeWithoutLiterals),
           });
         } else if (!isPrimaryKey && /\bUNIQUE\b/.test(typeWithoutLiterals)) {
           data.push({
@@ -376,8 +381,6 @@ export class SqliteQueryInterface<
             columnNames: columnsMatch.map(col => col[1]),
           });
         } else if (/\bREFERENCES\b/.test(constraint)) {
-          const deleteAction = definition.match(DELETE_ACTION_REGEX);
-          const updateAction = definition.match(UPDATE_ACTION_REGEX);
           const [, rawColumnNames, referencedTableName, rawReferencedColumnNames] =
             definition.match(
               /\(([^\s,]+(?:,\s?[^\s,]+)*)\) REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/,
@@ -395,8 +398,7 @@ export class SqliteQueryInterface<
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
             referencedColumnNames: referencedColumnNames.map(col => col[1]),
-            deleteAction: deleteAction?.at(1) ?? '',
-            updateAction: updateAction?.at(1) ?? '',
+            ...getReferentialActions(definition),
           });
         } else if (['CHECK', 'DEFAULT', 'UNIQUE'].includes(constraintType)) {
           const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
@@ -429,8 +431,6 @@ export class SqliteQueryInterface<
             columnNames,
           });
         } else if (constraintType === 'FOREIGN KEY') {
-          const deleteAction = key.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = key.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, referencedTableName, rawReferencedColumnNames] =
             key.match(/REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/) || [];
           const referencedColumnNames = [...rawReferencedColumnNames.matchAll(/`(\S+)`/g)];
@@ -445,8 +445,7 @@ export class SqliteQueryInterface<
             referencedTableSchema: '',
             referencedTableName,
             referencedColumnNames: referencedColumnNames.map(col => col[1]),
-            deleteAction: deleteAction?.at(1) ?? '',
-            updateAction: updateAction?.at(1) ?? '',
+            ...getReferentialActions(key),
           });
         }
       }
