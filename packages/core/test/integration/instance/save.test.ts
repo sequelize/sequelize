@@ -195,6 +195,63 @@ describe('Model#save', () => {
       expect(book.integer1).to.equal(1);
     });
 
+    if (sequelize.dialect.supports.returnValues) {
+      for (const edit of [false, true]) {
+        it(`uses the enclosing save's returned value as the baseline (edit: ${edit})`, async () => {
+          const { Book } = vars;
+          const book = await Book.create({ title: 'old', integer2: 0 });
+          const unhook = Book.hooks.addListener('afterUpdate', async instance => {
+            if (edit) {
+              instance.set('title', 'second');
+            }
+
+            instance.set('integer2', 2);
+            await instance.update({ integer1: 1 }, { hooks: false, returning: true });
+          });
+
+          try {
+            await book.update({ title: sql.fn('upper', 'first') }, { returning: false });
+          } finally {
+            unhook();
+          }
+
+          expect(book.title).to.equal(edit ? 'second' : 'FIRST');
+          expect(book.previous('title')).to.equal('FIRST');
+          expect(book.changed('title')).to.equal(edit);
+          expect(book.integer2).to.equal(2);
+          expect(book.changed('integer2')).to.be.true;
+        });
+      }
+    }
+
+    for (const outerField of ['title', 'integer2']) {
+      it(`keeps a nested title write clean when its afterUpdate hook throws (outer field: ${outerField})`, async () => {
+        const { Book } = vars;
+        const book = await Book.create({ title: 'old' });
+        const unhook = Book.hooks.addListener('afterUpdate', async instance => {
+          if (instance.get('title') === 'generated') {
+            throw new Error('after write');
+          }
+
+          await expect(instance.update({ title: 'generated' })).to.be.rejectedWith('after write');
+        });
+
+        try {
+          await book.update(outerField === 'title' ? { title: 'outer' } : { integer2: 1 });
+        } finally {
+          unhook();
+        }
+
+        expect(book.previous('title')).to.equal('generated');
+        expect(book.changed('title')).to.be.false;
+
+        await Book.update({ title: 'external' }, { where: { id: book.id } });
+        book.integer1 = 1;
+        await book.save();
+        expect((await book.reload()).title).to.equal('external');
+      });
+    }
+
     it('keeps a parent clean when reloaded while saving an included child', async () => {
       const { Book, Page } = vars;
       const values = { title: 'initial', pages: [{ content: 'first page' }] };
@@ -485,6 +542,58 @@ describe('Model#save', () => {
   });
 
   context('test-specific models', () => {
+    if (sequelize.dialect.supports.dataTypes.ARRAY) {
+      it('keeps an in-place array edit made while inserting', async () => {
+        const Item = sequelize.define('Item', { numbers: DataTypes.ARRAY(DataTypes.INTEGER) });
+        await Item.sync({ force: true });
+        const item = Item.build({ numbers: [1] });
+        const unhook = sequelize.hooks.addListener('beforeQuery', options => {
+          if (options.instance === item) {
+            item.getDataValue('numbers').push(2);
+            item.changed('numbers', true);
+          }
+        });
+
+        try {
+          await item.save();
+        } finally {
+          unhook();
+        }
+
+        const stored = await Item.findOne({ rejectOnEmpty: true });
+        expect(stored.get('numbers')).to.deep.equal([1]);
+        expect(item.get('numbers')).to.deep.equal([1, 2]);
+        expect(item.previous('numbers')).to.deep.equal([1]);
+        expect(item.changed('numbers')).to.be.true;
+
+        await item.save();
+        expect((await stored.reload()).get('numbers')).to.deep.equal([1, 2]);
+      });
+    }
+
+    if (sequelize.dialect.supports.dataTypes.HSTORE) {
+      it('isolates returned HSTORE values from in-place edits in afterUpdate', async () => {
+        const Item = sequelize.define('Item', { meta: DataTypes.HSTORE });
+        await Item.sync({ force: true });
+        const item = await Item.create({ meta: { key: 'old' } });
+        const unhook = Item.hooks.addListener('afterUpdate', instance => {
+          instance.getDataValue('meta').key = 'second';
+          instance.changed('meta', true);
+        });
+
+        try {
+          await item.update({ meta: { key: 'first' } }, { returning: true });
+        } finally {
+          unhook();
+        }
+
+        expect(item.previous('meta')).to.deep.equal({ key: 'first' });
+        expect(item.changed('meta')).to.be.true;
+        await item.save();
+        expect((await item.reload()).get('meta')).to.deep.equal({ key: 'second' });
+      });
+    }
+
     if (sequelize.dialect.supports.dataTypes.JSON) {
       it('keeps a nested JSON edit made while saving', async () => {
         const Article = sequelize.define('Article', { meta: DataTypes.JSON });

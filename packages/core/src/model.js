@@ -157,15 +157,8 @@ const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 const savesInProgress = new WeakMap();
 
 function snapshotValues(instance) {
-  const values = { ...instance.dataValues };
-  // Setting a dotted JSON path mutates its parent object in place.
-  for (const key of instance.modelDefinition.jsonAttributeNames) {
-    if (Object.hasOwn(values, key)) {
-      values[key] = cloneDeep(values[key], true);
-    }
-  }
-
-  return values;
+  // Mutable attributes can change in place. Keep model instances and SQL expressions intact.
+  return cloneDeep({ ...instance.dataValues }, true);
 }
 
 /**
@@ -3924,14 +3917,14 @@ Instead of specifying a Model, either:
 
       // Dialects apply RETURNING directly to the instance. Keep the database value
       // as the baseline, but do not overwrite a newer edit or an unsaved field.
-      const save = options.comesFromDatabase && savesInProgress.get(this)?.at(-1);
-      if (save && !attributeDefinition?.autoIncrement) {
-        const { fields, savedValues } = save;
+      const saves = options.comesFromDatabase && savesInProgress.get(this);
+      if (saves && !attributeDefinition?.autoIncrement) {
+        // A nested UPDATE can return a column written by an enclosing save.
+        const writer = saves.findLast(save => save.fields.has(key));
+        const { savedValues } = writer ?? saves.at(-1);
         const edited = !isEqual(this.dataValues[key], savedValues[key]);
-        savedValues[key] = modelDefinition.jsonAttributeNames.has(key)
-          ? cloneDeep(value, true)
-          : value;
-        if (edited || (!fields.has(key) && this.changed(key))) {
+        savedValues[key] = cloneDeep(value, true);
+        if (edited || (!writer && this.changed(key))) {
           return this;
         }
       }
@@ -4315,6 +4308,7 @@ Instead of specifying a Model, either:
     // A hook can save this instance again before the outer save finishes.
     const saves = savesInProgress.get(this) ?? [];
     const save = { fields: new Set(options.fields), savedValues: snapshotValues(this) };
+    let persisted = false;
     saves.push(save);
     savesInProgress.set(this, saves);
 
@@ -4340,6 +4334,8 @@ Instead of specifying a Model, either:
           save.savedValues[versionAttr] = values[versionColumnName];
         }
       }
+
+      persisted = true;
 
       // Transfer database generated values (defaults, autoincrement, etc)
       for (const attribute of modelDefinition.attributes.values()) {
@@ -4447,17 +4443,6 @@ Instead of specifying a Model, either:
         await this.constructor.hooks.runAsync(`afterSave`, result, options);
       }
 
-      // Only the fields written by this save supersede an earlier save's values.
-      for (const outer of saves) {
-        if (outer === save) {
-          break;
-        }
-
-        for (const field of save.fields) {
-          outer.savedValues[field] = save.savedValues[field];
-        }
-      }
-
       for (const field of save.fields) {
         const value = save.savedValues[field];
         result._previousDataValues[field] = value;
@@ -4468,9 +4453,18 @@ Instead of specifying a Model, either:
 
       return result;
     } finally {
-      saves.splice(saves.indexOf(save), 1);
+      const index = saves.indexOf(save);
+      saves.splice(index, 1);
       if (saves.length === 0) {
         savesInProgress.delete(this);
+      } else if (persisted) {
+        // Finalize even fields written only by a nested save if its after-hook throws.
+        for (const outer of saves.slice(0, index)) {
+          for (const field of save.fields) {
+            outer.fields.add(field);
+            outer.savedValues[field] = save.savedValues[field];
+          }
+        }
       }
     }
   }
