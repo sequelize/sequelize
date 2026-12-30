@@ -717,7 +717,12 @@ ${associationOwner._getAssociationDebugList()}`);
       include.separate = true;
     }
 
-    if (include.attributes && !hasExplicitAttributes && !include.separate && !options.raw) {
+    if (
+      include.attributes &&
+      !hasExplicitAttributes &&
+      !include.separate &&
+      options.topBuildsInstances
+    ) {
       include = this._mapIncludeAttributes(include);
       include.hasScopeAttributes = true;
     }

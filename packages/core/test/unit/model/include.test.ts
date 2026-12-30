@@ -214,6 +214,18 @@ describe('_validateIncludedElements', () => {
       expect(options.include[0]).to.have.property('attributes').which.deep.equals(['id', 'baz']);
     });
 
+    it('does not add the primary key to the attributes from a scoped model if the query is raw or grouped', () => {
+      for (const queryOptions of [{ raw: true }, { group: ['id', 'projects.baz'] }]) {
+        const options = _validateIncludedElements({
+          model: vars.User,
+          include: [{ model: scopeVars.Project.withScope('attr'), as: 'projects' }],
+          ...queryOptions,
+        });
+
+        expect(options.include[0]).to.have.property('attributes').which.deep.equals(['baz']);
+      }
+    });
+
     it('merges where with the where from a scoped model', () => {
       const options = _validateIncludedElements({
         model: vars.User,

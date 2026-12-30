@@ -2152,6 +2152,39 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       }
     });
 
+    it('does not add the primary key of a nested include to a raw query if its scope does not select it', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        { title: DataTypes.STRING },
+        { timestamps: false, defaultScope: { attributes: ['title'] } },
+      );
+      const Comment = this.sequelize.define(
+        'Comment',
+        { text: DataTypes.STRING },
+        { timestamps: false, defaultScope: { attributes: ['text'] } },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+      Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create({ name: 'User 1' });
+      const task = await Task.create({ title: 'Task 1', userId: user.id });
+      await Comment.create({ text: 'Comment 1', taskId: task.id });
+
+      const rows = await User.findAll({
+        attributes: ['name'],
+        include: [{ association: 'tasks', include: ['comments'] }],
+        raw: true,
+      });
+
+      expect(rows).to.deep.equal([
+        { name: 'User 1', 'tasks.title': 'Task 1', 'tasks.comments.text': 'Comment 1' },
+      ]);
+    });
+
     it('should allow through model to be paranoid', async function () {
       const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
       const Customer = this.sequelize.define(
