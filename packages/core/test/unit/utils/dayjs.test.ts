@@ -1,8 +1,10 @@
 import {
   isValidTimeZone,
   normalizeTimeZone,
+  wallClockToDate,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { expect } from 'chai';
+import { useProcessTimezone } from '../../support.js';
 
 describe('isValidTimeZone', () => {
   for (const timeZone of ['America/New_York', 'Asia/Kolkata', 'UTC']) {
@@ -39,6 +41,55 @@ describe('normalizeTimeZone', () => {
   for (const timeZone of ['Asia/Kolkata', 'UTC', 'Invalid/Timezone', '+01:70']) {
     it(`does not change ${timeZone}`, () => {
       expect(normalizeTimeZone(timeZone)).to.equal(timeZone);
+    });
+  }
+});
+
+describe('wallClockToDate', () => {
+  for (const processTimeZone of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
+    describe(`process timezone ${processTimeZone}`, () => {
+      useProcessTimezone(processTimeZone);
+
+      for (const { wallClock, timeZone, expected, reason } of [
+        { wallClock: '2022-01-15T10:20:30.123Z', expected: '2022-01-15T15:20:30.123Z' },
+        { wallClock: '2022-07-15T10:20:30.123Z', expected: '2022-07-15T14:20:30.123Z' },
+        { wallClock: '2022-03-13T01:59:00.000Z', expected: '2022-03-13T06:59:00.000Z' },
+        { wallClock: '2022-03-13T03:00:00.000Z', expected: '2022-03-13T07:00:00.000Z' },
+        {
+          wallClock: '2022-03-13T02:30:00.000Z',
+          expected: '2022-03-13T07:30:00.000Z',
+          reason: 'skipped',
+        },
+        {
+          wallClock: '2022-11-06T01:30:00.000Z',
+          expected: '2022-11-06T05:30:00.000Z',
+          reason: 'occurs twice',
+        },
+        { wallClock: '2022-11-06T02:00:00.000Z', expected: '2022-11-06T07:00:00.000Z' },
+        {
+          wallClock: '1960-07-15T10:20:30.123Z',
+          expected: '1960-07-15T14:20:30.123Z',
+          reason: 'before 1970',
+        },
+        {
+          timeZone: 'Etc/UTC',
+          wallClock: '0099-01-15T10:20:30.123Z',
+          expected: '0099-01-15T10:20:30.123Z',
+          reason: 'year below 100',
+        },
+        {
+          timeZone: 'Asia/Tokyo',
+          wallClock: '+012022-01-15T10:20:30.123Z',
+          expected: '+012022-01-15T01:20:30.123Z',
+          reason: 'year above 9999',
+        },
+      ]) {
+        const zone = timeZone ?? 'America/New_York';
+
+        it(`converts ${wallClock.slice(0, -1)} in ${zone}${reason ? ` (${reason})` : ''}`, () => {
+          expect(wallClockToDate(new Date(wallClock), zone).toISOString()).to.equal(expected);
+        });
+      }
     });
   }
 });
