@@ -858,6 +858,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         { referencedTable: 'level', reference: 'level(id)' },
         { referencedTable: 'level', reference: '"level" ("id")' },
         { referencedTable: "a'b'c", reference: "`a'b'c` (`id`)" },
+        { referencedTable: 'a"b', reference: '"a""b" ("id")' },
       ]) {
         for (const primaryKey of ['PRIMARY KEY ', '']) {
           it(`should retain ${primaryKey}REFERENCES ${reference} after another column is changed`, async function () {
@@ -889,6 +890,29 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
             await expect(
               this.queryInterface.bulkInsert('level_details', [{ level_id: 2, name: 'bar' }]),
             ).to.be.rejectedWith(ForeignKeyConstraintError);
+          });
+        }
+      }
+
+      for (const action of ['CASCADE', 'RESTRICT', 'SET NULL', 'SET DEFAULT', 'NO ACTION']) {
+        for (const suffix of [' PRIMARY KEY', ' UNIQUE', ' NOT NULL', ' ON UPDATE CASCADE']) {
+          it(`should retain ON DELETE ${action}${suffix} after another column is changed`, async function () {
+            await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER REFERENCES \`level\` (\`id\`) ON DELETE ${action}${suffix}, \`name\` TEXT)`,
+            );
+
+            await this.queryInterface.changeColumn('level_details', 'name', {
+              type: DataTypes.STRING,
+              defaultValue: 'foo',
+            });
+
+            const foreignKeys = await this.sequelize.query(
+              'PRAGMA foreign_key_list(`level_details`)',
+              { type: QueryTypes.SELECT },
+            );
+            expect(foreignKeys).to.have.length(1);
+            expect(foreignKeys[0]).to.include({ table: 'level', on_delete: action });
           });
         }
       }

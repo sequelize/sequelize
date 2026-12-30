@@ -29,6 +29,21 @@ import type { AbstractSqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
+const IDENTIFIER_PATTERN = '(`(?:[^`]|``)+`|"(?:[^"]|"")+"|[^\\s`"()]+)';
+const REFERENCES_REGEX = new RegExp(
+  `\\bREFERENCES ${IDENTIFIER_PATTERN} ?\\(${IDENTIFIER_PATTERN}\\)`,
+);
+const DELETE_ACTION_REGEX = /ON DELETE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/i;
+const UPDATE_ACTION_REGEX = /ON UPDATE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/i;
+
+function unquoteIdentifier(identifier: string): string {
+  const quote = identifier[0];
+
+  return quote === '`' || quote === '"'
+    ? identifier.slice(1, -1).replaceAll(quote + quote, quote)
+    : identifier;
+}
+
 export class SqliteQueryInterface<
   Dialect extends AbstractSqliteDialect = AbstractSqliteDialect,
 > extends AbstractQueryInterface<Dialect> {
@@ -291,10 +306,9 @@ export class SqliteQueryInterface<
           (_match, identifier) => identifier ?? "''",
         );
         const isPrimaryKey = /\bPRIMARY KEY\b/.test(typeWithoutLiterals);
-        const { referencedTableName, referencedColumnNames } =
-          typeWithoutLiterals?.match(
-            /\bREFERENCES ([`"]?)(?<referencedTableName>\S+?)\1 ?\(([`"]?)(?<referencedColumnNames>\S+?)\3\)/,
-          )?.groups ?? {};
+        const [referencedTableName, referencedColumnName] = (
+          typeWithoutLiterals?.match(REFERENCES_REGEX)?.slice(1) ?? []
+        ).map(identifier => unquoteIdentifier(identifier));
         if (isPrimaryKey) {
           data.push({
             constraintSchema: '',
@@ -307,8 +321,8 @@ export class SqliteQueryInterface<
         }
 
         if (isPrimaryKey ? referencedTableName : /\bREFERENCES\b/.test(typeWithoutLiterals)) {
-          const deleteAction = typeWithoutLiterals.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = typeWithoutLiterals.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
+          const deleteAction = typeWithoutLiterals.match(DELETE_ACTION_REGEX);
+          const updateAction = typeWithoutLiterals.match(UPDATE_ACTION_REGEX);
 
           data.push({
             constraintSchema: '',
@@ -319,7 +333,7 @@ export class SqliteQueryInterface<
             columnNames: [column],
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
-            referencedColumnNames: [referencedColumnNames],
+            referencedColumnNames: [referencedColumnName],
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
@@ -362,8 +376,8 @@ export class SqliteQueryInterface<
             columnNames: columnsMatch.map(col => col[1]),
           });
         } else if (/\bREFERENCES\b/.test(constraint)) {
-          const deleteAction = definition.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = definition.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
+          const deleteAction = definition.match(DELETE_ACTION_REGEX);
+          const updateAction = definition.match(UPDATE_ACTION_REGEX);
           const [, rawColumnNames, referencedTableName, rawReferencedColumnNames] =
             definition.match(
               /\(([^\s,]+(?:,\s?[^\s,]+)*)\) REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/,
