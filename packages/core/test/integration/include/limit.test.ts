@@ -796,6 +796,54 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(result[1].post).to.equal(null);
     });
 
+    it('supports a required nested include below a required many-to-many include', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, tags, colors] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('c1', 'c2', 'c3')),
+        this.Tag.bulkCreate(build('atag')),
+        this.Color.bulkCreate(build('red')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[0]),
+        posts[1].addComment(comments[1]),
+        posts[0].addTag(tags[0]),
+        tags[0].setColor(colors[0]),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            association: 'post',
+            required: false,
+            include: [
+              {
+                association: 'tags',
+                required: true,
+                include: [
+                  {
+                    association: 'color',
+                    required: true,
+                    where: { '$post.tags.color.name$': 'red' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['c1', 'c2', 'c3']);
+      expect(result[0].post.tags.map((tag: any) => tag.name)).to.deep.equal(['atag']);
+      expect(result[0].post.tags[0].color.name).to.equal('red');
+      expect(result[1].post).to.equal(null);
+      expect(result[2].post).to.equal(null);
+    });
+
     it('expands replacements and honors custom on in required nested include conditions', async function () {
       await this.sequelize.sync({ force: true });
 
@@ -881,6 +929,53 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         'c',
       ]);
       expect(withNullableForeignKeyOn[2].post.name).to.equal('post 2');
+    });
+
+    it('supports required nested include conditions that reference the optional parent', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const results = await Promise.all(
+        [{ where: { '$post.name$': 'post 2' } }, { on: { '$post.name$': 'post 2' } }].map(
+          condition =>
+            this.Comment.findAll({
+              attributes: ['name'],
+              include: [
+                {
+                  model: this.Post,
+                  required: false,
+                  include: [
+                    {
+                      model: this.Footnote,
+                      required: true,
+                      ...condition,
+                    },
+                  ],
+                },
+              ],
+              order: ['name'],
+              limit: 5,
+            }),
+        ),
+      );
+
+      for (const result of results) {
+        expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
+        expect(result[0].post).to.equal(null);
+        expect(result[1].post).to.equal(null);
+        expect(result[2].post.name).to.equal('post 2');
+      }
     });
 
     it('supports required nested includes without a primary key', async function () {

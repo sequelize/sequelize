@@ -2199,22 +2199,25 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     joinOn += ` = ${quotedAsRight}.${this.quoteIdentifier(fieldRight)}`;
 
+    const includeConditionOptions = {
+      mainAlias: minifiedAsRight,
+      model: include.model,
+      replacements: options?.replacements,
+      minifiedAliases,
+      ...(topLevelInfo.subQuery && !include.subQuery
+        ? {
+            getAssociationPathAlias: (associationPath, attributeName) =>
+              this._getSubQueryAssociationColumnAlias(associationPath, attributeName, topLevelInfo),
+          }
+        : {}),
+    };
+
     if (include.on) {
-      joinOn = this.whereItemsQuery(include.on, {
-        mainAlias: minifiedAsRight,
-        model: include.model,
-        replacements: options?.replacements,
-        minifiedAliases,
-      });
+      joinOn = this.whereItemsQuery(include.on, includeConditionOptions);
     }
 
     if (include.where) {
-      joinWhere = this.whereItemsQuery(include.where, {
-        mainAlias: minifiedAsRight,
-        model: include.model,
-        replacements: options?.replacements,
-        minifiedAliases,
-      });
+      joinWhere = this.whereItemsQuery(include.where, includeConditionOptions);
       if (joinWhere) {
         joinOn = joinWithLogicalOperator([joinOn, joinWhere], include.or ? Op.or : Op.and);
       }
@@ -2288,6 +2291,31 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     };
   }
 
+  _getSubQueryAssociationColumnAlias(associationPath, attributeName, topLevelInfo) {
+    if (!Array.isArray(topLevelInfo.options?.include) || associationPath.length === 0) {
+      return undefined;
+    }
+
+    let includes = topLevelInfo.options.include;
+    let include;
+    for (const segment of associationPath) {
+      include = includes?.find(candidate => candidate.as === segment);
+      if (!include || include.separate || !include.subQuery) {
+        return undefined;
+      }
+
+      includes = include.include;
+    }
+
+    const internalPath = associationPath.join('->');
+    const externalAlias = `${associationPath.join('.')}.${attributeName}`;
+    const alias =
+      topLevelInfo.options.minifiedAliases?.findColumn(internalPath, externalAlias) ??
+      externalAlias;
+
+    return this.quoteIdentifier(alias);
+  }
+
   _generateIncludeExistsCondition(
     childInclude,
     parentInternalAs,
@@ -2306,6 +2334,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     if (childInclude.through && Object(childInclude.through.model) === childInclude.through.model) {
       const through = childInclude.through;
+      const throughInternalAs = `${childInternalAs}->${through.as}`;
+      const minifiedThroughAs = minifiedAliases?.addTable(throughInternalAs) ?? throughInternalAs;
+      const quotedThroughAs = this.quoteIdentifier(
+        minifiedThroughAs,
+        minifiedThroughAs.startsWith('%'),
+      );
+
       query = this.selectQuery(
         through.model.table,
         {
@@ -2314,6 +2349,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             model: through.model,
             include: [
               {
+                as: childInternalAs,
                 association: association.fromThroughToTarget,
                 required: true,
                 where: childInclude.where,
@@ -2327,12 +2363,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               new Literal(
                 [
                   `${quotedParentAs}.${this.quoteIdentifier(association.sourceKeyField || association.source.primaryKeyField)}`,
-                  `${this.quoteIdentifier(through.model.name)}.${this.quoteIdentifier(association.identifierField)}`,
+                  `${quotedThroughAs}.${this.quoteIdentifier(association.identifierField)}`,
                 ].join(' = '),
               ),
               through.where,
             ],
           },
+          tableAs: minifiedThroughAs,
           includeIgnoreAttributes: false,
           subQuery: false,
           replacements,
