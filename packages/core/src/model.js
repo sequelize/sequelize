@@ -2963,7 +2963,11 @@ ${associationOwner._getAssociationDebugList()}`);
         getObjectFromMap(modelDefinition.attributes),
       );
     } else {
-      result = await this.queryInterface.bulkDelete(this, { ...options, where: statementWhere });
+      result = await this.queryInterface.bulkDelete(this, {
+        ...options,
+        ...(instancesCondition && { limit: undefined, offset: undefined }),
+        where: statementWhere,
+      });
     }
 
     // Run afterDestroy hook on each record individually

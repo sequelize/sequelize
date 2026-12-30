@@ -377,6 +377,7 @@ export async function findInstancesForHooks(
         : attributes && { include: intersection(primaryKeys, attributes.exclude) },
       limit: options.limit,
       paranoid: limitedParanoid,
+      useMaster: true,
     });
 
     const instancesCondition = getInstancesPkCondition(model, instances);

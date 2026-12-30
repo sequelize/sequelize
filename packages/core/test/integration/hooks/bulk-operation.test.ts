@@ -461,6 +461,34 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         });
       }
 
+      it('should only apply the offset of a scope once', async function () {
+        const Item = this.sequelize.define(
+          'OffsetItem',
+          {
+            id: { type: DataTypes.INTEGER, primaryKey: true },
+            aNumber: DataTypes.INTEGER,
+          },
+          { timestamps: false, defaultScope: { offset: 1, order: ['id'] } },
+        );
+        await Item.sync({ force: true });
+        await Item.bulkCreate([
+          { id: 1, aNumber: 1 },
+          { id: 2, aNumber: 1 },
+          { id: 3, aNumber: 1 },
+        ]);
+
+        const beforeDestroy = sinon.spy();
+        Item.beforeDestroy(beforeDestroy);
+
+        await Item.destroy({ where: { aNumber: 1 }, limit: 1, individualHooks: true });
+
+        expect(beforeDestroy).to.have.been.calledOnce;
+        expect(beforeDestroy.firstCall.args[0].id).to.equal(2);
+
+        const items = await Item.withoutScope().findAll({ order: ['id'] });
+        expect(items.map((item: any) => item.id)).to.deep.equal([1, 3]);
+      });
+
       it('should not change rows without running their hooks when a beforeFind hook excludes them', async function () {
         const Item = this.sequelize.define(
           'SkippedItem',
