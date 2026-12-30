@@ -1,3 +1,4 @@
+import type { ColumnsDescription } from '@sequelize/core';
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import uniq from 'lodash/uniq.js';
@@ -16,6 +17,70 @@ if (dialect.startsWith('postgres')) {
         const res = await this.queryInterface.fetchDatabaseVersion();
         // check that result matches the expected version number format. example 9.5.4
         expect(res).to.match(/\d\.\d/);
+      });
+    });
+
+    describe('describeTable', () => {
+      it('returns string defaults without altering their content', async function () {
+        const defaults = {
+          plain: 'abc',
+          empty: '',
+          quote: "it's",
+          onlyQuote: "'",
+          colons: 'a::b',
+          backslash: String.raw`C:\temp\\x`,
+          quoteAndBackslash: String.raw`\'::text`,
+          multiline: 'a\nb',
+          nullText: 'NULL',
+        };
+
+        await this.queryInterface.createTable(
+          'describe_defaults',
+          Object.fromEntries(
+            Object.entries(defaults).map(([name, defaultValue]) => [
+              name,
+              { type: DataTypes.STRING, defaultValue },
+            ]),
+          ),
+        );
+
+        const description: ColumnsDescription =
+          await this.queryInterface.describeTable('describe_defaults');
+        const actual = Object.fromEntries(
+          Object.entries(description).map(([name, column]) => [name, column.defaultValue]),
+        );
+
+        expect(actual).to.deep.equal(defaults);
+      });
+
+      it('keeps the other kinds of defaults', async function () {
+        await this.sequelize.query(`
+          CREATE TABLE describe_defaults (
+            id SERIAL,
+            int_value INTEGER DEFAULT 42,
+            negative INTEGER DEFAULT -1,
+            created TIMESTAMP DEFAULT now(),
+            null_value VARCHAR(10) DEFAULT NULL::character varying,
+            no_default TEXT,
+            json_value JSONB DEFAULT '{"a": "b::c"}'
+          )
+        `);
+
+        const description: ColumnsDescription =
+          await this.queryInterface.describeTable('describe_defaults');
+        const actual = Object.fromEntries(
+          Object.entries(description).map(([name, column]) => [name, column.defaultValue]),
+        );
+
+        expect(actual).to.deep.equal({
+          id: 'nextval(describe_defaults_id_seq::regclass)',
+          int_value: '42',
+          negative: '-1',
+          created: 'now()',
+          null_value: null,
+          no_default: null,
+          json_value: '{"a": "b::c"}',
+        });
       });
     });
 
