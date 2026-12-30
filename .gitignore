@@ -7,9 +7,6 @@ npm-debug.log*
 package-lock.json
 pnpm-lock.yaml
 
-.nyc_output
-coverage-*
-coverage
 .vscode/
 .typedoc-build
 node_modules

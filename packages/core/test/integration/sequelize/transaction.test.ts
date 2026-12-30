@@ -22,9 +22,9 @@ import {
   getTestDialectTeaser,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 
 describe(getTestDialectTeaser('Sequelize#transaction'), () => {
   if (!sequelize.dialect.supports.transactions) {

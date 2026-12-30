@@ -8,7 +8,7 @@ import {
   expectPerDialect,
   inlineBindParameters,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const table: TableNameWithSchema = { tableName: 'myTable', schema: 'mySchema' };
 

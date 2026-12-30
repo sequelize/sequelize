@@ -11,8 +11,9 @@ import {
   InvalidConnectionError,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
+import type oracledb from 'oracledb';
 import type { Connection as oracledbConnection } from 'oracledb';
-import oracledb from 'oracledb';
+import { loadOracledb } from './_internal/load-oracledb.js';
 import type { OracleDialect } from './dialect.js';
 
 export type oracledbModule = typeof oracledb;
@@ -38,13 +39,6 @@ export class OracleConnectionManager extends AbstractConnectionManager<
   OracleDialect,
   OracleConnection
 > {
-  readonly #lib: typeof oracledb;
-  constructor(dialect: OracleDialect) {
-    super(dialect);
-    this.extendLib();
-    this.#lib = oracledb;
-  }
-
   buildConnectString(config: ConnectionOptions<OracleDialect>) {
     if (config.connectString) {
       if (config.host || config.database || config.port) {
@@ -78,24 +72,16 @@ export class OracleConnectionManager extends AbstractConnectionManager<
     return connectString;
   }
 
-  /**
-   * Method for initializing the lib
-   */
-  extendLib() {
-    oracledb.fetchAsString = [oracledb.CLOB];
-
-    // Retrieve BLOB always as Buffer.
-    oracledb.fetchAsBuffer = [oracledb.BLOB];
-  }
-
   async connect(config: ConnectionOptions<OracleDialect>): Promise<OracleConnection> {
     const connectionConfig: OracleConnectionOptions = {
       connectString: this.buildConnectString(config),
       ...config,
     };
 
+    const lib = await loadOracledb();
+
     try {
-      const connection: OracleConnection = (await this.#lib.getConnection(
+      const connection: OracleConnection = (await lib.getConnection(
         connectionConfig,
       )) as OracleConnection;
 

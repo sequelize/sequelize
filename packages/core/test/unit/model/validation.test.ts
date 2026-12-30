@@ -4,7 +4,7 @@ import { expect } from 'chai';
 import { inspect } from 'node:util';
 import type { SinonSpy, SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { rand, sequelize } from '../../support';
+import { rand, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

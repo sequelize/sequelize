@@ -1,7 +1,7 @@
 import type { AbstractDataType } from './abstract-dialect/data-types.js';
 import type { AbstractDialect } from './abstract-dialect/dialect.js';
-import * as DataTypes from './data-types';
-import { logger } from './utils/logger';
+import * as DataTypes from './data-types.js';
+import { logger } from './utils/logger.js';
 
 const textDataTypeMap = new Map<string, AbstractDataType<any>>();
 export function getTextDataTypeForDialect(dialect: AbstractDialect): AbstractDataType<any> {

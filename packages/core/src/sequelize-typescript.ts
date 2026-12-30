@@ -15,21 +15,6 @@ import { cyan, red } from 'ansis';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import semver from 'semver';
 import type {
-  Connection,
-  CreateSchemaOptions,
-  DataType,
-  DataTypeClassOrInstance,
-  DestroyOptions,
-  ModelAttributes,
-  ModelOptions,
-  ModelStatic,
-  QiListSchemasOptions,
-  QueryOptions,
-  RawConnectionOptions,
-  SyncOptions,
-  TruncateOptions,
-} from '.';
-import type {
   AbstractConnection,
   GetConnectionOptions,
 } from './abstract-dialect/connection-manager.js';
@@ -45,6 +30,7 @@ import { initDecoratedAssociations } from './decorators/legacy/associations.js';
 import { initDecoratedModel } from './decorators/shared/model.js';
 import { ConnectionError } from './errors/connection-error.js';
 import { ConnectionAcquireTimeoutError } from './errors/connection/connection-acquire-timeout-error.js';
+import type { LegacyAddHookFunction } from './hooks-legacy.js';
 import {
   legacyBuildAddAnyHook,
   legacyBuildAddHook,
@@ -54,6 +40,21 @@ import {
 } from './hooks-legacy.js';
 import type { AsyncHookReturn, HookHandler } from './hooks.js';
 import { HookHandlerBuilder } from './hooks.js';
+import type {
+  Connection,
+  CreateSchemaOptions,
+  DataType,
+  DataTypeClassOrInstance,
+  DestroyOptions,
+  ModelAttributes,
+  ModelOptions,
+  ModelStatic,
+  QiListSchemasOptions,
+  QueryOptions,
+  RawConnectionOptions,
+  SyncOptions,
+  TruncateOptions,
+} from './index.js';
 import { listenForModelDefinition, removeModelDefinition } from './model-definition.js';
 import type { ModelHooks } from './model-hooks.js';
 import { validModelHooks } from './model-hooks.js';
@@ -292,15 +293,21 @@ export abstract class SequelizeTypeScript<Dialect extends AbstractDialect> {
   beforeBulkUpdate = legacyBuildAddHook(instanceSequelizeHooks, 'beforeBulkUpdate');
   afterBulkUpdate = legacyBuildAddHook(instanceSequelizeHooks, 'afterBulkUpdate');
 
-  beforeCount = legacyBuildAddHook(instanceSequelizeHooks, 'beforeCount');
-
-  beforeFind = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFind');
-  beforeFindAfterExpandIncludeAll = legacyBuildAddHook(
+  beforeCount: LegacyAddHookFunction<ModelHooks['beforeCount']> = legacyBuildAddHook(
     instanceSequelizeHooks,
-    'beforeFindAfterExpandIncludeAll',
+    'beforeCount',
   );
 
-  beforeFindAfterOptions = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterOptions');
+  beforeFind: LegacyAddHookFunction<ModelHooks['beforeFind']> = legacyBuildAddHook(
+    instanceSequelizeHooks,
+    'beforeFind',
+  );
+  beforeFindAfterExpandIncludeAll: LegacyAddHookFunction<
+    ModelHooks['beforeFindAfterExpandIncludeAll']
+  > = legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterExpandIncludeAll');
+
+  beforeFindAfterOptions: LegacyAddHookFunction<ModelHooks['beforeFindAfterOptions']> =
+    legacyBuildAddHook(instanceSequelizeHooks, 'beforeFindAfterOptions');
   afterFind = legacyBuildAddHook(instanceSequelizeHooks, 'afterFind');
 
   beforeSync = legacyBuildAddHook(instanceSequelizeHooks, 'beforeSync');
@@ -333,7 +340,7 @@ If you really need to access the connection manager, access it through \`sequeli
   }
 
   readonly #models = new Set<ModelStatic>();
-  readonly models = new ModelSetView<Dialect>(this, this.#models);
+  readonly models: ModelSetView<Dialect> = new ModelSetView<Dialect>(this, this.#models);
   #isClosed: boolean = false;
   readonly pool: ReplicationPool<Connection<Dialect>, ConnectionOptions<Dialect>>;
 
@@ -349,24 +356,32 @@ If you really need to access the connection manager, access it through \`sequeli
    *
    * @param options The option bag.
    * @example
+   * ```ts #constructor-credentials +imports
+   * import { Sequelize } from '@sequelize/core';
    * import { PostgresDialect } from '@sequelize/postgres';
    *
    * // with database, username, and password in the options object
    * const sequelize = new Sequelize({ database, user, password, dialect: PostgresDialect });
+   * ```
    *
    * @example
-   * // with url
+   * ```ts #constructor-url +imports
+   * import { Sequelize } from '@sequelize/core';
    * import { MySqlDialect } from '@sequelize/mysql';
    *
+   * // with url
    * const sequelize = new Sequelize({
    *   dialect: MySqlDialect,
    *   url: 'mysql://localhost:3306/database',
-   * })
+   * });
+   * ```
    *
    * @example
-   * // option examples
+   * ```ts #constructor-options +imports
+   * import { IsolationLevel, Sequelize } from '@sequelize/core';
    * import { PostgresDialect } from '@sequelize/postgres';
    *
+   * // option examples
    * const sequelize = new Sequelize({
    *   // the dialect of the database
    *   // It is a Dialect class exported from the dialect package
@@ -383,7 +398,7 @@ If you really need to access the connection manager, access it through \`sequeli
    *   // host: '/sockets/psql_sockets'.
    *
    *   // custom port;
-   *   port: 12345,
+   *   port: 5432,
    *
    *   // disable logging or provide a custom logging function; default: false
    *   logging: false,
@@ -406,7 +421,7 @@ If you really need to access the connection manager, access it through \`sequeli
    *   define: {
    *     underscored: false,
    *     freezeTableName: false,
-   *     timestamps: true
+   *     timestamps: true,
    *   },
    *
    *   // similar for sync: you can define this to always force sync for models.
@@ -416,14 +431,15 @@ If you really need to access the connection manager, access it through \`sequeli
    *   // pool configuration used to pool database connections
    *   pool: {
    *     max: 5,
-   *     idle: 30000,
-   *     acquire: 60000,
+   *     idle: 30_000,
+   *     acquire: 60_000,
    *   },
    *
    *   // isolation level of each transaction
    *   // defaults to dialect default
-   *   isolationLevel: IsolationLevel.REPEATABLE_READ
-   * })
+   *   isolationLevel: IsolationLevel.REPEATABLE_READ,
+   * });
+   * ```
    */
   constructor(options: Options<Dialect>) {
     if (arguments.length > 2) {
@@ -623,7 +639,7 @@ Connection options can be used at the root of the option bag, in the "replicatio
       }),
       retry: {
         max: 5,
-        match: ['SQLITE_BUSY: database is locked'],
+        match: ['SQLITE_BUSY: database is locked', 'database is locked'],
         ...persistedSequelizeOptions.retry,
       },
       replication: normalizeReplicationConfig(
@@ -885,11 +901,11 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * Start a managed transaction: Sequelize will create a transaction, pass it to your callback, and commit
    * it once the promise returned by your callback resolved, or execute a rollback if the promise rejects.
    *
-   * ```ts
+   * ```ts #transaction
    * try {
-   *   await sequelize.transaction(() => {
-   *     const user = await User.findOne(...);
-   *     await user.update(...);
+   *   await sequelize.transaction(async () => {
+   *     const user = await User.findOne({ where: { username: 'john' }, rejectOnEmpty: true });
+   *     await user.update({ username: 'jane' });
    *   });
    *
    *   // By now, the transaction has been committed
@@ -901,16 +917,20 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * By default, Sequelize uses AsyncLocalStorage to automatically pass the transaction to all queries executed inside the callback (unless you already pass one or set the `transaction` option to null).
    * This can be disabled by setting the Sequelize "disableClsTransactions" option to true. You will then need to pass transactions to your queries manually.
    *
-   * ```ts
+   * ```ts #disable-cls-transactions
    * const sequelize = new Sequelize({
-   *   // ...
+   *   dialect: PostgresDialect,
    *   disableClsTransactions: true,
-   * })
+   * });
    *
-   * await sequelize.transaction(transaction => {
+   * await sequelize.transaction(async transaction => {
    *   // transactions are not automatically passed around anymore, you need to do it yourself:
-   *   const user = await User.findOne(..., { transaction });
-   *   await user.update(..., { transaction });
+   *   const user = await User.findOne({
+   *     where: { username: 'john' },
+   *     rejectOnEmpty: true,
+   *     transaction,
+   *   });
+   *   await user.update({ username: 'jane' }, { transaction });
    * });
    * ```
    *
@@ -1020,15 +1040,22 @@ Connection options can be used at the root of the option bag, in the "replicatio
    * even if the Sequelize "disableClsTransactions" option is false.
    *
    * @example
-   * ```ts
+   * ```ts #start-unmanaged-transaction
+   * const transaction = await sequelize.startUnmanagedTransaction();
+   *
    * try {
-   *   const transaction = await sequelize.startUnmanagedTransaction();
-   *   const user = await User.findOne(..., { transaction });
-   *   await user.update(..., { transaction });
-   *   await transaction.commit();
-   * } catch(err) {
+   *   const user = await User.findOne({
+   *     where: { username: 'john' },
+   *     rejectOnEmpty: true,
+   *     transaction,
+   *   });
+   *   await user.update({ username: 'jane' }, { transaction });
+   * } catch (error) {
    *   await transaction.rollback();
+   *   throw error;
    * }
+   *
+   * await transaction.commit();
    * ```
    *
    * @param options

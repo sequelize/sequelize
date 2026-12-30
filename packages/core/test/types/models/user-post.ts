@@ -1,7 +1,7 @@
 import type { Model } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import type { SetOptional } from 'type-fest';
-import { sequelize } from '../connection';
+import { sequelize } from '../connection.js';
 
 export interface UserPostAttributes {
   id: number;
