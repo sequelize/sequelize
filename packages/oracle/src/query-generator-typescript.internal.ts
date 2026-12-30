@@ -370,7 +370,7 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
       const table = this.extractTableDetails(tableName);
 
       return [
-        'SELECT DISTINCT  a.table_name "tableName", a.constraint_name "constraintName", c.owner "tableSchema", a.owner "constraintSchema", a.column_name "columnNames",',
+        'SELECT a.table_name "tableName", a.constraint_name "constraintName", c.owner "tableSchema", a.owner "constraintSchema", a.column_name "columnNames",',
         `CASE c.CONSTRAINT_TYPE WHEN 'P' THEN 'PRIMARY KEY' WHEN 'R' THEN 'FOREIGN KEY' WHEN 'C' THEN 'CHECK' WHEN 'U' THEN 'UNIQUE' ELSE NULL END "constraintType",`,
         ' c.r_owner "referencedTableSchema",',
         ' c.DELETE_RULE "deleteAction",',
