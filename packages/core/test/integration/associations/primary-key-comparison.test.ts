@@ -24,7 +24,8 @@ const dialectName = sequelize.dialect.name;
 
 describe('associations between models with a binary primary key', () => {
   // binary keys do not work reliably in db2, see "hasAssociations with binary key" in belongs-to-many.test.js
-  if (dialectName === 'db2') {
+  // Snowflake does not map BLOB to BINARY or support BLOB literals yet.
+  if (['db2', 'snowflake'].includes(dialectName)) {
     return;
   }
 
