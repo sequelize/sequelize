@@ -1,4 +1,5 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -514,10 +515,21 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   return alignedRows;
 }
 
-const primaryKeyReplacementWindows = new WeakMap<Model, number>();
+interface PrimaryKeyReplacementScope {
+  canReplace: boolean;
+  instance: Model;
+  parent: PrimaryKeyReplacementScope | undefined;
+}
+
+const primaryKeyReplacementStorage = new AsyncLocalStorage<PrimaryKeyReplacementScope>();
 
 export function canReplacePrimaryKey(instance: Model): boolean {
-  return instance.isNewRecord && (primaryKeyReplacementWindows.get(instance) ?? 0) > 0;
+  let scope = primaryKeyReplacementStorage.getStore();
+  while (scope && scope.instance !== instance) {
+    scope = scope.parent;
+  }
+
+  return instance.isNewRecord && scope !== undefined && scope.canReplace;
 }
 
 /**
@@ -530,18 +542,8 @@ export async function runWithReplaceablePrimaryKey(
   instance: Model,
   runHooks: () => Promise<void>,
 ): Promise<void> {
-  if (!instance.isNewRecord) {
-    await runHooks();
-
-    return;
-  }
-
-  primaryKeyReplacementWindows.set(instance, (primaryKeyReplacementWindows.get(instance) ?? 0) + 1);
-  try {
-    await runHooks();
-  } finally {
-    primaryKeyReplacementWindows.set(instance, primaryKeyReplacementWindows.get(instance)! - 1);
-  }
+  const parent = primaryKeyReplacementStorage.getStore();
+  await primaryKeyReplacementStorage.run({ canReplace: true, instance, parent }, runHooks);
 }
 
 /**
@@ -554,14 +556,7 @@ export async function runWithoutReplaceablePrimaryKey<T>(
   instance: Model,
   callback: () => Promise<T>,
 ): Promise<T> {
-  const windows = primaryKeyReplacementWindows.get(instance) ?? 0;
-  primaryKeyReplacementWindows.set(instance, 0);
-  try {
-    return await callback();
-  } finally {
-    primaryKeyReplacementWindows.set(
-      instance,
-      primaryKeyReplacementWindows.get(instance)! + windows,
-    );
-  }
+  const parent = primaryKeyReplacementStorage.getStore();
+
+  return primaryKeyReplacementStorage.run({ canReplace: false, instance, parent }, callback);
 }

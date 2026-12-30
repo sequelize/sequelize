@@ -1,5 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
+import { setTimeout } from 'node:timers/promises';
 import sinon from 'sinon';
 import * as Support from '../support.js';
 
@@ -237,6 +238,105 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         const country: any = await Country.create({ code: 'BE' }, { validate: false });
         expect(replaceCode).to.have.been.calledThrice;
         expect(country.code).to.equal('BE');
+      });
+
+      it('can replace the primary key while a nested validation is running', async function () {
+        const Country = this.sequelize.define('Country', {
+          code: { type: DataTypes.STRING(10), primaryKey: true },
+        });
+        await Country.sync({ force: true });
+
+        Country.hooks.addListener('beforeCreate', async (country: any) => {
+          const validation = country.validate({ hooks: false });
+          country.code = 'be';
+          await validation;
+        });
+
+        const country = await Country.create({ code: 'BE' });
+        expect(country.code).to.equal('be');
+      });
+
+      it('does not let the validators of overlapping validations replace the primary key', async function () {
+        const delays = [0, 50];
+        const Country = this.sequelize.define(
+          'Country',
+          { code: { type: DataTypes.STRING(10), primaryKey: true } },
+          {
+            validate: {
+              async replaceCode(this: any) {
+                await setTimeout(delays.shift());
+                this.code = 'xx';
+              },
+            },
+          },
+        );
+        await Country.sync({ force: true });
+
+        Country.hooks.addListener('beforeCreate', async (country: any) => {
+          await Promise.all([
+            country.validate({ hooks: false }),
+            country.validate({ hooks: false }),
+          ]);
+        });
+
+        const country = await Country.create({ code: 'BE' }, { validate: false });
+        expect(delays).to.deep.equal([]);
+        expect(country.code).to.equal('BE');
+      });
+
+      it('does not let pending validators of a failed validation replace the primary key', async function () {
+        const replaceCode = sinon.spy();
+        const Country = this.sequelize.define(
+          'Country',
+          {
+            code: { type: DataTypes.STRING(10), primaryKey: true },
+            name: DataTypes.STRING,
+          },
+          {
+            validate: {
+              async replaceCode(this: any) {
+                await setTimeout(20);
+                this.code = 'xx';
+                replaceCode();
+              },
+            },
+          },
+        );
+        await Country.sync({ force: true });
+
+        Country.hooks.addListener('beforeCreate', async (country: any) => {
+          const { type } = Country.modelDefinition.attributes.get('name')!;
+          const validateType = sinon.stub(type, 'validate').throws(new Error('invalid'));
+          try {
+            await expect(country.validate({ hooks: false })).to.be.rejectedWith(
+              'Validation encountered an unexpected error',
+            );
+          } finally {
+            validateType.restore();
+          }
+
+          await setTimeout(50);
+        });
+
+        const country = await Country.create({ code: 'BE', name: 'Belgium' }, { validate: false });
+        expect(replaceCode).to.have.been.calledOnce;
+        expect(country.code).to.equal('BE');
+      });
+
+      it('can replace the primary key in the validation hooks of bulkCreate', async function () {
+        const Country = this.sequelize.define('Country', {
+          code: { type: DataTypes.STRING(10), primaryKey: true },
+        });
+        await Country.sync({ force: true });
+
+        Country.hooks.addListener('beforeValidate', (country: any) => {
+          country.code = country.code.toLowerCase();
+        });
+
+        await Country.bulkCreate([{ code: 'BE' }], { validate: true, individualHooks: true });
+
+        const foundCountry = await Country.findOne({ rejectOnEmpty: true });
+        expect(foundCountry.code).to.equal('be');
       });
 
       it('cannot replace the primary key if the instance was saved in the meantime', async function () {
