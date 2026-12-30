@@ -869,7 +869,11 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const modelDefinition = this.modelDefinition;
     const physicalAttributes = getObjectFromMap(modelDefinition.physicalAttributes);
-    const columnDefs = getObjectFromMap(modelDefinition.columns);
+    const columnDefs = getObjectFromMap(
+      new Map(
+        Object.values(physicalAttributes).map(attribute => [attribute.columnName, attribute]),
+      ),
+    );
 
     if (options.hooks) {
       await this.hooks.runAsync('beforeSync', options);
@@ -944,7 +948,7 @@ ${associationOwner._getAssociationDebugList()}`);
           }
 
           const currentAttribute = columnDefs[columnName];
-          if (!currentAttribute || currentAttribute.type instanceof DataTypes.VIRTUAL) {
+          if (!currentAttribute) {
             await this.queryInterface.removeColumn(tableName, columnName, options);
             continue;
           }

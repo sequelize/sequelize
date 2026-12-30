@@ -148,12 +148,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
 
     const UpdatedUser = sequelize.define('testSync', {
       name: DataTypes.STRING,
-      label: {
-        type: DataTypes.VIRTUAL,
-        get() {
-          return `label of ${this.get('name')}`;
-        },
-      },
+      label: DataTypes.VIRTUAL,
     });
 
     await sequelize.sync({ alter: true });
@@ -161,10 +156,34 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     const description = await UpdatedUser.describe();
     expect(description).to.have.ownProperty('name');
     expect(description).not.to.have.ownProperty('label');
+  });
 
-    await UpdatedUser.create({ name: 'foo' });
+  it('keeps the column of an attribute if a virtual attribute has the same name as the column', async () => {
+    const User = sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      label: DataTypes.STRING,
+    });
+
+    await sequelize.sync();
+    await User.create({ name: 'foo', label: 'bar' });
+
+    const UpdatedUser = sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      storedLabel: { type: DataTypes.STRING, columnName: 'label' },
+      label: {
+        type: DataTypes.VIRTUAL,
+        get() {
+          return `label: ${this.get('storedLabel')}`;
+        },
+      },
+    });
+
+    await sequelize.sync({ alter: true });
+
+    expect(await UpdatedUser.describe()).to.have.ownProperty('label');
+
     const user = await UpdatedUser.findOne({ rejectOnEmpty: true });
-    expect(user.get('label')).to.equal('label of foo');
+    expect(user.get('storedLabel')).to.equal('bar');
   });
 
   it('adds a column if it exists in the model but not the database', async () => {
