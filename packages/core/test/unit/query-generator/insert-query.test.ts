@@ -563,7 +563,7 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000',
           },
           snowflake: {
-            sequelize_1: '2011-03-27 10:01:55.000',
+            sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           sqlite3: {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
@@ -575,10 +575,32 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           oracle: {
-            sequelize_1: new Date('2011-03-27T10:01:55Z'),
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date('2011-03-27T10:01:55Z'),
+            },
           },
         },
       });
+    });
+
+    it('binds date-only values', () => {
+      const Event = sequelize.define('Event', { day: DataTypes.DATEONLY }, { timestamps: false });
+
+      for (const day of ['2011-03-27', new Date('2011-03-27T22:01:55Z')]) {
+        const result = queryGenerator.insertQuery(Event.table, { day }, Event.getAttributes());
+        expectsql(result, {
+          query: {
+            default: 'INSERT INTO [Events] ([day]) VALUES ($sequelize_1);',
+            'db2 ibmi':
+              'SELECT * FROM FINAL TABLE (INSERT INTO "Events" ("day") VALUES ($sequelize_1));',
+            oracle: `INSERT INTO "Events" ("day") VALUES (TO_DATE($sequelize_1, 'YYYY-MM-DD'));`,
+          },
+          bind: {
+            default: { sequelize_1: '2011-03-27' },
+          },
+        });
+      }
     });
 
     it('binds boolean values', () => {

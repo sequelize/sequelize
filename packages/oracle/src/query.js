@@ -130,7 +130,9 @@ export class OracleQuery extends AbstractQuery {
         this.bindParameters = parameters;
       } else {
         Object.values(parameters).forEach(value => {
-          bindParameters.push(value);
+          bindParameters.push(
+            isPlainObject(value) ? toDriverBindDefinition(oracledb, value) : value,
+          );
         });
         bindParameters.push(...outParameters);
         Object.assign(this.bindParameters, bindParameters);
