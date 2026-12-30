@@ -6,14 +6,14 @@ import type {
 import type { AbstractQueryGenerator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.js';
 import { expect } from 'chai';
 import util from 'node:util';
-import type { ExpectationRecord } from '../../support';
+import type { ExpectationRecord } from '../../support.js';
 import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   createTester,
   expectPerDialect,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const dialectSupports = sequelize.dialect.supports;
 

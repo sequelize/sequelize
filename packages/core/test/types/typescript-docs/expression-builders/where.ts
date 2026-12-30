@@ -1,5 +1,5 @@
 import { Op, sql } from '@sequelize/core';
-import { sequelize } from '../_setup';
+import { sequelize } from '../_setup.js';
 
 export async function where() {
   // #region where-options

@@ -1,10 +1,10 @@
 import type { ForeignKey, HasManySetAssociationsMixin, InferAttributes } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
+import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialectTeaser, sequelize } from '../../support';
+import { beforeAll2, getTestDialectTeaser, sequelize } from '../../support.js';
 
 describe(getTestDialectTeaser('hasMany'), () => {
   it('throws when invalid model is passed', () => {

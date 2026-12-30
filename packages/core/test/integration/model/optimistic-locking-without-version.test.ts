@@ -2,7 +2,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model, OptimisticLockError } from '@sequelize/core';
 import { Attribute, NotNull, Table } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 describe('Optimistic locking, when the version of the instance is not loaded', () => {
   setResetMode('destroy');

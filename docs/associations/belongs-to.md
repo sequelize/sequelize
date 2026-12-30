@@ -124,7 +124,7 @@ class Post extends Model<InferAttributes<Post>, InferCreationAttributes<Post>> {
 
   // highlight-start
   /** Declared by {@link Comment#post} */
-  declare comments?: Comment[];
+  declare comments?: NonAttribute<Comment[]>;
   // highlight-end
 }
 
@@ -188,6 +188,9 @@ import { BelongsToSetAssociationMixin } from '@sequelize/core';
 class Comment extends Model {
   @BelongsTo(() => Post, 'postId')
   declare post?: NonAttribute<Post>;
+
+  // This is the foreign key
+  declare postId: number;
 
   // highlight-start
   declare setPost: BelongsToSetAssociationMixin<Post, /* Foreign Key Type */ Comment['postId']>;

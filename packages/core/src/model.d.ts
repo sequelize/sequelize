@@ -9,7 +9,7 @@ import type { SetRequired } from 'type-fest';
 import type { IsEmailOptions, IsURLOptions, UUIDVersion } from 'validator';
 import type { AbstractConnection } from './abstract-dialect/connection-manager.js';
 import type { DataType, NormalizedDataType } from './abstract-dialect/data-types.js';
-import type { IndexField, IndexOptions, TableName } from './abstract-dialect/query-interface';
+import type { IndexField, IndexOptions, TableName } from './abstract-dialect/query-interface.js';
 import type {
   Association,
   BelongsToAssociation,
@@ -20,8 +20,8 @@ import type {
   HasManyOptions,
   HasOneAssociation,
   HasOneOptions,
-} from './associations/index';
-import type { Deferrable } from './deferrable';
+} from './associations/index.js';
+import type { Deferrable } from './deferrable.js';
 import type { IndexHints } from './enums.js';
 import type {
   BaseSqlExpression,
@@ -32,12 +32,12 @@ import type { Col } from './expression-builders/col.js';
 import type { Fn } from './expression-builders/fn.js';
 import type { Literal } from './expression-builders/literal.js';
 import type { Where } from './expression-builders/where.js';
-import type { Lock, Op, TableHints, Transaction, WhereOptions } from './index';
-import type { ValidationOptions } from './instance-validator';
+import type { Lock, Op, TableHints, Transaction, WhereOptions } from './index.js';
+import type { ValidationOptions } from './instance-validator.js';
 import type { ModelHooks } from './model-hooks.js';
 import { ModelTypeScript } from './model-typescript.js';
-import type { QueryOptions, Sequelize, SyncOptions } from './sequelize';
-import type { COMPLETES_TRANSACTION } from './transaction';
+import type { QueryOptions, Sequelize, SyncOptions } from './sequelize.js';
+import type { COMPLETES_TRANSACTION } from './transaction.js';
 import type { MakeNullishOptional, OmitConstructors } from './utils/types.js';
 
 export interface Logging {

@@ -3,7 +3,7 @@ import { AbstractSqliteConnectionManager } from '@sequelize/abstract-sqlite';
 import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
 import { ConnectionError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import BetterSqlite3 from 'better-sqlite3';
+import type BetterSqlite3 from 'better-sqlite3';
 import type { BetterSqlite3Dialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:better-sqlite3');
@@ -33,8 +33,10 @@ export class BetterSqlite3ConnectionManager extends AbstractSqliteConnectionMana
       !readOnly,
     );
 
+    const { default: Database } = await import('better-sqlite3');
+
     try {
-      const connection: BetterSqlite3Connection = new BetterSqlite3(storage, {
+      const connection: BetterSqlite3Connection = new Database(storage, {
         readonly: readOnly,
         timeout: 0,
       });

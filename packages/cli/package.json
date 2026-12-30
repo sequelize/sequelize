@@ -72,7 +72,7 @@
     "prepack": "yarn build && oclif readme",
     "test": "concurrently \"npm:test-*\"",
     "test-unit": "mocha ./**/*.test.ts",
-    "test-typings": "tsc --noEmit",
+    "test-typings": "tsrs --noEmit",
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated",
     "sync-exports": "../../dev/sync-exports.mjs ./src"
   },

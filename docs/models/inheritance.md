@@ -19,12 +19,18 @@ model in the hierarchy has its own table in the database:
 Here is how you would implement this in Sequelize:
 
 ```ts
-import { Model, InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { Attribute, Default, PrimaryKey, NotNull } from '@sequelize/core/decorators-legacy';
+import {
+  DataTypes,
+  Model,
+  Sequelize,
+  InferAttributes,
+  InferCreationAttributes,
+} from '@sequelize/core';
+import { Attribute, NotNull, Table } from '@sequelize/core/decorators-legacy';
 import { SqliteDialect } from '@sequelize/sqlite3';
 
 @Table.Abstract
-class Player<M extends Player = Player> extends Model<
+class Player<M extends Player<any> = Player<any>> extends Model<
   InferAttributes<M>,
   InferCreationAttributes<M>
 > {
@@ -39,7 +45,7 @@ class Footballer extends Player<Footballer> {
   declare club: string;
 }
 
-class Cricketer<M extends Cricketer = Cricketer> extends Player<M> {
+class Cricketer<M extends Cricketer<any> = Cricketer<any>> extends Player<M> {
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare battingAverage: number;
@@ -53,7 +59,7 @@ class Bowler extends Cricketer<Bowler> {
 
 const sequelize = new Sequelize({
   dialect: SqliteDialect,
-  models: [Footballer, Cricketer],
+  models: [Footballer, Cricketer, Bowler],
 });
 ```
 
@@ -67,7 +73,7 @@ To prevent a model from being registered, you can use the [`@Table.Abstract`] de
 
 ```ts
 @Table.Abstract
-abstract class BaseModel extends Model {
+class BaseModel extends Model {
   // ...
 }
 ```
@@ -86,5 +92,5 @@ Having multiple models attempting to declare the same foreign key is not possibl
 Similarly, you cannot use the `inverse` option on [`@BelongsTo`](../associations/belongs-to.md) associations on inherited models,
 as this option declares an association on the target model, whose name must be unique.
 
-[`@Table.Abstract`]: pathname:///v7/variables/_sequelize_core.decorators_legacy.table.abstract
-[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators_legacy.table-1
+[`@Table.Abstract`]: pathname:///api/v7/functions/_sequelize_core.decorators-legacy.Table.html#abstract
+[`@Table`]: pathname:///api/v7/functions/_sequelize_core.decorators-legacy.Table.html

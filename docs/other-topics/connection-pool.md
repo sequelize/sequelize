@@ -45,8 +45,8 @@ you should set the `max` option to 45; reserving 10 connections for other uses, 
 
 Sequelize exposes a number of properties that can be used to monitor the state of the connection pool.
 
-You can access these properties via [`sequelize.connectionManager.pool.write`] and
-[`sequelize.connectionManager.pool.read`] (if you use [read replication](./read-replication.md)).
+You can access these properties via [`sequelize.pool.write`] and
+[`sequelize.pool.read`] (if you use [read replication](./read-replication.md)).
 
 These pools expose the following properties:
 
@@ -59,14 +59,14 @@ You can also monitor how long it takes
 to acquire a connection from the pool
 by listening to the `beforePoolAcquire` and `afterPoolAcquire` [sequelize hooks](./hooks.mdx#instance-sequelize-hooks):
 
-```ts
+```js
 const acquireAttempts = new WeakMap();
 
 sequelize.hooks.addListener('beforePoolAcquire', options => {
   acquireAttempts.set(options, Date.now());
 });
 
-sequelize.hooks.addListener('afterPoolAcquire', _connection, options => {
+sequelize.hooks.addListener('afterPoolAcquire', (_connection, options) => {
   const elapsedTime = Date.now() - acquireAttempts.get(options);
   console.log(`Connection acquired in ${elapsedTime}ms`);
 });
@@ -92,5 +92,5 @@ This can happen for a number of reasons, including:
   and cause a cascade of issues.
   To solve this, make sure to set [a timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static) on relevant asynchronous operations.
 
-[`sequelize.connectionManager.pool.read`]: pathname:///api/v7/classes/_sequelize_core.index.unknown.ReplicationPool.html#read
-[`sequelize.connectionManager.pool.write`]: pathname:///api/v7/classes/_sequelize_core.index.unknown.ReplicationPool.html#write
+[`sequelize.pool.read`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#pool
+[`sequelize.pool.write`]: pathname:///api/v7/classes/_sequelize_core.index.Sequelize.html#pool

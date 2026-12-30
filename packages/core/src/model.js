@@ -1,50 +1,48 @@
-'use strict';
-
 import { EMPTY_OBJECT, every, find, pojo } from '@sequelize/utils';
-import assignWith from 'lodash/assignWith';
-import cloneDeepLodash from 'lodash/cloneDeep';
-import defaultsLodash from 'lodash/defaults';
-import difference from 'lodash/difference';
-import each from 'lodash/each';
-import flattenDepth from 'lodash/flattenDepth';
-import forEach from 'lodash/forEach';
-import forIn from 'lodash/forIn';
-import get from 'lodash/get';
-import intersection from 'lodash/intersection';
-import isEmpty from 'lodash/isEmpty';
-import isEqual from 'lodash/isEqual';
-import isObject from 'lodash/isObject';
-import isPlainObject from 'lodash/isPlainObject';
-import mapValues from 'lodash/mapValues';
-import omit from 'lodash/omit';
-import omitBy from 'lodash/omitBy';
-import pick from 'lodash/pick';
-import pickBy from 'lodash/pickBy';
-import remove from 'lodash/remove';
-import union from 'lodash/union';
-import unionBy from 'lodash/unionBy';
-import uniq from 'lodash/uniq';
-import without from 'lodash/without';
+import assignWith from 'lodash/assignWith.js';
+import cloneDeepLodash from 'lodash/cloneDeep.js';
+import defaultsLodash from 'lodash/defaults.js';
+import difference from 'lodash/difference.js';
+import each from 'lodash/each.js';
+import flattenDepth from 'lodash/flattenDepth.js';
+import forEach from 'lodash/forEach.js';
+import forIn from 'lodash/forIn.js';
+import get from 'lodash/get.js';
+import intersection from 'lodash/intersection.js';
+import isEmpty from 'lodash/isEmpty.js';
+import isEqual from 'lodash/isEqual.js';
+import isObject from 'lodash/isObject.js';
+import isPlainObject from 'lodash/isPlainObject.js';
+import mapValues from 'lodash/mapValues.js';
+import omit from 'lodash/omit.js';
+import omitBy from 'lodash/omitBy.js';
+import pick from 'lodash/pick.js';
+import pickBy from 'lodash/pickBy.js';
+import remove from 'lodash/remove.js';
+import union from 'lodash/union.js';
+import unionBy from 'lodash/unionBy.js';
+import uniq from 'lodash/uniq.js';
+import without from 'lodash/without.js';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
-import { AbstractDataType } from './abstract-dialect/data-types';
+import { AbstractDataType } from './abstract-dialect/data-types.js';
 import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
+import { AssociationSecret } from './associations/helpers.js';
 import {
   Association,
   BelongsToAssociation,
   BelongsToManyAssociation,
   HasManyAssociation,
   HasOneAssociation,
-} from './associations';
-import { AssociationSecret } from './associations/helpers';
-import * as DataTypes from './data-types';
+} from './associations/index.js';
+import * as DataTypes from './data-types.js';
 import { QueryTypes } from './enums.js';
-import * as SequelizeErrors from './errors';
+import * as SequelizeErrors from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
 import { sql } from './expression-builders/sql.js';
 import { Where } from './expression-builders/where.js';
-import { InstanceValidator } from './instance-validator';
+import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
@@ -55,22 +53,22 @@ import {
   getTableNameWithSyncSchema,
   setTransactionFromCls,
   throwInvalidInclude,
-} from './model-internals';
-import { ModelTypeScript } from './model-typescript';
-import { Op } from './operators';
-import { IsolationLevel } from './transaction';
-import { intersects } from './utils/array';
+} from './model-internals.js';
+import { ModelTypeScript } from './model-typescript.js';
+import { Op } from './operators.js';
+import { IsolationLevel } from './transaction.js';
+import { intersects } from './utils/array.js';
 import {
   noDoubleNestedGroup,
   noModelDropSchema,
   noNewModel,
   schemaRenamedToWithSchema,
   scopeRenamedToWithScope,
-} from './utils/deprecations';
-import { toDefaultValue } from './utils/dialect';
-import { mapFinderOptions, mapOptionFieldNames, mapValueFieldNames } from './utils/format';
-import { logger } from './utils/logger';
-import { isModelStatic, isSameInitialModel } from './utils/model-utils';
+} from './utils/deprecations.js';
+import { toDefaultValue } from './utils/dialect.js';
+import { mapFinderOptions, mapOptionFieldNames, mapValueFieldNames } from './utils/format.js';
+import { logger } from './utils/logger.js';
+import { isModelStatic, isSameInitialModel, setModelClass } from './utils/model-utils.js';
 import {
   cloneDeep,
   defaults,
@@ -78,8 +76,8 @@ import {
   getObjectFromMap,
   mergeDefaults,
   removeUndefined,
-} from './utils/object';
-import { isWhereEmpty } from './utils/query-builder-utils';
+} from './utils/object.js';
+import { isWhereEmpty } from './utils/query-builder-utils.js';
 import { removeTrailingSemicolon } from './utils/string.js';
 import { getByPathArray, setByPathArray, tokenizePath } from './utils/undot.js';
 import { getComplexKeys } from './utils/where.js';
@@ -4843,6 +4841,8 @@ Instead of specifying a Model, either:
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
 }
+
+setModelClass(Model);
 
 /**
  * Whether an include, or one of its nested includes, is loaded separately.

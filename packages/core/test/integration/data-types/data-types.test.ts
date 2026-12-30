@@ -8,8 +8,8 @@ import type {
 import { DataTypes, Model, Op, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import DayjsTimezone from 'dayjs/plugin/timezone';
-import pick from 'lodash/pick';
+import DayjsTimezone from 'dayjs/plugin/timezone.js';
+import pick from 'lodash/pick.js';
 import moment from 'moment';
 import 'moment-timezone';
 import type { Moment } from 'moment-timezone';
@@ -21,7 +21,7 @@ import {
   isOracleJSONConstraintsSupported,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
 dayjs.extend(DayjsTimezone);
 

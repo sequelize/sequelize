@@ -7,7 +7,7 @@ import {
   createSequelizeInstance,
   getTestDialectClass,
   sequelize,
-} from '../support';
+} from '../support.js';
 
 const dialect = getTestDialectClass();
 const dialectName = sequelize.dialect.name;

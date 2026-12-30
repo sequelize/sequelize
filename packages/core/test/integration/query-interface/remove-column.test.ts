@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect, getTestDialectTeaser, sequelize } from '../support';
+import { getTestDialect, getTestDialectTeaser, sequelize } from '../support.js';
 
 const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;

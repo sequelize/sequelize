@@ -1,4 +1,4 @@
-import { expectPerDialect, sequelize } from '../../support';
+import { expectPerDialect, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 const dialectName = dialect.name;

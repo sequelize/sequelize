@@ -2,7 +2,7 @@ import { Sequelize, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeEach2, createSequelizeInstance, sequelize } from '../support';
+import { beforeEach2, createSequelizeInstance, sequelize } from '../support.js';
 
 describe('Sequelize', () => {
   describe('version', () => {

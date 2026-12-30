@@ -1,6 +1,6 @@
 import { importModels, Sequelize } from '@sequelize/core';
 import { PostgresDialect } from '@sequelize/postgres';
-import { User } from './_setup';
+import { User } from './_setup.js';
 
 export async function models() {
   // #region models
@@ -13,7 +13,7 @@ export async function models() {
   // #region import-models
   new Sequelize({
     dialect: PostgresDialect,
-    models: await importModels(`${__dirname}/*.model.ts`),
+    models: await importModels(`${import.meta.dirname}/*.model.ts`),
   });
   // #endregion import-models
 }

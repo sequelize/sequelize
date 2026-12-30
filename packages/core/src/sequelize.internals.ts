@@ -258,7 +258,7 @@ export interface EphemeralSequelizeOptions<Dialect extends AbstractDialect> {
    *
    * new Sequelize({
    *   dialect: PostgresDialect,
-   *   models: await importModels(`${__dirname}/*.model.ts`),
+   *   models: await importModels(`${import.meta.dirname}/*.model.ts`),
    * });
    * ```
    */

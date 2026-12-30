@@ -14,7 +14,7 @@ import {
   expectsql,
   getTestDialect,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const dialectName = getTestDialect();
 const supportsUniqueInAlterQuery = sequelize.dialect.supports.alterColumn.unique;

@@ -1,5 +1,5 @@
 import { DataTypes, Model } from '@sequelize/core';
-import { sequelize } from './_setup';
+import { sequelize } from './_setup.js';
 
 export function defineModel() {
   // #region index

@@ -1,5 +1,3 @@
-'use strict';
-
 import type { AbstractDialect } from '@sequelize/core';
 import {
   ConnectionRefusedError,
@@ -10,16 +8,16 @@ import {
 import { OPEN_READONLY, OPEN_READWRITE, SqliteDialect } from '@sequelize/sqlite3';
 import { expect } from 'chai';
 import type { Class } from 'type-fest';
-import type { DialectConfigs } from '../config/config';
-import { CONFIG } from '../config/config';
-import type { DialectName } from './support';
+import type { DialectConfigs } from '../config/config.js';
+import { CONFIG } from '../config/config.js';
+import type { DialectName } from './support.js';
 import {
   destroySequelizeAfterTest,
   getSqliteDatabasePath,
   getTestDialect,
   setResetMode,
   unlinkIfExists,
-} from './support';
+} from './support.js';
 
 const dialectName = getTestDialect();
 
