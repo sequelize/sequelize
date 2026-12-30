@@ -908,6 +908,28 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
       }
 
+      for (const quote of ['"', "'", '`']) {
+        for (const foreignKey of [
+          '',
+          ', FOREIGN KEY (`level_id`)',
+          ', CONSTRAINT `level_fk` FOREIGN KEY (`level_id`)',
+        ]) {
+          it(`should ignore comments that contain ${quote} in \`level_id\` INTEGER${foreignKey}`, async function () {
+            const comment = `/* ${quote} ON DELETE SET NULL */`;
+            await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER${foreignKey} REFERENCES \`level\` (\`id\`) ${comment} ON DELETE CASCADE ${comment})`,
+            );
+
+            const constraints = await this.queryInterface.showConstraints('level_details', {
+              constraintType: 'FOREIGN KEY',
+            });
+            expect(constraints).to.have.length(1);
+            expect(constraints[0]).to.include({ deleteAction: 'CASCADE', updateAction: '' });
+          });
+        }
+      }
+
       it('should not read an action from the name of a constraint or of a referenced table', async function () {
         await this.sequelize.query('CREATE TABLE `on update cascade` (`id` INTEGER PRIMARY KEY)');
         await this.sequelize.query(

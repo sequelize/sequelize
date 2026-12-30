@@ -37,7 +37,7 @@ const DELETE_ACTION_REGEX = /ON DELETE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO
 const UPDATE_ACTION_REGEX = /ON UPDATE (CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/i;
 
 function getReferentialActions(sql: string): { deleteAction: string; updateAction: string } {
-  const sqlWithoutQuotedText = sql.replaceAll(/`[^`]*`|"[^"]*"|'[^']*'/g, "''");
+  const sqlWithoutQuotedText = sql.replaceAll(/\/\*.*?\*\/|`[^`]*`|"[^"]*"|'[^']*'/g, "''");
 
   return {
     deleteAction: DELETE_ACTION_REGEX.exec(sqlWithoutQuotedText)?.[1] ?? '',
@@ -311,8 +311,8 @@ export class SqliteQueryInterface<
       for (const attribute of attributes) {
         const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
         const typeWithoutLiterals = type?.replaceAll(
-          /(`[^`]*`|"[^"]*")|'(?:[^']|'')*'/g,
-          (_match, identifier) => identifier ?? "''",
+          /\/\*.*?\*\/|(`[^`]*`|"[^"]*")|'(?:[^']|'')*'/g,
+          (text, identifier) => (text.startsWith('/*') ? '' : (identifier ?? "''")),
         );
         const isPrimaryKey = /\bPRIMARY KEY\b/.test(typeWithoutLiterals);
         const [referencedTableName, referencedColumnName] = (
