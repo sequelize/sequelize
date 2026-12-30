@@ -171,6 +171,50 @@ describe('Model#save', () => {
       expect((await book.reload()).title).to.equal('external');
     });
 
+    it('keeps an update saved by an afterCreate hook clean without losing later edits', async () => {
+      const { Book } = vars;
+      const book = Book.build({ title: 'initial' });
+      const unhook = Book.hooks.addListener('afterCreate', async instance => {
+        await instance.update({ title: 'generated' }, { hooks: false });
+        instance.set('integer1', 1);
+      });
+
+      try {
+        await book.save();
+      } finally {
+        unhook();
+      }
+
+      expect(book.previous('title')).to.equal('generated');
+      expect(book.changed()).to.deep.equal(['integer1']);
+
+      await Book.update({ title: 'external' }, { where: { id: book.id } });
+      await book.save();
+      await book.reload();
+      expect(book.title).to.equal('external');
+      expect(book.integer1).to.equal(1);
+    });
+
+    it('keeps a parent clean when reloaded while saving an included child', async () => {
+      const { Book, Page } = vars;
+      const values = { title: 'initial', pages: [{ content: 'first page' }] };
+      const book = Book.build(values, { include: [Page] });
+      const unhook = Page.hooks.addListener('afterCreate', async () => {
+        await Book.update({ title: 'updated' }, { where: { id: book.id } });
+        await book.reload();
+      });
+
+      try {
+        await book.save();
+      } finally {
+        unhook();
+      }
+
+      expect(book.title).to.equal('updated');
+      expect(book.previous('title')).to.equal('updated');
+      expect(book.changed()).to.be.false;
+    });
+
     it('keeps fields excluded by a scoped reload clean after saving', async () => {
       const { Book } = vars;
       Book.addScope('withoutTitle', { attributes: { exclude: ['title'] } });
@@ -441,6 +485,35 @@ describe('Model#save', () => {
   });
 
   context('test-specific models', () => {
+    if (sequelize.dialect.supports.dataTypes.JSON) {
+      it('keeps a nested JSON edit made while saving', async () => {
+        const Article = sequelize.define('Article', { meta: DataTypes.JSON });
+        await Article.sync({ force: true });
+
+        const article = Article.build({ meta: { key: 1 } });
+        const unhook = sequelize.hooks.addListener('beforeQuery', options => {
+          if (options.instance === article) {
+            article.set('meta.key', 2);
+          }
+        });
+
+        try {
+          await article.save();
+        } finally {
+          unhook();
+        }
+
+        const stored = await Article.findOne({ rejectOnEmpty: true });
+        expect(stored.get('meta')).to.deep.equal({ key: 1 });
+        expect(article.get('meta')).to.deep.equal({ key: 2 });
+        expect(article.previous('meta')).to.deep.equal({ key: 1 });
+        expect(article.changed('meta')).to.be.true;
+
+        await article.save();
+        expect((await stored.reload()).get('meta')).to.deep.equal({ key: 2 });
+      });
+    }
+
     if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async () => {
         const transactionSequelize =

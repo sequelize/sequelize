@@ -156,6 +156,18 @@ const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 // Track the persisted values while a query applies RETURNING or a hook reloads the instance.
 const savesInProgress = new WeakMap();
 
+function snapshotValues(instance) {
+  const values = { ...instance.dataValues };
+  // Setting a dotted JSON path mutates its parent object in place.
+  for (const key of instance.modelDefinition.jsonAttributeNames) {
+    if (Object.hasOwn(values, key)) {
+      values[key] = cloneDeep(values[key], true);
+    }
+  }
+
+  return values;
+}
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -3912,11 +3924,13 @@ Instead of specifying a Model, either:
 
       // Dialects apply RETURNING directly to the instance. Keep the database value
       // as the baseline, but do not overwrite a newer edit or an unsaved field.
-      const save = options.comesFromDatabase && savesInProgress.get(this);
+      const save = options.comesFromDatabase && savesInProgress.get(this)?.at(-1);
       if (save && !attributeDefinition?.autoIncrement) {
-        const { savedValues, fields } = save;
+        const { fields, savedValues } = save;
         const edited = !isEqual(this.dataValues[key], savedValues[key]);
-        savedValues[key] = value;
+        savedValues[key] = modelDefinition.jsonAttributeNames.has(key)
+          ? cloneDeep(value, true)
+          : value;
         if (edited || (!fields.has(key) && this.changed(key))) {
           return this;
         }
@@ -4298,157 +4312,167 @@ Instead of specifying a Model, either:
       args = [this, this.constructor.table, values, options];
     }
 
-    // Snapshot the values by attribute name after the beforeSave hooks have run.
-    const save = { savedValues: { ...this.dataValues }, fields: new Set(options.fields) };
-    savesInProgress.set(this, save);
+    // A hook can save this instance again before the outer save finishes.
+    const saves = savesInProgress.get(this) ?? [];
+    const save = { fields: new Set(options.fields), savedValues: snapshotValues(this) };
+    saves.push(save);
+    savesInProgress.set(this, saves);
 
-    let result;
-    let rowsUpdated;
     try {
-      [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
-    } finally {
-      savesInProgress.delete(this);
-    }
+      const [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
 
-    // Some dialects assign the insert id directly, without RETURNING.
-    const autoIncrementAttr = modelDefinition.autoIncrementAttributeName;
-    if (wasNewRecord && autoIncrementAttr) {
-      save.savedValues[autoIncrementAttr] = result.dataValues[autoIncrementAttr];
-    }
-
-    if (versionAttr) {
-      // Check to see that a row was updated, otherwise it's an optimistic locking error.
-      if (rowsUpdated < 1) {
-        throw new SequelizeErrors.OptimisticLockError({
-          modelName: this.constructor.name,
-          values,
-          where,
-        });
-      } else {
-        result.dataValues[versionAttr] = values[versionColumnName];
-        save.savedValues[versionAttr] = values[versionColumnName];
+      // Some dialects assign the insert id directly, without RETURNING.
+      const autoIncrementAttr = modelDefinition.autoIncrementAttributeName;
+      if (wasNewRecord && autoIncrementAttr) {
+        save.savedValues[autoIncrementAttr] = result.dataValues[autoIncrementAttr];
       }
-    }
 
-    // Transfer database generated values (defaults, autoincrement, etc)
-    for (const attribute of modelDefinition.attributes.values()) {
-      if (
-        attribute.columnName &&
-        values[attribute.columnName] !== undefined &&
-        attribute.columnName !== attribute.attributeName
-      ) {
-        values[attribute.attributeName] = values[attribute.columnName];
-        // TODO: if a column uses the same name as an attribute, this will break!
-        delete values[attribute.columnName];
+      if (versionAttr) {
+        // Check to see that a row was updated, otherwise it's an optimistic locking error.
+        if (rowsUpdated < 1) {
+          throw new SequelizeErrors.OptimisticLockError({
+            modelName: this.constructor.name,
+            values,
+            where,
+          });
+        } else {
+          result.dataValues[versionAttr] = values[versionColumnName];
+          save.savedValues[versionAttr] = values[versionColumnName];
+        }
       }
-    }
 
-    Object.assign(values, result.dataValues);
+      // Transfer database generated values (defaults, autoincrement, etc)
+      for (const attribute of modelDefinition.attributes.values()) {
+        if (
+          attribute.columnName &&
+          values[attribute.columnName] !== undefined &&
+          attribute.columnName !== attribute.attributeName
+        ) {
+          values[attribute.attributeName] = values[attribute.columnName];
+          // TODO: if a column uses the same name as an attribute, this will break!
+          delete values[attribute.columnName];
+        }
+      }
 
-    Object.assign(result.dataValues, values);
-    if (wasNewRecord && this._options.include && this._options.include.length > 0) {
-      await Promise.all(
-        this._options.include
-          .filter(
-            include =>
-              !(
-                include.association instanceof BelongsToAssociation ||
-                (include.parent && include.parent.association instanceof BelongsToManyAssociation)
-              ),
-          )
-          .map(async include => {
-            let instances = this.get(include.as);
+      Object.assign(values, result.dataValues);
 
-            if (!instances) {
-              return;
-            }
+      Object.assign(result.dataValues, values);
+      if (wasNewRecord && this._options.include && this._options.include.length > 0) {
+        await Promise.all(
+          this._options.include
+            .filter(
+              include =>
+                !(
+                  include.association instanceof BelongsToAssociation ||
+                  (include.parent && include.parent.association instanceof BelongsToManyAssociation)
+                ),
+            )
+            .map(async include => {
+              let instances = this.get(include.as);
 
-            if (!Array.isArray(instances)) {
-              instances = [instances];
-            }
+              if (!instances) {
+                return;
+              }
 
-            const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
-              connection: options.connection,
-              transaction: options.transaction,
-              logging: options.logging,
-              parentRecord: this,
-            });
+              if (!Array.isArray(instances)) {
+                instances = [instances];
+              }
 
-            // Instances will be updated in place so we can safely treat HasOne like a HasMany
-            await Promise.all(
-              instances.map(async instance => {
-                if (include.association instanceof BelongsToManyAssociation) {
-                  await instance.save(includeOptions);
-                  const values0 = {
-                    [include.association.foreignKey]: this.get(
-                      this.constructor.primaryKeyAttribute,
-                      { raw: true },
-                    ),
-                    [include.association.otherKey]: instance.get(
-                      instance.constructor.primaryKeyAttribute,
-                      { raw: true },
-                    ),
-                    // Include values defined in the association
-                    ...include.association.through.scope,
-                  };
+              const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
+                connection: options.connection,
+                transaction: options.transaction,
+                logging: options.logging,
+                parentRecord: this,
+              });
 
-                  const throughModel = include.association.through.model;
-                  if (instance[throughModel.name]) {
-                    const throughDefinition = throughModel.modelDefinition;
-                    for (const attribute of throughDefinition.attributes.values()) {
-                      const { attributeName } = attribute;
+              // Instances will be updated in place so we can safely treat HasOne like a HasMany
+              await Promise.all(
+                instances.map(async instance => {
+                  if (include.association instanceof BelongsToManyAssociation) {
+                    await instance.save(includeOptions);
+                    const values0 = {
+                      [include.association.foreignKey]: this.get(
+                        this.constructor.primaryKeyAttribute,
+                        { raw: true },
+                      ),
+                      [include.association.otherKey]: instance.get(
+                        instance.constructor.primaryKeyAttribute,
+                        { raw: true },
+                      ),
+                      // Include values defined in the association
+                      ...include.association.through.scope,
+                    };
 
-                      if (
-                        attribute._autoGenerated ||
-                        attributeName === include.association.foreignKey ||
-                        attributeName === include.association.otherKey ||
-                        typeof instance[throughModel.name][attributeName] === 'undefined'
-                      ) {
-                        continue;
+                    const throughModel = include.association.through.model;
+                    if (instance[throughModel.name]) {
+                      const throughDefinition = throughModel.modelDefinition;
+                      for (const attribute of throughDefinition.attributes.values()) {
+                        const { attributeName } = attribute;
+
+                        if (
+                          attribute._autoGenerated ||
+                          attributeName === include.association.foreignKey ||
+                          attributeName === include.association.otherKey ||
+                          typeof instance[throughModel.name][attributeName] === 'undefined'
+                        ) {
+                          continue;
+                        }
+
+                        values0[attributeName] = instance[throughModel.name][attributeName];
                       }
-
-                      values0[attributeName] = instance[throughModel.name][attributeName];
                     }
-                  }
 
-                  await include.association.throughModel.create(values0, includeOptions);
-                } else {
-                  instance.set(
-                    include.association.foreignKey,
-                    this.get(
-                      include.association.sourceKey || this.constructor.primaryKeyAttribute,
+                    await include.association.throughModel.create(values0, includeOptions);
+                  } else {
+                    instance.set(
+                      include.association.foreignKey,
+                      this.get(
+                        include.association.sourceKey || this.constructor.primaryKeyAttribute,
+                        { raw: true },
+                      ),
                       { raw: true },
-                    ),
-                    { raw: true },
-                  );
-                  Object.assign(instance, include.association.scope);
-                  await instance.save(includeOptions);
-                }
-              }),
-            );
-          }),
-      );
-    }
+                    );
+                    Object.assign(instance, include.association.scope);
+                    await instance.save(includeOptions);
+                  }
+                }),
+              );
+            }),
+        );
+      }
 
-    // Run after hook
-    if (options.hooks) {
-      savesInProgress.set(result, save);
-      try {
+      // Run after hook
+      if (options.hooks) {
         await this.constructor.hooks.runAsync(`after${hook}`, result, options);
         await this.constructor.hooks.runAsync(`afterSave`, result, options);
-      } finally {
-        savesInProgress.delete(result);
+      }
+
+      // Only the fields written by this save supersede an earlier save's values.
+      for (const outer of saves) {
+        if (outer === save) {
+          break;
+        }
+
+        for (const field of save.fields) {
+          outer.savedValues[field] = save.savedValues[field];
+        }
+      }
+
+      for (const field of save.fields) {
+        const value = save.savedValues[field];
+        result._previousDataValues[field] = value;
+        this.changed(field, !isEqual(result.dataValues[field], value));
+      }
+
+      this.isNewRecord = false;
+
+      return result;
+    } finally {
+      saves.splice(saves.indexOf(save), 1);
+      if (saves.length === 0) {
+        savesInProgress.delete(this);
       }
     }
-
-    for (const field of options.fields) {
-      result._previousDataValues[field] = save.savedValues[field];
-      this.changed(field, !isEqual(result.dataValues[field], save.savedValues[field]));
-    }
-
-    this.isNewRecord = false;
-
-    return result;
   }
 
   /**
@@ -4475,12 +4499,12 @@ Instead of specifying a Model, either:
 
     // Mirror the reset below. A full reload can omit scoped attributes,
     // while a partial reload must keep the other fields' saved values.
-    const save = savesInProgress.get(this);
-    if (save) {
+    for (const save of savesInProgress.get(this) ?? []) {
+      const values = snapshotValues(reloaded);
       if (options.attributes) {
-        Object.assign(save.savedValues, reloaded.dataValues);
+        Object.assign(save.savedValues, values);
       } else {
-        save.savedValues = { ...reloaded.dataValues };
+        save.savedValues = values;
       }
     }
 
