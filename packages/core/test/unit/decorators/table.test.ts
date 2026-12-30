@@ -1,8 +1,8 @@
 import { Model, sql } from '@sequelize/core';
 import { Table } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import omit from 'lodash/omit';
-import { sequelize } from '../../support';
+import omit from 'lodash/omit.js';
+import { sequelize } from '../../support.js';
 
 describe(`@Table legacy decorator`, () => {
   it('does not init the model itself', () => {
@@ -489,10 +489,7 @@ describe('@Table.Abstract decorator', () => {
   it('rejects the tableName & name options', () => {
     expect(() => {
       // @ts-expect-error -- testing that the options are rejected
-      @Table.Abstract({
-        tableName: 'abc',
-        name: {},
-      })
+      @Table.Abstract({ tableName: 'abc', name: {} })
       class AbstractUser extends Model {}
 
       return AbstractUser;

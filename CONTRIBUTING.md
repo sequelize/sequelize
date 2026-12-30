@@ -73,7 +73,7 @@ Please check the _allow edits from maintainers_ box when opening it. Thank you i
 
 If you started to work on something but didn't finish it yet, you can open a draft pull request if you want (by choosing the "draft" option). Maintainers will know that it's not ready to be reviewed yet.
 
-A pull request should mention in its description one or more issues that is addresses. If your pull request does not address any existing issue, explain in its description what it is doing - you are also welcome to write an issue first, and then mention this new issue in the PR description.
+A pull request should mention in its description one or more issues that it addresses. If your pull request does not address any existing issue, explain in its description what it is doing - you are also welcome to write an issue first, and then mention this new issue in the PR description.
 
 If your pull request implements a new feature, it's better if the feature was already explicitly approved by a maintainer, otherwise you are taking the risk of having the feature request rejected later and your pull request closed without merge.
 
@@ -147,6 +147,8 @@ The output of these commands is loaded from the cache, instead of running the co
 - `yarn build`: the `src` folder, `package.json` or `tsconfig.json` of the package or its dependencies, `build-packages.mjs` or `tsconfig-preset.json`.
 - `yarn test-typings` and `yarn test-unit`: any file in the package, or the production files of its dependencies. For `@sequelize/core`, this includes the source of every package, because its tests use all dialects.
 
+`yarn test-typings` checks the types with [tsrs](https://github.com/oxc-project/tsrs), a fast port of the TypeScript compiler. The merge queue also checks them with every TypeScript version we support. To do that locally with the installed version of TypeScript, run `yarn test-typings-tsc`.
+
 If you run into any issues with the cache, running the command `yarn nx reset` will reset the cache.
 
 For more information about using `nx` commands, see the [Nx documentation](https://nx.dev/docs/reference/nx-commands).
@@ -159,11 +161,11 @@ If you're happy to run tests only against an SQLite database, you can skip this 
 
 If you have Docker installed, use any of the following commands to start fresh local databases of the dialect of your choice:
 
-- `yarn start-mariadb-oldest` (for MariaDB 10.4) or `yarn start-mariadb-latest` (for MariaDB 11.3)
-- `yarn start-mysql-oldest` (for MySQL 8.0) or `yarn start-mysql-latest` (for MySQL 8.3)
-- `yarn start-postgres-oldest` (for Postgres 11) or `yarn start-postgres-latest` (for Postgres 15)
-- `yarn start-mssql-oldest` (for MSSQL 2017) or `yarn start-mssql-latest` (for MSSQL 2022)
-- `yarn start-db2-oldest` (for Db2 11.5.5.1) or `yarn start-db2-latest` (for Db2 11.5.9.0)
+- `yarn start-mariadb-oldest` (for MariaDB 10.4) or `yarn start-mariadb-latest` (for MariaDB 11.6)
+- `yarn start-mysql-oldest` (for MySQL 8.0) or `yarn start-mysql-latest` (for MySQL 8.4)
+- `yarn start-postgres-oldest` (for Postgres 11) or `yarn start-postgres-latest` (for Postgres 18)
+- `yarn start-mssql-oldest` (for MSSQL 2017) or `yarn start-mssql-latest` (for MSSQL 2025)
+- `yarn start-db2-oldest` (for Db2 11.5.5.1) or `yarn start-db2-latest` (for Db2 12.1.6.0)
 
 _Note:_ if you're using Windows, make sure you run these from Git Bash (or another MinGW environment), since these commands will execute bash scripts. Recall that [it's very easy to include Git Bash as your default integrated terminal on Visual Studio Code](https://code.visualstudio.com/docs/editor/integrated-terminal).
 
@@ -191,6 +193,8 @@ Before starting any work, try to run the tests locally in order to be sure your 
 
 ```
 yarn nx run @sequelize/core:test-sqlite3
+yarn nx run @sequelize/core:test-node-sqlite
+yarn nx run @sequelize/core:test-better-sqlite3
 ```
 
 Then, if you want to run tests for another dialect, assuming you've set it up as written on section 3, run the corresponding command:
@@ -227,6 +231,8 @@ Run it for the dialect of your choice using one of the following commands:
 - `npm run sscce-mysql` / `yarn sscce-mysql`
 - `npm run sscce-postgres` / `yarn sscce-postgres`
 - `npm run sscce-sqlite3` / `yarn sscce-sqlite3`
+- `npm run sscce-node-sqlite` / `yarn sscce-node-sqlite`
+- `npm run sscce-better-sqlite3` / `yarn sscce-better-sqlite3`
 - `npm run sscce-mssql` / `yarn sscce-mssql`
 - `npm run sscce-db2` / `yarn sscce-db2`
 
@@ -256,6 +262,9 @@ We use a simple conventional commits convention:
   - `mysql`
   - `mariadb`
   - `sqlite3`
+  - `node-sqlite`
+  - `better-sqlite3`
+  - `abstract-sqlite`
   - `mssql`
   - `db2`
   - `ibmi`

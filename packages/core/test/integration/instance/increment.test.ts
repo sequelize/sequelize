@@ -9,7 +9,7 @@ import {
   sequelize,
   setResetMode,
   useFakeTimers,
-} from '../support';
+} from '../support.js';
 
 describe('Model#increment', () => {
   setResetMode('destroy');

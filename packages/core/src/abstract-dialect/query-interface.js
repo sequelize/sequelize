@@ -1,20 +1,18 @@
-'use strict';
-
 import { map, pojo } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import find from 'lodash/find';
-import intersection from 'lodash/intersection';
-import isObject from 'lodash/isObject';
-import mapValues from 'lodash/mapValues';
-import uniq from 'lodash/uniq';
-import * as DataTypes from '../data-types';
-import { QueryTypes } from '../enums';
+import defaults from 'lodash/defaults.js';
+import find from 'lodash/find.js';
+import intersection from 'lodash/intersection.js';
+import isObject from 'lodash/isObject.js';
+import mapValues from 'lodash/mapValues.js';
+import uniq from 'lodash/uniq.js';
+import * as DataTypes from '../data-types.js';
+import { QueryTypes } from '../enums.js';
 import { getIndexColumnNames, SYNC_SCHEMA } from '../model-internals.js';
-import { cloneDeep, getObjectFromMap } from '../utils/object';
-import { assertNoReservedBind, combineBinds } from '../utils/sql';
-import { AbstractDataType } from './data-types';
+import { cloneDeep, getObjectFromMap } from '../utils/object.js';
+import { assertNoReservedBind, combineBinds } from '../utils/sql.js';
+import { AbstractDataType } from './data-types.js';
 import { AbstractQueryInterfaceInternal } from './query-interface-internal.js';
-import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript';
+import { AbstractQueryInterfaceTypeScript } from './query-interface-typescript.js';
 
 /**
  * The interface that Sequelize uses to talk to all databases
@@ -90,7 +88,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     options = { ...options };
 
     // TODO: the sqlite implementation of createTableQuery should be improved so it also generates a CREATE UNIQUE INDEX query
-    if (model && this.sequelize.dialect.name !== 'sqlite3') {
+    if (model && this.sequelize.dialect.supports.createTable.uniqueKeys) {
       options.uniqueKeys = options.uniqueKeys || model.uniqueKeys;
     }
 

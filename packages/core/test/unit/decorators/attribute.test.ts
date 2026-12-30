@@ -15,9 +15,9 @@ import {
   createIndexDecorator,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import omit from 'lodash/omit';
+import omit from 'lodash/omit.js';
 import assert from 'node:assert';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe(`@Attribute legacy decorator`, () => {
   it('does not init the model itself', () => {

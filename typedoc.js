@@ -1,12 +1,15 @@
 module.exports = {
   entryPointStrategy: 'packages',
   entryPoints: [
+    'packages/abstract-sqlite',
+    'packages/better-sqlite3',
     'packages/core',
     'packages/db2',
     'packages/ibmi',
     'packages/mariadb',
     'packages/mssql',
     'packages/mysql',
+    'packages/node-sqlite',
     'packages/oracle',
     'packages/postgres',
     'packages/snowflake',

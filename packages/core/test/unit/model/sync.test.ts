@@ -2,7 +2,7 @@ import type { DataType, Sequelize, SyncOptions, TableNameWithSchema } from '@seq
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { createSequelizeInstance, sequelize } from '../../support';
+import { createSequelizeInstance, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

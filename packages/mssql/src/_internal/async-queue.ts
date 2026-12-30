@@ -1,5 +1,5 @@
 import { ConnectionError } from '@sequelize/core';
-import { AsyncQueueError } from '../async-queue-error';
+import { AsyncQueueError } from '../async-queue-error.js';
 
 export class AsyncQueue {
   previous: Promise<unknown>;

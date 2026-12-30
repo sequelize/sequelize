@@ -1,8 +1,7 @@
 {
   // Ideally this file should extend the root one and only set "check-leaks" to false
   // but extends is broken: https://github.com/mochajs/mocha/issues/3916
-  "require": "ts-node/register",
-  "loader": "ts-node/esm",
+  "require": "@oxc-node/core/register",
   "extensions": ["js", "ts"],
   "watch-files": ["src"],
   "timeout": 30000,

@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, sequelize } from '../../support';
+import { beforeEach2, sequelize } from '../../support.js';
 
 describe('Model options.underscored', () => {
   const vars = beforeEach2(() => {
