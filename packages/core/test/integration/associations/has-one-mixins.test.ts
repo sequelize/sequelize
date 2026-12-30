@@ -8,6 +8,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { AllowNull, Attribute, HasOne, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
+import dayjs from 'dayjs';
 import {
   beforeAll2,
   createMultiTransactionalTestSequelizeInstance,
@@ -280,10 +281,24 @@ describe('hasOne set with a non-nullable foreign key', () => {
       as: 'passport',
       foreignKey: { name: 'userId', allowNull: false },
     });
+    const Visit: ModelStatic<any> = sequelize.define('Visit', {
+      startedAt: {
+        type: DataTypes.DATE,
+        primaryKey: true,
+        get() {
+          return dayjs(this.getDataValue('startedAt')).toISOString();
+        },
+        set(value: any) {
+          this.setDataValue('startedAt', dayjs(value));
+        },
+      },
+    });
+
+    User.hasOne(Visit, { as: 'visit', foreignKey: { name: 'userId', allowNull: false } });
     User.hasOne(Session, { as: 'session', foreignKey: { name: 'userId', allowNull: false } });
     await sequelize.sync({ force: true });
 
-    return { Account, Passport, Session, User };
+    return { Account, Passport, Session, User, Visit };
   });
 
   it('keeps the row if an instance of the unscoped target is set again', async () => {
@@ -323,6 +338,16 @@ describe('hasOne set with a non-nullable foreign key', () => {
       expect(await Account.count()).to.equal(1);
     });
   }
+
+  it('keeps the row if its date primary key is set again and has a setter that converts it', async () => {
+    const { User, Visit } = vars;
+    const user = await User.create();
+    const startedAt = '2026-01-02T03:04:05.000Z';
+    await user.createVisit({ startedAt });
+
+    await user.setVisit(startedAt);
+    expect(await Visit.count()).to.equal(1);
+  });
 
   it('keeps the row if its date primary key is set again', async () => {
     const { Session, User } = vars;

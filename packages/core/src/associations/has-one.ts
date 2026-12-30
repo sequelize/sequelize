@@ -1,4 +1,5 @@
 import { isAnyObject } from '@sequelize/utils';
+import isEqual from 'lodash/isEqual.js';
 import { BaseIntegerDataType } from '../abstract-dialect/data-types.js';
 import { AssociationError } from '../errors/index.js';
 import type {
@@ -374,9 +375,14 @@ This option is only available in BelongsTo associations.`);
         return String(value) === String(otherValue);
       }
 
-      return typeof type === 'object'
-        ? type.areValuesEqual(value, otherValue)
-        : value === otherValue;
+      if (typeof type !== 'object' || value == null || otherValue == null) {
+        return value === otherValue;
+      }
+
+      return (
+        type.areValuesEqual(value, otherValue) ||
+        isEqual(type.toBindableValue(value), type.toBindableValue(otherValue))
+      );
     });
   }
 
