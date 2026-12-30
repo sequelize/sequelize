@@ -19,7 +19,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import {
   beforeAll2,
-  createSequelizeInstance,
+  createSingleTestSequelizeInstance,
   getTestDialect,
   sequelize,
   setResetMode,
@@ -394,7 +394,7 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     it(`only links skipped instances to rows that the database finds by their ${name} key`, async () => {
       const db =
         type === DataTypes.JSONB
-          ? createSequelizeInstance({ nullJsonStringification: 'sql' })
+          ? createSingleTestSequelizeInstance({ nullJsonStringification: 'sql' })
           : sequelize;
       const Target: ModelStatic<any> = db.define(
         'Target',
