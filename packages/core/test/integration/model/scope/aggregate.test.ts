@@ -8,6 +8,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       beforeEach(async function () {
         this.Child = this.sequelize.define('Child', {
           priority: DataTypes.INTEGER,
+          other_value: DataTypes.INTEGER,
         });
         this.ScopeMe = this.sequelize.define(
           'ScopeMe',
@@ -35,6 +36,11 @@ describe(Support.getTestDialectTeaser('Model'), () => {
               },
               withOrder: {
                 order: ['username'],
+              },
+              withLimit: {
+                order: ['id'],
+                limit: 1,
+                offset: 1,
               },
               withInclude: {
                 include: [
@@ -136,6 +142,44 @@ describe(Support.getTestDialectTeaser('Model'), () => {
             attributes: [],
           }),
         ).to.eventually.equal(1);
+      });
+
+      it('ignores the attributes of the models included by a scope', async function () {
+        const ScopeMe = this.ScopeMe.withScope('withInclude');
+
+        expect(await ScopeMe.sum('access_level')).to.equal(10);
+        expect(await ScopeMe.min('access_level')).to.equal(10);
+        expect(await ScopeMe.max('access_level')).to.equal(10);
+      });
+
+      it('aggregates the attribute of the model when a model included by a scope has the same attribute', async function () {
+        const ScopeMe = this.ScopeMe.withScope('withInclude');
+
+        expect(await ScopeMe.sum('other_value')).to.equal(11);
+        expect(await ScopeMe.count({ col: 'other_value', distinct: true })).to.equal(1);
+      });
+
+      it('ignores the order of the scope', async function () {
+        expect(await this.ScopeMe.withScope('withOrder').sum('access_level')).to.equal(21);
+      });
+
+      it('ignores the limit and offset of the scope', async function () {
+        expect(await this.ScopeMe.withScope('withLimit').sum('access_level')).to.equal(21);
+      });
+
+      it('supports ordering the groups', async function () {
+        const result = await this.ScopeMe.withScope('withOrder').sum('other_value', {
+          attributes: ['access_level'],
+          group: ['access_level'],
+          order: [['access_level', 'DESC']],
+          plain: false,
+        });
+
+        expect(result.map((row: any) => [row.access_level, Number(row.sum)])).to.deep.equal([
+          [10, 11],
+          [5, 10],
+          [3, 14],
+        ]);
       });
 
       if (Support.sequelize.dialect.supports.schemas) {
