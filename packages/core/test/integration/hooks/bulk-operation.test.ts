@@ -366,6 +366,141 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         expect(await Item.count({ where: { aNumber: 1 } })).to.equal(1);
       });
 
+      for (const compositeKey of [true, false]) {
+        for (const attributes of [['aNumber'], { exclude: ['firstKey', 'secondKey'] }]) {
+          it(`should only change the rows whose hooks ran when the scope selects ${JSON.stringify(attributes)} and the primary key is ${compositeKey ? 'composite' : 'single'}`, async function () {
+            const Item = this.sequelize.define(
+              'ScopedItem',
+              {
+                firstKey: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'first_key' },
+                secondKey: {
+                  type: DataTypes.INTEGER,
+                  primaryKey: compositeKey,
+                  columnName: 'second_key',
+                },
+                aNumber: DataTypes.INTEGER,
+              },
+              {
+                timestamps: false,
+                defaultScope: { attributes, order: [['firstKey', 'DESC']] },
+              },
+            );
+            await Item.sync({ force: true });
+            await Item.bulkCreate([
+              { firstKey: 1, secondKey: 1, aNumber: 1 },
+              { firstKey: 2, secondKey: 1, aNumber: 2 },
+              { firstKey: 3, secondKey: 1, aNumber: 3 },
+            ]);
+
+            const updated: number[] = [];
+            const destroyed: number[] = [];
+            Item.beforeUpdate((item: any) => {
+              updated.push(item.previous('aNumber'));
+            });
+            Item.beforeDestroy((item: any) => {
+              destroyed.push(item.aNumber);
+            });
+
+            await Item.update({ aNumber: 10 }, { where: {}, limit: 1, individualHooks: true });
+
+            const remaining = async () =>
+              (await Item.findAll())
+                .map((item: any) => item.aNumber)
+                .sort((a: number, b: number) => a - b);
+
+            expect(updated).to.have.length(1);
+            expect(await remaining()).to.deep.equal([
+              ...[1, 2, 3].filter(value => !updated.includes(value)),
+              10,
+            ]);
+
+            const beforeDestroy = await remaining();
+            await Item.destroy({ where: {}, limit: 1, individualHooks: true });
+
+            expect(destroyed).to.have.length(1);
+            expect(await remaining()).to.deep.equal(
+              beforeDestroy.filter((value: number) => !destroyed.includes(value)),
+            );
+          });
+        }
+
+        it(`should support a high limit when the primary key is ${compositeKey ? 'composite' : 'single'}`, async function () {
+          const Item = this.sequelize.define(
+            'ManyItem',
+            {
+              firstKey: { type: DataTypes.INTEGER, primaryKey: true },
+              secondKey: { type: DataTypes.INTEGER, primaryKey: compositeKey },
+              aNumber: DataTypes.INTEGER,
+            },
+            { paranoid: true },
+          );
+          await Item.sync({ force: true });
+
+          const rowCount = 2200;
+          const rows = Array.from({ length: rowCount }, (_, index) => ({
+            firstKey: index,
+            secondKey: 1,
+            aNumber: 1,
+          }));
+          await Promise.all(
+            [0, 1, 2].map(async batch => {
+              await Item.bulkCreate(rows.slice(batch * 800, (batch + 1) * 800));
+            }),
+          );
+
+          const options = { where: { aNumber: 1 }, limit: rowCount - 1, individualHooks: true };
+
+          await Item.update({ aNumber: 2 }, options);
+          expect(await Item.count({ where: { aNumber: 1 } })).to.equal(1);
+
+          await Item.destroy({ ...options, where: { aNumber: 2 } });
+          expect(await Item.count()).to.equal(1);
+
+          await Item.destroy({ ...options, where: {}, force: true });
+          expect(await Item.count({ paranoid: false })).to.equal(1);
+        });
+      }
+
+      it('should not change rows without running their hooks when a beforeFind hook excludes them', async function () {
+        const Item = this.sequelize.define(
+          'SkippedItem',
+          { aNumber: DataTypes.INTEGER },
+          { timestamps: false },
+        );
+        await Item.sync({ force: true });
+        await Item.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }]);
+
+        Item.beforeFind((options: any) => {
+          options.where = { aNumber: 3 };
+        });
+
+        const options = { where: { aNumber: 1 }, limit: 1, individualHooks: true };
+
+        await Item.update({ aNumber: 2 }, options);
+        await Item.destroy(options);
+
+        expect(await Item.count({ where: { aNumber: 1 } })).to.equal(2);
+      });
+
+      it('should pass the original condition to the hooks when there is a limit', async function () {
+        await this.User.create({ username: 'initial', aNumber: 1 });
+
+        const conditions: unknown[] = [];
+        const saveCondition = (_user: any, options: any) => {
+          conditions.push(options.where);
+        };
+
+        this.User.beforeUpdate(saveCondition);
+        this.User.beforeDestroy(saveCondition);
+        this.User.afterDestroy(saveCondition);
+
+        const where = { aNumber: 1 };
+        await this.User.update({ username: 'new' }, { where, limit: 1, individualHooks: true });
+        await this.User.destroy({ where, limit: 1, individualHooks: true });
+
+        expect(conditions).to.deep.equal([where, where, where]);
+      });
+
       it('should support limit without a primary key', async function () {
         const Log = this.sequelize.define(
           'LimitedLog',
