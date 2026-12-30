@@ -1,9 +1,5 @@
 import { expectsql, sequelize } from '../../support.js';
 
-const notSupportedError = new Error(
-  `renameColumnQuery is not supported in ${sequelize.dialect.name}.`,
-);
-
 describe('QueryGenerator#renameColumnQuery', () => {
   // TODO: remove this cast when renameColumnQuery is typed
   const queryGenerator: any = sequelize.queryGenerator;
@@ -15,7 +11,6 @@ describe('QueryGenerator#renameColumnQuery', () => {
         default: 'ALTER TABLE [myTable] RENAME COLUMN [oldName] TO [newName];',
         oracle: 'ALTER TABLE "myTable" RENAME COLUMN "oldName" TO "newName"',
         mssql: `EXEC sp_rename N'[myTable].[oldName]', N'newName', 'COLUMN';`,
-        sqlite3: notSupportedError,
       },
     );
   });
@@ -30,7 +25,7 @@ describe('QueryGenerator#renameColumnQuery', () => {
         default: 'ALTER TABLE [mySchema].[myTable] RENAME COLUMN [oldName] TO [newName];',
         oracle: 'ALTER TABLE "mySchema"."myTable" RENAME COLUMN "oldName" TO "newName"',
         mssql: `EXEC sp_rename N'[mySchema].[myTable].[oldName]', N'newName', 'COLUMN';`,
-        sqlite3: notSupportedError,
+        sqlite3: 'ALTER TABLE `mySchema.myTable` RENAME COLUMN `oldName` TO `newName`;',
       },
     );
   });
@@ -44,10 +39,9 @@ describe('QueryGenerator#renameColumnQuery', () => {
       {
         default: `ALTER TABLE "my'\`""]Table" RENAME COLUMN "old'\`""]Name" TO "new'\`""]Name";`,
         oracle: `ALTER TABLE "my'\`""]Table" RENAME COLUMN "old'\`""]Name" TO "new'\`""]Name"`,
-        'mariadb mysql':
+        'mariadb mysql sqlite3':
           'ALTER TABLE `my\'``"]Table` RENAME COLUMN `old\'``"]Name` TO `new\'``"]Name`;',
         mssql: `EXEC sp_rename N'[my''\`"]]Table].[old''\`"]]Name]', N'new''\`"]Name', 'COLUMN';`,
-        sqlite3: notSupportedError,
       },
     );
   });

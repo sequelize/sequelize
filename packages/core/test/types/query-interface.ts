@@ -161,6 +161,10 @@ async function test() {
     'sig',
   );
 
+  class Person extends Model {}
+
+  await queryInterface.renameColumn(Person, 'signature', 'sig');
+
   // This example will create the index person_firstname_lastname
   await queryInterface.addIndex('Person', ['firstname', 'lastname']);
   await queryInterface.addIndex({ schema: '<schema>', tableName: 'Person' }, [
