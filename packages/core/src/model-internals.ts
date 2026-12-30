@@ -543,7 +543,12 @@ export async function runWithReplaceablePrimaryKey(
   runHooks: () => Promise<void>,
 ): Promise<void> {
   const parent = primaryKeyReplacementStorage.getStore();
-  await primaryKeyReplacementStorage.run({ canReplace: true, instance, parent }, runHooks);
+  const scope: PrimaryKeyReplacementScope = { canReplace: true, instance, parent };
+  try {
+    await primaryKeyReplacementStorage.run(scope, runHooks);
+  } finally {
+    scope.canReplace = false;
+  }
 }
 
 /**

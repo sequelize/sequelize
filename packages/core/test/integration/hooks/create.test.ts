@@ -323,6 +323,33 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
         expect(country.code).to.equal('BE');
       });
 
+      for (const isRejected of [false, true]) {
+        it(`does not let a hook replace the primary key after it ${isRejected ? 'was rejected' : 'finished'}`, async function () {
+          const Country = this.sequelize.define('Country', {
+            code: { type: DataTypes.STRING(10), primaryKey: true },
+          });
+
+          let pending: Promise<void> | undefined;
+          Country.hooks.addListener('beforeValidate', (country: any) => {
+            pending = setTimeout(20).then(() => {
+              country.code = 'be';
+            });
+
+            if (isRejected) {
+              throw new Error('invalid');
+            }
+          });
+
+          const country = Country.build({ code: 'BE' });
+          await (isRejected
+            ? expect(country.validate()).to.be.rejectedWith('invalid')
+            : country.validate());
+          await pending;
+
+          expect(country.code).to.equal('BE');
+        });
+      }
+
       it('can replace the primary key in the validation hooks of bulkCreate', async function () {
         const Country = this.sequelize.define('Country', {
           code: { type: DataTypes.STRING(10), primaryKey: true },
