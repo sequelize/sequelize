@@ -25,6 +25,12 @@ export interface AttributeToSqlOptions {
   tableOrModel?: TableOrModel;
 
   withoutForeignKeyConstraints?: boolean;
+
+  /**
+   * Whether the referenced tables are the full names from the database, which must not get the default schema.
+   * SQLite only, as it recreates tables from their description.
+   */
+  hasFullTableNames?: boolean;
 }
 
 export interface AttributeToSqlReferences {

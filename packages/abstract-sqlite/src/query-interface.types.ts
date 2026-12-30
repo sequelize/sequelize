@@ -7,6 +7,17 @@ export interface SqliteColumnDescription extends ColumnDescription {
     table: string;
     key: string;
   };
+  onUpdate?: string;
+  onDelete?: string;
 }
 
 export type SqliteColumnsDescription = Record<string, SqliteColumnDescription>;
+
+export interface SqliteForeignKey {
+  seq: number;
+  table: string;
+  from: string;
+  to: string | null;
+  on_update: string;
+  on_delete: string;
+}

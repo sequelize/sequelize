@@ -955,7 +955,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
           // Check foreign keys. If it's a foreign key, it should remove constraint first.
           const references = currentAttribute.references;
-          if (currentAttribute.references) {
+          const canRemoveConstraints = this.sequelize.dialect.supports.constraints.remove;
+          if (references && canRemoveConstraints) {
             const schema = tableName.schema;
             const database = this.sequelize.options.replication.write.database;
             const foreignReferenceSchema = currentAttribute.references.table.schema;
@@ -985,7 +986,15 @@ ${associationOwner._getAssociationDebugList()}`);
             }
           }
 
-          await this.queryInterface.changeColumn(tableName, columnName, currentAttribute, options);
+          await this.queryInterface.changeColumn(
+            tableName,
+            columnName,
+            // In SQLite, changeColumn replaces the foreign key, but can keep the actions that are not specified.
+            references && !canRemoveConstraints
+              ? { onUpdate: '', onDelete: '', ...currentAttribute }
+              : currentAttribute,
+            options,
+          );
         }
       }
     }
