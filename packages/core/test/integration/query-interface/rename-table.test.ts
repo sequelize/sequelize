@@ -25,12 +25,14 @@ describe('QueryInterface#renameTable', () => {
 
     // SQLite rewrites references to a renamed table as double-quoted identifiers
     if (getTestDialect() === 'sqlite3') {
-      // the names with quotes check that escaped quote characters are parsed as part of the name
+      // the names with quotes check that escaped quote characters are parsed as part of the name,
+      // the last one that the actions are not read from the name
       for (const newTableName of [
         'people',
         'people archive',
         'people "archive"',
         'people `archive`',
+        'people ON DELETE CASCADE ON UPDATE RESTRICT',
       ]) {
         it(`should keep foreign keys that reference the table renamed to ${newTableName}`, async () => {
           await queryInterface.createTable('users', {
@@ -65,6 +67,8 @@ describe('QueryInterface#renameTable', () => {
               expect(foreignKeys.find(fk => fk.columnNames?.[0] === columnName)).to.deep.include({
                 referencedTableName: newTableName,
                 referencedColumnNames: ['id'],
+                deleteAction: columnName === 'userId' ? 'SET NULL' : '',
+                updateAction: columnName === 'userId' ? 'CASCADE' : '',
               });
             }
           };
