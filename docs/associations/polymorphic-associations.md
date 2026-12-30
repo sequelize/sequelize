@@ -27,12 +27,12 @@ for each model that can have comments, such as `ArticleComment` and `VideoCommen
 
 ```ts
 // This is the base model, which defines the common fields between all comments.
-@AbstractModel
-abstract class AbstractComment<Attributes, CreationAttributes> extends Model<
+@Table.Abstract
+class AbstractComment<Attributes extends {}, CreationAttributes extends {}> extends Model<
   Attributes,
   CreationAttributes
 > {
-  declare id: number;
+  declare id: CreationOptional<number>;
 
   @Attribute(DataTypes.STRING)
   @NotNull
@@ -49,7 +49,7 @@ class ArticleComment extends AbstractComment<
   InferCreationAttributes<ArticleComment>
 > {
   @BelongsTo(() => Article, 'targetId')
-  declare target?: Article;
+  declare target?: NonAttribute<Article>;
 }
 
 // This is the model for comments on videos.
@@ -58,7 +58,7 @@ class VideoComment extends AbstractComment<
   InferCreationAttributes<VideoComment>
 > {
   @BelongsTo(() => Video, 'targetId')
-  declare target?: Video;
+  declare target?: NonAttribute<Video>;
 }
 ```
 
@@ -70,7 +70,7 @@ This solution only requires a single table, to which we add multiple, mutually-e
 
 ```ts
 class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Comment>> {
-  declare id: number;
+  declare id: CreationOptional<number>;
 
   @Attribute(DataTypes.STRING)
   @NotNull
@@ -80,13 +80,13 @@ class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Co
   declare articleId: number | null;
 
   @BelongsTo(() => Article, 'articleId')
-  declare article?: Article;
+  declare article?: NonAttribute<Article>;
 
   @Attribute(DataTypes.INTEGER)
   declare videoId: number | null;
 
   @BelongsTo(() => Video, 'videoId')
-  declare video?: Video;
+  declare video?: NonAttribute<Video>;
 }
 ```
 
@@ -117,7 +117,7 @@ We then use [association scopes](./association-scopes.md) to filter which commen
 
 ```ts
 class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Comment>> {
-  declare id: number;
+  declare id: CreationOptional<number>;
 
   @Attribute(DataTypes.STRING)
   @NotNull
@@ -137,6 +137,9 @@ class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Co
   /** Defined by {@link Video#comments} */
   declare video?: NonAttribute<Video>;
 
+  declare getArticle: BelongsToGetAssociationMixin<Article>;
+  declare getVideo: BelongsToGetAssociationMixin<Video>;
+
   get target(): NonAttribute<Article | Video | undefined> {
     if (this.targetModel === 'article') {
       return this.article;
@@ -147,11 +150,11 @@ class Comment extends Model<InferAttributes<Comment>, InferCreationAttributes<Co
 }
 
 class Video extends Model<InferAttributes<Video>, InferCreationAttributes<Video>> {
-  declare id: number;
+  declare id: CreationOptional<number>;
 
   @HasMany(() => Comment, {
     inverse: {
-      as: 'videos',
+      as: 'video',
     },
     foreignKey: 'targetId',
     // highlight-start
@@ -163,15 +166,17 @@ class Video extends Model<InferAttributes<Video>, InferCreationAttributes<Video>
     },
     // highlight-end
   })
-  declare comments: Comment[];
+  declare comments?: NonAttribute<Comment[]>;
+
+  declare getComments: HasManyGetAssociationsMixin<Comment>;
 }
 
 class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Article>> {
-  declare id: number;
+  declare id: CreationOptional<number>;
 
   @HasMany(() => Comment, {
     inverse: {
-      as: 'articles',
+      as: 'article',
     },
     foreignKey: 'targetId',
     foreignKeyConstraints: false,
@@ -179,7 +184,9 @@ class Article extends Model<InferAttributes<Article>, InferCreationAttributes<Ar
       targetModel: 'article',
     },
   })
-  declare comments: Comment[];
+  declare comments?: NonAttribute<Comment[]>;
+
+  declare getComments: HasManyGetAssociationsMixin<Comment>;
 }
 ```
 
@@ -205,7 +212,7 @@ const comments = await article.getComments();
 
 Do not use the inverse association without extra filtering!
 
-While using the association from Article or Video to Comment is safe,
+While loading comments through the association from Article or Video to Comment is safe,
 using the inverse association from Comment to Article or Video is not safe.
 
 The following is unsafe:
@@ -244,5 +251,31 @@ if (comment.targetModel === 'article') {
   const video = await comment.getVideo();
 }
 ```
+
+:::
+
+:::warning
+
+Do not use `removeComment` or `removeComments` with a comment that may belong to another model!
+
+These methods look for comments by their primary key and their `targetId`, but do not check their `targetModel`.
+If an article and a video have the same primary key, removing a comment of the video from the article will delete that comment.
+
+Delete the comment yourself instead, and filter on all three attributes:
+
+```ts
+await Comment.destroy({
+  where: {
+    id: comment.id,
+    targetId: article.id,
+    // highlight-next-line
+    targetModel: 'article',
+  },
+});
+```
+
+The other association methods of Article and Video do use the scope. Note that adding an existing comment with `addComment`, `addComments` or `setComments`
+changes both its `targetId` and its `targetModel`, so a comment that belonged to a video is moved to the article.
+`setComments` replaces the comments of the article: comments that are not in the new list are deleted, because `targetId` is not nullable.
 
 :::

@@ -1,5 +1,3 @@
-'use strict';
-
 import { Op, QueryTypes } from '@sequelize/core';
 import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';

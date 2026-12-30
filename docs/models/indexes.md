@@ -330,6 +330,6 @@ class Book extends Model {
     length: 5,
   })
   // highlight-end
-  declare title: string;
+  declare subtitle: string;
 }
 ```

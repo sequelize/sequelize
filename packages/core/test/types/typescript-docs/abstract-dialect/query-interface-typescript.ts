@@ -1,6 +1,6 @@
 /* eslint-disable no-await-in-loop */
 import type { ModelStatic } from '@sequelize/core';
-import { sequelize } from '../_setup';
+import { sequelize } from '../_setup.js';
 
 const { queryInterface } = sequelize;
 

@@ -10,9 +10,11 @@ import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/ab
 import { inspect, isBigInt, isNumber, isString } from '@sequelize/utils';
 import assert from 'node:assert';
 import wkx from 'wkx';
-import { PostgresQueryGenerator } from '../query-generator';
+import { PostgresQueryGenerator } from '../query-generator.js';
 import { stringifyHstore } from './hstore.js';
 import { buildRangeParser, stringifyRange } from './range.js';
+
+const OFFSET_SECONDS_PATTERN = /([+-])\d{2}:\d{2}:([0-5]\d)$/;
 
 function removeUnsupportedIntegerOptions(
   dataType: BaseTypes.BaseIntegerDataType,
@@ -130,6 +132,14 @@ export class DATE extends BaseTypes.DATE {
 
       if (lower === '-infinity') {
         return Number.NEGATIVE_INFINITY;
+      }
+
+      const offsetSeconds = OFFSET_SECONDS_PATTERN.exec(value);
+      if (offsetSeconds) {
+        const milliseconds = Number(offsetSeconds[2]) * 1000;
+        const time = new Date(value.slice(0, -3).replace(' ', 'T')).getTime();
+
+        return new Date(offsetSeconds[1] === '-' ? time + milliseconds : time - milliseconds);
       }
     }
 

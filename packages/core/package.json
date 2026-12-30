@@ -19,25 +19,10 @@
   "homepage": "https://sequelize.org/",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
-  "type": "commonjs",
+  "type": "module",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    },
-    "./decorators-legacy": {
-      "import": "./lib/decorators/legacy/index.mjs",
-      "require": {
-        "types": "./lib/decorators/legacy/index.d.ts",
-        "default": "./lib/decorators/legacy/index.js"
-      }
-    },
+    ".": "./lib/index.js",
+    "./decorators-legacy": "./lib/decorators/legacy/index.js",
     "./_non-semver-use-at-your-own-risk_/*": "./lib/*",
     "./package.json": "./package.json"
   },
@@ -82,16 +67,13 @@
     "delay": "7.0.0",
     "expect-type": "1.4.0",
     "fs-jetpack": "5.1.0",
-    "lcov-result-merger": "6.0.0",
     "mocha": "12.0.3",
     "moment": "2.31.0",
     "moment-timezone": "0.5.48",
-    "nyc": "18.0.0",
     "p-map": "7.1.2",
     "p-props": "6.1.0",
     "p-settle": "5.2.1",
     "p-timeout": "8.1.0",
-    "rimraf": "6.1.5",
     "sinon": "22.1.0",
     "sinon-chai": "4.0.1",
     "tedious": "20.6.0"
@@ -122,19 +104,14 @@
   },
   "scripts": {
     "----------------------------------------- static analysis -----------------------------------------": "",
-    "test-typings": "tsc --noEmit && tsc -b test/tsconfig.json",
+    "test-typings": "tsrs --noEmit && tsrs -b test/tsconfig.json",
     "----------------------------------------- tests ---------------------------------------------------": "",
-    "mocha": "mocha -r ../../test/register-esbuild.js",
-    "_test-unit": "yarn mocha \"test/unit/**/*.test.[tj]s\"",
-    "test-integration": "yarn mocha \"test/integration/**/*.test.[tj]s\"",
+    "mocha": "mocha",
+    "_test-unit": "yarn mocha --require ./test/unit/block-drivers.js \"test/unit/**/*.test.[tj]s\"",
+    "test-integration": "yarn mocha --require ./test/integration/block-drivers.js \"test/integration/**/*.test.[tj]s\"",
     "test-smoke": "yarn mocha \"test/smoke/**/*.test.[tj]s\" --timeout 600000",
-    "teaser": "ts-node test/teaser.ts",
+    "teaser": "node --import @oxc-node/core/register test/teaser.ts",
     "test": "yarn build && yarn test-typings && yarn teaser && yarn _test-unit && yarn test-integration",
-    "----------------------------------------- coverage ------------------------------------------------": "",
-    "cover": "rimraf coverage && yarn teaser && yarn cover-integration && yarn cover-unit && yarn merge-coverage",
-    "cover-integration": "cross-env COVERAGE=true nyc --reporter=lcovonly yarn mocha \"test/integration/**/*.test.[tj]s\" && node -e \"require('fs').renameSync('coverage/lcov.info', 'coverage/integration.info')\"",
-    "cover-unit": "cross-env COVERAGE=true nyc --reporter=lcovonly yarn mocha \"test/unit/**/*.test.[tj]s\" && node -e \"require('fs').renameSync('coverage/lcov.info', 'coverage/unit.info')\"",
-    "merge-coverage": "lcov-result-merger \"coverage/*.info\" \"coverage/lcov.info\"",
     "----------------------------------------- unit tests ---------------------------------------------": "",
     "test-unit-mariadb": "cross-env DIALECT=mariadb yarn _test-unit",
     "test-unit-mysql": "cross-env DIALECT=mysql yarn _test-unit",

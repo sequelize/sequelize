@@ -7,7 +7,7 @@ import {
   expectsql,
   getTestDialect,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const dialect = getTestDialect();
 

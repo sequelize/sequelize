@@ -1,6 +1,6 @@
 import { isPlainObject } from '@sequelize/utils';
 import type { AbstractDialect } from '../abstract-dialect/dialect.js';
-import * as DataTypes from '../data-types';
+import * as DataTypes from '../data-types.js';
 import { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js';
 import { getComplexSize } from './where.js';
 

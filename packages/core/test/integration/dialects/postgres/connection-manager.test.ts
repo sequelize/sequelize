@@ -6,7 +6,7 @@ import {
   createSingleTestSequelizeInstance,
   sequelize as defaultSequelize,
   getTestDialect,
-} from '../../support';
+} from '../../support.js';
 
 const dialect = getTestDialect();
 

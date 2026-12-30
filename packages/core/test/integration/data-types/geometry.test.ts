@@ -13,8 +13,8 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, GeoJsonType, Model, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, getTestDialectTeaser, sequelize } from '../support';
-import { roundTripAttributeValueRaw } from './data-types.test';
+import { beforeEach2, getTestDialectTeaser, sequelize } from '../support.js';
+import { roundTripAttributeValueRaw } from './data-types.test.js';
 
 const dialect = sequelize.dialect;
 

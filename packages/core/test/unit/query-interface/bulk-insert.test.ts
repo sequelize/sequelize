@@ -1,6 +1,6 @@
 import { DataTypes, ParameterStyle, Transaction } from '@sequelize/core';
 import { expect } from 'chai';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import sinon from 'sinon';
 import {
   beforeAll2,
@@ -9,7 +9,7 @@ import {
   sequelize,
   toMatchRegex,
   toMatchSql,
-} from '../../support';
+} from '../../support.js';
 
 const { bulkInsertParameterStyles } = sequelize.dialect.supports.inserts;
 const bindIfSupported = bulkInsertParameterStyles[ParameterStyle.BIND]

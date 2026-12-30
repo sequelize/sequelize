@@ -41,8 +41,11 @@ User.findAll({
 -- postgres
 "jsonAttribute"#>ARRAY['address','country'] = '"Belgium"';
 
--- mysql & friends
-JSON_EXTRACT(`jsonAttribute`, '$.address.country') = '"Belgium"';
+-- mysql
+JSON_EXTRACT(`jsonAttribute`, '$.address.country') = CAST('"Belgium"' AS JSON);
+
+-- mariadb
+JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.address.country')) = '"Belgium"';
 ```
 
 :::caution Nested properties are JSON too
@@ -81,7 +84,7 @@ we use the `[]` syntax for array index access, and `.` for object property acces
 ```ts
 User.findAll({
   where: {
-    'gameData.passwords[0]': 0451,
+    'gameData.passwords[0]': '0451',
   },
 });
 ```
@@ -94,10 +97,13 @@ produces
 -- when accessing array indexes in postgres,
 -- as Sequelize can sometimes use the "->" operator instead of "#>" for performance,
 -- which uses a different syntax for indexes & keys
-"gameData"#>ARRAY['passwords','0'] = '0451';
+"gameData"#>ARRAY['passwords','0'] = '"0451"';
 
--- mysql & friends
-JSON_EXTRACT(`gameData`, '$.passwords[0]') = '0451';
+-- mysql
+JSON_EXTRACT(`gameData`, '$.passwords[0]') = CAST('"0451"' AS JSON);
+
+-- mariadb
+JSON_COMPACT(JSON_EXTRACT(`gameData`, '$.passwords[0]')) = '"0451"';
 ```
 
 ## Comparing JSON values
@@ -118,8 +124,11 @@ Produces
 -- postgres. Note that this only works with JSONB as `JSON = string` does not exist in postgres
 "jsonAttribute"#>ARRAY['address','street'] = '"Belgium"';
 
--- mysql & friends
-JSON_EXTRACT(`jsonAttribute`, '$.address.street') = '"Belgium"';
+-- mysql
+JSON_EXTRACT(`jsonAttribute`, '$.address.street') = CAST('"Belgium"' AS JSON);
+
+-- mariadb
+JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.address.street')) = '"Belgium"';
 ```
 
 ## Casting JSON values
@@ -142,10 +151,13 @@ User.findAll({
 -- ℹ️ in postgres, you can only cast JSONB columns, not JSON.
 -- to compare JSON columns, you can either unquote first (see below)
 -- or cast to text then the desired type (::text::integer)
-CAST("jsonAttribute"->'age' AS integer) > 18;
+CAST("jsonAttribute"->'age' AS INTEGER) > 18;
 
--- mysql & friends
-CAST(`jsonAttribute`->"$.age" AS signed) > 18;
+-- mysql, using `::signed`
+CAST(JSON_EXTRACT(`jsonAttribute`, '$.age') AS SIGNED) > 18;
+
+-- mariadb, using `::signed`
+CAST(JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.age')) AS SIGNED) > 18;
 ```
 
 ## Unquoting JSON
@@ -228,10 +240,13 @@ produces
 
 ```sql
 -- postgres
-"jsonAttribute"->'age' = 18 AND "jsonAttribute"->0 = '"1"';
+"jsonAttribute"->'age' = '18' AND "jsonAttribute"->0 = '"1"';
 
--- mysql & friends
-JSON_EXTRACT(`jsonAttribute`, '$.age') = 18 AND JSON_EXTRACT(`jsonAttribute`, '$[0]') = '"1"';
+-- mysql
+JSON_EXTRACT(`jsonAttribute`, '$.age') = CAST('18' AS JSON) AND JSON_EXTRACT(`jsonAttribute`, '$[0]') = CAST('"1"' AS JSON);
+
+-- mariadb
+JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.age')) = '18' AND JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$[0]')) = '"1"';
 ```
 
 ## Path Segment Escaping
@@ -253,8 +268,11 @@ User.findAll({
 -- postgres
 "jsonAttribute"->'address.country' = '"Belgium"';
 
--- mysql & friends
-JSON_EXTRACT(`jsonAttribute`, '$."address.country"') = '"Belgium"';
+-- mysql
+JSON_EXTRACT(`jsonAttribute`, '$."address.country"') = CAST('"Belgium"' AS JSON);
+
+-- mariadb
+JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$."address.country"')) = '"Belgium"';
 ```
 
 Double quotes themselves can be escaped by using backslashes:
@@ -263,7 +281,7 @@ Double quotes themselves can be escaped by using backslashes:
 User.findAll({
   where: {
     // This will access the property named `address."country` on `jsonAttribute`,
-    'jsonAttribute.address."\\"country"': 'Belgium',
+    'jsonAttribute."address.\\"country"': 'Belgium',
   },
 });
 ```
@@ -490,8 +508,11 @@ User.findAll({
 -- postgres
 SELECT * FROM "Users" WHERE "jsonAttribute"->'name' IS NULL OR "jsonAttribute"->'name' = 'null';
 
--- mysql & friends
-SELECT * FROM "Users" WHERE JSON_EXTRACT(`jsonAttribute`, '$.name') IS NULL OR JSON_EXTRACT(`jsonAttribute`, '$.name') = '"null"';
+-- mysql
+SELECT * FROM `Users` WHERE JSON_EXTRACT(`jsonAttribute`, '$.name') IS NULL OR JSON_EXTRACT(`jsonAttribute`, '$.name') = CAST('null' AS JSON);
+
+-- mariadb
+SELECT * FROM `Users` WHERE JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.name')) IS NULL OR JSON_COMPACT(JSON_EXTRACT(`jsonAttribute`, '$.name')) = 'null';
 ```
 
 #### When to compare against either JSON `null` or SQL `NULL`
@@ -501,14 +522,14 @@ The exact behavior depends on the dialect you're using, but the following exampl
 
 |     | Comparing `x`                | `x IS NULL` (sql) | `x = 'null'` (json) |
 | --- | ---------------------------- | ----------------- | ------------------- |
-| 1   | `NULL`                       | `true`            | `false`             |
+| 1   | `NULL`                       | `true`            | `NULL`              |
 | 2   | `'null'`                     | `false`           | `true`              |
 | 3   | `'"null"'`                   | `false`           | `false`             |
 | 4   | `'{"name": "Alyx"}'->'name'` | `false`           | `false`             |
-| 5   | `'{"name": "Alyx"}'->'age'`  | `true`            | `false`             |
+| 5   | `'{"name": "Alyx"}'->'age'`  | `true`            | `NULL`              |
 | 6   | `'{"name": null}'->'name'`   | `false`           | `true`              |
 
-1. When the column contains the SQL `NULL`, it can be compared against the SQL `NULL`.
+1. When the column contains the SQL `NULL`, it can be compared against the SQL `NULL`. Comparing it with `=` returns `NULL`, which a `WHERE` clause treats like `false`.
 2. When the column contains the JSON `null`, it can be compared against the JSON `null`.
 3. This example is a JSON string that contains the word `null`. It is not the actual JSON `null`. Neither comparison would match this.
 4. This example accesses a non-null property. Neither comparison would match this, as returned value is the JSON string `"Alyx"`.

@@ -8,7 +8,7 @@ import {
   expectPerDialect,
   inlineBindParameters,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 function stubQueryRaw(sequelizeInstance = sequelize) {
   // sqlite3 also queries the indexes and the CREATE TABLE statement

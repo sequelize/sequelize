@@ -13,7 +13,7 @@ import {
   sequelize,
   toHaveProperties,
   toMatchSql,
-} from '../../support';
+} from '../../support.js';
 
 const { list } = sqlTag;
 

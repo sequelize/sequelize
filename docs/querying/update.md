@@ -155,10 +155,12 @@ const jane = await User.create({ name: 'Jane', age: 100 });
 const incrementResult = await jane.increment('age', { by: 2 });
 // Note: to increment by 1 you can omit the `by` option and just do `user.increment('age')`
 
-// In PostgreSQL, `incrementResult` will be the updated user, unless the option
-// `{ returning: false }` was set (and then it will be undefined).
+// `incrementResult` is the same instance as `jane`.
 
-// In other dialects, `incrementResult` will be undefined. If you need the updated instance, you will have to call `user.reload()`.
+// In some dialects, such as PostgreSQL, its attributes are updated with the new values, unless the option
+// `{ returning: false }` was set.
+
+// In other dialects, its attributes keep their old values. If you need the new values, you will have to call `jane.reload()`.
 ```
 
 You can also increment multiple fields at once:

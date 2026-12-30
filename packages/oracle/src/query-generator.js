@@ -1,9 +1,6 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
-'use strict';
-
 import { inspect } from 'node:util';
-import oracledb from 'oracledb';
 
 import { Col } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
@@ -16,14 +13,14 @@ import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-ris
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
-  EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { isPlainObject, pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
+import { ORACLEDB_CONSTANTS } from './_internal/bind-definition.js';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 
@@ -654,9 +651,12 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         element = element.slice(1, -1);
       }
 
-      outBindAttributes[element] = Object.assign(returnTypes[index]._getBindDef(oracledb), {
-        dir: oracledb.BIND_OUT,
-      });
+      outBindAttributes[element] = Object.assign(
+        returnTypes[index]._getBindDef(ORACLEDB_CONSTANTS),
+        {
+          dir: ORACLEDB_CONSTANTS.BIND_OUT,
+        },
+      );
       const returnAttribute = `${outbindParam(undefined)}`;
       returnAttributes.push(returnAttribute);
     });
@@ -858,10 +858,10 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       // and return clause else we can skip it
       if (fieldMappedAttributes[key]) {
         // BindDef for the specific column
-        const bindDef = fieldMappedAttributes[key].type._getBindDef(oracledb);
+        const bindDef = fieldMappedAttributes[key].type._getBindDef(ORACLEDB_CONSTANTS);
         if (allColumns[key]) {
           // Binddef for outbinds
-          bindDef.dir = oracledb.BIND_OUT;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
           outBindBindDefMap[key] = bindDef;
 
           // Building the outbind parameter list
@@ -873,7 +873,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
           returnColumnBindPositions.push(`:${tuples[0].length + returnColumn.length}`);
         } else {
           // Binddef for inbinds
-          bindDef.dir = oracledb.BIND_IN;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_IN;
           inBindBindDefMap[key] = bindDef;
         }
       }

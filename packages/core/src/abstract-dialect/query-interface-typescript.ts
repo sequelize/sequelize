@@ -1,20 +1,20 @@
 import { isAnyObject, isNotNullish } from '@sequelize/utils';
 import assert from 'node:assert';
-import type { ConstraintChecking } from '../deferrable';
-import { Deferrable } from '../deferrable';
-import { ParameterStyle, QueryTypes } from '../enums';
-import { BaseError } from '../errors';
+import type { ConstraintChecking } from '../deferrable.js';
+import { Deferrable } from '../deferrable.js';
+import { ParameterStyle, QueryTypes } from '../enums.js';
+import { BaseError } from '../errors/index.js';
 import { setTransactionFromCls } from '../model-internals.js';
 import type { AttributeOptions } from '../model.js';
-import type { QueryRawOptions, Sequelize } from '../sequelize';
-import { COMPLETES_TRANSACTION, Transaction } from '../transaction';
+import type { QueryRawOptions, Sequelize } from '../sequelize.js';
+import { COMPLETES_TRANSACTION, Transaction } from '../transaction.js';
 import { isErrorWithStringCode } from '../utils/check.js';
 import {
   noSchemaDelimiterParameter,
   noSchemaParameter,
   showAllToListSchemas,
   showAllToListTables,
-} from '../utils/deprecations';
+} from '../utils/deprecations.js';
 import { assertNoReservedBind, combineBinds } from '../utils/sql.js';
 import type { AbstractConnection } from './connection-manager.js';
 import type { AbstractDialect } from './dialect.js';
@@ -50,7 +50,7 @@ import type {
   SetIsolationLevelOptions,
   ShowConstraintsOptions,
   StartTransactionOptions,
-} from './query-interface.types';
+} from './query-interface.types.js';
 
 const BULK_DELETE_OPTIONS: Record<keyof QiBulkDeleteOptions, true> = {
   [COMPLETES_TRANSACTION]: true,

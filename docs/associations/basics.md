@@ -35,7 +35,7 @@ For instance, a person is always born in one city, but a city can have zero or m
 
 ```mermaid
 erDiagram
-  people ||--o{ cities : birthplace
+  people }o--|| cities : birthplace
 ```
 
 One-To-Many relationships can be created by using **the [`HasMany`](./has-many.md) association**.

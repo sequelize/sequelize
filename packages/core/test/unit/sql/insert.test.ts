@@ -1,7 +1,7 @@
 import type { BoundQuery, WhereOptions } from '@sequelize/core';
 import { DataTypes, Op, ParameterStyle } from '@sequelize/core';
 import { expect } from 'chai';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
 const dialect = sequelize.dialect;
