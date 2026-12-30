@@ -1584,9 +1584,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   aliasGrouping(field, model, tableName, options, subQuery) {
     const src = Array.isArray(field) ? field[0] : field;
 
-    const mainColumn = this._getGroupedMainColumn(src, model, tableName, options);
-    if (mainColumn) {
-      return `${this.quoteIdentifier(tableName, tableName.startsWith('%'))}.${this.quoteIdentifier(mainColumn)}`;
+    if (this._isGroupedMainColumn(src, model, tableName, options)) {
+      return `${this.quoteIdentifier(tableName, tableName.startsWith('%'))}.${this.quoteIdentifier(src)}`;
     }
 
     const alias = this._hasColumn(src, model, options, subQuery)
@@ -1601,29 +1600,22 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     );
   }
 
-  _getGroupedMainColumn(name, model, tableName, options) {
+  _isGroupedMainColumn(name, model, tableName, options) {
     if (
       typeof name !== 'string' ||
       name.includes('.') ||
       !tableName ||
       !model ||
-      !options.include?.some(include => !include.separate)
+      !options.include?.some(include => !include.separate) ||
+      options.attributes?.some(
+        attribute => Array.isArray(attribute) && attribute[1] === name && attribute[0] !== name,
+      )
     ) {
-      return undefined;
+      return false;
     }
 
-    const aliasedAttribute = options.attributes?.find(
-      attribute => Array.isArray(attribute) && attribute[1] === name,
-    );
-    if (aliasedAttribute && typeof aliasedAttribute[0] !== 'string') {
-      return undefined;
-    }
-
-    const { physicalAttributes } = model.modelDefinition;
-    const columnNames = Array.from(physicalAttributes.values(), attribute => attribute.columnName);
-
-    return [name, aliasedAttribute?.[0], physicalAttributes.get(name)?.columnName].find(source =>
-      columnNames.includes(source),
+    return Array.from(model.modelDefinition.physicalAttributes.values()).some(
+      attribute => attribute.columnName === name,
     );
   }
 

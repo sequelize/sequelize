@@ -309,6 +309,25 @@ describe('Model.count', () => {
       ]);
     });
 
+    it('should group by the column of the included model if an alias has the same name', async function () {
+      const user = await this.User.create({ username: 'user1', age: 10 });
+      await this.Project.bulkCreate([
+        { name: 'project1', userId: user.id },
+        { name: 'project2', userId: user.id },
+      ]);
+
+      const counts = await this.User.count({
+        attributes: [['age', 'name']],
+        group: ['name', 'age'],
+        include: [{ model: this.Project, attributes: [], required: true }],
+      });
+
+      expect(counts).to.deep.equal([
+        { name: 10, age: 10, count: 1 },
+        { name: 10, age: 10, count: 1 },
+      ]);
+    });
+
     it('should be able to specify column for COUNT() with includes', async function () {
       await this.User.bulkCreate([
         { username: 'ember', age: 10 },

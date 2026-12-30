@@ -1069,8 +1069,8 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
 
     expectsql(getGroupBy(['id'], ['id']), { default: 'GROUP BY [User].[id];' });
     expectsql(getGroupBy(['id'], 'id'), { default: 'GROUP BY [User].[id];' });
-    expectsql(getGroupBy([['username', 'name']], ['name']), {
-      default: 'GROUP BY [User].[username];',
+    expectsql(getGroupBy([['username', 'name']], ['name', 'username']), {
+      default: 'GROUP BY [name], [User].[username];',
     });
     expectsql(getGroupBy([[fn('YEAR', col('User.createdAt')), 'year']], ['year', 'projects.id']), {
       default: 'GROUP BY [year], [projects].[id];',
@@ -1079,7 +1079,13 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       default: 'GROUP BY [createdAt], [User].[id];',
     });
     expectsql(getGroupBy([['id', 'username']], ['username', 'id']), {
-      default: 'GROUP BY [User].[username], [User].[id];',
+      default: 'GROUP BY [username], [User].[id];',
+    });
+    expectsql(getGroupBy([['username', 'username']], ['username']), {
+      default: 'GROUP BY [User].[username];',
+    });
+    expectsql(getGroupBy([['username', 'duration']], ['duration', 'username']), {
+      default: 'GROUP BY [duration], [User].[username];',
     });
     expectsql(getGroupBy([['username', 'projects.id']], ['projects.id', 'username']), {
       default: 'GROUP BY [projects].[id], [User].[username];',
