@@ -1,4 +1,5 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import partition from 'lodash/partition.js';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -27,6 +28,7 @@ import type {
   ModelStatic,
   Transactionable,
 } from './model.js';
+import { Op } from './operators.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
@@ -543,8 +545,8 @@ export async function findInstancesWithoutRow(
     rejectOnEmpty: false,
     useMaster: true,
   };
-  const findRows = async (value: unknown) =>
-    model.withoutScope().findAll({ ...findOptions, where: { [key]: value } });
+  const findRows = async (condition: object) =>
+    model.withoutScope().findAll({ ...findOptions, where: { [key]: condition } });
   const getKey = (instance: Model) => instance.get(key, { raw: true });
   const getText = (instance: Model) => {
     const value: unknown = getKey(instance);
@@ -555,29 +557,35 @@ export async function findInstancesWithoutRow(
     return value instanceof Date ? value.toISOString() : String(value);
   };
 
-  const instancesWithKey = instances.filter(instance => getKey(instance) != null);
-  if (instancesWithKey.length === 0) {
-    return new Set(instances);
-  }
+  const [instancesWithObjectKey, instancesWithTextKey] = partition(
+    instances.filter(instance => getKey(instance) != null),
+    instance => {
+      const value: unknown = getKey(instance);
 
-  const rows = await findRows(instancesWithKey.map(getKey));
-  if (rows.length === 0) {
-    return new Set(instances);
-  }
-
+      return typeof value === 'object' && !Buffer.isBuffer(value) && !(value instanceof Date);
+    },
+  );
+  const rows =
+    instancesWithTextKey.length > 0
+      ? await findRows({ [Op.in]: instancesWithTextKey.map(getKey) })
+      : [];
   const existingKeys = new Set(rows.map(getText));
   const instancesWithRow = new Set(
-    instancesWithKey.filter(instance => existingKeys.has(getText(instance))),
+    instancesWithTextKey.filter(instance => existingKeys.has(getText(instance))),
   );
+  const instancesToCheck = [
+    ...instancesWithObjectKey,
+    ...(rows.length > 0
+      ? instancesWithTextKey.filter(instance => !instancesWithRow.has(instance))
+      : []),
+  ];
   await Promise.all(
-    instancesWithKey
-      .filter(instance => !instancesWithRow.has(instance))
-      .map(async instance => {
-        const matchingRows = await findRows(getKey(instance));
-        if (matchingRows.length > 0) {
-          instancesWithRow.add(instance);
-        }
-      }),
+    instancesToCheck.map(async instance => {
+      const matchingRows = await findRows({ [Op.eq]: getKey(instance) });
+      if (matchingRows.length > 0) {
+        instancesWithRow.add(instance);
+      }
+    }),
   );
 
   return new Set(instances.filter(instance => !instancesWithRow.has(instance)));

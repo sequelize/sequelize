@@ -5,7 +5,7 @@ import type {
   ModelOptions,
   ModelStatic,
 } from '@sequelize/core';
-import { DataTypes, Model, UniqueConstraintError, sql } from '@sequelize/core';
+import { DataTypes, Model, Op, UniqueConstraintError, sql } from '@sequelize/core';
 import {
   Attribute,
   BelongsTo,
@@ -331,7 +331,7 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     expect(users.map(user => user.id)).to.deep.equal([null, null]);
   });
 
-  const { CITEXT, DECIMAL } = sequelize.dialect.supports.dataTypes;
+  const { ARRAY, CITEXT, DECIMAL, JSONB } = sequelize.dialect.supports.dataTypes;
   const date = (milliseconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, milliseconds));
   for (const { name, type, stored, sent, isSupported } of [
     { name: 'STRING', type: DataTypes.STRING(20), stored: 'a', sent: ['b'], isSupported: true },
@@ -356,6 +356,23 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       sent: ['ÄA', 'äa'],
       isSupported: CITEXT,
     },
+    {
+      name: 'JSONB',
+      type: DataTypes.JSONB,
+      stored: { x: 1 },
+      sent: [{ x: 1 }, { x: 2 }],
+      isSupported: JSONB,
+    },
+    {
+      name: 'ARRAY',
+      type: ARRAY ? DataTypes.ARRAY(DataTypes.INTEGER) : DataTypes.INTEGER,
+      stored: [1, 2],
+      sent: [
+        [1, 2],
+        [2, 1],
+      ],
+      isSupported: ARRAY,
+    },
   ]) {
     if (!isSupported) {
       continue;
@@ -368,7 +385,11 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
         { rejectOnEmpty: true, timestamps: false } as ModelOptions,
       );
       const Source: ModelStatic<any> = sequelize.define('Source', {}, { timestamps: false });
-      Source.belongsTo(Target, { as: 'target', foreignKey: 'targetKey' });
+      Source.belongsTo(Target, {
+        as: 'target',
+        foreignKey: 'targetKey',
+        foreignKeyConstraints: name !== 'JSONB',
+      });
       await sequelize.sync({ force: true });
       await Target.create({ key: stored, name: 'old' });
 
@@ -388,7 +409,7 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
       const sources = await Source.findAll({ order: ['id'] });
       const isLinked = await Promise.all(
-        sent.map(async key => (await Target.count({ where: { key } })) > 0),
+        sent.map(async key => (await Target.count({ where: { key: { [Op.eq]: key } } })) > 0),
       );
       expect(sources.map(source => source.targetKey !== null)).to.deep.equal(isLinked);
     });
