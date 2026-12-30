@@ -437,29 +437,33 @@ describe('Model.update', () => {
         await User.create({ username: 'foo', status: 'open' });
 
         const transaction = await transactionSequelize.startUnmanagedTransaction();
-        let updatePromise;
+        let updateOutcome;
         try {
           await User.update({ status: 'closed' }, { where: {}, transaction });
-          updatePromise = User.update({ username: 'bar' }, { where: { status: 'open' }, limit: 1 });
+          // allSettled makes sure that a rejection is always handled, even if the code below throws
+          updateOutcome = Promise.allSettled([
+            User.update({ username: 'bar' }, { where: { status: 'open' }, limit: 1 }),
+          ]);
 
           let isWaiting = false;
           for (let i = 0; i < 100 && !isWaiting; i++) {
             // eslint-disable-next-line no-await-in-loop
             await delay(10);
             // eslint-disable-next-line no-await-in-loop
-            const locks = await transactionSequelize.query(
-              'SELECT 1 FROM pg_locks WHERE NOT granted',
+            const waiters = await transactionSequelize.query(
+              'SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))',
               { type: QueryTypes.SELECT, transaction },
             );
-            isWaiting = locks.length > 0;
+            isWaiting = waiters.length > 0;
           }
 
           expect(isWaiting).to.equal(true, 'the update should wait for the lock');
         } finally {
           await transaction.commit();
+          await updateOutcome;
         }
 
-        expect(await updatePromise).to.deep.equal([0]);
+        expect(await updateOutcome).to.deep.equal([{ status: 'fulfilled', value: [0] }]);
         const user = await User.findOne({ rejectOnEmpty: true });
         expect(user.username).to.equal('foo');
       });
