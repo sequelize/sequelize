@@ -1,6 +1,13 @@
 /* eslint-disable no-await-in-loop */
 import type { AbstractQueryInterface } from '@sequelize/core';
-import { AggregateError, DatabaseError, DataTypes, UniqueConstraintError } from '@sequelize/core';
+import {
+  AggregateError,
+  DatabaseError,
+  DataTypes,
+  ForeignKeyConstraintError,
+  QueryTypes,
+  UniqueConstraintError,
+} from '@sequelize/core';
 import { expect } from 'chai';
 import isEqual from 'lodash/isEqual.js';
 import * as Support from '../support.js';
@@ -834,19 +841,11 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
           },
           name: DataTypes.STRING,
         });
-        await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
-        await this.sequelize.query('INSERT INTO `level` VALUES (1)');
-        await this.sequelize.query(
-          'CREATE TABLE `unquoted_reference` (`id` INTEGER PRIMARY KEY REFERENCES level(id), `name` TEXT)',
-        );
-
-        for (const tableName of ['literal_default', 'unquoted_reference']) {
-          await this.queryInterface.changeColumn(tableName, 'name', {
-            type: DataTypes.STRING,
-            defaultValue: 'foo',
-          });
-          await this.queryInterface.bulkInsert(tableName, [{ id: 1, name: 'bar' }]);
-        }
+        await this.queryInterface.changeColumn('literal_default', 'name', {
+          type: DataTypes.STRING,
+          defaultValue: 'foo',
+        });
+        await this.queryInterface.bulkInsert('literal_default', [{ id: 1, name: 'bar' }]);
 
         expect(
           await this.queryInterface.showConstraints('literal_default', {
@@ -854,6 +853,45 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
           }),
         ).to.deep.equal([]);
       });
+
+      for (const { referencedTable, reference } of [
+        { referencedTable: 'level', reference: 'level(id)' },
+        { referencedTable: 'level', reference: '"level" ("id")' },
+        { referencedTable: "a'b'c", reference: "`a'b'c` (`id`)" },
+      ]) {
+        for (const primaryKey of ['PRIMARY KEY ', '']) {
+          it(`should retain ${primaryKey}REFERENCES ${reference} after another column is changed`, async function () {
+            await this.sequelize.query(
+              `CREATE TABLE \`${referencedTable}\` (\`id\` INTEGER PRIMARY KEY)`,
+            );
+            await this.sequelize.query(`INSERT INTO \`${referencedTable}\` VALUES (1)`);
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER ${primaryKey}REFERENCES ${reference}, \`name\` TEXT)`,
+            );
+
+            await this.queryInterface.changeColumn('level_details', 'name', {
+              type: DataTypes.STRING,
+              defaultValue: 'foo',
+            });
+
+            const foreignKeys = await this.sequelize.query(
+              'PRAGMA foreign_key_list(`level_details`)',
+              { type: QueryTypes.SELECT },
+            );
+            expect(foreignKeys).to.have.length(1);
+            expect(foreignKeys[0]).to.include({
+              table: referencedTable,
+              from: 'level_id',
+              to: 'id',
+            });
+
+            await this.queryInterface.bulkInsert('level_details', [{ level_id: 1, name: 'bar' }]);
+            await expect(
+              this.queryInterface.bulkInsert('level_details', [{ level_id: 2, name: 'bar' }]),
+            ).to.be.rejectedWith(ForeignKeyConstraintError);
+          });
+        }
+      }
 
       it('should retain the foreign key of a primary key after another column is changed', async function () {
         await this.queryInterface.createTable('level', {

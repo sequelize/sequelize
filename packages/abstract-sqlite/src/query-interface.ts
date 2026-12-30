@@ -286,10 +286,15 @@ export class SqliteQueryInterface<
 
       for (const attribute of attributes) {
         const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
-        const typeWithoutLiterals = type?.replaceAll(/'(?:[^']|'')*'/g, "''");
+        const typeWithoutLiterals = type?.replaceAll(
+          /(`[^`]*`|"[^"]*")|'(?:[^']|'')*'/g,
+          (_match, identifier) => identifier ?? "''",
+        );
         const isPrimaryKey = /\bPRIMARY KEY\b/.test(typeWithoutLiterals);
-        const [, referencedTableName, referencedColumnNames] =
-          typeWithoutLiterals?.match(/\bREFERENCES `(\S+)` \(`(\S+)`\)/) || [];
+        const { referencedTableName, referencedColumnNames } =
+          typeWithoutLiterals?.match(
+            /\bREFERENCES ([`"]?)(?<referencedTableName>\S+?)\1 ?\(([`"]?)(?<referencedColumnNames>\S+?)\3\)/,
+          )?.groups ?? {};
         if (isPrimaryKey) {
           data.push({
             constraintSchema: '',
