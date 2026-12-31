@@ -290,6 +290,15 @@ describe('Utils', () => {
   });
 
   describe('mapFinderOptions', () => {
+    it('maps the attribute of an [attribute, alias] pair to its column name', () => {
+      const User = sequelize.define('User', {
+        createdOn: { type: DataTypes.STRING, columnName: 'created_on' },
+      });
+      const options = mapFinderOptions({ attributes: [['createdOn', 'date']] }, User);
+
+      expect(mapFinderOptions(options, User).attributes).to.eql([['created_on', 'date']]);
+    });
+
     it('virtual attribute dependencies', () => {
       const User = sequelize.define('User', {
         createdAt: {

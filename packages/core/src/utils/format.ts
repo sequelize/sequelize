@@ -65,6 +65,15 @@ export function mapOptionFieldNames<M extends Model>(
 
   if (Array.isArray(options.attributes)) {
     out.attributes = options.attributes.map(attributeName => {
+      // Map the attribute of an [attribute, alias] pair. Skip column names: this function can run more than once.
+      if (Array.isArray(attributeName) && typeof attributeName[0] === 'string') {
+        const [name, alias] = attributeName;
+
+        return Model.modelDefinition.columns.has(name)
+          ? attributeName
+          : [Model.modelDefinition.getColumnNameLoose(name), alias];
+      }
+
       // Object lookups will force any variable to strings, we don't want that for special objects etc
       if (typeof attributeName !== 'string') {
         return attributeName;
