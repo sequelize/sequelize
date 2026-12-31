@@ -10,11 +10,23 @@ import type {
   TableOrModel,
   TruncateTableQueryOptions,
 } from '@sequelize/core';
-import { AbstractQueryGenerator } from '@sequelize/core';
+import { AbstractQueryGenerator, DataTypes } from '@sequelize/core';
+import type {
+  ENUM,
+  NormalizedDataType,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import type { EscapeOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
-import { CREATE_DATABASE_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
+import {
+  CREATE_DATABASE_QUERY_SUPPORTABLE_OPTIONS,
+  normalizeAttributeToSqlColumn,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
+import type {
+  AttributeToSqlInput,
+  AttributeToSqlOptions,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.internal-types.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
+import { defaultValueSchemable } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import semver from 'semver';
 import type { PostgresDialect } from './dialect.js';
@@ -55,15 +67,13 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
   }
 
   createDatabaseQuery(database: string, options?: CreateDatabaseQueryOptions) {
-    if (options) {
-      rejectInvalidOptions(
-        'createDatabaseQuery',
-        this.dialect,
-        CREATE_DATABASE_QUERY_SUPPORTABLE_OPTIONS,
-        CREATE_DATABASE_QUERY_SUPPORTED_OPTIONS,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'createDatabaseQuery',
+      this.dialect,
+      CREATE_DATABASE_QUERY_SUPPORTABLE_OPTIONS,
+      CREATE_DATABASE_QUERY_SUPPORTED_OPTIONS,
+      options,
+    );
 
     return joinSQLFragments([
       `CREATE DATABASE ${this.quoteIdentifier(database)}`,
@@ -98,7 +108,7 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
       'c.is_nullable as "Null",',
       `(CASE WHEN c.udt_name = 'hstore' THEN c.udt_name ELSE c.data_type END) || (CASE WHEN c.character_maximum_length IS NOT NULL THEN '(' || c.character_maximum_length || ')' ELSE '' END) as "Type",`,
       '(SELECT array_agg(e.enumlabel) FROM pg_catalog.pg_type t JOIN pg_catalog.pg_enum e ON t.oid=e.enumtypid WHERE t.typname=c.udt_name) AS "special",',
-      '(SELECT pgd.description FROM pg_catalog.pg_statio_all_tables AS st INNER JOIN pg_catalog.pg_description pgd on (pgd.objoid=st.relid) WHERE c.ordinal_position=pgd.objsubid AND c.table_name=st.relname) AS "Comment"',
+      '(SELECT pgd.description FROM pg_catalog.pg_statio_all_tables AS st INNER JOIN pg_catalog.pg_description pgd on (pgd.objoid=st.relid) WHERE c.ordinal_position=pgd.objsubid AND c.table_name=st.relname AND c.table_schema = st.schemaname) AS "Comment"',
       'FROM information_schema.columns c',
       'LEFT JOIN (SELECT tc.table_schema, tc.table_name,',
       'cu.column_name, tc.constraint_type',
@@ -167,39 +177,55 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
   showConstraintsQuery(tableName: TableOrModel, options?: ShowConstraintsQueryOptions) {
     const table = this.extractTableDetails(tableName);
 
+    // This reads the system catalogs, because joining the information_schema views is slow on a large schema.
+    // It returns the rows those views returned: one per column of a constraint, one per pair of referencing
+    // and referenced columns of a foreign key, and NOT NULL constraints listed as CHECK constraints.
     // Postgres converts camelCased alias to lowercase unless quoted
     return joinSQLFragments([
-      'SELECT c.constraint_catalog AS "constraintCatalog",',
-      'c.constraint_schema AS "constraintSchema",',
-      'c.constraint_name AS "constraintName",',
+      'SELECT current_database() AS "constraintCatalog",',
+      'n.nspname AS "constraintSchema",',
+      'c.conname AS "constraintName",',
       'c.constraint_type AS "constraintType",',
-      'c.table_catalog AS "tableCatalog",',
-      'c.table_schema AS "tableSchema",',
-      'c.table_name AS "tableName",',
-      'kcu.column_name AS "columnNames",',
-      'ccu.table_schema AS "referencedTableSchema",',
-      'ccu.table_name AS "referencedTableName",',
-      'ccu.column_name AS "referencedColumnNames",',
-      'r.delete_rule AS "deleteAction",',
-      'r.update_rule AS "updateAction",',
-      'pg_get_expr(pgc.conbin, pgc.conrelid) AS "definition",',
-      'c.is_deferrable AS "isDeferrable",',
-      'c.initially_deferred AS "initiallyDeferred"',
-      'FROM INFORMATION_SCHEMA.table_constraints c',
-      'LEFT JOIN INFORMATION_SCHEMA.referential_constraints r ON c.constraint_catalog = r.constraint_catalog AND c.constraint_schema = r.constraint_schema AND c.constraint_name = r.constraint_name',
-      'LEFT JOIN INFORMATION_SCHEMA.key_column_usage kcu ON c.constraint_catalog = kcu.constraint_catalog AND c.constraint_schema = kcu.constraint_schema AND c.constraint_name = kcu.constraint_name',
-      'LEFT JOIN information_schema.constraint_column_usage AS ccu ON r.constraint_catalog = ccu.constraint_catalog AND r.constraint_schema = ccu.constraint_schema AND r.constraint_name = ccu.constraint_name',
-      'LEFT JOIN pg_constraint pgc ON c.constraint_name = pgc.conname AND c.table_schema = (SELECT nspname FROM pg_namespace WHERE oid = pgc.connamespace) AND c.table_name = pgc.conrelid::regclass::text',
-      `WHERE c.table_name = ${this.escape(table.tableName)}`,
-      `AND c.table_schema = ${this.escape(table.schema)}`,
-      options?.columnName ? `AND kcu.column_name = ${this.escape(options.columnName)}` : '',
-      options?.constraintName
-        ? `AND c.constraint_name = ${this.escape(options.constraintName)}`
-        : '',
+      'current_database() AS "tableCatalog",',
+      'n.nspname AS "tableSchema",',
+      't.relname AS "tableName",',
+      'ka.attname AS "columnNames",',
+      '(SELECT rn.nspname FROM pg_catalog.pg_class rt JOIN pg_catalog.pg_namespace rn ON rn.oid = rt.relnamespace WHERE rt.oid = c.confrelid) AS "referencedTableSchema",',
+      '(SELECT rt.relname FROM pg_catalog.pg_class rt WHERE rt.oid = c.confrelid) AS "referencedTableName",',
+      'ra.attname AS "referencedColumnNames",',
+      `CASE c.confdeltype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "deleteAction",`,
+      `CASE c.confupdtype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "updateAction",`,
+      'c.definition AS "definition",',
+      `CASE WHEN c.condeferrable THEN 'YES' ELSE 'NO' END AS "isDeferrable",`,
+      `CASE WHEN c.condeferred THEN 'YES' ELSE 'NO' END AS "initiallyDeferred"`,
+      'FROM pg_catalog.pg_class t',
+      'JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace',
+      'JOIN LATERAL (',
+      `SELECT conname, CASE contype WHEN 'f' THEN 'FOREIGN KEY' WHEN 'p' THEN 'PRIMARY KEY' WHEN 'u' THEN 'UNIQUE' ELSE 'CHECK' END AS constraint_type,`,
+      'conkey, confrelid, confkey, confdeltype, confupdtype, pg_get_expr(conbin, conrelid) AS definition, condeferrable, condeferred',
+      `FROM pg_catalog.pg_constraint WHERE conrelid = t.oid AND contype IN ('c', 'f', 'n', 'p', 'u')`,
+      // Postgres 18 stores NOT NULL constraints in pg_constraint. Earlier versions do not:
+      // their information_schema lists a generated CHECK constraint for each NOT NULL column.
+      'UNION ALL',
+      `SELECT (n.oid::text || '_' || t.oid::text || '_' || a.attnum::text || '_not_null')::name, 'CHECK',`,
+      'NULL, NULL, NULL, NULL, NULL, NULL, false, false',
+      'FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.oid AND a.attnum > 0 AND a.attnotnull AND NOT a.attisdropped',
+      `AND current_setting('server_version_num')::integer < 180000`,
+      ') c ON true',
+      `LEFT JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ordinal_position) ON c.constraint_type <> 'CHECK'`,
+      'LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = t.oid AND ka.attnum = k.attnum',
+      'LEFT JOIN pg_catalog.pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = ANY (c.confkey)',
+      `WHERE t.relname = ${this.escape(table.tableName)}`,
+      `AND n.nspname = ${this.escape(table.schema)}`,
+      `AND t.relkind IN ('r', 'p')`,
+      options?.columnName ? `AND ka.attname = ${this.escape(options.columnName)}` : '',
+      options?.constraintName ? `AND c.conname = ${this.escape(options.constraintName)}` : '',
       options?.constraintType
         ? `AND c.constraint_type = ${this.escape(options.constraintType)}`
         : '',
-      'ORDER BY c.constraint_name, kcu.ordinal_position, ccu.column_name',
+      // sql_identifier is the type of the information_schema columns. It sorts with the database collation
+      // in Postgres 11 and with the C collation in later versions, where it is the same as sorting the names.
+      'ORDER BY c.conname::information_schema.sql_identifier, k.ordinal_position, ra.attname::information_schema.sql_identifier',
     ]);
   }
 
@@ -290,5 +316,126 @@ export class PostgresQueryGeneratorTypeScript extends AbstractQueryGenerator {
 
   versionQuery() {
     return 'SHOW SERVER_VERSION';
+  }
+
+  attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
+    const attribute = normalizeAttributeToSqlColumn(column);
+
+    if (
+      attribute.type instanceof DataTypes.ABSTRACT &&
+      !attribute.type.usageContext &&
+      options?.tableOrModel &&
+      attribute.field
+    ) {
+      attribute.type = attribute.type.withUsageContext({
+        tableName: this.extractTableDetails(options.tableOrModel),
+        columnName: attribute.field,
+        sequelize: this.sequelize,
+      });
+    }
+
+    let type: NormalizedDataType | undefined;
+    const arraySubtype =
+      attribute.type instanceof DataTypes.ARRAY ? attribute.type.options.type : null;
+
+    if (
+      attribute.type instanceof DataTypes.ENUM ||
+      (attribute.type instanceof DataTypes.ARRAY && arraySubtype instanceof DataTypes.ENUM)
+    ) {
+      const enumType = (arraySubtype || attribute.type) as ENUM<string>;
+      const values = enumType.options.values;
+
+      if (Array.isArray(values) && values.length > 0) {
+        type = `ENUM(${values.map(value => this.escape(value)).join(', ')})`;
+
+        if (attribute.type instanceof DataTypes.ARRAY) {
+          type += '[]';
+        }
+      } else {
+        throw new Error("Values for ENUM haven't been defined.");
+      }
+    }
+
+    if (!type) {
+      type = attribute.type;
+    }
+
+    let sql = type.toString();
+
+    if (attribute.allowNull === false) {
+      sql += ' NOT NULL';
+    }
+
+    if (attribute.autoIncrement) {
+      if (attribute.autoIncrementIdentity) {
+        sql += ' GENERATED BY DEFAULT AS IDENTITY';
+      } else {
+        sql += ' SERIAL';
+      }
+    }
+
+    if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
+      sql += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
+    }
+
+    if (attribute.unique === true) {
+      this.#internals.assertTypeCanBeUnique(attribute.field, type.toString());
+      sql += ' UNIQUE';
+    }
+
+    if (attribute.primaryKey) {
+      sql += ' PRIMARY KEY';
+    }
+
+    if (attribute.references) {
+      // an unqualified reference target lives in the same schema as the table that references it
+      const schema =
+        options?.tableOrModel &&
+        (!attribute.references.table || typeof attribute.references.table === 'string')
+          ? this.extractTableDetails(options.tableOrModel).schema
+          : undefined;
+
+      const referencesTable = this.extractTableDetails(attribute.references.table, {
+        schema,
+      } as { schema?: string });
+
+      let referencesKey;
+
+      if (!options?.withoutForeignKeyConstraints) {
+        if (attribute.references.key) {
+          referencesKey = this.quoteIdentifiers(attribute.references.key);
+        } else {
+          referencesKey = this.quoteIdentifier('id');
+        }
+
+        sql += ` REFERENCES ${this.quoteTable(referencesTable)} (${referencesKey})`;
+
+        if (attribute.onDelete) {
+          sql += ` ON DELETE ${attribute.onDelete.toUpperCase()}`;
+        }
+
+        if (attribute.onUpdate) {
+          sql += ` ON UPDATE ${attribute.onUpdate.toUpperCase()}`;
+        }
+
+        if (attribute.references.deferrable) {
+          sql += ` ${this.#internals.getDeferrableConstraintSnippet(attribute.references.deferrable)}`;
+        }
+      }
+    }
+
+    if (attribute.comment && typeof attribute.comment === 'string') {
+      if (options?.context === 'addColumn' || options?.context === 'changeColumn') {
+        const quotedAttr = this.quoteIdentifier(attribute.field!);
+        const escapedCommentText = this.escape(attribute.comment);
+        sql += `; COMMENT ON COLUMN ${this.quoteTable(options.tableOrModel!)}.${quotedAttr} IS ${escapedCommentText}`;
+      } else {
+        // for createTable event which does it's own parsing
+        // TODO: centralize creation of comment statements here
+        sql += ` COMMENT ${attribute.comment}`;
+      }
+    }
+
+    return sql;
   }
 }

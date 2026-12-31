@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DatabaseError,
@@ -9,11 +7,6 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import map from 'lodash/map';
-import mapKeys from 'lodash/mapKeys';
-import reduce from 'lodash/reduce';
-import zipObject from 'lodash/zipObject';
 
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
@@ -21,6 +14,24 @@ const ER_ROW_IS_REFERENCED = 1451;
 const ER_NO_REFERENCED_ROW = 1452;
 
 const debug = logger.debugContext('sql:snowflake');
+
+function parseRows(dialect, rows, columns) {
+  // If several columns have the same name, the driver only returns the value of the last one
+  const columnsByName = new Map(columns.map(column => [column.getName(), column]));
+
+  for (const [name, column] of columnsByName) {
+    const parse = dialect.getParserForDatabaseDataType(column.getType());
+    if (!parse) {
+      continue;
+    }
+
+    for (const row of rows) {
+      if (row[name] != null) {
+        row[name] = parse(row[name]);
+      }
+    }
+  }
+}
 
 export class SnowflakeQuery extends AbstractQuery {
   async run(sql, parameters) {
@@ -36,16 +47,18 @@ export class SnowflakeQuery extends AbstractQuery {
     }
 
     let results;
+    let columns;
 
     try {
       results = await new Promise((resolve, reject) => {
         connection.execute({
           sqlText: sql,
           binds: parameters,
-          complete(err, _stmt, rows) {
+          complete(err, stmt, rows) {
             if (err) {
               reject(err);
             } else {
+              columns = stmt?.getColumns?.();
               resolve(rows);
             }
           },
@@ -69,6 +82,10 @@ export class SnowflakeQuery extends AbstractQuery {
 
     if (showWarnings && results && results.warningStatus > 0) {
       await this.logWarnings(results);
+    }
+
+    if (Array.isArray(results) && columns) {
+      parseRows(this.sequelize.dialect, results, columns);
     }
 
     return this.formatResults(results);
@@ -128,25 +145,24 @@ export class SnowflakeQuery extends AbstractQuery {
           attrsMap[attrName.toLowerCase()] = attrName;
         }
 
-        data = data.map(data =>
-          reduce(
-            data,
-            (prev, value, key) => {
-              if (value !== undefined && attrsMap[key]) {
-                prev[attrsMap[key]] = value;
-                delete prev[key];
-              }
-
-              return prev;
-            },
-            data,
-          ),
-        );
+        for (const row of data) {
+          for (const key of Object.keys(row)) {
+            const value = row[key];
+            const attributeName = attrsMap[key];
+            if (value !== undefined && attributeName && attributeName !== key) {
+              row[attributeName] = value;
+              delete row[key];
+            }
+          }
+        }
       }
 
-      this.options.fieldMap = mapKeys(this.options.fieldMap, (v, k) => {
-        return k.toUpperCase();
-      });
+      this.options.fieldMap = Object.fromEntries(
+        Object.entries(this.options.fieldMap ?? {}).map(([key, value]) => [
+          key.toUpperCase(),
+          value,
+        ]),
+      );
 
       return this.handleSelectQuery(data);
     }
@@ -220,13 +236,13 @@ export class SnowflakeQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -237,7 +253,7 @@ export class SnowflakeQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
       }
@@ -287,7 +303,7 @@ export class SnowflakeQuery extends AbstractQuery {
       return acc;
     }, {});
 
-    return map(data, item => ({
+    return Object.values(data).map(item => ({
       primary: item.Key_name === 'PRIMARY',
       fields: item.fields,
       name: item.Key_name,

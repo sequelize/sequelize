@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect, getTestDialectTeaser, sequelize } from '../support';
+import { getTestDialect, getTestDialectTeaser, sequelize } from '../support.js';
 
 const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;
@@ -95,6 +95,23 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
       await queryInterface.removeColumn('users', 'id');
       const table = await queryInterface.describeTable('users');
       expect(table).to.not.have.property('id');
+    });
+
+    it('should be able to remove an ENUM column', async () => {
+      await queryInterface.createTable('tasks', {
+        id: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+          autoIncrement: true,
+        },
+        status: {
+          type: DataTypes.ENUM('open', 'closed'),
+        },
+      });
+
+      await queryInterface.removeColumn('tasks', 'status');
+      const table = await queryInterface.describeTable('tasks');
+      expect(table).to.not.have.property('status');
     });
 
     // From MSSQL documentation on ALTER COLUMN:
@@ -207,13 +224,13 @@ describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
       });
       expect(constraints).to.deep.equal([
         {
-          ...(['mssql', 'postgres'].includes(dialectName) && {
+          ...(sequelize.dialect.supports.multiDatabases && {
             constraintCatalog: 'sequelize_test',
           }),
           constraintSchema: defaultSchema,
           constraintName: dialectName === 'sqlite3' ? 'FOREIGN' : 'actors_level_id_fkey',
           constraintType: 'FOREIGN KEY',
-          ...(['mssql', 'postgres'].includes(dialectName) && { tableCatalog: 'sequelize_test' }),
+          ...(sequelize.dialect.supports.multiDatabases && { tableCatalog: 'sequelize_test' }),
           tableSchema: defaultSchema,
           tableName: 'actors',
           columnNames: ['level_id'],

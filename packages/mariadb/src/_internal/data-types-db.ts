@@ -1,6 +1,7 @@
 import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import dayjs from 'dayjs';
 import type { FieldInfo } from 'mariadb';
+import wkx from 'wkx';
 import type { MariaDbDialect } from '../dialect.js';
 
 /**
@@ -10,9 +11,9 @@ import type { MariaDbDialect } from '../dialect.js';
  * @param dialect
  */
 export function registerMariaDbDbDataTypeParsers(dialect: MariaDbDialect) {
-  dialect.registerDataTypeParser(['DATETIME'], (value: FieldInfo) => {
+  dialect.registerDataTypeParser(['DATETIME', 'TIMESTAMP'], (value: FieldInfo) => {
     const valueStr: string | null = value.string();
-    if (valueStr === null) {
+    if (valueStr === null || valueStr.startsWith('0000-00-00')) {
       return null;
     }
 
@@ -47,7 +48,20 @@ export function registerMariaDbDbDataTypeParsers(dialect: MariaDbDialect) {
   });
 
   dialect.registerDataTypeParser(['GEOMETRY'], (value: FieldInfo) => {
-    return value.geometry();
+    // We do not use value.geometry() because it discards the SRID
+    const buffer = value.buffer();
+    if (!buffer || buffer.length === 0) {
+      return null;
+    }
+
+    // The first 4 bytes are the SRID, the rest is WKB
+    const srid = buffer.readUInt32LE(0);
+    const geometry = wkx.Geometry.parse(buffer.subarray(4));
+    if (srid !== 0) {
+      geometry.srid = srid;
+    }
+
+    return geometry.toGeoJSON({ shortCrs: true });
   });
 
   // For backwards compatibility, we currently return BIGINTs as strings. We will implement bigint support for all

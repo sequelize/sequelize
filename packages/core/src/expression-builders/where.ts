@@ -18,8 +18,8 @@ export class Where<Operator extends keyof WhereOperators = typeof Op.eq> extends
 
   /**
    * @example
-   * ```ts
-   * where({ id: 1 })
+   * ```ts #where-options
+   * sql.where({ id: 1 });
    * ```
    *
    * @param whereOptions
@@ -28,8 +28,8 @@ export class Where<Operator extends keyof WhereOperators = typeof Op.eq> extends
 
   /**
    * @example
-   * ```ts
-   * where(col('id'), { [Op.eq]: 1 })
+   * ```ts #operator-options
+   * sql.where(sql.col('id'), { [Op.eq]: 1 });
    * ```
    *
    * @param leftOperand
@@ -39,8 +39,8 @@ export class Where<Operator extends keyof WhereOperators = typeof Op.eq> extends
 
   /**
    * @example
-   * ```ts
-   * where(col('id'), Op.eq, 1)
+   * ```ts #operator
+   * sql.where(sql.col('id'), Op.eq, 1);
    * ```
    *
    * @param leftOperand
@@ -85,9 +85,9 @@ If you wish to use custom operators not provided by Sequelize, you can use the "
  * ⚠️ Unlike the POJO syntax, if the left operand is a string, it will be treated as a _value_, not an attribute name. If you wish to refer to an attribute, use {@link Attribute} instead.
  *
  * @example
- * ```ts
- * where(attribute('id'), { [Op.eq]: 1 });
- * where(attribute('id'), {
+ * ```ts #attribute
+ * sql.where(sql.attribute('id'), { [Op.eq]: 1 });
+ * sql.where(sql.attribute('id'), {
  *   [Op.or]: {
  *     [Op.eq]: 1,
  *     [Op.gt]: 10,
@@ -106,10 +106,10 @@ export function where(
  * This version of `where` is used to opt back into the POJO syntax. Useful in combination with {@link @sequelize/core!sql}.
  *
  * @example
- * ```ts
- * sequelize.query(sql`
- *   SELECT * FROM users WHERE ${where({ id: 1 })};
- * `)
+ * ```ts #sql
+ * await sequelize.query(sql`
+ *   SELECT * FROM users WHERE ${sql.where({ id: 1 })};
+ * `);
  * ```
  *
  * produces
@@ -123,24 +123,30 @@ export function where(
 export function where(whereOptions: WhereOptions): Where;
 /**
  * @example
- * ```ts
- * where(col('id'), Op.eq, 1)
+ * ```ts #operator
+ * sql.where(sql.col('id'), Op.eq, 1);
  * ```
  *
  * @example
+ * ```ts #column
  * // Using a column name as the left operand.
  * // Equal to: WHERE first_name = 'Lily'
- * where(col('first_name'), Op.eq, 'Lily');
+ * sql.where(sql.col('first_name'), Op.eq, 'Lily');
+ * ```
  *
  * @example
+ * ```ts #fn
  * // Using a SQL function on the left operand.
  * // Equal to: WHERE LOWER(first_name) = 'lily'
- * where(fn('LOWER', col('first_name')), Op.eq, 'lily');
+ * sql.where(sql.fn('LOWER', sql.col('first_name')), Op.eq, 'lily');
+ * ```
  *
  * @example
+ * ```ts #literal
  * // Using raw SQL as the left operand.
  * // Equal to: WHERE 'Lily' = 'Lily'
- * where(literal(`'Lily'`), Op.eq, 'Lily');
+ * sql.where(sql.literal(`'Lily'`), Op.eq, 'Lily');
+ * ```
  *
  * @param leftOperand The left operand
  * @param operator The operator to use (one of the different values available in the {@link Op} object)

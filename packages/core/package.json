@@ -10,7 +10,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git@github.com:sequelize/sequelize.git"
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/core"
   },
   "bugs": {
     "url": "https://github.com/sequelize/sequelize/issues"
@@ -18,30 +19,15 @@
   "homepage": "https://sequelize.org/",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
-  "type": "commonjs",
+  "type": "module",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    },
-    "./decorators-legacy": {
-      "import": "./lib/decorators/legacy/index.mjs",
-      "require": {
-        "types": "./lib/decorators/legacy/index.d.ts",
-        "default": "./lib/decorators/legacy/index.js"
-      }
-    },
+    ".": "./lib/index.js",
+    "./decorators-legacy": "./lib/decorators/legacy/index.js",
     "./_non-semver-use-at-your-own-risk_/*": "./lib/*",
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": "^20.9.0 || ^22.11.0 || >=24.0.0"
+    "node": "^22.18.0 || >=24.0.0"
   },
   "files": [
     "lib"
@@ -50,8 +36,8 @@
   "dependencies": {
     "@sequelize/utils": "workspace:*",
     "@types/debug": "^4.1.13",
-    "@types/validator": "^13.15.10",
-    "ansis": "^3.17.0",
+    "@types/validator": "^13.15.11",
+    "ansis": "^4.6.0",
     "bnf-parser": "^3.1.6",
     "dayjs": "^1.11.23",
     "debug": "^4.4.3",
@@ -59,39 +45,38 @@
     "inflection": "^3.0.2",
     "lodash": "^4.18.1",
     "retry-as-promised": "^7.1.1",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "sequelize-pool": "^8.0.1",
     "toposort-class": "^1.0.1",
-    "type-fest": "^4.41.0",
-    "uuid": "^11.1.1",
+    "type-fest": "^5.10.0",
+    "uuid": "^14.0.3",
     "validator": "^13.15.35"
   },
   "devDependencies": {
-    "@types/chai": "4.3.20",
-    "@types/chai-as-promised": "7.1.8",
+    "@types/chai": "5.2.3",
+    "@types/chai-as-promised": "8.0.2",
     "@types/chai-datetime": "1.0.0",
-    "@types/lodash": "4.17.25",
+    "@types/lodash": "4.17.28",
     "@types/mocha": "10.0.10",
     "@types/semver": "7.8.0",
-    "@types/sinon": "17.0.4",
-    "@types/sinon-chai": "3.2.12",
-    "chai": "4.5.0",
-    "chai-as-promised": "7.1.2",
+    "@types/sinon": "22.0.2",
+    "@types/sinon-chai": "4.0.1",
+    "chai": "6.3.0",
+    "chai-as-promised": "8.0.2",
     "chai-datetime": "1.8.1",
-    "delay": "5.0.0",
-    "expect-type": "0.13.0",
+    "delay": "7.0.0",
+    "expect-type": "1.4.0",
     "fs-jetpack": "5.1.0",
-    "lcov-result-merger": "5.0.1",
-    "mocha": "11.7.5",
-    "moment": "2.30.1",
-    "nyc": "17.1.0",
-    "p-map": "4.0.0",
-    "p-props": "4.0.0",
-    "p-settle": "4.1.1",
-    "p-timeout": "4.1.0",
-    "rimraf": "5.0.10",
-    "sinon": "18.0.1",
-    "sinon-chai": "3.7.0"
+    "mocha": "12.0.3",
+    "moment": "2.31.0",
+    "moment-timezone": "0.5.48",
+    "p-map": "7.1.2",
+    "p-props": "6.1.0",
+    "p-settle": "5.2.1",
+    "p-timeout": "8.1.0",
+    "sinon": "22.1.0",
+    "sinon-chai": "4.0.1",
+    "tedious": "20.6.0"
   },
   "keywords": [
     "mysql",
@@ -119,30 +104,27 @@
   },
   "scripts": {
     "----------------------------------------- static analysis -----------------------------------------": "",
-    "test-typings": "tsc --noEmit && tsc -b test/tsconfig.json",
+    "test-typings": "tsrs --noEmit && tsrs -b test/tsconfig.json",
     "----------------------------------------- tests ---------------------------------------------------": "",
-    "mocha": "mocha -r ../../test/register-esbuild.js",
-    "_test-unit": "yarn mocha \"test/unit/**/*.test.[tj]s\"",
-    "test-integration": "yarn mocha \"test/integration/**/*.test.[tj]s\"",
+    "mocha": "mocha",
+    "_test-unit": "yarn mocha --require ./test/unit/block-drivers.js \"test/unit/**/*.test.[tj]s\"",
+    "test-integration": "yarn mocha --require ./test/integration/block-drivers.js \"test/integration/**/*.test.[tj]s\"",
     "test-smoke": "yarn mocha \"test/smoke/**/*.test.[tj]s\" --timeout 600000",
-    "teaser": "ts-node test/teaser.ts",
+    "teaser": "node --import @oxc-node/core/register test/teaser.ts",
     "test": "yarn build && yarn test-typings && yarn teaser && yarn _test-unit && yarn test-integration",
-    "----------------------------------------- coverage ------------------------------------------------": "",
-    "cover": "rimraf coverage && yarn teaser && yarn cover-integration && yarn cover-unit && yarn merge-coverage",
-    "cover-integration": "cross-env COVERAGE=true nyc --reporter=lcovonly yarn mocha \"test/integration/**/*.test.[tj]s\" && node -e \"require('fs').renameSync('coverage/lcov.info', 'coverage/integration.info')\"",
-    "cover-unit": "cross-env COVERAGE=true nyc --reporter=lcovonly yarn mocha \"test/unit/**/*.test.[tj]s\" && node -e \"require('fs').renameSync('coverage/lcov.info', 'coverage/unit.info')\"",
-    "merge-coverage": "lcov-result-merger \"coverage/*.info\" \"coverage/lcov.info\"",
     "----------------------------------------- unit tests ---------------------------------------------": "",
     "test-unit-mariadb": "cross-env DIALECT=mariadb yarn _test-unit",
     "test-unit-mysql": "cross-env DIALECT=mysql yarn _test-unit",
     "test-unit-postgres": "cross-env DIALECT=postgres yarn _test-unit",
     "test-unit-sqlite3": "cross-env DIALECT=sqlite3 yarn _test-unit",
+    "test-unit-node-sqlite": "cross-env DIALECT=node-sqlite yarn _test-unit",
+    "test-unit-better-sqlite3": "cross-env DIALECT=better-sqlite3 yarn _test-unit",
     "test-unit-mssql": "cross-env DIALECT=mssql yarn _test-unit",
     "test-unit-db2": "cross-env DIALECT=db2 yarn _test-unit",
     "test-unit-ibmi": "cross-env DIALECT=ibmi yarn _test-unit",
     "test-unit-snowflake": "cross-env DIALECT=snowflake yarn _test-unit",
     "test-unit-oracle": "cross-env DIALECT=oracle yarn _test-unit",
-    "test-unit-all": "yarn test-unit-mariadb && yarn test-unit-mysql && yarn test-unit-postgres && yarn test-unit-mssql && yarn test-unit-sqlite3 && yarn test-unit-snowflake && yarn test-unit-db2 && yarn test-unit-oracle && yarn test-unit-ibmi",
+    "test-unit-all": "yarn test-unit-mariadb && yarn test-unit-mysql && yarn test-unit-postgres && yarn test-unit-mssql && yarn test-unit-sqlite3 && yarn test-unit-node-sqlite && yarn test-unit-better-sqlite3 && yarn test-unit-snowflake && yarn test-unit-db2 && yarn test-unit-oracle && yarn test-unit-ibmi",
     "test-unit": "yarn test-unit-all",
     "----------------------------------------- integration tests ---------------------------------------------": "",
     "test-integration-mariadb": "cross-env DIALECT=mariadb yarn test-integration",
@@ -150,16 +132,20 @@
     "test-integration-postgres": "cross-env DIALECT=postgres yarn test-integration",
     "test-integration-postgres-native": "cross-env DIALECT=postgres-native yarn test-integration",
     "test-integration-sqlite3": "cross-env DIALECT=sqlite3 yarn test-integration",
+    "test-integration-node-sqlite": "cross-env DIALECT=node-sqlite yarn test-integration",
+    "test-integration-better-sqlite3": "cross-env DIALECT=better-sqlite3 yarn test-integration",
     "test-integration-mssql": "cross-env DIALECT=mssql yarn test-integration",
     "test-integration-db2": "cross-env DIALECT=db2 yarn test-integration",
     "test-integration-ibmi": "cross-env DIALECT=ibmi yarn test-integration",
     "test-integration-snowflake": "cross-env DIALECT=snowflake yarn test-integration",
     "test-integration-oracle": "cross-env DIALECT=oracle yarn test-integration",
-    "test-integration-all": "yarn test-integration-mariadb && yarn test-integration-mysql && yarn test-integration-postgres && yarn test-integration-postgres-native && yarn test-integration-sqlite3 && yarn test-integration-mssql && yarn test-integration-db2 && yarn test-integration-ibmi && yarn test-integration-snowflake && yarn test-integration-oracle",
+    "test-integration-all": "yarn test-integration-mariadb && yarn test-integration-mysql && yarn test-integration-postgres && yarn test-integration-postgres-native && yarn test-integration-sqlite3 && yarn test-integration-node-sqlite && yarn test-integration-better-sqlite3 && yarn test-integration-mssql && yarn test-integration-db2 && yarn test-integration-ibmi && yarn test-integration-snowflake && yarn test-integration-oracle",
     "----------------------------------------- all tests ---------------------------------------------": "",
     "test-mariadb": "cross-env DIALECT=mariadb yarn test",
     "test-mysql": "cross-env DIALECT=mysql yarn test",
     "test-sqlite3": "cross-env DIALECT=sqlite3 yarn test",
+    "test-node-sqlite": "cross-env DIALECT=node-sqlite yarn test",
+    "test-better-sqlite3": "cross-env DIALECT=better-sqlite3 yarn test",
     "test-postgres": "cross-env DIALECT=postgres yarn test",
     "test-postgres-native": "cross-env DIALECT=postgres-native yarn test",
     "test-mssql": "cross-env DIALECT=mssql yarn test",

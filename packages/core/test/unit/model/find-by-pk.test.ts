@@ -1,6 +1,6 @@
 import { DataTypes, Model } from '@sequelize/core';
 
-import { getTestDialectTeaser, sequelize } from '../../support';
+import { getTestDialectTeaser, sequelize } from '../../support.js';
 
 import { expect } from 'chai';
 
@@ -32,8 +32,8 @@ describe(getTestDialectTeaser('Model'), () => {
       sinon.spy(Model, 'findOne');
 
       await testModel.findByPk(1);
-      testModel.findOne.should.not.have.been.called;
-      Model.findOne.should.have.been.called;
+      expect(testModel.findOne).not.to.have.been.called;
+      expect(Model.findOne).to.have.been.called;
     });
 
     it('should use composite primary key when querying table has one', async () => {
@@ -50,7 +50,7 @@ describe(getTestDialectTeaser('Model'), () => {
 
       const findOneSpy = sinon.spy(Model, 'findOne');
       await testModel.findByPk({ pk1: 1, pk2: 2 });
-      findOneSpy.should.have.been.calledWithMatch({
+      expect(findOneSpy).to.have.been.calledWithMatch({
         where: { pk1: 1, pk2: 2 },
       });
     });

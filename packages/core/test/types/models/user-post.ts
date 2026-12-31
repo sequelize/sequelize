@@ -1,7 +1,7 @@
 import type { Model } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import type { SetOptional } from 'type-fest';
-import { sequelize } from '../connection';
+import { sequelize } from '../connection.js';
 
 export interface UserPostAttributes {
   id: number;
@@ -12,8 +12,7 @@ export interface UserPostAttributes {
 export interface UserPostCreationAttributes extends SetOptional<UserPostAttributes, 'id'> {}
 
 export interface UserPostInstance
-  extends Model<UserPostAttributes, UserPostCreationAttributes>,
-    UserPostAttributes {}
+  extends Model<UserPostAttributes, UserPostCreationAttributes>, UserPostAttributes {}
 
 /**
  * This is a component defined using `sequelize.define` to ensure that various

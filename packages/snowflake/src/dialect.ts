@@ -1,5 +1,9 @@
 import type { Sequelize } from '@sequelize/core';
 import { AbstractDialect } from '@sequelize/core';
+import {
+  parseUtcOffset,
+  wallClockToDate,
+} from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { createUnspecifiedOrderedBindCollector } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import { getSynchronizedTypeKeys } from '@sequelize/utils';
 import * as DataTypes from './_internal/data-types-overrides.js';
@@ -39,6 +43,7 @@ const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<SnowflakeConnectionOptio
   authenticator: undefined,
   browserActionTimeout: undefined,
   browserRedirectPort: undefined,
+  browserResponseRenderer: undefined,
   clientConfigFile: undefined,
   clientRequestMFAToken: undefined,
   clientSessionKeepAlive: undefined,
@@ -85,14 +90,18 @@ const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<SnowflakeConnectionOptio
   role: undefined,
   sfRetryMaxLoginRetries: undefined,
   serviceName: undefined,
+  serverSessionKeepAlive: undefined,
   timeout: undefined,
   token: undefined,
+  tokenFilePath: undefined,
   useConnectionConfigProxyForOCSP: undefined,
   username: undefined,
   validateDefaultParameters: undefined,
   warehouse: undefined,
+  workloadIdentityAwsUseOutboundToken: undefined,
   workloadIdentityAzureClientId: undefined,
   workloadIdentityAzureEntraIdResource: undefined,
+  workloadIdentityHost: undefined,
   workloadIdentityImpersonationPath: undefined,
   workloadIdentityProvider: undefined,
 });
@@ -137,6 +146,7 @@ export class SnowflakeDialect extends AbstractDialect<
       COLLATE_BINARY: true,
     },
     REGEXP: true,
+    doubleSlashComments: true,
     globalTimeZoneConfig: true,
     dropTable: {
       cascade: true,
@@ -179,6 +189,16 @@ export class SnowflakeDialect extends AbstractDialect<
     this.connectionManager = new SnowflakeConnectionManager(this);
     this.queryGenerator = new SnowflakeQueryGenerator(this);
     this.queryInterface = new SnowflakeQueryInterface(this);
+
+    this.registerDataTypeParser(['timestamp_ntz'], (value: Date) => {
+      const timeZone = this.sequelize.options.timezone;
+      const offset = parseUtcOffset(timeZone);
+      if (offset !== null) {
+        return offset === 0 ? value : new Date(value.getTime() - offset * 60_000);
+      }
+
+      return wallClockToDate(value, timeZone);
+    });
   }
 
   parseConnectionUrl(): SnowflakeConnectionOptions {
@@ -189,6 +209,17 @@ export class SnowflakeDialect extends AbstractDialect<
 
   createBindCollector() {
     return createUnspecifiedOrderedBindCollector();
+  }
+
+  escapeString(value: string): string {
+    // Snowflake treats the backslash as an escape character in single-quoted string constants, so it needs to be escaped
+    value = value.replaceAll('\\', '\\\\').replaceAll("'", "''");
+
+    return `'${value}'`;
+  }
+
+  canBackslashEscape() {
+    return true;
   }
 
   getDefaultSchema(): string {

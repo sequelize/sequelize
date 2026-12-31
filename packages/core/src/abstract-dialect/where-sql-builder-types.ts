@@ -8,8 +8,8 @@ import type { Op } from '../operators.js';
  * It also supports using a plain Array as an alias for `Op.and`. (unlike {@link AllowNotOrAndRecursive}).
  *
  * Example of plain-array treated as `Op.and`:
- * ```ts
- * User.findAll({ where: [{ id: 1 }, { id: 2 }] });
+ * ```ts #implicit-and
+ * await User.findAll({ where: [{ id: 1 }, { id: 2 }] });
  * ```
  *
  * Meant to be used by {@link WhereOptions}.
@@ -37,8 +37,8 @@ export type WhereOptions<TAttributes = any> =
  * Unlike {@link AllowNotOrAndWithImplicitAndArrayRecursive}, it does not allow the 'implicit AND Array'.
  *
  * Example of plain-array NOT treated as Op.and:
- * ```ts
- * User.findAll({ where: { id: [1, 2] } });
+ * ```ts #array-value
+ * await User.findAll({ where: { id: [1, 2] } });
  * ```
  *
  * Meant to be used by {@link WhereAttributeHashValue}.
@@ -59,10 +59,9 @@ export type WhereAttributeHashValue<AttributeType> =
       // Exception: array attribtues always use Op.eq, never Op.in.
       AttributeType extends any[]
         ? WhereOperators<AttributeType>[typeof Op.eq] | WhereOperators<AttributeType>
-        :
-            | WhereOperators<AttributeType>[typeof Op.in]
-            | WhereOperators<AttributeType>[typeof Op.eq]
-            | WhereOperators<AttributeType>
+        : | WhereOperators<AttributeType>[typeof Op.in]
+          | WhereOperators<AttributeType>[typeof Op.eq]
+          | WhereOperators<AttributeType>
     >
   // TODO: this needs a simplified version just for JSON columns
   | WhereAttributeHash<any>; // for JSON columns
@@ -81,19 +80,23 @@ export type WhereAttributeHashValue<AttributeType> =
  */
 export type WhereAttributeHash<TAttributes = any> = {
   // support 'attribute' & '$attribute$'
-  [AttributeName in keyof TAttributes as AttributeName extends string
-    ? AttributeName | `$${AttributeName}$`
-    : never]?: WhereAttributeHashValue<TAttributes[AttributeName]>;
+  [
+    AttributeName in keyof TAttributes as AttributeName extends string
+      ? AttributeName | `$${AttributeName}$`
+      : never
+  ]?: WhereAttributeHashValue<TAttributes[AttributeName]>;
 } & {
-  [AttributeName in keyof TAttributes as AttributeName extends string
-    ? // support 'json.path', '$json$.path', json[index]', '$json$[index]'
-      | `${AttributeName}.${string}`
+  [
+    AttributeName in keyof TAttributes as AttributeName extends string
+      ? // support 'json.path', '$json$.path', json[index]', '$json$[index]'
+        | `${AttributeName}.${string}`
         | `$${AttributeName}$.${string}`
         | `${AttributeName}[${string}`
         | `$${AttributeName}$[${string}`
         // support 'attribute::cast', '$attribute$::cast', 'json.path::cast' & '$json$.path::cast'
         | `${AttributeName | `$${AttributeName}$` | `${AttributeName}.${string}` | `$${AttributeName}$.${string}`}:${string}`
-    : never]?: WhereAttributeHashValue<any>;
+      : never
+  ]?: WhereAttributeHashValue<any>;
 } & {
   // support '$nested.attribute$', '$nested.attribute$::cast', '$nested.attribute$.json.path', & '$nested.attribute$.json.path::cast', '$nested.attribute$[index]', & '$nested.attribute$[index]::cast'
   [

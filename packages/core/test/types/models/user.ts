@@ -11,9 +11,9 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import type { WritableDeep } from 'type-fest';
-import { sequelize } from '../connection';
-import { UserGroup } from './user-group';
-import { UserPost } from './user-post';
+import { sequelize } from '../connection.js';
+import { UserGroup } from './user-group.js';
+import { UserPost } from './user-post.js';
 
 type NonUserAttributes = 'group';
 

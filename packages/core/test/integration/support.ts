@@ -2,7 +2,7 @@ import type { AbstractDialect, Options } from '@sequelize/core';
 import { QueryTypes, Sequelize } from '@sequelize/core';
 import type { AbstractQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query.js';
 import type { SqliteDialect } from '@sequelize/sqlite3';
-import uniq from 'lodash/uniq';
+import uniq from 'lodash/uniq.js';
 import fs from 'node:fs';
 import pTimeout from 'p-timeout';
 import {
@@ -13,12 +13,12 @@ import {
   resetSequelizeInstance,
   sequelize,
   setIsIntegrationTestSuite,
-} from '../support';
+} from '../support.js';
 
 setIsIntegrationTestSuite(true);
 
 // Store local references to `setTimeout` and `clearTimeout` asap, so that we can use them within `p-timeout`,
-// avoiding to be affected unintentionally by `sinon.useFakeTimers()` called by the tests themselves.
+// avoiding to be affected unintentionally by `useFakeTimers()` called by the tests themselves.
 
 const { setTimeout, clearTimeout } = global;
 const CLEANUP_TIMEOUT = Number.parseInt(process.env.SEQ_TEST_CLEANUP_TIMEOUT ?? '', 10) || 10_000;
@@ -82,7 +82,7 @@ const singleTestInstances = new Set<Sequelize>();
  */
 export function createSingleTestSequelizeInstance<
   Dialect extends AbstractDialect = AbstractDialect,
->(options?: Omit<Options<Dialect>, 'dialect'>): Sequelize {
+>(options?: Omit<Options<Dialect>, 'dialect'>): Sequelize<Dialect> {
   const instance = createSequelizeInstance(options);
   destroySequelizeAfterTest(instance);
 
@@ -298,12 +298,11 @@ async function clearDatabaseInternal(customSequelize: Sequelize) {
 }
 
 export async function clearDatabase(customSequelize: Sequelize = sequelize) {
-  await pTimeout(
-    clearDatabaseInternal(customSequelize),
-    CLEANUP_TIMEOUT,
-    `Could not clear database after this test in less than ${CLEANUP_TIMEOUT}ms. This test crashed the DB, and testing cannot continue. Aborting.`,
-    { customTimers: { setTimeout, clearTimeout } },
-  );
+  await pTimeout(clearDatabaseInternal(customSequelize), {
+    milliseconds: CLEANUP_TIMEOUT,
+    message: `Could not clear database after this test in less than ${CLEANUP_TIMEOUT}ms. This test crashed the DB, and testing cannot continue. Aborting.`,
+    customTimers: { setTimeout, clearTimeout },
+  });
 }
 
 afterEach('no running queries checker', () => {
@@ -369,4 +368,4 @@ export async function isOracleJSONConstraintsSupported(): Promise<boolean> {
   return true;
 }
 
-export * from '../support';
+export * from '../support.js';

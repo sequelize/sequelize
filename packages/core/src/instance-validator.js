@@ -1,16 +1,11 @@
-'use strict';
-
-import difference from 'lodash/difference';
-import forIn from 'lodash/forIn';
-import get from 'lodash/get';
 import { promisify } from 'node:util';
-import { AbstractDataType } from './abstract-dialect/data-types';
-import { validateDataType } from './abstract-dialect/data-types-utils';
-import { BelongsToAssociation } from './associations/belongs-to';
-import * as SequelizeError from './errors';
+import { validateDataType } from './abstract-dialect/data-types-utils.js';
+import { AbstractDataType } from './abstract-dialect/data-types.js';
+import { BelongsToAssociation } from './associations/belongs-to.js';
+import * as SequelizeError from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import { getAllOwnKeys } from './utils/object';
-import { Validator } from './utils/validator-extras';
+import { getAllOwnKeys } from './utils/object.js';
+import { Validator } from './utils/validator-extras.js';
 
 /**
  * Instance Validator.
@@ -29,9 +24,8 @@ export class InstanceValidator {
     };
 
     if (options.fields && !options.skip) {
-      options.skip = difference(
-        Array.from(modelInstance.modelDefinition.attributes.keys()),
-        options.fields,
+      options.skip = Array.from(modelInstance.modelDefinition.attributes.keys()).filter(
+        attributeName => !options.fields.includes(attributeName),
       );
     } else {
       options.skip ??= [];
@@ -226,12 +220,14 @@ export class InstanceValidator {
 
     const attribute = this.modelInstance.modelDefinition.attributes.get(attributeName);
 
-    forIn(attribute.validate, (test, validatorType) => {
+    for (const validatorType in attribute.validate) {
+      let test = attribute.validate[validatorType];
       if (['isUrl', 'isURL', 'isEmail'].includes(validatorType)) {
         // Preserve backwards compat. Validator.js now expects the second param to isURL and isEmail to be an object
         if (typeof test === 'object' && test !== null && test.msg) {
           test = {
             msg: test.msg,
+            args: test.args,
           };
         } else if (test === true) {
           test = {};
@@ -244,12 +240,12 @@ export class InstanceValidator {
           this._invokeCustomValidator(test, validatorType, true, value, attributeName),
         );
 
-        return;
+        continue;
       }
 
       // If value is null, built-in validators should not run (only custom validators have to run) (see #9134).
       if (value === null || value === undefined) {
-        return;
+        continue;
       }
 
       const validatorPromise = this._invokeBuiltinValidator(
@@ -261,7 +257,7 @@ export class InstanceValidator {
       // errors are handled in settling, stub this
       validatorPromise.catch(() => {});
       validators.push(validatorPromise);
-    });
+    }
 
     return Promise.all(
       validators.map(validator =>
@@ -334,7 +330,7 @@ export class InstanceValidator {
   }
 
   /**
-   * Prepare and invoke a build-in validator.
+   * Prepare and invoke a built-in validator.
    *
    * @private
    *
@@ -414,11 +410,11 @@ export class InstanceValidator {
 
       if (!association || !this.modelInstance.get(association.as)) {
         const validators = modelDefinition.attributes.get(attributeName)?.validate;
-        const errMsg = get(
-          validators,
-          'notNull.msg',
-          `${this.modelInstance.constructor.name}.${attributeName} cannot be null`,
-        );
+        const customMsg = validators?.notNull?.msg;
+        const errMsg =
+          customMsg === undefined
+            ? `${this.modelInstance.constructor.name}.${attributeName} cannot be null`
+            : customMsg;
 
         this.errors.push(
           new SequelizeError.ValidationErrorItem(

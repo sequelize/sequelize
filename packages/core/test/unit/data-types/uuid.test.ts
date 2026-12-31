@@ -2,8 +2,8 @@ import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
 import util from 'node:util';
 import { v1 as generateV1, v4 as generateV4, v7 as generateV7 } from 'uuid';
-import { allowDeprecationsInSuite } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { allowDeprecationsInSuite } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 describe('DataTypes.UUID', () => {
   describe('toSql', () => {

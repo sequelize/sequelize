@@ -1,8 +1,8 @@
 import type { DataTypeInstance } from '@sequelize/core';
 import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
-import { allowDeprecationsInSuite, sequelize } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { allowDeprecationsInSuite, sequelize } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const dialect = sequelize.dialect;
 const dialectName = dialect.name;
@@ -60,6 +60,18 @@ See https://sequelize.org/docs/v7/models/data-types/ for a list of supported dat
   testDataTypeSql('REAL(11, 12).ZEROFILL.UNSIGNED', DataTypes.REAL(11, 12).ZEROFILL.UNSIGNED, {
     default: zeroFillUnsupportedError,
     'mysql mariadb': 'REAL(11, 12) UNSIGNED ZEROFILL',
+  });
+
+  describe('escape', () => {
+    it('rejects values that are not numbers, even if type validation is disabled', () => {
+      const type = DataTypes.REAL().toDialectDataType(dialect);
+
+      // escape() is also called when the noTypeValidation option is enabled
+      expect(() => type.escape('0 OR 1=1')).to.throw(
+        ValidationErrorItem,
+        `'0 OR 1=1' is not a valid`,
+      );
+    });
   });
 });
 
