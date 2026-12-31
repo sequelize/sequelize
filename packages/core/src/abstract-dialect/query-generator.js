@@ -2330,9 +2330,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const minifiedChildAs = minifiedAliases?.addTable(childInternalAs) ?? childInternalAs;
     const quotedChildAs = this.quoteIdentifier(minifiedChildAs, minifiedChildAs.startsWith('%'));
     const requiredChildren = this._getRequiredClosure(childInclude).include;
+    const isThrough = Boolean(
+      childInclude.through && Object(childInclude.through.model) === childInclude.through.model,
+    );
     let query;
 
-    if (childInclude.through && Object(childInclude.through.model) === childInclude.through.model) {
+    if (isThrough) {
       const through = childInclude.through;
       const throughInternalAs = `${childInternalAs}->${through.as}`;
       const minifiedThroughAs = minifiedAliases?.addTable(throughInternalAs) ?? throughInternalAs;
@@ -2415,7 +2418,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       query = this.selectQuery(
         childInclude.model.table,
         {
-          attributes: [new Literal('MAX(1)')],
+          attributes: [new Literal('1')],
           include: _validateIncludedElements({
             model: childInclude.model,
             include: scopedRequiredChildren,
@@ -2432,7 +2435,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       );
     }
 
-    return ['(', query.replace(/;$/, ''), ') IS NOT NULL'].join(' ');
+    if (isThrough) {
+      // MySQL 8.4 can return wrong rows for EXISTS/IN in the ON clause of a left join
+      // when the included association is a belongsToMany. Use a scalar existence marker there.
+      return ['(', query.replace(/;$/, ''), ') IS NOT NULL'].join(' ');
+    }
+
+    return ['EXISTS (', query.replace(/;$/, ''), ')'].join(' ');
   }
 
   /**
