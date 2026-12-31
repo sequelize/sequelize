@@ -445,6 +445,129 @@ describe('QueryGenerator#selectQuery', () => {
           'SELECT "SelectComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "SelectComment"."id", "post"."id" AS "post.id" FROM "SelectComments"  "SelectComment" LEFT OUTER JOIN "SelectPosts"  "post" ON "SelectComment"."postId" = "post"."id" AND ( SELECT MAX(1) FROM "SelectFootnotes"  "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) IS NOT NULL ORDER BY "SelectComment"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY)  "SelectComment" LEFT OUTER JOIN "SelectFootnotes"  "post->footnotes" ON "post.id" = "post->footnotes"."postId";',
       });
     });
+
+    it('orders by the effective optional parent value in subquery and outer query', () => {
+      const localSequelize = createSequelizeInstance();
+      const Comment = localSequelize.define(
+        'OrderComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          name: DataTypes.STRING,
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+      const Post = localSequelize.define(
+        'OrderPost',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Footnote = localSequelize.define(
+        'OrderFootnote',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const options = _validateIncludedElements({
+        model: Comment,
+        attributes: ['id'],
+        limit: 1,
+        order: [
+          ['post', 'name', 'ASC'],
+          ['name', 'ASC'],
+        ],
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Comment.table, options, Comment);
+
+      expectsql(sql, {
+        default:
+          'SELECT [OrderComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [OrderComment].[id], [post].[id] AS [post.id], [post].[name] AS [post.name] FROM [OrderComments] AS [OrderComment] LEFT OUTER JOIN [OrderPosts] AS [post] ON [OrderComment].[postId] = [post].[id] AND ( SELECT MAX(1) FROM [OrderFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) IS NOT NULL ORDER BY [post].[name] ASC, [OrderComment].[name] ASC LIMIT 1) AS [OrderComment] LEFT OUTER JOIN [OrderFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId] ORDER BY [post.name] ASC, [OrderComment].[name] ASC;',
+        mssql:
+          'SELECT [OrderComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [OrderComment].[id], [post].[id] AS [post.id], [post].[name] AS [post.name] FROM [OrderComments] AS [OrderComment] LEFT OUTER JOIN [OrderPosts] AS [post] ON [OrderComment].[postId] = [post].[id] AND ( SELECT MAX(1) FROM [OrderFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) IS NOT NULL ORDER BY [post].[name] ASC, [OrderComment].[name] ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [OrderComment] LEFT OUTER JOIN [OrderFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId] ORDER BY [post.name] ASC, [OrderComment].[name] ASC;',
+        'db2 ibmi':
+          'SELECT "OrderComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "OrderComment"."id", "post"."id" AS "post.id", "post"."name" AS "post.name" FROM "OrderComments" AS "OrderComment" LEFT OUTER JOIN "OrderPosts" AS "post" ON "OrderComment"."postId" = "post"."id" AND ( SELECT MAX(1) FROM "OrderFootnotes" AS "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) IS NOT NULL ORDER BY "post"."name" ASC, "OrderComment"."name" ASC FETCH NEXT 1 ROWS ONLY) AS "OrderComment" LEFT OUTER JOIN "OrderFootnotes" AS "post->footnotes" ON "post.id" = "post->footnotes"."postId" ORDER BY "post.name" ASC, "OrderComment"."name" ASC;',
+        oracle:
+          'SELECT "OrderComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "OrderComment"."id", "post"."id" AS "post.id", "post"."name" AS "post.name" FROM "OrderComments"  "OrderComment" LEFT OUTER JOIN "OrderPosts"  "post" ON "OrderComment"."postId" = "post"."id" AND ( SELECT MAX(1) FROM "OrderFootnotes"  "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) IS NOT NULL ORDER BY "post"."name" ASC, "OrderComment"."name" ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)  "OrderComment" LEFT OUTER JOIN "OrderFootnotes"  "post->footnotes" ON "post.id" = "post->footnotes"."postId" ORDER BY "post.name" ASC, "OrderComment"."name" ASC;',
+      });
+    });
+
+    it('joins a hasOne with a custom sourceKey inside the subquery when the sourceKey is not selected', () => {
+      const localSequelize = createSequelizeInstance();
+      const Parent = localSequelize.define(
+        'SourceKeyParent',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          code: { type: DataTypes.STRING, unique: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Child = localSequelize.define(
+        'SourceKeyChild',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          parentCode: DataTypes.STRING,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Leaf = localSequelize.define(
+        'SourceKeyLeaf',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          childId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+
+      Parent.hasOne(Child, { as: 'child', foreignKey: 'parentCode', sourceKey: 'code' });
+      Child.hasMany(Leaf, { as: 'leaves', foreignKey: 'childId' });
+
+      const options = _validateIncludedElements({
+        model: Parent,
+        attributes: ['name'],
+        limit: 3,
+        order: ['id'],
+        include: [
+          {
+            association: Parent.associations.child,
+            required: false,
+            include: [{ association: Child.associations.leaves, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Parent.table, options, Parent);
+
+      expectsql(sql, {
+        default:
+          'SELECT [SourceKeyParent].*, [child->leaves].[id] AS [child.leaves.id], [child->leaves].[childId] AS [child.leaves.childId], [child->leaves].[name] AS [child.leaves.name] FROM (SELECT [SourceKeyParent].[name], [SourceKeyParent].[id], [child].[id] AS [child.id], [child].[parentCode] AS [child.parentCode], [child].[name] AS [child.name] FROM [SourceKeyParents] AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyChildren] AS [child] ON [SourceKeyParent].[code] = [child].[parentCode] AND ( SELECT MAX(1) FROM [SourceKeyLeafs] AS [child->leaves] WHERE [child->leaves].[childId] = [child].[id] ) IS NOT NULL ORDER BY [SourceKeyParent].[id] LIMIT 3) AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyLeafs] AS [child->leaves] ON [child.id] = [child->leaves].[childId] ORDER BY [SourceKeyParent].[id];',
+        mssql:
+          'SELECT [SourceKeyParent].*, [child->leaves].[id] AS [child.leaves.id], [child->leaves].[childId] AS [child.leaves.childId], [child->leaves].[name] AS [child.leaves.name] FROM (SELECT [SourceKeyParent].[name], [SourceKeyParent].[id], [child].[id] AS [child.id], [child].[parentCode] AS [child.parentCode], [child].[name] AS [child.name] FROM [SourceKeyParents] AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyChildren] AS [child] ON [SourceKeyParent].[code] = [child].[parentCode] AND ( SELECT MAX(1) FROM [SourceKeyLeafs] AS [child->leaves] WHERE [child->leaves].[childId] = [child].[id] ) IS NOT NULL ORDER BY [SourceKeyParent].[id] OFFSET 0 ROWS FETCH NEXT 3 ROWS ONLY) AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyLeafs] AS [child->leaves] ON [child.id] = [child->leaves].[childId] ORDER BY [SourceKeyParent].[id];',
+        'db2 ibmi':
+          'SELECT "SourceKeyParent".*, "child->leaves"."id" AS "child.leaves.id", "child->leaves"."childId" AS "child.leaves.childId", "child->leaves"."name" AS "child.leaves.name" FROM (SELECT "SourceKeyParent"."name", "SourceKeyParent"."id", "child"."id" AS "child.id", "child"."parentCode" AS "child.parentCode", "child"."name" AS "child.name" FROM "SourceKeyParents" AS "SourceKeyParent" LEFT OUTER JOIN "SourceKeyChildren" AS "child" ON "SourceKeyParent"."code" = "child"."parentCode" AND ( SELECT MAX(1) FROM "SourceKeyLeafs" AS "child->leaves" WHERE "child->leaves"."childId" = "child"."id" ) IS NOT NULL ORDER BY "SourceKeyParent"."id" FETCH NEXT 3 ROWS ONLY) AS "SourceKeyParent" LEFT OUTER JOIN "SourceKeyLeafs" AS "child->leaves" ON "child.id" = "child->leaves"."childId" ORDER BY "SourceKeyParent"."id";',
+        oracle:
+          'SELECT "SourceKeyParent".*, "child->leaves"."id" AS "child.leaves.id", "child->leaves"."childId" AS "child.leaves.childId", "child->leaves"."name" AS "child.leaves.name" FROM (SELECT "SourceKeyParent"."name", "SourceKeyParent"."id", "child"."id" AS "child.id", "child"."parentCode" AS "child.parentCode", "child"."name" AS "child.name" FROM "SourceKeyParents"  "SourceKeyParent" LEFT OUTER JOIN "SourceKeyChildren"  "child" ON "SourceKeyParent"."code" = "child"."parentCode" AND ( SELECT MAX(1) FROM "SourceKeyLeafs"  "child->leaves" WHERE "child->leaves"."childId" = "child"."id" ) IS NOT NULL ORDER BY "SourceKeyParent"."id" OFFSET 0 ROWS FETCH NEXT 3 ROWS ONLY)  "SourceKeyParent" LEFT OUTER JOIN "SourceKeyLeafs"  "child->leaves" ON "child.id" = "child->leaves"."childId" ORDER BY "SourceKeyParent"."id";',
+      });
+    });
   });
 
   describe('replacements', () => {

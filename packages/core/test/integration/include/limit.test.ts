@@ -512,6 +512,74 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(result[2].child).to.equal(null);
     });
 
+    it('supports optional one-to-one association with an unselected custom sourceKey', async function () {
+      const Parent = this.sequelize.define(
+        'HasOneSourceKeyParent',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          code: { type: DataTypes.STRING, unique: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Child = this.sequelize.define(
+        'HasOneSourceKeyChild',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          parentCode: DataTypes.STRING,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Leaf = this.sequelize.define(
+        'HasOneSourceKeyLeaf',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          childId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      Parent.hasOne(Child, { as: 'child', foreignKey: 'parentCode', sourceKey: 'code' });
+      Child.hasMany(Leaf, { as: 'leaves', foreignKey: 'childId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const parents = await Parent.bulkCreate([
+        { name: 'parent 1', code: 'code 1' },
+        { name: 'parent 2', code: 'code 2' },
+        { name: 'parent 3', code: 'code 3' },
+      ]);
+      const children = await Child.bulkCreate([
+        { name: 'child 1', parentCode: 'code 1' },
+        { name: 'child 2', parentCode: 'code 2' },
+      ]);
+      await Leaf.create({ name: 'leaf 1', childId: children[0].id });
+
+      const result = await Parent.findAll({
+        attributes: ['name'],
+        include: [
+          {
+            association: 'child',
+            required: false,
+            include: [{ association: 'leaves', required: true }],
+          },
+        ],
+        order: ['id'],
+        limit: parents.length,
+      });
+
+      expect(result.map((parent: any) => parent.name)).to.deep.equal([
+        'parent 1',
+        'parent 2',
+        'parent 3',
+      ]);
+      expect(result[0].child.name).to.equal('child 1');
+      expect(result[0].child.leaves.map((leaf: any) => leaf.name)).to.deep.equal(['leaf 1']);
+      expect(result[1].child).to.equal(null);
+      expect(result[2].child).to.equal(null);
+    });
+
     it('supports filtering on an optional many-to-one association with a nested required association', async function () {
       await this.sequelize.sync({ force: true });
 
@@ -619,6 +687,67 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       });
 
       expect(result.map((comment: any) => comment.name).sort()).to.deep.equal(['a', 'b', 'c']);
+    });
+
+    it('orders an optional included column consistently when limiting to one row', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments, footnotes] = await Promise.all([
+        this.Post.bulkCreate(build('a', 'b')),
+        this.Comment.bulkCreate(build('c1', 'c2')),
+        this.Footnote.bulkCreate(build('footnote')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[0]),
+        posts[1].addComment(comments[1]),
+        posts[1].addFootnote(footnotes[0]),
+      ]);
+
+      const include = [
+        {
+          model: this.Post,
+          required: false,
+          include: [
+            {
+              model: this.Footnote,
+              required: true,
+            },
+          ],
+        },
+      ];
+
+      const orderings = [
+        [
+          ['post', 'name', 'ASC'],
+          ['name', 'ASC'],
+        ],
+        [
+          ['post', 'name', 'DESC'],
+          ['name', 'ASC'],
+        ],
+      ];
+
+      const results = await Promise.all(
+        orderings.map(async order => {
+          const options = { include, order, limit: 1 };
+          const limited = await this.Comment.findAll(options);
+          const withoutSubQuery = await this.Comment.findAll({
+            ...options,
+            subQuery: false,
+          });
+
+          return {
+            limited: limited.map((comment: any) => comment.name),
+            withoutSubQuery: withoutSubQuery.map((comment: any) => comment.name),
+          };
+        }),
+      );
+
+      for (const result of results) {
+        expect(result.limited).to.have.length(1);
+        expect(result.limited).to.deep.equal(result.withoutSubQuery);
+      }
     });
 
     it('supports on and where on an optional include that reference an unselected root column', async function () {
@@ -929,6 +1058,51 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         'c',
       ]);
       expect(withNullableForeignKeyOn[2].post.name).to.equal('post 2');
+    });
+
+    it('supports include.or in a required nested include with a nullable foreign key', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [posts, comments] = await Promise.all([
+        this.Post.bulkCreate(build('post 1', 'post 2')),
+        this.Comment.bulkCreate(build('a', 'b', 'c')),
+      ]);
+
+      await Promise.all([
+        posts[0].addComment(comments[1]),
+        posts[1].addComment(comments[2]),
+        this.Footnote.create({ name: 'null foreign key', postId: null }),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: false,
+            include: [
+              {
+                model: this.Footnote,
+                required: true,
+                where: { name: 'null foreign key' },
+                or: true,
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 5,
+      });
+
+      expect(result.map((comment: any) => comment.name)).to.deep.equal(['a', 'b', 'c']);
+      expect(result[0].post).to.equal(null);
+      expect(result[1].post.name).to.equal('post 1');
+      expect(result[1].post.footnotes.map((footnote: any) => footnote.name)).to.deep.equal([
+        'null foreign key',
+      ]);
+      expect(result[2].post.name).to.equal('post 2');
+      expect(result[2].post.footnotes.map((footnote: any) => footnote.name)).to.deep.equal([
+        'null foreign key',
+      ]);
     });
 
     it('supports required nested include conditions that reference the optional parent', async function () {
