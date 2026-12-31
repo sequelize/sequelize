@@ -221,6 +221,35 @@ Instead of specifying a Model, either:
       expect(found.toJSON().groups[0].Membership.label).to.equal('admin@2020');
     });
 
+    it('loads a separate include nested in an include that does not select the source key (#18059)', async function () {
+      const User = this.sequelize.define('User', {});
+      const Company = this.sequelize.define(
+        'Company',
+        { name: DataTypes.STRING },
+        { scopes: { nameOnly: { attributes: ['name'] } } },
+      );
+      const Office = this.sequelize.define('Office', { city: DataTypes.STRING });
+      User.belongsTo(Company, { as: 'employer', foreignKey: 'employerId' });
+      Company.hasMany(Office, { as: 'offices', foreignKey: 'companyId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const company = await Company.create({ name: 'CyberCorp' });
+      await Office.create({ city: 'Seoul', companyId: company.get('id') });
+      await User.create({ employerId: company.get('id') });
+
+      const include = [{ association: 'offices', separate: true }];
+      const scoped = await User.findOne({
+        include: [{ model: Company.withScope('nameOnly'), as: 'employer', include }],
+      });
+      const explicit = await User.findOne({
+        include: [{ association: 'employer', attributes: ['name'], include }],
+      });
+
+      expect(scoped.employer.offices[0].city).to.equal('Seoul');
+      expect(explicit.employer.offices[0].city).to.equal('Seoul');
+    });
+
     it('should support to use associations with Sequelize.col', async function () {
       const Table1 = this.sequelize.define('Table1');
       const Table2 = this.sequelize.define('Table2');

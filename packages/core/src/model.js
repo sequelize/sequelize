@@ -756,6 +756,13 @@ ${associationOwner._getAssociationDebugList()}`);
       }
 
       if (
+        options.originalAttributes?.length > 0 &&
+        !flattenDepth(options.originalAttributes, 2).includes(association.sourceKey)
+      ) {
+        options.originalAttributes = [...options.originalAttributes, association.sourceKey];
+      }
+
+      if (
         include.attributes &&
         include.attributes.length > 0 &&
         !flattenDepth(include.attributes, 2).includes(association.foreignKey)
