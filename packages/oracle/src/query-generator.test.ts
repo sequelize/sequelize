@@ -37,7 +37,7 @@ describe('OracleQueryGenerator#bulkInsertQuery', () => {
       const type = new DataTypes.DATEONLY().toDialectDataType(dialect);
       const options: Record<string, unknown> = {};
 
-      const query = queryGenerator.bulkInsertQuery(
+      const { query, bind } = queryGenerator.bulkInsertQuery(
         'events',
         [{ day: value }, { day: null }],
         options,
@@ -47,7 +47,7 @@ describe('OracleQueryGenerator#bulkInsertQuery', () => {
       );
 
       expect(query).to.equal(expectedSql);
-      expect(options.bind).to.deep.equal([[expectedBind], [null]]);
+      expect(bind).to.deep.equal([[expectedBind], [null]]);
       expect(options.inbindAttributes).to.deep.equal({ day: expectedBindDef });
     });
   }
