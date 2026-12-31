@@ -370,7 +370,7 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
       const table = this.extractTableDetails(tableName);
 
       return [
-        'SELECT DISTINCT  a.table_name "tableName", a.constraint_name "constraintName", c.owner "tableSchema", a.owner "constraintSchema", a.column_name "columnNames",',
+        'SELECT a.table_name "tableName", a.constraint_name "constraintName", c.owner "tableSchema", a.owner "constraintSchema", a.column_name "columnNames",',
         `CASE c.CONSTRAINT_TYPE WHEN 'P' THEN 'PRIMARY KEY' WHEN 'R' THEN 'FOREIGN KEY' WHEN 'C' THEN 'CHECK' WHEN 'U' THEN 'UNIQUE' ELSE NULL END "constraintType",`,
         ' c.r_owner "referencedTableSchema",',
         ' c.DELETE_RULE "deleteAction",',
@@ -378,11 +378,11 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
         ' b.table_name "referencedTableName", b.column_name "referencedColumnNames"',
         ' FROM all_cons_columns a',
         ' JOIN all_constraints c ON a.owner = c.owner AND a.constraint_name = c.constraint_name',
-        ' JOIN all_cons_columns b ON c.r_owner = b.owner AND c.r_constraint_name = b.constraint_name',
+        ' JOIN all_cons_columns b ON c.r_owner = b.owner AND c.r_constraint_name = b.constraint_name AND a.position = b.position',
         " WHERE c.constraint_type  = 'R'",
         ` AND a.table_name = ${valueToSql(this.getCatalogName(table.tableName))}`,
         ` AND a.owner = ${this.#ownerToSql(table.schema, valueToSql)}`,
-        ' ORDER BY a.table_name, a.column_name, b.column_name',
+        ' ORDER BY a.table_name, a.constraint_name, a.position',
       ].join('');
     });
   }

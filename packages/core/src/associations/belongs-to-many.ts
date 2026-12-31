@@ -1,5 +1,7 @@
 import type { AllowIterable, RequiredBy } from '@sequelize/utils';
 import { EMPTY_ARRAY, EMPTY_OBJECT } from '@sequelize/utils';
+import difference from 'lodash/difference.js';
+import intersectionWith from 'lodash/intersectionWith.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
@@ -33,7 +35,9 @@ import type {
   Association,
   AssociationOptions,
   AssociationScope,
+  CompositeForeignKeysOptions,
   ForeignKeyOptions,
+  Key,
   MultiAssociationAccessors,
   MultiAssociationOptions,
   NormalizedAssociationOptions,
@@ -122,8 +126,14 @@ export class BelongsToManyAssociation<
 > {
   readonly accessors: MultiAssociationAccessors;
 
+  readonly _sharedKeys: Array<Key<SourceKey, TargetKey>> | undefined;
+
   get foreignKey(): string {
     return this.fromSourceToThrough.foreignKey;
+  }
+
+  get foreignKeys(): Array<Key<SourceKey, TargetKey>> {
+    return this.fromSourceToThrough.foreignKeys;
   }
 
   /**
@@ -133,6 +143,15 @@ export class BelongsToManyAssociation<
    */
   get otherKey(): string {
     return this.pairedWith.foreignKey;
+  }
+
+  /**
+   * The names of the Foreign Key attributes, located on the through table, that points to the Target model.
+   *
+   */
+
+  get otherKeys(): Array<Key<TargetKey, SourceKey>> {
+    return this.pairedWith.foreignKeys;
   }
 
   /**
@@ -150,10 +169,26 @@ export class BelongsToManyAssociation<
   }
 
   /**
+   * The corresponding column names of {@link BelongsToManyAssociation#foreignKeys}
+   */
+
+  get identifierFields(): string[] {
+    return this.fromThroughToSource.foreignKeys.map(key => key.sourceKey);
+  }
+
+  /**
    * The corresponding column name of {@link BelongsToManyAssociation#otherKey}
    */
   get foreignIdentifierField() {
     return this.pairedWith.identifierField;
+  }
+
+  /**
+   * The corresponding column names of {@link BelongsToManyAssociation#otherKeys}
+   */
+
+  get foreignIdentifierFields(): string[] {
+    return this.pairedWith.identifierFields;
   }
 
   /**
@@ -164,10 +199,24 @@ export class BelongsToManyAssociation<
   }
 
   /**
+   * The names of the Attributes that the {@link foreignKeys} fk (located on the Through Model) will reference on the Source model.
+   */
+
+  get sourceKeys(): SourceKey[] {
+    return this.fromThroughToSource.targetKeys;
+  }
+
+  /**
    * The name of the Column that the {@link foreignKey} fk (located on the Through Table) will reference on the Source model.
    */
   get sourceKeyField(): string {
-    return this.fromThroughToSource.targetKeyField;
+    return this.fromThroughToSource.targetKeyField(this.fromThroughToSource.targetKey);
+  }
+
+  get sourceKeyFields(): string[] {
+    return this.fromThroughToSource.targetKeys.map(key =>
+      this.fromThroughToSource.targetKeyField(key),
+    );
   }
 
   /**
@@ -178,10 +227,26 @@ export class BelongsToManyAssociation<
   }
 
   /**
+   * The names of the Attributes that the {@link otherKey} fk (located on the Through Model) will reference on the Target model.
+   */
+
+  get targetKeys(): TargetKey[] {
+    return this.pairedWith.sourceKeys;
+  }
+
+  /**
    * The name of the Column that the {@link otherKey} fk (located on the Through Table) will reference on the Target model.
    */
   get targetKeyField(): string {
     return this.pairedWith.sourceKeyField;
+  }
+
+  /**
+   * The names of the Columns that the {@link otherKey} fk (located on the Through Table) will reference on the Target model.
+   */
+
+  get targetKeyFields(): string[] {
+    return this.pairedWith.sourceKeyFields;
   }
 
   /**
@@ -298,6 +363,14 @@ export class BelongsToManyAssociation<
 
     const sourceKey = options?.sourceKey || (source.primaryKeyAttribute as TargetKey);
 
+    const name =
+      options.foreignKey?.keys && options.foreignKey.keys.length > 1
+        ? undefined
+        : this.options.foreignKey.name ||
+          (this.isSelfAssociation
+            ? camelize(`${this.pairedWith.name.singular}_${sourceKey}`)
+            : camelize(`${this.source.options.name.singular}_${sourceKey}`));
+
     this.fromSourceToThrough = HasManyAssociation.associate(
       AssociationSecret,
       this.source,
@@ -310,11 +383,7 @@ export class BelongsToManyAssociation<
         foreignKey: {
           ...this.options.foreignKey,
           allowNull: this.options.foreignKey.allowNull ?? false,
-          name:
-            this.options.foreignKey.name ||
-            (this.isSelfAssociation
-              ? camelize(`${this.pairedWith.name.singular}_${sourceKey}`)
-              : camelize(`${this.source.options.name.singular}_${sourceKey}`)),
+          name,
         },
         sourceKey: this.options.sourceKey,
         foreignKeyConstraints: this.options.foreignKeyConstraints,
@@ -339,11 +408,7 @@ export class BelongsToManyAssociation<
         foreignKey: {
           ...this.options.foreignKey,
           allowNull: this.options.foreignKey.allowNull ?? false,
-          name:
-            this.options.foreignKey.name ||
-            (this.isSelfAssociation
-              ? camelize(`${this.pairedWith.name.singular}_${sourceKey}`)
-              : camelize(`${this.source.options.name.singular}_${sourceKey}`)),
+          name,
         },
         sourceKey: this.options.sourceKey,
         foreignKeyConstraints: this.options.foreignKeyConstraints,
@@ -378,6 +443,10 @@ export class BelongsToManyAssociation<
 
     // we are the 'parent' of the belongs-to-many pair
     if (pair == null) {
+      if (Array.isArray(this.foreignKeys) && this.foreignKeys.length > 1) {
+        this._sharedKeys = intersectionWith(this.foreignKeys, this.otherKeys, isDeepStrictEqual);
+      }
+
       this.#makeFkPairUnique();
     }
   }
@@ -415,8 +484,23 @@ export class BelongsToManyAssociation<
 Add your own primary key to the through model, on different attributes than the foreign keys, to be able to use this option.`);
       }
 
-      throughRawAttributes[this.foreignKey].primaryKey = true;
-      throughRawAttributes[this.otherKey].primaryKey = true;
+      const foreignKey =
+        this._sharedKeys && this._sharedKeys.length > 0
+          ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+          : this.foreignKey;
+      const otherKey =
+        this._sharedKeys && this._sharedKeys.length > 0
+          ? this.#removeSharedKeys(this.otherKeys).targetKey
+          : this.otherKey;
+
+      throughRawAttributes[foreignKey].primaryKey = true;
+      throughRawAttributes[otherKey].primaryKey = true;
+
+      if (this._sharedKeys && this._sharedKeys.length > 0) {
+        for (const key of this._sharedKeys) {
+          throughRawAttributes[key.sourceKey].primaryKey = true;
+        }
+      }
     } else if (this.through.unique !== false) {
       let uniqueKey;
       if (typeof this.through.unique === 'string' && this.through.unique !== '') {
@@ -522,9 +606,24 @@ Add your own primary key to the through model, on different attributes than the 
       },
     };
 
-    let throughWhere = {
-      [this.foreignKey]: instance.get(this.sourceKey),
+    const sourceKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).targetKey
+        : this.sourceKey;
+    const foreignKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+        : this.foreignKey;
+
+    let throughWhere: WhereOptions = {
+      [foreignKey]: instance.get(sourceKey),
     };
+
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        throughWhere[key.sourceKey] = instance.get(key.targetKey);
+      }
+    }
 
     if (through.scope) {
       Object.assign(throughWhere, through.scope);
@@ -606,12 +705,38 @@ Add your own primary key to the through model, on different attributes than the 
   ): Promise<boolean> {
     const targets = this.toInstanceOrPkArray(targetInstancesOrPks);
 
+    // Keys shared between source and target (e.g. a tenant id) must have the same value on both sides,
+    // so a target instance with a different value cannot be associated with the source.
+    if (this._sharedKeys && this._sharedKeys.length > 0) {
+      const sharedKeys = this._sharedKeys;
+      const isInOtherScope = targets.some(
+        target =>
+          target instanceof this.target &&
+          sharedKeys.some(
+            key =>
+              (target as any).get(key.sourceKey) !== (sourceInstance as any).get(key.targetKey),
+          ),
+      );
+
+      if (isInOtherScope) {
+        return false;
+      }
+    }
+
+    // For composite keys, the shared keys are enforced by the through filter in `get`,
+    // so only the remaining key identifies a target.
+    const targetKey = (
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey
+    ) as TargetKey;
+
     const targetPrimaryKeys: Array<TargetModel[TargetKey]> = targets.map(instance => {
       if (instance instanceof this.target) {
         // TODO: remove eslint-disable once we drop support for < 5.2
         // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- TS 5.2 works, but < 5.2 does not
         // @ts-ignore
-        return instance.get(this.targetKey);
+        return instance.get(targetKey);
       }
 
       return instance as TargetModel[TargetKey];
@@ -621,11 +746,11 @@ Add your own primary key to the through model, on different attributes than the 
       ...options,
       raw: true,
       scope: false,
-      attributes: [this.targetKey],
+      attributes: [targetKey],
       joinTableAttributes: [],
       // @ts-expect-error -- TODO: current WhereOptions typings do not allow having 'WhereOptions' inside another 'WhereOptions'
       where: {
-        [Op.and]: [{ [this.targetKey]: { [Op.in]: targetPrimaryKeys } }, options?.where],
+        [Op.and]: [{ [targetKey]: { [Op.in]: targetPrimaryKeys } }, options?.where],
       },
     });
 
@@ -633,7 +758,7 @@ Add your own primary key to the through model, on different attributes than the 
       return associatedObjects.some(instance => {
         // instance[x] instead of instance.get() because the query output is 'raw'
         // isDeepStrictEqual is used here because the PK can be a non-primitive value, such as a Buffer
-        return isDeepStrictEqual(instance[this.targetKey], pk);
+        return isDeepStrictEqual(instance[targetKey], pk);
       });
     });
   }
@@ -651,10 +776,22 @@ Add your own primary key to the through model, on different attributes than the 
     newInstancesOrPrimaryKeys: AllowIterable<TargetModel | Exclude<TargetModel[TargetKey], any[]>>,
     options: BelongsToManySetAssociationsMixinOptions<TargetModel> = {},
   ): Promise<void> {
-    const sourceKey = this.sourceKey;
-    const targetKey = this.targetKey;
-    const foreignKey = this.foreignKey;
-    const otherKey = this.otherKey;
+    const sourceKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).targetKey
+        : this.sourceKey;
+    const targetKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey;
+    const foreignKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+        : this.foreignKey;
+    const otherKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).targetKey
+        : this.otherKey;
 
     const newInstances = this.toInstanceArray(newInstancesOrPrimaryKeys);
 
@@ -662,6 +799,12 @@ Add your own primary key to the through model, on different attributes than the 
       [foreignKey]: sourceInstance.get(sourceKey),
       ...this.through.scope,
     };
+
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        where[key.sourceKey] = sourceInstance.get(key.targetKey);
+      }
+    }
 
     // @ts-expect-error -- the findAll call is raw, no model here
     const currentThroughRows: ThroughModel[] = await this.through.model.findAll({
@@ -692,7 +835,7 @@ Add your own primary key to the through model, on different attributes than the 
 
       if (!newTarget) {
         // @ts-expect-error -- the findAll call is raw, no model here
-        obsoleteTargets.push(currentRow[this.otherKey]);
+        obsoleteTargets.push(currentRow[otherKey]);
       }
     }
 
@@ -728,11 +871,34 @@ Add your own primary key to the through model, on different attributes than the 
       return;
     }
 
+    const sourceKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).targetKey
+        : this.sourceKey;
+    const targetKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey;
+    const foreignKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+        : this.foreignKey;
+    const otherKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).targetKey
+        : this.otherKey;
+
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
-      [this.otherKey]: newInstances.map(newInstance => newInstance.get(this.targetKey)),
+      [foreignKey]: sourceInstance.get(sourceKey),
+      [otherKey]: newInstances.map(newInstance => newInstance.get(targetKey)),
       ...this.through.scope,
     };
+
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        where[key.sourceKey] = sourceInstance.get(key.targetKey);
+      }
+    }
 
     let currentRows: readonly any[] = EMPTY_ARRAY;
     if (this.through?.unique ?? true) {
@@ -747,6 +913,10 @@ Add your own primary key to the through model, on different attributes than the 
     }
 
     await this.#updateAssociations(sourceInstance, currentRows, newInstances, options);
+  }
+
+  #removeSharedKeys(keys: CompositeForeignKeysOptions[]): CompositeForeignKeysOptions {
+    return difference(keys, this._sharedKeys!)[0];
   }
 
   /**
@@ -766,10 +936,22 @@ Add your own primary key to the through model, on different attributes than the 
     options?: { through?: JoinTableAttributes } & BulkCreateOptions<Attributes<ThroughModel>> &
       Omit<UpdateOptions<Attributes<ThroughModel>>, 'where'>,
   ) {
-    const sourceKey = this.sourceKey;
-    const targetKey = this.targetKey;
-    const foreignKey = this.foreignKey;
-    const otherKey = this.otherKey;
+    const sourceKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).targetKey
+        : this.sourceKey;
+    const targetKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey;
+    const foreignKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+        : this.foreignKey;
+    const otherKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).targetKey
+        : this.otherKey;
 
     const defaultAttributes = options?.through || EMPTY_OBJECT;
 
@@ -812,6 +994,12 @@ Add your own primary key to the through model, on different attributes than the 
         attributes[foreignKey] = sourceInstance.get(sourceKey);
         attributes[otherKey] = unassociatedTarget.get(targetKey);
 
+        if (this._sharedKeys) {
+          for (const key of this._sharedKeys) {
+            attributes[key.sourceKey] = sourceInstance.get(key.targetKey);
+          }
+        }
+
         Object.assign(attributes, this.through.scope);
 
         return attributes;
@@ -833,6 +1021,12 @@ Add your own primary key to the through model, on different attributes than the 
         [foreignKey]: sourceInstance.get(sourceKey),
         [otherKey]: changedTarget.get(targetKey),
       };
+
+      if (this._sharedKeys) {
+        for (const key of this._sharedKeys) {
+          where[key.sourceKey] = sourceInstance.get(key.targetKey);
+        }
+      }
 
       promises.push(
         this.through.model.update(attributes, {
@@ -862,11 +1056,33 @@ Add your own primary key to the through model, on different attributes than the 
       return;
     }
 
+    const sourceKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).targetKey
+        : this.sourceKey;
+    const targetKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).sourceKey
+        : this.targetKey;
+    const foreignKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.foreignKeys).sourceKey
+        : this.foreignKey;
+    const otherKey =
+      this._sharedKeys && this._sharedKeys.length > 0
+        ? this.#removeSharedKeys(this.otherKeys).targetKey
+        : this.otherKey;
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
-      [this.otherKey]: targetInstance.map(newInstance => newInstance.get(this.targetKey)),
+      [foreignKey]: sourceInstance.get(sourceKey),
+      [otherKey]: targetInstance.map(newInstance => newInstance.get(targetKey)),
       ...this.through.scope,
     };
+
+    if (this._sharedKeys) {
+      for (const key of this._sharedKeys) {
+        where[key.sourceKey] = sourceInstance.get(key.targetKey);
+      }
+    }
 
     await this.through.model.destroy({ ...options, where });
   }

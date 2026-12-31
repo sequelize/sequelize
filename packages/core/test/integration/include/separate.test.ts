@@ -1,4 +1,4 @@
-import { DataTypes, sql } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import * as Support from '../support.js';
@@ -200,6 +200,88 @@ if (current.dialect.supports.groupedLimit) {
         expect(users[1].get('tasks')).to.be.ok;
         expect(users[1].get('tasks').length).to.equal(2);
         expect(sqlSpy).to.have.been.calledTwice;
+      });
+
+      describe('with a composite foreign key', () => {
+        // The users overlap on one component of their composite keys, so a query that only
+        // matched some of the key columns would attach the wrong tasks.
+        const titles = (tasks: any[]) =>
+          tasks.map(task => task.title).sort((a, b) => a.localeCompare(b));
+
+        beforeEach(async function () {
+          this.User = this.sequelize.define('User', {
+            userId: { type: DataTypes.INTEGER, primaryKey: true },
+            tenantId: { type: DataTypes.INTEGER, primaryKey: true },
+          });
+          this.Task = this.sequelize.define('Task', { title: DataTypes.STRING });
+          this.User.Tasks = this.User.hasMany(this.Task, {
+            as: 'tasks',
+            foreignKey: { keys: ['userId', 'tenantId'] },
+          });
+
+          await this.sequelize.sync({ force: true });
+
+          await this.User.bulkCreate([
+            { userId: 1, tenantId: 1 },
+            { userId: 1, tenantId: 2 },
+            { userId: 2, tenantId: 1 },
+            { userId: 2, tenantId: 2 },
+          ]);
+          await this.Task.bulkCreate([
+            { title: 'a', userId: 1, tenantId: 1 },
+            { title: 'b', userId: 1, tenantId: 1 },
+            { title: 'c', userId: 1, tenantId: 1 },
+            { title: 'd', userId: 1, tenantId: 2 },
+            { title: 'e', userId: 2, tenantId: 1 },
+            { title: 'f', userId: 2, tenantId: 1 },
+            { title: 'g', userId: 2, tenantId: 2 },
+          ]);
+        });
+
+        it('attaches the tasks that match the whole key', async function () {
+          const users = await this.User.findAll({
+            // (1, 2) and (2, 1) are left out, but (1, 1) and (2, 2) share key components with them
+            where: {
+              [Op.or]: [
+                { userId: 1, tenantId: 1 },
+                { userId: 2, tenantId: 2 },
+              ],
+            },
+            include: [{ association: this.User.Tasks }],
+            order: [['userId', 'ASC']],
+          });
+
+          expect(users.map((user: any) => titles(user.tasks))).to.deep.equal([
+            ['a', 'b', 'c'],
+            ['g'],
+          ]);
+        });
+
+        it('applies the limit to each key separately, using one query branch per key', async function () {
+          const sqlSpy = sinon.spy();
+
+          const users = await this.User.findAll({
+            include: [{ association: this.User.Tasks, limit: 2, order: [['title', 'ASC']] }],
+            order: [
+              ['userId', 'ASC'],
+              ['tenantId', 'ASC'],
+            ],
+            logging: sqlSpy,
+          });
+
+          expect(users.map((user: any) => titles(user.tasks))).to.deep.equal([
+            ['a', 'b'],
+            ['d'],
+            ['e', 'f'],
+            ['g'],
+          ]);
+
+          // Every key gets exactly one branch that matches all of its columns
+          const tasksQuery = sqlSpy.args
+            .map(([query]) => query)
+            .find(query => /\bUNION\b/.test(query));
+          expect(tasksQuery.match(/\bUNION\b/g)).to.have.lengthOf(3);
+        });
       });
 
       it('should run a nested (from a non-separate include) hasMany association in a separate query', async function () {

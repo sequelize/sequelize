@@ -25,6 +25,7 @@ import { upperFirst } from '../utils/string.js';
 import type {
   Association,
   AssociationOptions,
+  Key,
   MultiAssociationAccessors,
   MultiAssociationOptions,
 } from './base.js';
@@ -37,6 +38,16 @@ import {
   normalizeBaseAssociationOptions,
   normalizeInverseAssociation,
 } from './helpers.js';
+
+/**
+ * The key of a source instance in the map returned by {@link HasManyAssociation#get}:
+ * the raw value for a single foreign key, or the joined values of a composite one.
+ *
+ * @param keyValues the values of the foreign key attributes
+ */
+function toMapKey(keyValues: unknown[]): unknown {
+  return keyValues.length === 1 ? keyValues[0] : keyValues.join('&');
+}
 
 /**
  * One-to-many association.
@@ -69,9 +80,16 @@ export class HasManyAssociation<
 > {
   accessors: MultiAssociationAccessors;
 
+  /**
+   * @deprecated use {@link foreignKeys}
+   */
   get foreignKey(): TargetKey {
     return this.inverse.foreignKey;
   }
+
+  // get foreignKeys(): CompositeForeignKeysOptions[] {
+  //   return this.foreignKeys;
+  // }
 
   /**
    * The column name of the foreign key (on the target model)
@@ -98,10 +116,12 @@ export class HasManyAssociation<
   }
 
   get sourceKeyField(): string {
-    return this.inverse.targetKeyField;
+    return this.inverse.targetKeyField(this.inverse.targetKey);
   }
 
   readonly inverse: BelongsToAssociation<T, S, TargetKey, SourceKey>;
+
+  readonly foreignKeys: Array<Key<SourceKey, TargetKey>>;
 
   constructor(
     secret: symbol,
@@ -147,6 +167,18 @@ export class HasManyAssociation<
         }),
         this,
       );
+
+    const foreignKeys = this.inverse.options?.foreignKey?.keys || [];
+
+    if (foreignKeys.length === 0) {
+      this.foreignKeys = [
+        { sourceKey: this.inverse.targetKey, targetKey: this.inverse.foreignKey },
+      ];
+    } else {
+      this.foreignKeys = this.inverse.options.foreignKey.keys!.map(k => {
+        return { sourceKey: k.targetKey, targetKey: k.sourceKey };
+      });
+    }
 
     // Get singular and plural names
     // try to uppercase the first letter, unless the model forbids it
@@ -267,26 +299,49 @@ export class HasManyAssociation<
       Object.assign(where, this.scope);
     }
 
-    let values;
+    const values = {};
     if (instances.length > 1) {
-      values = instances.map(instance => instance.get(this.sourceKey, { raw: true }));
+      for (const foreignKey of this.foreignKeys) {
+        // @ts-expect-error -- sourceKey is a string value
+        values[foreignKey.targetKey] = instances.map(instance =>
+          instance.get(foreignKey.sourceKey, { raw: true }),
+        );
+      }
 
       if (findOptions.limit && instances.length > 1) {
         findOptions.groupedLimit = {
           limit: findOptions.limit,
           on: this, // association
-          values,
+          ...values,
         };
 
         delete findOptions.limit;
       } else {
-        where[this.foreignKey] = {
-          [Op.in]: values,
-        };
+        if (this.foreignKeys.length === 1) {
+          const foreignKey = this.foreignKeys[0];
+          where[foreignKey.targetKey] = {
+            // @ts-expect-error -- foreignKey can be used as a string value
+            [Op.in]: values[foreignKey.targetKey],
+          };
+        } else {
+          // Independent IN lists would also match combinations of key values that do not
+          // belong to any of the instances, so match each instance's key tuple instead.
+          where[Op.or] = instances.map(instance =>
+            Object.fromEntries(
+              this.foreignKeys.map(foreignKey => [
+                foreignKey.targetKey,
+                instance.get(foreignKey.sourceKey, { raw: true }),
+              ]),
+            ),
+          );
+        }
+
         delete findOptions.groupedLimit;
       }
     } else {
-      where[this.foreignKey] = instances[0].get(this.sourceKey, { raw: true });
+      for (const foreignKey of this.foreignKeys) {
+        where[foreignKey.targetKey] = instances[0].get(foreignKey.sourceKey, { raw: true });
+      }
     }
 
     findOptions.where = findOptions.where ? { [Op.and]: [where, findOptions.where] } : where;
@@ -314,13 +369,19 @@ export class HasManyAssociation<
     }
 
     const result = new Map<any, T[]>();
+
     for (const instance of instances) {
-      result.set(instance.get(this.sourceKey, { raw: true }), []);
+      const resultKey = toMapKey(
+        this.foreignKeys.map(fk => instance.get(fk.sourceKey, { raw: true })),
+      );
+      result.set(resultKey, []);
     }
 
     for (const instance of results) {
-      const value = instance.get(this.foreignKey, { raw: true });
-      result.get(value)!.push(instance);
+      const resultKey = toMapKey(
+        this.foreignKeys.map(fk => instance.get(fk.targetKey, { raw: true })),
+      );
+      result.get(resultKey)?.push(instance);
     }
 
     return result;
@@ -441,7 +502,7 @@ export class HasManyAssociation<
 
     if (unassociatedObjects.length > 0) {
       const update = {
-        [this.foreignKey]: sourceInstance.get(this.sourceKey),
+        ...this.#getForeignKeyValues(sourceInstance),
         ...this.scope,
       } as UpdateValues<T>;
 
@@ -484,7 +545,7 @@ export class HasManyAssociation<
     }
 
     const update = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
+      ...this.#getForeignKeyValues(sourceInstance),
       ...this.scope,
     } as UpdateValues<T>;
 
@@ -521,7 +582,7 @@ export class HasManyAssociation<
     }
 
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
+      ...this.#getForeignKeyValues(sourceInstance),
       // @ts-expect-error -- TODO: what if the target has no primary key?
       [this.target.primaryKeyAttribute]: normalizedTargets.map(targetInstance => {
         if (targetInstance instanceof this.target) {
@@ -541,8 +602,11 @@ export class HasManyAssociation<
       }),
     };
 
-    const foreignKeyIsNullable =
-      this.target.modelDefinition.attributes.get(this.foreignKey)?.allowNull ?? true;
+    // Unlinking nulls every foreign key column, so it is only possible if they are all nullable
+    const foreignKeyIsNullable = this.foreignKeys.every(
+      foreignKey =>
+        this.target.modelDefinition.attributes.get(foreignKey.targetKey)?.allowNull ?? true,
+    );
 
     if (options.destroy || !foreignKeyIsNullable) {
       await this.target.withoutScope().destroy({
@@ -553,9 +617,9 @@ export class HasManyAssociation<
         where,
       });
     } else {
-      const update = {
-        [this.foreignKey]: null,
-      } as UpdateValues<T>;
+      const update = Object.fromEntries(
+        this.foreignKeys.map(foreignKey => [foreignKey.targetKey, null]),
+      ) as UpdateValues<T>;
 
       await this.target.withoutScope().update(update, { ...options, where });
     }
@@ -593,15 +657,31 @@ export class HasManyAssociation<
     }
 
     if (options.fields) {
-      options.fields.push(this.foreignKey);
+      for (const foreignKey of this.foreignKeys) {
+        options.fields.push(foreignKey.targetKey);
+      }
     }
 
     return this.target.create(
       {
         ...values,
-        [this.foreignKey]: sourceInstance.get(this.sourceKey),
+        ...this.#getForeignKeyValues(sourceInstance),
       },
       options,
+    );
+  }
+
+  /**
+   * The values of the foreign key attributes of the target model that link a target row to the source instance.
+   *
+   * @param sourceInstance
+   */
+  #getForeignKeyValues(sourceInstance: S): Record<string, unknown> {
+    return Object.fromEntries(
+      this.foreignKeys.map(foreignKey => [
+        foreignKey.targetKey,
+        sourceInstance.get(foreignKey.sourceKey),
+      ]),
     );
   }
 }

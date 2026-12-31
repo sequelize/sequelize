@@ -7,6 +7,7 @@ import get from 'lodash/get.js';
 import isEmpty from 'lodash/isEmpty.js';
 import isObject from 'lodash/isObject.js';
 import isPlainObject from 'lodash/isPlainObject.js';
+import omit from 'lodash/omit.js';
 import pick from 'lodash/pick.js';
 import reduce from 'lodash/reduce.js';
 import uniq from 'lodash/uniq.js';
@@ -1278,6 +1279,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         if (typeof options.groupedLimit.on === 'string') {
           whereKey = options.groupedLimit.on;
         } else if (options.groupedLimit.on instanceof HasManyAssociation) {
+          // TODO: revisit this whether we still need this or not
+
           whereKey = options.groupedLimit.on.identifierField;
         }
 
@@ -1364,34 +1367,68 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ).replace(/;$/, '')}) ${this.#internals.getAliasToken()} sub`; // Every derived table must have its own alias
         const splicePos = baseQuery.indexOf(placeholder);
 
+        let tablesStr;
+        if (options.groupedLimit.values && Array.isArray(options.groupedLimit.values)) {
+          tablesStr = `(${options.groupedLimit.values
+            .map(value => {
+              let groupWhere;
+              if (whereKey) {
+                groupWhere = {
+                  [whereKey]: value,
+                };
+              }
+
+              if (include) {
+                groupWhere = {
+                  [options.groupedLimit.on.foreignIdentifierField]: value,
+                };
+              }
+
+              return spliceStr(
+                baseQuery,
+                splicePos,
+                placeholder.length,
+                this.whereItemsQuery(groupWhere, { ...options, mainAlias: groupedTableName }),
+              );
+            })
+            .join(this.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ')})`;
+        } else {
+          const valueKeys = Object.keys(omit(options.groupedLimit, ['on', 'should', 'limit']));
+
+          // TODO: check if all the arrays have the same length
+          const firstLength = options.groupedLimit[valueKeys[0]].length;
+          const whereSplices = [];
+          for (let i = 0; i < firstLength; i++) {
+            const groupWhere = {};
+            for (const key of valueKeys) {
+              groupWhere[key] = options.groupedLimit[key][i];
+            }
+
+            // One branch per group, matching all the key columns of the group together
+            whereSplices.push(
+              spliceStr(
+                baseQuery,
+                splicePos,
+                placeholder.length,
+                this.whereItemsQuery(
+                  { [Op.and]: groupWhere },
+                  { ...options, mainAlias: groupedTableName },
+                ),
+              ),
+            );
+          }
+
+          tablesStr = `(${whereSplices.join(
+            this.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ',
+          )})`;
+        }
+
         mainQueryItems.push(
           this.selectFromTableFragment(
             options,
             mainTable.model,
             attributes.main,
-            `(${options.groupedLimit.values
-              .map(value => {
-                let groupWhere;
-                if (whereKey) {
-                  groupWhere = {
-                    [whereKey]: value,
-                  };
-                }
-
-                if (include) {
-                  groupWhere = {
-                    [options.groupedLimit.on.foreignIdentifierField]: value,
-                  };
-                }
-
-                return spliceStr(
-                  baseQuery,
-                  splicePos,
-                  placeholder.length,
-                  this.whereItemsQuery(groupWhere, { ...options, mainAlias: groupedTableName }),
-                );
-              })
-              .join(this.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ')})`,
+            tablesStr,
             mainTable.quotedAs,
           ),
         );
@@ -2118,24 +2155,39 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     /* Attributes for the left side */
     const left = association.source;
     const leftAttributes = left.modelDefinition.attributes;
+    const conditions = [];
 
-    const attrNameLeft =
-      association instanceof BelongsToAssociation
-        ? association.foreignKey
-        : association.sourceKeyAttribute;
-    const columnNameLeft =
-      association instanceof BelongsToAssociation
-        ? association.identifierField
-        : leftAttributes.get(association.sourceKeyAttribute).columnName;
     let asLeft;
     /* Attributes for the right side */
     const right = include.model;
     const rightAttributes = right.modelDefinition.attributes;
     const tableRight = right.table;
-    const fieldRight =
-      association instanceof BelongsToAssociation
-        ? rightAttributes.get(association.targetKey).columnName
-        : association.identifierField;
+
+    if (include.association.foreignKeys?.length > 0) {
+      for (const fKey of include.association.foreignKeys) {
+        const attrNameLeft =
+          association instanceof BelongsToAssociation ? fKey.targetKey : fKey.sourceKey;
+        const columnNameLeft = leftAttributes.get(fKey.sourceKey).columnName;
+        const fieldRight = rightAttributes.get(fKey.targetKey).columnName;
+        conditions.push({ attrNameLeft, columnNameLeft, fieldRight });
+      }
+    } else {
+      const attrNameLeft =
+        association instanceof BelongsToAssociation
+          ? association.foreignKey
+          : association.sourceKeyAttribute;
+      const columnNameLeft =
+        association instanceof BelongsToAssociation
+          ? association.identifierField
+          : leftAttributes.get(association.sourceKeyAttribute).columnName;
+
+      const fieldRight =
+        association instanceof BelongsToAssociation
+          ? rightAttributes.get(association.targetKey).columnName
+          : association.identifierField;
+      conditions.push({ attrNameLeft, columnNameLeft, fieldRight });
+    }
+
     let asRight = include.as;
 
     while (($parent = ($parent && $parent.parent) || include.parent) && $parent.association) {
@@ -2160,43 +2212,48 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const quotedAsRight = this.quoteIdentifier(minifiedAsRight, minifiedAsRight.startsWith('%'));
 
     // TODO: use whereItemsQuery to generate the entire "ON" condition.
-    let joinOn = `${quotedAsLeft}.${this.quoteIdentifier(columnNameLeft)}`;
+    const joinConditions = [];
     const subqueryAttributes = [];
+    for (const { attrNameLeft, columnNameLeft, fieldRight } of conditions) {
+      let joinLeft = `${quotedAsLeft}.${this.quoteIdentifier(columnNameLeft)}`;
 
-    if (
-      (topLevelInfo.options.groupedLimit && parentIsTop) ||
-      (topLevelInfo.subQuery && include.parent.subQuery && !include.subQuery)
-    ) {
-      if (parentIsTop) {
-        // The main model attributes is not aliased to a prefix
-        const tableName = topLevelInfo.names?.as || parent.as || parent.model.name;
-        const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
+      if (
+        (topLevelInfo.options.groupedLimit && parentIsTop) ||
+        (topLevelInfo.subQuery && include.parent.subQuery && !include.subQuery)
+      ) {
+        if (parentIsTop) {
+          // The main model attributes is not aliased to a prefix
+          const tableName = topLevelInfo.names?.as || parent.as || parent.model.name;
+          const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
 
-        // Check for potential aliased JOIN condition
-        const alias = minifiedAliases?.findColumn(tableName, attrNameLeft);
-        joinOn = alias
-          ? this.quoteIdentifier(alias)
-          : `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
+          // Check for potential aliased JOIN condition
+          const alias = minifiedAliases?.findColumn(tableName, attrNameLeft);
+          joinLeft = alias
+            ? this.quoteIdentifier(alias)
+            : `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
 
-        if (topLevelInfo.subQuery) {
-          const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(columnNameLeft)}`;
-          subqueryAttributes.push(
-            dbIdentifier !== joinOn
-              ? `${dbIdentifier} AS ${this.quoteIdentifier(attrNameLeft)}`
-              : dbIdentifier,
+          if (topLevelInfo.subQuery) {
+            const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(columnNameLeft)}`;
+            subqueryAttributes.push(
+              dbIdentifier !== joinLeft
+                ? `${dbIdentifier} AS ${this.quoteIdentifier(attrNameLeft)}`
+                : dbIdentifier,
+            );
+          }
+        } else {
+          const joinSource = `${asLeft.replaceAll('->', '.')}.${attrNameLeft}`;
+
+          // Check for potential aliased JOIN condition
+          joinLeft = this.quoteIdentifier(
+            minifiedAliases?.findColumn(asLeft, joinSource) ?? joinSource,
           );
         }
-      } else {
-        const joinSource = `${asLeft.replaceAll('->', '.')}.${attrNameLeft}`;
-
-        // Check for potential aliased JOIN condition
-        joinOn = this.quoteIdentifier(
-          minifiedAliases?.findColumn(asLeft, joinSource) ?? joinSource,
-        );
       }
+
+      joinConditions.push(`${joinLeft} = ${quotedAsRight}.${this.quoteIdentifier(fieldRight)}`);
     }
 
-    joinOn += ` = ${quotedAsRight}.${this.quoteIdentifier(fieldRight)}`;
+    let joinOn = joinConditions.join(' AND ');
 
     if (include.on) {
       joinOn = this.whereItemsQuery(include.on, {
@@ -2349,9 +2406,19 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     const association = include.association;
     const tableSource = parentTableName;
-    const identSource = association.identifierField;
-    const identTarget = association.foreignIdentifierField;
-    const attrTarget = association.targetKeyField;
+    const isCompositeKey = association.foreignKeys?.length > 1;
+
+    const identSources = isCompositeKey
+      ? association.identifierFields
+      : [association.identifierField];
+
+    const identTargets = isCompositeKey
+      ? association.foreignIdentifierFields
+      : [association.foreignIdentifierField];
+
+    const attrTargets = isCompositeKey ? association.targetKeyFields : [association.targetKeyField];
+
+    let attrSources = isCompositeKey ? association.sourceKeys : [association.sourceKey];
 
     const joinType = include.required
       ? 'INNER JOIN'
@@ -2363,9 +2430,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       main: [],
       subQuery: [],
     };
-    let attrSource = association.sourceKey;
-    let sourceJoinOn;
-    let targetJoinOn;
     let throughWhere;
     let targetWhere;
 
@@ -2378,7 +2442,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Figure out if we need to use field or attribute
     if (!topLevelInfo.subQuery) {
-      attrSource = association.sourceKeyField;
+      attrSources = isCompositeKey ? association.sourceKeyFields : [association.sourceKeyField];
     }
 
     if (
@@ -2387,67 +2451,92 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       !include.parent.subQuery &&
       include.parent.model !== topLevelInfo.options.mainModel
     ) {
-      attrSource = association.sourceKeyField;
+      attrSources = isCompositeKey ? association.sourceKeyFields : [association.sourceKeyField];
     }
 
     // Build source side of the JOIN predicate for the through association.
     // This condition is reused by the actual JOIN and any subquery WHERE filters.
 
-    if (topLevelInfo.subQuery && !include.subQuery && include.parent.subQuery && minifiedAliases) {
-      // When the parent include is also part of a subquery (especially with minified aliases),
-      // the source key may only be available under a projected alias. Thus, we resolve
-      // and reference the aliased attribute (or project it if missing) instead of the raw column
-      // name to avoid referencing a missing column.
-      let aliasedSource =
-        minifiedAliases.findColumn(tableSource, attrSource) ??
-        minifiedAliases.findColumn(tableSource, association.sourceKeyField);
+    const sourceConditions = [];
+    for (const [i, attrSource] of attrSources.entries()) {
+      let sourceLeft;
 
-      if (!aliasedSource) {
-        const joinColumn = association.sourceKeyField || attrSource || identSource;
+      if (
+        topLevelInfo.subQuery &&
+        !include.subQuery &&
+        include.parent.subQuery &&
+        minifiedAliases
+      ) {
+        // When the parent include is also part of a subquery (especially with minified aliases),
+        // the source key may only be available under a projected alias. Thus, we resolve
+        // and reference the aliased attribute (or project it if missing) instead of the raw column
+        // name to avoid referencing a missing column.
 
-        if (isRootParent) {
-          sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} = `;
-        } else {
-          const aliasBase = `${tableSource.replaceAll('->', '.')}.${joinColumn}`;
+        // Use the indexed plural getter for composite associations; the singular
+        // `sourceKeyField` getter throws when no single sourceKey is defined.
+        const sourceKeyField = isCompositeKey
+          ? association.sourceKeyFields?.[i]
+          : association.sourceKeyField;
 
-          aliasedSource = minifiedAliases.addColumn(tableSource, aliasBase);
+        let aliasedSource =
+          minifiedAliases.findColumn(tableSource, attrSource) ??
+          minifiedAliases.findColumn(tableSource, sourceKeyField);
 
-          const projection = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} AS ${this.quoteIdentifier(aliasedSource)}`;
+        if (!aliasedSource) {
+          const joinColumn = sourceKeyField || attrSource || identSources[i];
 
-          if (!attributes.subQuery.includes(projection)) {
-            attributes.subQuery.push(projection);
+          if (isRootParent) {
+            sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)}`;
+          } else {
+            const aliasBase = `${tableSource.replaceAll('->', '.')}.${joinColumn}`;
+
+            aliasedSource = minifiedAliases.addColumn(tableSource, aliasBase);
+
+            const projection = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} AS ${this.quoteIdentifier(aliasedSource)}`;
+
+            if (!attributes.subQuery.includes(projection)) {
+              attributes.subQuery.push(projection);
+            }
           }
         }
-      }
 
-      if (!sourceJoinOn) {
-        sourceJoinOn = `${this.quoteIdentifier(aliasedSource)} = `;
-      }
-    } else if (
-      topLevelInfo.subQuery &&
-      !include.subQuery &&
-      include.parent.subQuery &&
-      !isRootParent
-    ) {
-      // Subquery + non-root parent: use the source key that the subquery selects for the parent path,
-      // prefixed by the main subquery alias when available.
-      const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
+        if (!sourceLeft) {
+          sourceLeft = this.quoteIdentifier(aliasedSource);
+        }
+      } else if (
+        topLevelInfo.subQuery &&
+        !include.subQuery &&
+        include.parent.subQuery &&
+        !isRootParent
+      ) {
+        // Subquery + non-root parent: use the source key that the subquery selects for the parent path,
+        // prefixed by the main subquery alias when available.
+        const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
 
-      if (mainAlias) {
-        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)} = `;
+        if (mainAlias) {
+          sourceLeft = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)}`;
+        } else {
+          sourceLeft = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)}`;
+        }
       } else {
-        sourceJoinOn = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)} = `;
+        sourceLeft = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)}`;
       }
-    } else {
-      sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)} = `;
+
+      sourceConditions.push(
+        `${sourceLeft} = ${quotedThroughAs}.${this.quoteIdentifier(identSources[i])}`,
+      );
     }
 
-    sourceJoinOn += `${quotedThroughAs}.${this.quoteIdentifier(identSource)}`;
+    const sourceJoinOn = sourceConditions.join(' AND ');
 
     // Filter statement for right side of through
     // Used by both join and subquery where
-    targetJoinOn = `${quotedIncludeAs}.${this.quoteIdentifier(attrTarget)} = `;
-    targetJoinOn += `${quotedThroughAs}.${this.quoteIdentifier(identTarget)}`;
+    const targetJoinOn = attrTargets
+      .map(
+        (attrTarget, i) =>
+          `${quotedIncludeAs}.${this.quoteIdentifier(attrTarget)} = ${quotedThroughAs}.${this.quoteIdentifier(identTargets[i])}`,
+      )
+      .join(' AND ');
 
     if (through.where) {
       throughWhere = this.whereItemsQuery(through.where, {
@@ -2555,24 +2644,55 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       );
     } else {
       const isBelongsTo = topAssociation.associationType === 'BelongsTo';
-      const sourceField = isBelongsTo
-        ? topAssociation.identifierField
-        : topAssociation.sourceKeyField || topParent.model.primaryKeyField;
-      const targetField = isBelongsTo
-        ? topAssociation.sourceKeyField || topInclude.model.primaryKeyField
-        : topAssociation.identifierField;
+      const hasCompositeReference = topAssociation.foreignKeys?.length > 1;
+      const sourceFields = isBelongsTo
+        ? [topAssociation.identifierField]
+        : hasCompositeReference
+          ? topAssociation.foreignKeys.map(fk =>
+              topParent.model.modelDefinition.getColumnNameLoose(fk.sourceKey),
+            )
+          : [topAssociation.sourceKeyField || topParent.model.primaryKeyField];
+
+      const targetFields = isBelongsTo
+        ? [topAssociation.sourceKeyField || topInclude.model.primaryKeyField]
+        : hasCompositeReference
+          ? topAssociation.foreignKeys.map(fk =>
+              topInclude.model.modelDefinition.getColumnNameLoose(fk.targetKey),
+            )
+          : [topAssociation.identifierField];
 
       const minifiedTopIncludeAs =
         topLevelInfo.options.minifiedAliases?.addTable(topInclude.as) ?? topInclude.as;
-      const join = [
-        `${this.quoteIdentifier(minifiedTopIncludeAs, minifiedTopIncludeAs.startsWith('%'))}.${this.quoteIdentifier(targetField)}`,
-        `${this.quoteIdentifier(topParent.as || topParent.model.name)}.${this.quoteIdentifier(sourceField)}`,
-      ].join(' = ');
+      const quotedTopIncludeAs = this.quoteIdentifier(
+        minifiedTopIncludeAs,
+        minifiedTopIncludeAs.startsWith('%'),
+      );
+      const quotedTopParentAs = this.quoteIdentifier(topParent.as || topParent.model.name);
+
+      const join = hasCompositeReference
+        ? topAssociation.foreignKeys
+            .map(fk => {
+              // the keys are attribute names, but the query needs the column names
+              const targetColumn = topInclude.model.modelDefinition.getColumnNameLoose(
+                fk.targetKey,
+              );
+              const sourceColumn = topParent.model.modelDefinition.getColumnNameLoose(fk.sourceKey);
+
+              return [
+                `${quotedTopIncludeAs}.${this.quoteIdentifier(targetColumn)}`,
+                `${quotedTopParentAs}.${this.quoteIdentifier(sourceColumn)}`,
+              ].join(' = ');
+            })
+            .join(' AND ')
+        : [
+            `${quotedTopIncludeAs}.${this.quoteIdentifier(targetFields[0])}`,
+            `${quotedTopParentAs}.${this.quoteIdentifier(sourceFields[0])}`,
+          ].join(' = ');
 
       query = this.selectQuery(
         topInclude.model.table,
         {
-          attributes: [targetField],
+          attributes: [targetFields[0]],
           include: _validateIncludedElements(topInclude).include,
           model: topInclude.model,
           where: {

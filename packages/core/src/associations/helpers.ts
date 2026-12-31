@@ -1,4 +1,5 @@
 import { isPlainObject } from '@sequelize/utils';
+import isEmpty from 'lodash/isEmpty.js';
 import isEqual from 'lodash/isEqual.js';
 import assert from 'node:assert';
 import NodeUtils from 'node:util';
@@ -14,6 +15,7 @@ import type { OmitConstructors } from '../utils/types.js';
 import type {
   Association,
   AssociationOptions,
+  CompositeForeignKeysOptions,
   ForeignKeyOptions,
   NormalizedAssociationOptions,
 } from './base.js';
@@ -160,8 +162,14 @@ function getAssociationsIncompatibilityStatus(
     return IncompatibilityStatus.DIFFERENT_TARGETS;
   }
 
-  const opts1 = omitInverse(existingAssociation.options);
-  const opts2 = omitInverse(newOptions);
+  const { foreignKeys: ignoreForeignKeys1, ...opts1 } = omitInverse(
+    existingAssociation.options,
+  ) as {
+    foreignKeys?: unknown;
+  };
+  const { foreignKeys: ignoreForeignKeys2, ...opts2 } = omitInverse(newOptions) as {
+    foreignKeys?: unknown;
+  };
   if (!isEqual(opts1, opts2)) {
     return IncompatibilityStatus.DIFFERENT_OPTIONS;
   }
@@ -291,6 +299,19 @@ export function normalizeBaseAssociationOptions<T extends AssociationOptions<any
     );
   }
 
+  if (
+    'foreignKey' in options &&
+    typeof options.foreignKey === 'object' &&
+    options.foreignKey !== null &&
+    'name' in options.foreignKey &&
+    options.foreignKey.name !== undefined &&
+    'keys' in options.foreignKey
+  ) {
+    throw new AssociationError(
+      'Option "foreignKey.name" and "foreignKey.keys" cannot be used at the same time',
+    );
+  }
+
   const isMultiAssociation = associationType.isMultiAssociation;
 
   let name: { singular: string; plural: string };
@@ -328,13 +349,33 @@ export function normalizeBaseAssociationOptions<T extends AssociationOptions<any
 export function normalizeForeignKeyOptions<T extends string>(
   foreignKey: AssociationOptions<T>['foreignKey'],
 ): ForeignKeyOptions<any> {
-  return typeof foreignKey === 'string'
-    ? { name: foreignKey }
-    : removeUndefined({
-        ...foreignKey,
-        name: foreignKey?.name ?? foreignKey?.fieldName,
-        fieldName: undefined,
-      });
+  if (typeof foreignKey === 'string') {
+    return { name: foreignKey };
+  }
+
+  const compositeFKOptions = normalizeCompositeForeignKeyOptions(foreignKey);
+
+  return removeUndefined({
+    ...foreignKey,
+    name: foreignKey?.name ?? foreignKey?.columnName,
+    keys: compositeFKOptions?.length === 0 ? undefined : compositeFKOptions,
+    fieldName: undefined,
+  });
+}
+
+// Update the option normalization logic to turn `foreignKey` and `targetKey` into `foreignKeys`,
+export function normalizeCompositeForeignKeyOptions<T extends string>(
+  foreignKey: AssociationOptions<T>['foreignKey'],
+): CompositeForeignKeysOptions[] {
+  // @ts-expect-error -- foreignKeys is not in the AssociationOptions type
+  if (Array.isArray(foreignKey?.keys) && !foreignKey.keys.some(isEmpty)) {
+    // @ts-expect-error -- foreignKeys is not in the AssociationOptions type
+    return foreignKey.keys.map(fk => {
+      return typeof fk === 'string' ? { sourceKey: fk, targetKey: fk } : fk;
+    });
+  }
+
+  return [];
 }
 
 export type MaybeForwardedModelStatic<M extends Model = Model> =
