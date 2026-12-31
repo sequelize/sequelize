@@ -209,20 +209,9 @@ export class SnowflakeQueryGenerator extends SnowflakeQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
-    const attrString = [];
+    const newName = Object.keys(attributes)[0];
 
-    for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`'${attrBefore}' '${attrName}' ${definition}`);
-    }
-
-    return joinSQLFragments([
-      'ALTER TABLE',
-      this.quoteTable(tableName),
-      'RENAME COLUMN',
-      attrString.join(' to '),
-      ';',
-    ]);
+    return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)};`;
   }
 
   dataTypeMapping(tableName, attr, dataType) {

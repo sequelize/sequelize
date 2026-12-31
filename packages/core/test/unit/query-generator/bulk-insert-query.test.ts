@@ -172,7 +172,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
       expectsql(queryGenerator.bulkInsertQuery('myTable', dates), {
         query: {
           default: `INSERT INTO [myTable] ([name],[birthday]) VALUES ('foo','2011-03-27 10:01:55.000'),('bar','2012-03-27 10:01:55.000');`,
-          'postgres sqlite3': `INSERT INTO [myTable] ([name],[birthday]) VALUES ('foo','2011-03-27 10:01:55.000 +00:00'),('bar','2012-03-27 10:01:55.000 +00:00');`,
+          'postgres sqlite3 snowflake': `INSERT INTO [myTable] ([name],[birthday]) VALUES ('foo','2011-03-27 10:01:55.000 +00:00'),('bar','2012-03-27 10:01:55.000 +00:00');`,
           mssql: `INSERT INTO [myTable] ([name],[birthday]) VALUES (N'foo',N'2011-03-27 10:01:55.000 +00:00'),(N'bar',N'2012-03-27 10:01:55.000 +00:00');`,
           ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("name","birthday") VALUES ('foo','2011-03-27 10:01:55.000'),('bar','2012-03-27 10:01:55.000'))`,
           oracle: `INSERT INTO "myTable" ("name","birthday") VALUES (:1,:2)`,
@@ -208,6 +208,7 @@ describe('QueryGenerator#bulkInsertQuery', () => {
           },
           postgres: withOffset,
           sqlite3: withOffset,
+          snowflake: withOffset,
           ...inlinesValues,
           oracle: dates.map(row => [row.name, row.birthday]),
         },

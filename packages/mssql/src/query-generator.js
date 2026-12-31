@@ -204,8 +204,8 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
     return joinSQLFragments([
       'EXEC sp_rename',
-      `'${this.quoteTable(tableName)}.${attrBefore}',`,
-      `'${newName}',`,
+      `${this.escape(`${this.quoteTable(tableName)}.${this.quoteIdentifier(attrBefore)}`)},`,
+      `${this.escape(newName)},`,
       "'COLUMN'",
       ';',
     ]);
