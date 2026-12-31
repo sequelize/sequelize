@@ -25,6 +25,7 @@ import uniq from 'lodash/uniq.js';
 import without from 'lodash/without.js';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
+import { ModelVariantCache, getModelVariantKey } from './_model-internals/model-variant-cache.js';
 import { AbstractDataType } from './abstract-dialect/data-types.js';
 import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import { AssociationSecret } from './associations/helpers.js';
@@ -1299,52 +1300,37 @@ ${associationOwner._getAssociationDebugList()}`);
   }
 
   static _withScopeAndSchema(schemaOptions, mergedScope, scopeNames) {
-    if (!this._modelVariantRefs) {
-      // technically this weakref is unnecessary because we're referencing ourselves but it simplifies the code
-      this._modelVariantRefs = new Set([new WeakRef(this)]);
-    }
-
     const newTable = this.queryGenerator.extractTableDetails({
       tableName: this.modelDefinition.table.tableName,
       schema: schemaOptions.schema,
       delimiter: schemaOptions.delimiter,
     });
 
-    for (const modelVariantRef of this._modelVariantRefs) {
-      const modelVariant = modelVariantRef.deref();
-
-      if (!modelVariant) {
-        this._modelVariantRefs.delete(modelVariantRef);
-        continue;
-      }
-
-      const variantTable = modelVariant.table;
-
-      if (variantTable.schema !== newTable.schema) {
-        continue;
-      }
-
-      if (variantTable.delimiter !== newTable.delimiter) {
-        continue;
-      }
-
+    const isRequestedVariant = model =>
+      model.table.schema === newTable.schema &&
+      model.table.delimiter === newTable.delimiter &&
       // the item order of these arrays is important! scope('a', 'b') is not equal to scope('b', 'a')
-      if (!isEqual(modelVariant._scopeNames, scopeNames)) {
-        continue;
-      }
+      isEqual(model._scopeNames, scopeNames) &&
+      isEqual(model._scope, mergedScope);
 
-      if (!isEqual(modelVariant._scope, mergedScope)) {
-        continue;
-      }
+    // The default scope of the initial model can be replaced using addScope, so it is compared separately
+    if (isRequestedVariant(this)) {
+      return this;
+    }
 
-      return modelVariant;
+    this._modelVariants ??= new ModelVariantCache();
+
+    const variantKey = getModelVariantKey(newTable.schema, scopeNames, mergedScope);
+    const existingVariant = this._modelVariants.findVariant(variantKey, isRequestedVariant);
+    if (existingVariant) {
+      return existingVariant;
     }
 
     const clone = this._createModelVariant({
       schema: schemaOptions.schema,
       schemaDelimiter: schemaOptions.schemaDelimiter,
     });
-    this._modelVariantRefs.add(new WeakRef(clone));
+    this._modelVariants.addVariant(variantKey, clone);
 
     clone._scope = mergedScope;
     clone._scopeNames = scopeNames;
