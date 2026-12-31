@@ -250,6 +250,50 @@ Instead of specifying a Model, either:
       expect(explicit.employer.offices[0].city).to.equal('Seoul');
     });
 
+    it('resolves VIRTUAL attributes on a separate include (#18059)', async function () {
+      const User = this.sequelize.define('User', {});
+      const File = this.sequelize.define('File', {
+        name: DataTypes.STRING,
+        label: {
+          type: DataTypes.VIRTUAL(DataTypes.STRING, ['name']),
+          get(this: any) {
+            return `file:${this.name}`;
+          },
+        },
+      });
+      User.hasMany(File, { as: 'files', foreignKey: 'userId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create();
+      await File.create({ name: 'a.png', userId: user.get('id') });
+
+      const found = await User.findOne({ include: [{ association: 'files', separate: true }] });
+
+      expect(found.toJSON().files[0].label).to.equal('file:a.png');
+    });
+
+    it('saves attributes that the scope of an included model excludes (#18059)', async function () {
+      const User = this.sequelize.define('User', {});
+      const File = this.sequelize.define(
+        'File',
+        { name: DataTypes.STRING, secret: DataTypes.STRING },
+        { defaultScope: { attributes: { exclude: ['secret'] } } },
+      );
+      User.belongsTo(File, { as: 'avatar', foreignKey: 'avatarFileId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create(
+        { avatar: { name: 'a.png', secret: 's' } },
+        { include: ['avatar'] },
+      );
+      const file = await File.withoutScope().findOne({ rejectOnEmpty: true });
+
+      expect(user.avatar.secret).to.equal('s');
+      expect(file.get('secret')).to.equal('s');
+    });
+
     it('should support to use associations with Sequelize.col', async function () {
       const Table1 = this.sequelize.define('Table1');
       const Table2 = this.sequelize.define('Table2');

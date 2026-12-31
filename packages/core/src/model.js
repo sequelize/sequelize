@@ -136,6 +136,7 @@ const nonCascadingOptions = [
   'include',
   'attributes',
   'originalAttributes',
+  'defaultAttributes',
   'order',
   'where',
   'limit',
@@ -648,7 +649,7 @@ ${associationOwner._getAssociationDebugList()}`);
     // pseudo include just needed the attribute logic, return
     if (include._pseudo) {
       if (include.originalAttributes === undefined && !options.raw) {
-        include.originalAttributes = include.model._injectDependentVirtualAttributes(
+        include.defaultAttributes = include.model._injectDependentVirtualAttributes(
           Array.from(include.model.modelDefinition.attributes.keys()),
         );
       }
@@ -714,7 +715,7 @@ ${associationOwner._getAssociationDebugList()}`);
     // Mirror the top-level default from _findAll, so get() on the included instance also runs its virtual getters.
     if (include.originalAttributes === undefined && !options.raw) {
       include.model._expandAttributes(include);
-      include.originalAttributes = include.model._injectDependentVirtualAttributes(
+      include.defaultAttributes = include.model._injectDependentVirtualAttributes(
         include.attributes ?? Array.from(include.model.modelDefinition.attributes.keys()),
       );
     }
@@ -755,11 +756,15 @@ ${associationOwner._getAssociationDebugList()}`);
         options.attributes.push(association.sourceKey);
       }
 
-      if (
-        options.originalAttributes?.length > 0 &&
-        !flattenDepth(options.originalAttributes, 2).includes(association.sourceKey)
-      ) {
-        options.originalAttributes = [...options.originalAttributes, association.sourceKey];
+      for (const [target, listName, attributeName] of [
+        [options, 'originalAttributes', association.sourceKey],
+        [options, 'defaultAttributes', association.sourceKey],
+        [include, 'defaultAttributes', association.foreignKey],
+      ]) {
+        const list = target[listName];
+        if (list?.length > 0 && !flattenDepth(list, 2).includes(attributeName)) {
+          target[listName] = [...list, attributeName];
+        }
       }
 
       if (
@@ -1625,7 +1630,13 @@ ${associationOwner._getAssociationDebugList()}`);
 
         const map = await include.association.get(results, {
           ...omit(options, nonCascadingOptions),
-          ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
+          ...omit(include, [
+            'parent',
+            'association',
+            'as',
+            'originalAttributes',
+            'defaultAttributes',
+          ]),
           // The scope of the included model has already been merged into the include options,
           // so the association must not apply the default scope of its target on top of it.
           scope: false,
@@ -4013,11 +4024,13 @@ Instead of specifying a Model, either:
       value = [value];
     }
 
+    const include = this._options.includeMap[key];
+    const isLoaded = options.comesFromDatabase || (options.raw && value[0] instanceof Model);
+
     if (value[0] instanceof Model) {
       value = value.map(instance => instance.dataValues);
     }
 
-    const include = this._options.includeMap[key];
     const association = include.association;
     const primaryKeyAttribute = include.model.primaryKeyAttribute;
     const childOptions = {
@@ -4027,7 +4040,7 @@ Instead of specifying a Model, either:
       includeMap: include.includeMap,
       includeValidated: true,
       raw: options.raw,
-      attributes: include.originalAttributes,
+      attributes: include.originalAttributes ?? (isLoaded ? include.defaultAttributes : undefined),
       comesFromDatabase: options.comesFromDatabase,
     };
     let isEmpty;
