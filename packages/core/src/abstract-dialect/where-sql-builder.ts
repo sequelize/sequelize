@@ -443,6 +443,7 @@ export class WhereSqlBuilder {
           ? `DECODE(${leftSql}, ${rightSql}, 0, 1) = 1`
           : `DECODE(${leftSql}, ${rightSql}, 1, 0) = 1`;
       }
+
       const same = `${leftSql} <=> ${rightSql}`;
 
       return distinct ? `NOT (${same})` : same;
