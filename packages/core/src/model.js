@@ -4200,8 +4200,8 @@ Instead of specifying a Model, either:
         options.fields = uniq(options.fields.concat(hookChanged));
       }
 
-      if (hookChanged && options.validate) {
-        // Validate again
+      if (hookChanged && hookChanged.length > 0 && options.validate) {
+        // The hook can write invalid data, so validate again if it changed anything.
 
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
         await this.validate(options);
