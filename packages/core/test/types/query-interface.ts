@@ -75,6 +75,19 @@ async function test() {
 
   await queryInterface.bulkUpdate({ tableName: 'foo', delimiter: 'bar' }, {}, {});
 
+  await queryInterface.createTrigger(
+    { tableName: 'foo' },
+    'foo',
+    'after',
+    ['insert', 'update', 'delete', 'truncate'],
+    'bar',
+    [],
+    [],
+  );
+
+  // @ts-expect-error -- trigger events must be lowercase
+  await queryInterface.createTrigger('foo', 'foo', 'after', ['INSERT'], 'bar', [], []);
+
   await queryInterface.dropTrigger({ tableName: 'foo' }, 'foo', {});
 
   queryInterface.quoteIdentifier('foo');
