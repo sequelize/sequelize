@@ -379,7 +379,7 @@ describe('QueryInterface#renameColumn', () => {
     expect(await queryInterface.select(null, 'authors', {})).to.have.length(2);
   });
 
-  it('does not use the actions of the old foreign key when a column gets another foreign key later', async () => {
+  it('does not use the actions of the old foreign key when a column gets a foreign key later', async () => {
     await createAuthorTables();
     await queryInterface.createTable('profiles', {
       authorId: {
@@ -394,19 +394,11 @@ describe('QueryInterface#renameColumn', () => {
     await queryInterface.renameColumn('profiles', 'text', 'bio');
     await queryInterface.changeColumn('profiles', 'authorId', {
       type: DataTypes.INTEGER,
-      references: { table: 'Authors' },
-    });
-    const sameForeignKey = await getForeignKeys('profiles');
-    await queryInterface.changeColumn('profiles', 'authorId', {
-      type: DataTypes.INTEGER,
-      references: { table: 'books', key: 'id' },
+      references: { table: 'authors' },
     });
 
-    expect(sameForeignKey).to.deep.equal([
-      { from: 'authorId', table: 'Authors', to: 'id', on_delete: 'CASCADE' },
-    ]);
     expect(await getForeignKeys('profiles')).to.deep.equal([
-      { from: 'authorId', table: 'books', to: 'id', on_delete: 'NO ACTION' },
+      { from: 'authorId', table: 'authors', to: 'id', on_delete: 'NO ACTION' },
     ]);
   });
 
@@ -432,6 +424,7 @@ describe('QueryInterface#renameColumn', () => {
     await schemaQueryInterface.changeColumn('books', 'writerId', {
       type: DataTypes.INTEGER,
       references: { table: 'authors', key: 'id' },
+      onDelete: 'CASCADE',
     });
 
     const changedTable = await schemaQueryInterface.describeTable('books');

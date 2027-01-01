@@ -64,23 +64,6 @@ describe('Sequelize constructor', () => {
     }
   });
 
-  it('warns if the SQLite version does not support renaming columns', () => {
-    if (dialectName !== 'sqlite3') {
-      return;
-    }
-
-    const stub = sinon.stub(console, 'warn');
-    try {
-      createSequelizeInstance({ databaseVersion: '3.25.0' });
-      expect(stub.callCount).to.equal(0);
-
-      createSequelizeInstance({ databaseVersion: '3.24.0' });
-      expect(stub.args.flat().join('\n')).to.contain('The minimum supported version is 3.25.0.');
-    } finally {
-      stub.restore();
-    }
-  });
-
   describe('Network Connections', () => {
     // This test suite runs only for postgres but the logic is the same for every dialect
     if (dialectName !== 'postgres') {

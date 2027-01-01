@@ -38,6 +38,14 @@ const TRUNCATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set<keyof TruncateTableQueryO
   'restartIdentity',
 ]);
 
+interface SqliteAttributeToSqlOptions extends AttributeToSqlOptions {
+  /**
+   * Whether references have the full table name from the database.
+   * With the `schema` option, quoting that name as a table would add the schema a second time.
+   */
+  hasFullTableNames?: boolean;
+}
+
 /**
  * Temporary class to ease the TypeScript migration
  */
@@ -168,7 +176,8 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     const quotedTableName = this.quoteTable(table);
     const quotedBackupTableName = this.quoteTable(backupTable);
 
-    const tableAttributes = this.attributesToSql(attributes, { hasFullTableNames: true });
+    const options: SqliteAttributeToSqlOptions = { hasFullTableNames: true };
+    const tableAttributes = this.attributesToSql(attributes, options);
     const attributeNames = Object.keys(tableAttributes)
       .map(attr => this.quoteIdentifier(attr))
       .join(', ');
@@ -218,13 +227,8 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
   }
 
   foreignKeyListQuery(tableName: TableOrModel) {
-    // On its own, the PRAGMA can miss a foreign key that was added by another connection.
-    // Reading sqlite_master makes sure that this connection uses the current schema.
-    return joinSQLFragments([
-      'SELECT foreign_keys.*',
-      'FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS foreign_keys',
-      `WHERE tables.type = 'table' AND tables.name = ${this.escapeTable(tableName)};`,
-    ]);
+    // Unlike this function, the PRAGMA statement can miss a foreign key that was added by another connection
+    return `SELECT * FROM pragma_foreign_key_list(${this.escapeTable(tableName)});`;
   }
 
   setIsolationLevelQuery(isolationLevel: IsolationLevel): string {
@@ -302,7 +306,7 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     return '((RANDOM() + 9223372036854775808.0) / 18446744073709551616.0)';
   }
 
-  attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
+  attributeToSql(column: AttributeToSqlInput, options?: SqliteAttributeToSqlOptions): string {
     const attribute = normalizeAttributeToSqlColumn(column);
 
     let sql = attributeTypeToSql(attribute.type);

@@ -610,18 +610,13 @@ export class SqliteQueryInterface<
     if (attribute.references) {
       // Like the query generator, this only supports references with a table, and uses "id" if there is no key
       const { table, key } = attribute.references as NormalizedAttributeReferencesOptions;
-      const references = {
+      attribute.references = {
         table: this.queryGenerator._getFullTableName(table),
         key: key || 'id',
       };
-
-      if (!hasSameTarget({ table: references.table, to: references.key }, column)) {
-        // The actions belong to the old foreign key
-        column.onUpdate = '';
-        column.onDelete = '';
-      }
-
-      attribute.references = references;
+      // The actions belong to the old foreign key
+      column.onUpdate = '';
+      column.onDelete = '';
     }
 
     Object.assign(column, attribute, addUniqueKey && { unique: true });
