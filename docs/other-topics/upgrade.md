@@ -1515,7 +1515,7 @@ The function name you pass to `sql.fn` or `Model.aggregate` must now be an ident
 Any other name throws an error. Use the `sql` tag instead:
 
 ```ts
-// Throws in Sequelize 7
+// Throws in Sequelize 7, when the query is generated
 fn('NOT EXISTS', literal('SELECT 1 FROM "bans"'));
 
 // Use this instead
