@@ -524,6 +524,12 @@ User.findAll({
 });
 ```
 
+:::caution
+
+If the type is a string, it is added to the query without being escaped. Do not use user input as the type.
+
+:::
+
 :::info
 
 Attributes support a shorthand syntax for casting. See [Casting syntax in `sql.attribute`](#use-the-casting-syntax) and [Casting Syntax in POJOs](./select-in-depth.md#casting) for more information.
@@ -677,6 +683,15 @@ Both result in:
 ```sql
 LOWER("name")
 ```
+
+The function name must be an identifier. It can be quoted, and prefixed with a schema. Use the `sql` tag to write any other SQL.
+
+:::caution
+
+Do not use user input as the function name, as your users could call any function of your database.
+If they need to choose a function, only accept names from a list that you control. This also applies to the second parameter of `Model.aggregate`.
+
+:::
 
 ## `sequelize.query`
 

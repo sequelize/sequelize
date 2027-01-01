@@ -2545,6 +2545,7 @@ export abstract class Model<
    *
    * @param attribute The attribute to aggregate over. Can be a field name or `'*'`
    * @param aggregateFunction The function to use for aggregation, e.g. sum, max etc.
+   *   Do not use user input, as it could call any function of the database.
    */
   static aggregate<T, M extends Model>(
     this: ModelStatic<M>,

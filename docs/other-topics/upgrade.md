@@ -1507,6 +1507,19 @@ Setting `unique` to `false` does not remove existing unique keys. Use `queryInte
 In Db2, adding the unique key can require reorganizing the table (`REORG TABLE`), which commits the current transaction.
 If that is the case, `changeColumn` throws instead when it is called inside a transaction.
 
+### `fn` only accepts valid function names
+
+The function name you pass to `sql.fn` or `Model.aggregate` must now be an identifier. It can be quoted, and prefixed with a schema.
+Any other name throws an error. Use the `sql` tag instead:
+
+```ts
+// Throws in Sequelize 7
+fn('NOT EXISTS', literal('SELECT 1 FROM "bans"'));
+
+// Use this instead
+sql`NOT EXISTS (SELECT 1 FROM "bans")`;
+```
+
 ## Deprecations & Removals
 
 ### Removal of previously deprecated APIs

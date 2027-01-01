@@ -27,7 +27,7 @@ export class Fn extends BaseSqlExpression {
  *
  * ℹ️ This method is usually verbose and we recommend using the {@link @sequelize/core!sql} template string tag instead.
  *
- * @param fnName The SQL function you want to call
+ * @param fnName The SQL function you want to call. Do not use user input, as it could call any function of the database.
  * @param args All further arguments will be passed as arguments to the function
  *
  * @example Convert a user's username to upper case
