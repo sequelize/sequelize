@@ -4,7 +4,6 @@ import cloneDeepLodash from 'lodash/cloneDeep.js';
 import defaultsLodash from 'lodash/defaults.js';
 import difference from 'lodash/difference.js';
 import each from 'lodash/each.js';
-import flattenDepth from 'lodash/flattenDepth.js';
 import forEach from 'lodash/forEach.js';
 import forIn from 'lodash/forIn.js';
 import get from 'lodash/get.js';
@@ -153,6 +152,12 @@ const nonCascadingOptions = [
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 
+function isAttributeSelected(attributes, attributeName) {
+  return attributes.some(
+    attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
+  );
+}
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -205,9 +210,7 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    // _validateIncludedElements, called below, can push to this list, so that case needs a copy
-    const validatesIncludes = options.include && !options.includeValidated;
-    if (options.attributes && (validatesIncludes || options.attributes.some(Array.isArray))) {
+    if (options.attributes?.some(Array.isArray)) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
@@ -735,18 +738,18 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      // "attributes" is used for the query, and "originalAttributes" to build the instances
+      for (const listName of ['attributes', 'originalAttributes']) {
+        const attributes = options[listName];
+        if (attributes?.length > 0 && !isAttributeSelected(attributes, association.sourceKey)) {
+          options[listName] = [...attributes, association.sourceKey];
+        }
       }
 
       if (
         include.attributes &&
         include.attributes.length > 0 &&
-        !flattenDepth(include.attributes, 2).includes(association.foreignKey)
+        !isAttributeSelected(include.attributes, association.foreignKey)
       ) {
         include.attributes.push(association.foreignKey);
       }
@@ -1942,20 +1945,21 @@ ${associationOwner._getAssociationDebugList()}`);
    * @param {object}  [options] Instance build options
    */
   static bulkBuild(valueSets, options) {
-    options = { isNewRecord: true, ...options };
+    options = { isNewRecord: true, ...options, model: this };
+
+    if (options.attributes?.some(Array.isArray)) {
+      options.attributes = options.attributes.map(attribute => {
+        return Array.isArray(attribute) ? attribute[1] : attribute;
+      });
+    }
 
     if (!options.includeValidated) {
       this._conformIncludes(options, this);
       if (options.include) {
         this._expandIncludeAll(options);
         _validateIncludedElements(options);
+        options.includeValidated = true;
       }
-    }
-
-    if (options.attributes) {
-      options.attributes = options.attributes.map(attribute => {
-        return Array.isArray(attribute) ? attribute[1] : attribute;
-      });
     }
 
     return valueSets.map(values => this.build(values, options));
