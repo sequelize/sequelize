@@ -397,6 +397,179 @@ describe('QueryGenerator#selectQuery', () => {
     });
   }
 
+  describe('include with a required nested include and a limit', () => {
+    it('includes the required nested include in the subquery join condition', () => {
+      const localSequelize = createSequelizeInstance();
+      const Comment = localSequelize.define(
+        'SelectComment',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+      const Post = localSequelize.define(
+        'SelectPost',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+      const Footnote = localSequelize.define(
+        'SelectFootnote',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const options = _validateIncludedElements({
+        model: Comment,
+        attributes: ['id'],
+        limit: 5,
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Comment.table, options, Comment);
+
+      expectsql(sql, {
+        default:
+          'SELECT [SelectComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [SelectComment].[id], [post].[id] AS [post.id] FROM [SelectComments] AS [SelectComment] LEFT OUTER JOIN [SelectPosts] AS [post] ON [SelectComment].[postId] = [post].[id] AND EXISTS ( SELECT 1 FROM [SelectFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) ORDER BY [SelectComment].[id] LIMIT 5) AS [SelectComment] LEFT OUTER JOIN [SelectFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId];',
+        mssql:
+          'SELECT [SelectComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [SelectComment].[id], [post].[id] AS [post.id] FROM [SelectComments] AS [SelectComment] LEFT OUTER JOIN [SelectPosts] AS [post] ON [SelectComment].[postId] = [post].[id] AND EXISTS ( SELECT 1 FROM [SelectFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) ORDER BY [SelectComment].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY) AS [SelectComment] LEFT OUTER JOIN [SelectFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId];',
+        'db2 ibmi':
+          'SELECT "SelectComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "SelectComment"."id", "post"."id" AS "post.id" FROM "SelectComments" AS "SelectComment" LEFT OUTER JOIN "SelectPosts" AS "post" ON "SelectComment"."postId" = "post"."id" AND EXISTS ( SELECT 1 FROM "SelectFootnotes" AS "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) ORDER BY "SelectComment"."id" FETCH NEXT 5 ROWS ONLY) AS "SelectComment" LEFT OUTER JOIN "SelectFootnotes" AS "post->footnotes" ON "post.id" = "post->footnotes"."postId";',
+        oracle:
+          'SELECT "SelectComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "SelectComment"."id", "post"."id" AS "post.id" FROM "SelectComments"  "SelectComment" LEFT OUTER JOIN "SelectPosts"  "post" ON "SelectComment"."postId" = "post"."id" AND EXISTS ( SELECT 1 FROM "SelectFootnotes"  "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) ORDER BY "SelectComment"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY)  "SelectComment" LEFT OUTER JOIN "SelectFootnotes"  "post->footnotes" ON "post.id" = "post->footnotes"."postId";',
+      });
+    });
+
+    it('orders by the effective optional parent value in subquery and outer query', () => {
+      const localSequelize = createSequelizeInstance();
+      const Comment = localSequelize.define(
+        'OrderComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          name: DataTypes.STRING,
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+      const Post = localSequelize.define(
+        'OrderPost',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Footnote = localSequelize.define(
+        'OrderFootnote',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const options = _validateIncludedElements({
+        model: Comment,
+        attributes: ['id'],
+        limit: 1,
+        order: [
+          ['post', 'name', 'ASC'],
+          ['name', 'ASC'],
+        ],
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Comment.table, options, Comment);
+
+      expectsql(sql, {
+        default:
+          'SELECT [OrderComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [OrderComment].[id], [post].[id] AS [post.id], [post].[name] AS [post.name] FROM [OrderComments] AS [OrderComment] LEFT OUTER JOIN [OrderPosts] AS [post] ON [OrderComment].[postId] = [post].[id] AND EXISTS ( SELECT 1 FROM [OrderFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) ORDER BY [post].[name] ASC, [OrderComment].[name] ASC LIMIT 1) AS [OrderComment] LEFT OUTER JOIN [OrderFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId] ORDER BY [post.name] ASC, [OrderComment].[name] ASC;',
+        mssql:
+          'SELECT [OrderComment].*, [post->footnotes].[id] AS [post.footnotes.id], [post->footnotes].[postId] AS [post.footnotes.postId] FROM (SELECT [OrderComment].[id], [post].[id] AS [post.id], [post].[name] AS [post.name] FROM [OrderComments] AS [OrderComment] LEFT OUTER JOIN [OrderPosts] AS [post] ON [OrderComment].[postId] = [post].[id] AND EXISTS ( SELECT 1 FROM [OrderFootnotes] AS [post->footnotes] WHERE [post->footnotes].[postId] = [post].[id] ) ORDER BY [post].[name] ASC, [OrderComment].[name] ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [OrderComment] LEFT OUTER JOIN [OrderFootnotes] AS [post->footnotes] ON [post.id] = [post->footnotes].[postId] ORDER BY [post.name] ASC, [OrderComment].[name] ASC;',
+        'db2 ibmi':
+          'SELECT "OrderComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "OrderComment"."id", "post"."id" AS "post.id", "post"."name" AS "post.name" FROM "OrderComments" AS "OrderComment" LEFT OUTER JOIN "OrderPosts" AS "post" ON "OrderComment"."postId" = "post"."id" AND EXISTS ( SELECT 1 FROM "OrderFootnotes" AS "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) ORDER BY "post"."name" ASC, "OrderComment"."name" ASC FETCH NEXT 1 ROWS ONLY) AS "OrderComment" LEFT OUTER JOIN "OrderFootnotes" AS "post->footnotes" ON "post.id" = "post->footnotes"."postId" ORDER BY "post.name" ASC, "OrderComment"."name" ASC;',
+        oracle:
+          'SELECT "OrderComment".*, "post->footnotes"."id" AS "post.footnotes.id", "post->footnotes"."postId" AS "post.footnotes.postId" FROM (SELECT "OrderComment"."id", "post"."id" AS "post.id", "post"."name" AS "post.name" FROM "OrderComments"  "OrderComment" LEFT OUTER JOIN "OrderPosts"  "post" ON "OrderComment"."postId" = "post"."id" AND EXISTS ( SELECT 1 FROM "OrderFootnotes"  "post->footnotes" WHERE "post->footnotes"."postId" = "post"."id" ) ORDER BY "post"."name" ASC, "OrderComment"."name" ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)  "OrderComment" LEFT OUTER JOIN "OrderFootnotes"  "post->footnotes" ON "post.id" = "post->footnotes"."postId" ORDER BY "post.name" ASC, "OrderComment"."name" ASC;',
+      });
+    });
+
+    it('joins a hasOne with a custom sourceKey inside the subquery when the sourceKey is not selected', () => {
+      const localSequelize = createSequelizeInstance();
+      const Parent = localSequelize.define(
+        'SourceKeyParent',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          code: { type: DataTypes.STRING, unique: true },
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Child = localSequelize.define(
+        'SourceKeyChild',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          parentCode: DataTypes.STRING,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const Leaf = localSequelize.define(
+        'SourceKeyLeaf',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          childId: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+
+      Parent.hasOne(Child, { as: 'child', foreignKey: 'parentCode', sourceKey: 'code' });
+      Child.hasMany(Leaf, { as: 'leaves', foreignKey: 'childId' });
+
+      const options = _validateIncludedElements({
+        model: Parent,
+        attributes: ['name'],
+        limit: 3,
+        order: ['id'],
+        include: [
+          {
+            association: Parent.associations.child,
+            required: false,
+            include: [{ association: Child.associations.leaves, required: true }],
+          },
+        ],
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Parent.table, options, Parent);
+
+      expectsql(sql, {
+        default:
+          'SELECT [SourceKeyParent].*, [child->leaves].[id] AS [child.leaves.id], [child->leaves].[childId] AS [child.leaves.childId], [child->leaves].[name] AS [child.leaves.name] FROM (SELECT [SourceKeyParent].[name], [SourceKeyParent].[id], [child].[id] AS [child.id], [child].[parentCode] AS [child.parentCode], [child].[name] AS [child.name] FROM [SourceKeyParents] AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyChildren] AS [child] ON [SourceKeyParent].[code] = [child].[parentCode] AND EXISTS ( SELECT 1 FROM [SourceKeyLeafs] AS [child->leaves] WHERE [child->leaves].[childId] = [child].[id] ) ORDER BY [SourceKeyParent].[id] LIMIT 3) AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyLeafs] AS [child->leaves] ON [child.id] = [child->leaves].[childId] ORDER BY [SourceKeyParent].[id];',
+        mssql:
+          'SELECT [SourceKeyParent].*, [child->leaves].[id] AS [child.leaves.id], [child->leaves].[childId] AS [child.leaves.childId], [child->leaves].[name] AS [child.leaves.name] FROM (SELECT [SourceKeyParent].[name], [SourceKeyParent].[id], [child].[id] AS [child.id], [child].[parentCode] AS [child.parentCode], [child].[name] AS [child.name] FROM [SourceKeyParents] AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyChildren] AS [child] ON [SourceKeyParent].[code] = [child].[parentCode] AND EXISTS ( SELECT 1 FROM [SourceKeyLeafs] AS [child->leaves] WHERE [child->leaves].[childId] = [child].[id] ) ORDER BY [SourceKeyParent].[id] OFFSET 0 ROWS FETCH NEXT 3 ROWS ONLY) AS [SourceKeyParent] LEFT OUTER JOIN [SourceKeyLeafs] AS [child->leaves] ON [child.id] = [child->leaves].[childId] ORDER BY [SourceKeyParent].[id];',
+        'db2 ibmi':
+          'SELECT "SourceKeyParent".*, "child->leaves"."id" AS "child.leaves.id", "child->leaves"."childId" AS "child.leaves.childId", "child->leaves"."name" AS "child.leaves.name" FROM (SELECT "SourceKeyParent"."name", "SourceKeyParent"."id", "child"."id" AS "child.id", "child"."parentCode" AS "child.parentCode", "child"."name" AS "child.name" FROM "SourceKeyParents" AS "SourceKeyParent" LEFT OUTER JOIN "SourceKeyChildren" AS "child" ON "SourceKeyParent"."code" = "child"."parentCode" AND EXISTS ( SELECT 1 FROM "SourceKeyLeafs" AS "child->leaves" WHERE "child->leaves"."childId" = "child"."id" ) ORDER BY "SourceKeyParent"."id" FETCH NEXT 3 ROWS ONLY) AS "SourceKeyParent" LEFT OUTER JOIN "SourceKeyLeafs" AS "child->leaves" ON "child.id" = "child->leaves"."childId" ORDER BY "SourceKeyParent"."id";',
+        oracle:
+          'SELECT "SourceKeyParent".*, "child->leaves"."id" AS "child.leaves.id", "child->leaves"."childId" AS "child.leaves.childId", "child->leaves"."name" AS "child.leaves.name" FROM (SELECT "SourceKeyParent"."name", "SourceKeyParent"."id", "child"."id" AS "child.id", "child"."parentCode" AS "child.parentCode", "child"."name" AS "child.name" FROM "SourceKeyParents"  "SourceKeyParent" LEFT OUTER JOIN "SourceKeyChildren"  "child" ON "SourceKeyParent"."code" = "child"."parentCode" AND EXISTS ( SELECT 1 FROM "SourceKeyLeafs"  "child->leaves" WHERE "child->leaves"."childId" = "child"."id" ) ORDER BY "SourceKeyParent"."id" OFFSET 0 ROWS FETCH NEXT 3 ROWS ONLY)  "SourceKeyParent" LEFT OUTER JOIN "SourceKeyLeafs"  "child->leaves" ON "child.id" = "child->leaves"."childId" ORDER BY "SourceKeyParent"."id";',
+      });
+    });
+  });
+
   describe('replacements', () => {
     it('parses named replacements in literals', () => {
       const { User } = vars;
@@ -2817,6 +2990,92 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             'SELECT [User].[id], [projects].[id] AS [projects.id] FROM [Users] AS [User] FORCE INDEX ([index_project_on_name]) LEFT OUTER JOIN [Projects] AS [projects] ON [User].[id] = [projects].[userId];',
         },
       );
+    });
+
+    it('should not apply the root index hint to a wrapped optional include join', () => {
+      if (!sequelize.dialect.supports.indexHints) {
+        return;
+      }
+
+      const nestedSequelize = createSequelizeInstance();
+
+      interface NWrapComment extends Model<
+        InferAttributes<NWrapComment>,
+        InferCreationAttributes<NWrapComment>
+      > {
+        id: CreationOptional<number>;
+        postId: number | null;
+      }
+      const Comment = nestedSequelize.define<NWrapComment>(
+        'WrapComment',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      interface NWrapPost extends Model<
+        InferAttributes<NWrapPost>,
+        InferCreationAttributes<NWrapPost>
+      > {
+        id: CreationOptional<number>;
+      }
+      const Post = nestedSequelize.define<NWrapPost>(
+        'WrapPost',
+        { id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true } },
+        { timestamps: false },
+      );
+
+      interface NWrapFootnote extends Model<
+        InferAttributes<NWrapFootnote>,
+        InferCreationAttributes<NWrapFootnote>
+      > {
+        id: CreationOptional<number>;
+        postId: number | null;
+      }
+      const Footnote = nestedSequelize.define<NWrapFootnote>(
+        'WrapFootnote',
+        {
+          id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+          postId: DataTypes.INTEGER,
+        },
+        { timestamps: false },
+      );
+
+      Comment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+      Post.hasMany(Footnote, { as: 'footnotes', foreignKey: 'postId' });
+
+      const validated = _validateIncludedElements({
+        model: Comment,
+        limit: 1,
+        include: [
+          {
+            association: Comment.associations.post,
+            required: false,
+            include: [{ association: Post.associations.footnotes, required: true }],
+          },
+        ],
+      });
+
+      expect(validated.include[0].subQuery).to.equal(true);
+      expect(validated.include[0].include[0].subQuery).to.equal(false);
+
+      const sql = nestedSequelize.queryGenerator.selectQuery(
+        Comment.table,
+        {
+          model: Comment,
+          attributes: ['id'],
+          limit: 1,
+          subQuery: true,
+          indexHints: [{ type: IndexHints.FORCE, values: ['idx_comment_post'] }],
+          include: validated.include,
+        },
+        Comment,
+      );
+
+      expect(sql.match(/FORCE INDEX/g)).to.have.length(1);
+      expect(sql).to.include('FORCE INDEX');
     });
 
     it('should throw an error if an index hint if the type is not valid', () => {

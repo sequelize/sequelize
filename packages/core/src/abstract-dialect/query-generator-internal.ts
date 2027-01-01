@@ -281,6 +281,14 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
   }
 
   formatAssociationPath(associationPath: AssociationPath, options?: EscapeOptions): string {
+    const customAlias = options?.getAssociationPathAlias?.(
+      associationPath.associationPath,
+      associationPath.attributeName,
+    );
+    if (customAlias) {
+      return customAlias;
+    }
+
     return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
   }
 

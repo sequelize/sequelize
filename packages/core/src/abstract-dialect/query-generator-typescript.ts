@@ -173,6 +173,13 @@ export interface FormatWhereOptions extends Partial<BindParamOptions>, Parameter
    * ```
    */
   readonly mainAlias?: string | undefined;
+
+  /**
+   * Allows remapping an association path (e.g. `$user.name$`) to a custom SQL expression.
+   * Return `undefined` to fall back to the default association path formatting.
+   */
+  readonly getAssociationPathAlias?:
+    ((associationPath: readonly string[], attributeName: string) => string | undefined) | undefined;
 }
 
 export interface ParameterOptions {

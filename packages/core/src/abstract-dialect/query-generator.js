@@ -1754,6 +1754,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         includeAs,
         parentTableName.internalAs,
         topLevelInfo,
+        options,
       );
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -2198,33 +2199,86 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     joinOn += ` = ${quotedAsRight}.${this.quoteIdentifier(fieldRight)}`;
 
+    const includeConditionOptions = {
+      mainAlias: minifiedAsRight,
+      model: include.model,
+      replacements: options?.replacements,
+      minifiedAliases,
+      ...(topLevelInfo.subQuery && !include.subQuery
+        ? {
+            getAssociationPathAlias: (associationPath, attributeName) =>
+              this._getSubQueryAssociationColumnAlias(associationPath, attributeName, topLevelInfo),
+          }
+        : {}),
+    };
+
     if (include.on) {
-      joinOn = this.whereItemsQuery(include.on, {
-        mainAlias: minifiedAsRight,
-        model: include.model,
-        replacements: options?.replacements,
-        minifiedAliases,
-      });
+      joinOn = this.whereItemsQuery(include.on, includeConditionOptions);
     }
 
     if (include.where) {
-      joinWhere = this.whereItemsQuery(include.where, {
-        mainAlias: minifiedAsRight,
-        model: include.model,
-        replacements: options?.replacements,
-        minifiedAliases,
-      });
+      joinWhere = this.whereItemsQuery(include.where, includeConditionOptions);
       if (joinWhere) {
         joinOn = joinWithLogicalOperator([joinOn, joinWhere], include.or ? Op.or : Op.and);
       }
     }
 
+    let hasOptionalSubQueryAncestor = false;
+    let hasRightJoinSubQueryAncestor = false;
+    for (let ancestor = include.parent; ancestor?.association; ancestor = ancestor.parent) {
+      if (!ancestor.subQuery || ancestor.required) {
+        continue;
+      }
+
+      hasOptionalSubQueryAncestor = true;
+      if (ancestor.right && this.dialect.supports['RIGHT JOIN']) {
+        hasRightJoinSubQueryAncestor = true;
+      }
+    }
+
+    if (
+      topLevelInfo.subQuery &&
+      (include.subQuery || hasOptionalSubQueryAncestor) &&
+      (include.required === false || hasOptionalSubQueryAncestor) &&
+      Array.isArray(include.include)
+    ) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (!childInclude.required || childInclude.subQuery) {
+          continue;
+        }
+
+        const requiredCondition = this._generateIncludeExistsCondition(
+          childInclude,
+          asRight,
+          quotedAsRight,
+          topLevelInfo,
+          options,
+        );
+        joinOn = joinWithLogicalOperator([joinOn, requiredCondition], Op.and);
+      }
+    }
+
+    const useLeftJoin =
+      topLevelInfo.subQuery &&
+      !include.subQuery &&
+      hasOptionalSubQueryAncestor &&
+      !hasRightJoinSubQueryAncestor;
+
+    let join;
+    if (include.required && !useLeftJoin) {
+      join = 'INNER JOIN';
+    } else if (!include.required && include.right && this.dialect.supports['RIGHT JOIN']) {
+      join = 'RIGHT OUTER JOIN';
+    } else {
+      join = 'LEFT OUTER JOIN';
+    }
+
     return {
-      join: include.required
-        ? 'INNER JOIN'
-        : include.right && this.dialect.supports['RIGHT JOIN']
-          ? 'RIGHT OUTER JOIN'
-          : 'LEFT OUTER JOIN',
+      join,
       body: this.quoteTable(
         tableRight,
         getQuoteTableOptions(minifiedAsRight, topLevelInfo.options, include),
@@ -2235,6 +2289,159 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         subQuery: subqueryAttributes,
       },
     };
+  }
+
+  _getSubQueryAssociationColumnAlias(associationPath, attributeName, topLevelInfo) {
+    if (!Array.isArray(topLevelInfo.options?.include) || associationPath.length === 0) {
+      return undefined;
+    }
+
+    let includes = topLevelInfo.options.include;
+    let include;
+    for (const segment of associationPath) {
+      include = includes?.find(candidate => candidate.as === segment);
+      if (!include || include.separate || !include.subQuery) {
+        return undefined;
+      }
+
+      includes = include.include;
+    }
+
+    const internalPath = associationPath.join('->');
+    const externalAlias = `${associationPath.join('.')}.${attributeName}`;
+    const alias =
+      topLevelInfo.options.minifiedAliases?.findColumn(internalPath, externalAlias) ??
+      externalAlias;
+
+    return this.quoteIdentifier(alias);
+  }
+
+  _generateIncludeExistsCondition(
+    childInclude,
+    parentInternalAs,
+    quotedParentAs,
+    topLevelInfo,
+    options,
+  ) {
+    const association = childInclude.association;
+    const { minifiedAliases } = topLevelInfo.options;
+    const replacements = options?.replacements ?? topLevelInfo.options.replacements;
+    const childInternalAs = `${parentInternalAs}->${childInclude.as}`;
+    const minifiedChildAs = minifiedAliases?.addTable(childInternalAs) ?? childInternalAs;
+    const quotedChildAs = this.quoteIdentifier(minifiedChildAs, minifiedChildAs.startsWith('%'));
+    const requiredChildren = this._getRequiredClosure(childInclude).include;
+    const isThrough = Boolean(
+      childInclude.through && Object(childInclude.through.model) === childInclude.through.model,
+    );
+    let query;
+
+    if (isThrough) {
+      const through = childInclude.through;
+      const throughInternalAs = `${childInternalAs}->${through.as}`;
+      const minifiedThroughAs = minifiedAliases?.addTable(throughInternalAs) ?? throughInternalAs;
+      const quotedThroughAs = this.quoteIdentifier(
+        minifiedThroughAs,
+        minifiedThroughAs.startsWith('%'),
+      );
+
+      query = this.selectQuery(
+        through.model.table,
+        {
+          attributes: [new Literal('MAX(1)')],
+          include: _validateIncludedElements({
+            model: through.model,
+            include: [
+              {
+                as: childInternalAs,
+                association: association.fromThroughToTarget,
+                required: true,
+                where: childInclude.where,
+                include: requiredChildren,
+              },
+            ],
+          }).include,
+          model: through.model,
+          where: {
+            [Op.and]: [
+              new Literal(
+                [
+                  `${quotedParentAs}.${this.quoteIdentifier(association.sourceKeyField || association.source.primaryKeyField)}`,
+                  `${quotedThroughAs}.${this.quoteIdentifier(association.identifierField)}`,
+                ].join(' = '),
+              ),
+              through.where,
+            ],
+          },
+          tableAs: minifiedThroughAs,
+          includeIgnoreAttributes: false,
+          subQuery: false,
+          replacements,
+          minifiedAliases,
+        },
+        through.model,
+      );
+    } else {
+      const isBelongsTo = association.associationType === 'BelongsTo';
+      const sourceField = isBelongsTo
+        ? association.identifierField
+        : association.sourceKeyField || association.source.primaryKeyField;
+      const targetField = isBelongsTo ? association.targetKeyField : association.identifierField;
+
+      const joinConditionOptions = {
+        mainAlias: minifiedChildAs,
+        model: childInclude.model,
+        replacements,
+        minifiedAliases,
+      };
+      let joinCondition = childInclude.on
+        ? this.whereItemsQuery(childInclude.on, joinConditionOptions)
+        : [
+            `${quotedChildAs}.${this.quoteIdentifier(targetField)}`,
+            `${quotedParentAs}.${this.quoteIdentifier(sourceField)}`,
+          ].join(' = ');
+
+      if (childInclude.where) {
+        const childWhere = this.whereItemsQuery(childInclude.where, joinConditionOptions);
+        if (childWhere) {
+          joinCondition = joinWithLogicalOperator(
+            [joinCondition, childWhere],
+            childInclude.or ? Op.or : Op.and,
+          );
+        }
+      }
+
+      const scopedRequiredChildren = requiredChildren.map(requiredChild => ({
+        ...requiredChild,
+        as: `${childInternalAs}->${requiredChild.as}`,
+      }));
+
+      query = this.selectQuery(
+        childInclude.model.table,
+        {
+          attributes: [new Literal('1')],
+          include: _validateIncludedElements({
+            model: childInclude.model,
+            include: scopedRequiredChildren,
+          }).include,
+          model: childInclude.model,
+          where: new Literal(joinCondition),
+          tableAs: minifiedChildAs,
+          includeIgnoreAttributes: false,
+          subQuery: false,
+          replacements,
+          minifiedAliases,
+        },
+        childInclude.model,
+      );
+    }
+
+    if (isThrough) {
+      // MySQL 8.4 can return wrong rows for EXISTS/IN in the ON clause of a left join
+      // when the included association is a belongsToMany. Use a scalar existence marker there.
+      return ['(', query.replace(/;$/, ''), ') IS NOT NULL'].join(' ');
+    }
+
+    return ['EXISTS (', query.replace(/;$/, ''), ')'].join(' ');
   }
 
   /**
@@ -2313,7 +2520,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return { outputFragment, returnFields, returnTypes, returningFragment, tmpTable };
   }
 
-  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
+  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo, options) {
     const isRootParent =
       !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
     const { minifiedAliases } = topLevelInfo.options;
@@ -2353,11 +2560,34 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const identTarget = association.foreignIdentifierField;
     const attrTarget = association.targetKeyField;
 
-    const joinType = include.required
-      ? 'INNER JOIN'
-      : include.right && this.dialect.supports['RIGHT JOIN']
-        ? 'RIGHT OUTER JOIN'
-        : 'LEFT OUTER JOIN';
+    let hasOptionalSubQueryAncestor = false;
+    let hasRightJoinSubQueryAncestor = false;
+    for (let ancestor = include.parent; ancestor?.association; ancestor = ancestor.parent) {
+      if (!ancestor.subQuery || ancestor.required) {
+        continue;
+      }
+
+      hasOptionalSubQueryAncestor = true;
+      if (ancestor.right && this.dialect.supports['RIGHT JOIN']) {
+        hasRightJoinSubQueryAncestor = true;
+      }
+    }
+
+    const useLeftJoin =
+      topLevelInfo.subQuery &&
+      !include.subQuery &&
+      hasOptionalSubQueryAncestor &&
+      !hasRightJoinSubQueryAncestor;
+
+    let joinType;
+    if (include.required && !useLeftJoin) {
+      joinType = 'INNER JOIN';
+    } else if (!include.required && include.right && this.dialect.supports['RIGHT JOIN']) {
+      joinType = 'RIGHT OUTER JOIN';
+    } else {
+      joinType = 'LEFT OUTER JOIN';
+    }
+
     let joinCondition;
     const attributes = {
       main: [],
@@ -2468,6 +2698,32 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         mainAlias: minifiedIncludeAs,
       });
       joinCondition = joinWithLogicalOperator([joinCondition, targetWhere], Op.and);
+    }
+
+    if (
+      topLevelInfo.subQuery &&
+      (include.subQuery || hasOptionalSubQueryAncestor) &&
+      (include.required === false || hasOptionalSubQueryAncestor) &&
+      Array.isArray(include.include)
+    ) {
+      for (const childInclude of include.include) {
+        if (childInclude.separate || childInclude._pseudo) {
+          continue;
+        }
+
+        if (!childInclude.required || childInclude.subQuery) {
+          continue;
+        }
+
+        const requiredCondition = this._generateIncludeExistsCondition(
+          childInclude,
+          includeAs.internalAs,
+          quotedIncludeAs,
+          topLevelInfo,
+          options,
+        );
+        joinCondition = joinWithLogicalOperator([joinCondition, requiredCondition], Op.and);
+      }
     }
 
     this._generateSubQueryFilter(include, includeAs, topLevelInfo);
