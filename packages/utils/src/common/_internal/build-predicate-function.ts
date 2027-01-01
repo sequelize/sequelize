@@ -48,8 +48,10 @@ export interface NegatedAssertionFunction<AssertedType> {
    * For use as a predicate callback. Prefer using `!` instead if you are not using it as a predicate.
    *
    * @example
+   * ```ts #is-not-string
    * // exclude all strings
-   * [].filter(isNotString)
+   * values.filter(isNotString);
+   * ```
    */
   <Value>(value: Value): value is Exclude<Value, AssertedType>;
 }
@@ -65,7 +67,19 @@ export function buildErrorMessage(
   value: unknown,
   shouldEqual: boolean,
 ): string {
-  return `expected value ${shouldEqual ? '' : 'not '}to be ${validValueOrType} but got ${JSON.stringify(
+  return `expected value ${shouldEqual ? '' : 'not '}to be ${validValueOrType} but got ${stringifyValue(
     value,
   )} instead`;
+}
+
+function stringifyValue(value: unknown): string {
+  if (typeof value === 'bigint') {
+    return `${value}n`;
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
 }

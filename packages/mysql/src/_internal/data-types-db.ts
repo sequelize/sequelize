@@ -15,7 +15,7 @@ export function registerMySqlDbDataTypeParsers(dialect: MySqlDialect) {
    * @see buffer_type here https://dev.mysql.com/doc/refman/5.7/en/c-api-prepared-statement-type-codes.html
    * @see hex here https://github.com/sidorares/node-mysql2/blob/master/lib/constants/types.js
    */
-  dialect.registerDataTypeParser(['DATETIME'], (value: TypeCastField) => {
+  dialect.registerDataTypeParser(['DATETIME', 'TIMESTAMP'], (value: TypeCastField) => {
     const valueStr: string | null = value.string();
     if (valueStr === null) {
       return null;
@@ -31,7 +31,7 @@ export function registerMySqlDbDataTypeParsers(dialect: MySqlDialect) {
       return `${valueStr}+00`;
     }
 
-    if (isValidTimeZone(timeZone)) {
+    if (isValidTimeZone(timeZone) && !valueStr.startsWith('0000-00-00')) {
       return dayjs.tz(valueStr, timeZone).toISOString();
     }
 
@@ -46,22 +46,21 @@ export function registerMySqlDbDataTypeParsers(dialect: MySqlDialect) {
     return value.string();
   });
 
-  // bigint
-  dialect.registerDataTypeParser(['LONGLONG'], (value: TypeCastField) => {
-    return value.string();
-  });
-
   dialect.registerDataTypeParser(['GEOMETRY'], (value: TypeCastField) => {
-    let buffer = value.buffer();
+    const buffer = value.buffer();
     // Empty buffer, MySQL doesn't support POINT EMPTY
     // check, https://dev.mysql.com/worklog/task/?id=2381
     if (!buffer || buffer.length === 0) {
       return null;
     }
 
-    // For some reason, discard the first 4 bytes
-    buffer = buffer.subarray(4);
+    // The first 4 bytes are the SRID, the rest is WKB
+    const srid = buffer.readUInt32LE(0);
+    const geometry = wkx.Geometry.parse(buffer.subarray(4));
+    if (srid !== 0) {
+      geometry.srid = srid;
+    }
 
-    return wkx.Geometry.parse(buffer).toGeoJSON({ shortCrs: true });
+    return geometry.toGeoJSON({ shortCrs: true });
   });
 }

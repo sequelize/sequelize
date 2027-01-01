@@ -1,6 +1,6 @@
 import type { DataTypeClassOrInstance } from '@sequelize/core';
 import assert from 'node:assert';
-import { createTester, expectsql, sequelize } from '../../support';
+import { createTester, expectsql, sequelize } from '../../support.js';
 
 export const testDataTypeSql = createTester(
   (it, description: string, dataType: DataTypeClassOrInstance, expectation) => {

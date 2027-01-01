@@ -7,7 +7,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 // Rows built from query results (raw + comesFromDatabase) have their values assigned directly instead of
 // going through `set(key, value)` once per attribute. These tests pin down that it behaves exactly like before.

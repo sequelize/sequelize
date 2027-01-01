@@ -15,8 +15,9 @@ import {
   createIndexDecorator,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import omit from 'lodash/omit';
-import { sequelize } from '../../support';
+import omit from 'lodash/omit.js';
+import assert from 'node:assert';
+import { sequelize } from '../../support.js';
 
 describe(`@Attribute legacy decorator`, () => {
   it('does not init the model itself', () => {
@@ -347,6 +348,51 @@ describe(`@Attribute legacy decorator`, () => {
     // @ts-expect-error -- typing is broad, not worth checking
     expect(descendantPrimaryKey.references.model).to.equal(parentPrimaryKey.references.model);
     expect(descendantPrimaryKey.validate).to.not.equal(parentPrimaryKey.validate);
+  });
+
+  // Regression test for https://github.com/sequelize/sequelize/issues/15860
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('is inherited when its type is an ARRAY', () => {
+      class BaseUser extends Model<InferAttributes<BaseUser>> {
+        @Attribute(DataTypes.ARRAY(DataTypes.STRING))
+        declare tags: string[];
+      }
+
+      class User extends BaseUser {}
+
+      sequelize.addModels([BaseUser, User]);
+
+      for (const model of [BaseUser, User]) {
+        const type = model.modelDefinition.attributes.getOrThrow('tags').type;
+        assert(type instanceof DataTypes.ARRAY);
+        assert(type.options.type instanceof DataTypes.STRING);
+
+        expect(type.usageContext).to.have.property('model', model);
+        expect(type.options.type.usageContext).to.have.property('model', model);
+      }
+    });
+  }
+
+  it('inherits references to a model', () => {
+    class DummyModel extends Model {}
+
+    abstract class BaseUser extends Model<InferAttributes<BaseUser>> {
+      @Attribute({
+        type: DataTypes.INTEGER,
+        references: DummyModel,
+      })
+      declare dummyId: number;
+    }
+
+    class User extends BaseUser {}
+
+    sequelize.addModels([DummyModel, User]);
+
+    // model should not be cloned
+    expect(User.modelDefinition.rawAttributes.dummyId.references).to.equal(DummyModel);
+    expect(User.modelDefinition.attributes.get('dummyId')!.references).to.deep.equal({
+      table: DummyModel.table,
+    });
   });
 
   it('inherits attributes from multiple levels', () => {

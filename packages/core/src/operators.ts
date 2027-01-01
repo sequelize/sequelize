@@ -7,7 +7,7 @@ export interface OpTypes {
   /**
    * Operator -|- (PG range is adjacent to operator)
    *
-   * ```js
+   * ```ts #adjacent
    * [Op.adjacent]: [1, 2]
    * ```
    * In SQL
@@ -19,10 +19,8 @@ export interface OpTypes {
   /**
    * Operator ALL
    *
-   * ```js
-   * [Op.gt]: {
-   *  [Op.all]: literal('SELECT 1')
-   * }
+   * ```ts #all
+   * [Op.gt]: { [Op.all]: sql.literal('SELECT 1') }
    * ```
    * In SQL
    * ```sql
@@ -33,8 +31,8 @@ export interface OpTypes {
   /**
    * Operator AND
    *
-   * ```js
-   * [Op.and]: {a: 5}
+   * ```ts #and
+   * [Op.and]: { a: 5 }
    * ```
    * In SQL
    * ```sql
@@ -45,8 +43,8 @@ export interface OpTypes {
   /**
    * Operator ANY ARRAY (PG only)
    *
-   * ```js
-   * [Op.any]: [2,3]
+   * ```ts #any
+   * [Op.any]: [2, 3]
    * ```
    * In SQL
    * ```sql
@@ -55,8 +53,8 @@ export interface OpTypes {
    *
    * Operator LIKE ANY ARRAY (also works for iLike and notLike)
    *
-   * ```js
-   * [Op.like]: { [Op.any]: ['cat', 'hat']}
+   * ```ts #like-any
+   * [Op.like]: { [Op.any]: ['cat', 'hat'] }
    * ```
    * In SQL
    * ```sql
@@ -67,7 +65,7 @@ export interface OpTypes {
   /**
    * Operator BETWEEN
    *
-   * ```js
+   * ```ts #between
    * [Op.between]: [6, 10]
    * ```
    * In SQL
@@ -79,8 +77,8 @@ export interface OpTypes {
   /**
    * With dialect specific column identifiers (PG in this example)
    *
-   * ```js
-   * [Op.col]: 'user.organization_id'
+   * ```ts #col
+   * [Op.eq]: { [Op.col]: 'user.organization_id' }
    * ```
    * In SQL
    * ```sql
@@ -91,7 +89,7 @@ export interface OpTypes {
   /**
    * Operator <@ (PG array contained by operator)
    *
-   * ```js
+   * ```ts #contained
    * [Op.contained]: [1, 2]
    * ```
    * In SQL
@@ -103,7 +101,7 @@ export interface OpTypes {
   /**
    * Operator @> (PG array contains operator)
    *
-   * ```js
+   * ```ts #contains
    * [Op.contains]: [1, 2]
    * ```
    * In SQL
@@ -115,7 +113,7 @@ export interface OpTypes {
   /**
    * Operator LIKE
    *
-   * ```js
+   * ```ts #ends-with
    * [Op.endsWith]: 'hat'
    * ```
    * In SQL
@@ -127,7 +125,7 @@ export interface OpTypes {
   /**
    * Operator =
    *
-   * ```js
+   * ```ts #eq
    * [Op.eq]: 3
    * ```
    * In SQL
@@ -139,7 +137,7 @@ export interface OpTypes {
   /**
    * Operator >
    *
-   * ```js
+   * ```ts #gt
    * [Op.gt]: 6
    * ```
    * In SQL
@@ -151,7 +149,7 @@ export interface OpTypes {
   /**
    * Operator >=
    *
-   * ```js
+   * ```ts #gte
    * [Op.gte]: 6
    * ```
    * In SQL
@@ -164,7 +162,7 @@ export interface OpTypes {
   /**
    * Operator ILIKE (case insensitive) (PG only)
    *
-   * ```js
+   * ```ts #i-like
    * [Op.iLike]: '%hat'
    * ```
    * In SQL
@@ -176,7 +174,7 @@ export interface OpTypes {
   /**
    * Operator IN
    *
-   * ```js
+   * ```ts #in
    * [Op.in]: [1, 2]
    * ```
    * In SQL
@@ -188,7 +186,7 @@ export interface OpTypes {
   /**
    * Operator ~* (PG only)
    *
-   * ```js
+   * ```ts #i-regexp
    * [Op.iRegexp]: '^[h|a|t]'
    * ```
    * In SQL
@@ -200,7 +198,7 @@ export interface OpTypes {
   /**
    * Operator IS
    *
-   * ```js
+   * ```ts #is
    * [Op.is]: null
    * ```
    * In SQL
@@ -213,7 +211,7 @@ export interface OpTypes {
   /**
    * Operator IS NOT
    *
-   * ```js
+   * ```ts #is-not
    * [Op.isNot]: null
    * ```
    * In SQL
@@ -225,7 +223,7 @@ export interface OpTypes {
   /**
    * Operator LIKE
    *
-   * ```js
+   * ```ts #like
    * [Op.like]: '%hat'
    * ```
    * In SQL
@@ -237,7 +235,7 @@ export interface OpTypes {
   /**
    * Operator <
    *
-   * ```js
+   * ```ts #lt
    * [Op.lt]: 10
    * ```
    * In SQL
@@ -249,7 +247,7 @@ export interface OpTypes {
   /**
    * Operator <=
    *
-   * ```js
+   * ```ts #lte
    * [Op.lte]: 10
    * ```
    * In SQL
@@ -261,8 +259,8 @@ export interface OpTypes {
   /**
    * Operator @@
    *
-   * ```js
-   * [Op.match]: Sequelize.fn('to_tsquery', 'fat & rat')`
+   * ```ts #match
+   * [Op.match]: sql.fn('to_tsquery', 'fat & rat')
    * ```
    * In SQL
    * ```sql
@@ -273,7 +271,7 @@ export interface OpTypes {
   /**
    * Operator !=
    *
-   * ```js
+   * ```ts #ne
    * [Op.ne]: 20
    * ```
    * In SQL
@@ -285,7 +283,7 @@ export interface OpTypes {
   /**
    * Operator &> (PG range does not extend to the left of operator)
    *
-   * ```js
+   * ```ts #no-extend-left
    * [Op.noExtendLeft]: [1, 2]
    * ```
    * In SQL
@@ -297,7 +295,7 @@ export interface OpTypes {
   /**
    * Operator &< (PG range does not extend to the right of operator)
    *
-   * ```js
+   * ```ts #no-extend-right
    * [Op.noExtendRight]: [1, 2]
    * ```
    * In SQL
@@ -309,7 +307,7 @@ export interface OpTypes {
   /**
    * Operator NOT
    *
-   * ```js
+   * ```ts #not
    * [Op.not]: true
    * ```
    * In SQL
@@ -321,7 +319,7 @@ export interface OpTypes {
   /**
    * Operator NOT BETWEEN
    *
-   * ```js
+   * ```ts #not-between
    * [Op.notBetween]: [11, 15]
    * ```
    * In SQL
@@ -333,7 +331,7 @@ export interface OpTypes {
   /**
    * Operator NOT LIKE
    *
-   * ```js
+   * ```ts #not-ends-with
    * [Op.notEndsWith]: 'hat'
    * ```
    * In SQL
@@ -345,7 +343,7 @@ export interface OpTypes {
   /**
    * Operator NOT ILIKE (case insensitive) (PG only)
    *
-   * ```js
+   * ```ts #not-i-like
    * [Op.notILike]: '%hat'
    * ```
    * In SQL
@@ -357,7 +355,7 @@ export interface OpTypes {
   /**
    * Operator NOT IN
    *
-   * ```js
+   * ```ts #not-in
    * [Op.notIn]: [1, 2]
    * ```
    * In SQL
@@ -369,7 +367,7 @@ export interface OpTypes {
   /**
    * Operator !~* (PG only)
    *
-   * ```js
+   * ```ts #not-i-regexp
    * [Op.notIRegexp]: '^[h|a|t]'
    * ```
    * In SQL
@@ -381,7 +379,7 @@ export interface OpTypes {
   /**
    * Operator NOT LIKE
    *
-   * ```js
+   * ```ts #not-like
    * [Op.notLike]: '%hat'
    * ```
    * In SQL
@@ -393,7 +391,7 @@ export interface OpTypes {
   /**
    * Operator NOT REGEXP (MySQL/PG only)
    *
-   * ```js
+   * ```ts #not-regexp
    * [Op.notRegexp]: '^[h|a|t]'
    * ```
    * In SQL
@@ -405,7 +403,7 @@ export interface OpTypes {
   /**
    * Operator NOT LIKE
    *
-   * ```js
+   * ```ts #not-starts-with
    * [Op.notStartsWith]: 'hat'
    * ```
    * In SQL
@@ -417,7 +415,7 @@ export interface OpTypes {
   /**
    * Operator LIKE
    *
-   * ```js
+   * ```ts #not-substring
    * [Op.notSubstring]: 'hat'
    * ```
    * In SQL
@@ -429,8 +427,8 @@ export interface OpTypes {
   /**
    * Operator OR
    *
-   * ```js
-   * [Op.or]: [{a: 5}, {a: 6}]
+   * ```ts #or
+   * [Op.or]: [{ a: 5 }, { a: 6 }]
    * ```
    * In SQL
    * ```sql
@@ -441,7 +439,7 @@ export interface OpTypes {
   /**
    * Operator && (PG array overlap operator)
    *
-   * ```js
+   * ```ts #overlap
    * [Op.overlap]: [1, 2]
    * ```
    * In SQL
@@ -453,7 +451,7 @@ export interface OpTypes {
   /**
    * Operator REGEXP (MySQL/PG only)
    *
-   * ```js
+   * ```ts #regexp
    * [Op.regexp]: '^[h|a|t]'
    * ```
    * In SQL
@@ -465,7 +463,7 @@ export interface OpTypes {
   /**
    * Operator LIKE
    *
-   * ```js
+   * ```ts #starts-with
    * [Op.startsWith]: 'hat'
    * ```
    * In SQL
@@ -477,7 +475,7 @@ export interface OpTypes {
   /**
    * Operator << (PG range strictly left of operator)
    *
-   * ```js
+   * ```ts #strict-left
    * [Op.strictLeft]: [1, 2]
    * ```
    * In SQL
@@ -489,7 +487,7 @@ export interface OpTypes {
   /**
    * Operator >> (PG range strictly right of operator)
    *
-   * ```js
+   * ```ts #strict-right
    * [Op.strictRight]: [1, 2]
    * ```
    * In SQL
@@ -501,7 +499,7 @@ export interface OpTypes {
   /**
    * Operator LIKE
    *
-   * ```js
+   * ```ts #substring
    * [Op.substring]: 'hat'
    * ```
    * In SQL
@@ -513,7 +511,7 @@ export interface OpTypes {
   /**
    * Operator VALUES
    *
-   * ```js
+   * ```ts #values
    * [Op.values]: [4, 5, 6]
    * ```
    * In SQL
@@ -525,7 +523,7 @@ export interface OpTypes {
   /**
    * Operator ?|
    *
-   * ```js
+   * ```ts #any-key-exists
    * [Op.anyKeyExists]: ['a', 'b']
    * ```
    * In SQL
@@ -537,7 +535,7 @@ export interface OpTypes {
   /**
    * Operator ?&
    *
-   * ```js
+   * ```ts #all-keys-exist
    * [Op.allKeysExist]: ['a', 'b']
    * ```
    * In SQL

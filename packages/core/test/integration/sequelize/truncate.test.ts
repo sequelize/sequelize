@@ -6,7 +6,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 interface IA extends Model<InferAttributes<IA>, InferCreationAttributes<IA>> {
   id: CreationOptional<number>;

@@ -1,4 +1,4 @@
-import { ConnectionError } from '../connection-error';
+import { ConnectionError } from '../connection-error.js';
 
 /**
  * Thrown when a connection to a database has invalid values for any of the connection parameters

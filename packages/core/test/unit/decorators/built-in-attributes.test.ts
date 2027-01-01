@@ -1,7 +1,7 @@
 import { Model } from '@sequelize/core';
 import { CreatedAt, DeletedAt, UpdatedAt, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('@CreatedAt', () => {
   it('marks a column as the createdAt attribute', () => {
