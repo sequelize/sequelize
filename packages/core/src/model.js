@@ -2658,14 +2658,22 @@ ${associationOwner._getAssociationDebugList()}`);
           const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
           let rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
 
-          const hasPrimaryKey = record =>
-            Boolean(record[modelDefinition.getColumnName(model.primaryKeyAttribute)]);
-          if (['mysql', 'mariadb'].includes(dialect) && records.some(hasPrimaryKey)) {
+          const getPrimaryKey = record =>
+            record[modelDefinition.getColumnName(model.primaryKeyAttribute)];
+          if (
+            ['mysql', 'mariadb'].includes(dialect) &&
+            records.some(record => Number(getPrimaryKey(record) ?? 0) !== 0)
+          ) {
             rows = [];
-            // Only the first generated key is reported, or with updateOnDuplicate the key of any record
-            const firstGenerated = records.findIndex(record => !hasPrimaryKey(record));
-            if (firstGenerated !== -1 && !isRecordSkipped && !options.updateOnDuplicate) {
-              rows[firstGenerated] = results[0];
+            // Only the first generated key is reported (any key with updateOnDuplicate). 0 and SQL can generate it too
+            const i = records.findIndex(record => !Number(getPrimaryKey(record)));
+            if (
+              i !== -1 &&
+              getPrimaryKey(records[i]) == null &&
+              !isRecordSkipped &&
+              !options.updateOnDuplicate
+            ) {
+              rows[i] = results[0];
             }
           }
 

@@ -1,4 +1,4 @@
-import { AggregateError, col, DataTypes, Op } from '@sequelize/core';
+import { AggregateError, col, DataTypes, literal, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import {
@@ -1481,6 +1481,19 @@ describe('Model', () => {
               );
             });
           }
+
+          it('should not return a generated value that can belong to a record with 0 or an SQL expression', async function () {
+            const Big = this.customSequelize.define('Big', {
+              id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+            });
+            await Big.sync({ force: true });
+
+            const zero = await Big.bulkCreate([{ id: 0 }, { id: null }, { id: 9500 }]);
+            expect(zero.map((big: any) => big.id)).to.deep.equal(['0', null, '9500']);
+
+            const expression = await Big.bulkCreate([{ id: literal('NULL') }, { id: null }]);
+            expect(expression[1].id).to.equal(null);
+          });
 
           it('should not return generated values with updateOnDuplicate', async function () {
             const { Member } = this;
