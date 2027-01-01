@@ -15,24 +15,24 @@
  * All symbols are documented for Typedoc/JSDoc consumption. Unless marked otherwise,
  * everything in this file is considered internal to Sequelize's query pipeline.
  */
-import isEmpty from 'lodash/isEmpty';
+import isEmpty from 'lodash/isEmpty.js';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
-import type { Association } from '../associations';
-import { QueryTypes } from '../enums';
-import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model';
-import type { Sequelize } from '../sequelize';
-import * as deprecations from '../utils/deprecations';
-import type { PrecompiledTransform } from '../utils/undot';
+import type { Association } from '../associations/index.js';
+import { QueryTypes } from '../enums.js';
+import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model.js';
+import type { Sequelize } from '../sequelize.js';
+import * as deprecations from '../utils/deprecations.js';
+import type { PrecompiledTransform } from '../utils/undot.js';
 import {
   precompileKeys,
   setByPathArray,
   tokenizePath,
   transformRowWithPrecompiled,
-} from '../utils/undot';
-import type { AbstractConnection } from './connection-manager';
-import type { NormalizedDataType } from './data-types';
-import { AbstractDataType } from './data-types';
+} from '../utils/undot.js';
+import type { AbstractConnection } from './connection-manager.js';
+import type { NormalizedDataType } from './data-types.js';
+import { AbstractDataType } from './data-types.js';
 
 /**
  * Cache of unique-key attribute name arrays per model.
@@ -102,19 +102,6 @@ interface HashEntry {
   /** The computed hash for the parent item, or null if at the root. */
   parentHash: string | null;
 }
-
-/**
- * Legacy unique key definition shape used by historical model definitions.
- */
-type LegacyUniqueKeyDefinition = { fields?: readonly string[] };
-
-/**
- * Model type guard for models that expose legacy `uniqueKeys` metadata.
- */
-type ModelWithLegacyUniqueKeys = ModelStatic & {
-  /** A record of legacy unique keys keyed by name. */
-  uniqueKeys?: Record<string, LegacyUniqueKeyDefinition>;
-};
 
 /**
  * Metadata describing a single dotted key in the raw result set and how it maps into the include tree.
@@ -195,8 +182,13 @@ function remapRowFields(
     const field = fields[index];
     const name = fieldMap[field];
 
-    if (field in output && name !== field) {
-      output[name] = output[field];
+    if (Object.hasOwn(output, field) && name !== field) {
+      Object.defineProperty(output, name, {
+        configurable: true,
+        enumerable: true,
+        value: output[field],
+        writable: true,
+      });
       delete output[field];
     }
   }
@@ -591,7 +583,7 @@ function getUniqueKeyAttributes(model: ModelStatic): readonly string[] {
     return cached;
   }
 
-  const uniqueKeys = (model as ModelWithLegacyUniqueKeys).uniqueKeys ?? {};
+  const uniqueKeys = model.uniqueKeys ?? {};
   const uniqueKeyAttributes: string[] = [];
 
   if (!isEmpty(uniqueKeys)) {
@@ -807,6 +799,8 @@ export interface AbstractQueryOptions {
   type?: QueryTypes;
   /** Map from raw column name to model attribute name, or `true` to disable. */
   fieldMap?: Record<string, string> | boolean;
+  /** Map from generated column aliases to their original names. */
+  aliasesMapping?: ReadonlyMap<string, string>;
   /** If `true`, returns only the first row (or `null`). */
   plain: boolean;
   /** If `true`, returns raw objects instead of model instances. */
@@ -1066,6 +1060,11 @@ export class AbstractQuery {
     let processedResults: Array<Record<string, unknown>> = results;
     let result: unknown = null;
 
+    if (this.options.aliasesMapping?.size) {
+      const aliasesMapping = Object.fromEntries(this.options.aliasesMapping);
+      processedResults = processedResults.map(row => remapRowFields(row, aliasesMapping));
+    }
+
     if (this.options.fieldMap && typeof this.options.fieldMap === 'object') {
       processedResults = processedResults.map(row =>
         remapRowFields(row, this.options.fieldMap as Record<string, string>),
@@ -1143,10 +1142,7 @@ export class AbstractQuery {
         buildOptions.include = includeOption;
       }
 
-      result = model.bulkBuild(
-        parsedRows as unknown as Parameters<typeof model.bulkBuild>[0],
-        buildOptions as unknown as Parameters<typeof model.bulkBuild>[1],
-      );
+      result = model.bulkBuild(parsedRows, buildOptions);
     } else if (this.model) {
       const model = this.model;
       const parsedRows = this._parseDataArrayByType(
@@ -1161,10 +1157,7 @@ export class AbstractQuery {
         attributes: this.options.originalAttributes ?? this.options.attributes,
       };
 
-      result = model.bulkBuild(
-        parsedRows as unknown as Parameters<typeof model.bulkBuild>[0],
-        buildOptions as unknown as Parameters<typeof model.bulkBuild>[1],
-      );
+      result = model.bulkBuild(parsedRows, buildOptions);
     }
 
     if (result == null) {

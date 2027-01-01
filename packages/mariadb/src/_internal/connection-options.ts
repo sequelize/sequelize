@@ -14,6 +14,7 @@ const STRING_CONNECTION_OPTION_MAP = {
   host: undefined,
   initSql: undefined,
   password: undefined,
+  restrictedAuth: undefined,
   rsaPublicKey: undefined,
   socketPath: undefined,
   user: undefined,
@@ -43,6 +44,10 @@ const BOOLEAN_CONNECTION_OPTION_MAP = {
   pipelining: undefined,
   permitLocalInfile: undefined,
   checkDuplicate: undefined,
+  enableKeepAlive: undefined,
+  permitConnectionWhenExpired: undefined,
+  permitRedirect: undefined,
+  useIpForKillQuery: undefined,
 } as const satisfies Record<keyof BooleanConnectionOptions, undefined>;
 
 export const BOOLEAN_CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<BooleanConnectionOptions>(
@@ -57,9 +62,12 @@ const NUMBER_CONNECTION_OPTION_MAP = {
   socketTimeout: undefined,
   debugLen: undefined,
   maxAllowedPacket: undefined,
+  maxAllowedColumns: undefined,
   keepAliveDelay: undefined,
   prepareCacheLength: undefined,
   queryTimeout: undefined,
+  keepAliveInitialDelay: undefined,
+  charsetNumber: undefined,
 } as const satisfies Record<keyof NumberConnectionOptions, undefined>;
 
 export const NUMBER_CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<NumberConnectionOptions>(

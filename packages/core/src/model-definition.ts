@@ -1,6 +1,11 @@
-import { MapView, SetView, cloneDeepPlainValues, pojo, some } from '@sequelize/utils';
-import isPlainObject from 'lodash/isPlainObject';
-import omit from 'lodash/omit';
+import {
+  MapView,
+  SetView,
+  cloneDeepPlainValues,
+  isPlainObject,
+  pojo,
+  some,
+} from '@sequelize/utils';
 import NodeUtil from 'node:util';
 import { isDataTypeClass } from './abstract-dialect/data-types-utils.js';
 import { AbstractDataType } from './abstract-dialect/data-types.js';
@@ -24,9 +29,13 @@ import type {
   NormalizedAttributeReferencesOptions,
 } from './model.js';
 import type { Sequelize } from './sequelize.js';
+import {
+  describeReservedAttributeNameCharacter,
+  findReservedAttributeNameCharacter,
+} from './utils/attribute-syntax.js';
 import { fieldToColumn } from './utils/deprecations.js';
 import { toDefaultValue } from './utils/dialect.js';
-import { isModelStatic } from './utils/model-utils.js';
+import { getModelClass, isModelStatic } from './utils/model-utils.js';
 import { getAllOwnEntries, removeUndefined } from './utils/object.js';
 import { generateIndexName, pluralize, underscoredIf } from './utils/string.js';
 
@@ -174,6 +183,12 @@ export class ModelDefinition<M extends Model = Model> {
 
   // TODO: add generic type to ModelHooks (model, attributes)
   get hooks(): HookHandler<ModelHooks> {
+    // Model variants (created by withScope, withSchema, etc.) share the hooks of their initial model
+    const initialModel = this.model.getInitialModel();
+    if (initialModel !== this.model) {
+      return initialModel.modelDefinition.hooks;
+    }
+
     return staticModelHooks.getFor(this);
   }
 
@@ -236,10 +251,14 @@ See https://sequelize.org/docs/v6/core-concepts/getters-setters-virtuals/#deprec
     // Model Names must be singular!
     this.options.name.singular ??= this.options.modelName;
 
-    this.#sequelize.hooks.runSync('beforeDefine', attributesOptions, this.options);
+    // Model variants (withScope, withSchema, etc.) are not new models,
+    // and share the hooks of their initial model, which already includes these.
+    if (this.model.getInitialModel() === this.model) {
+      this.#sequelize.hooks.runSync('beforeDefine', attributesOptions, this.options);
 
-    if (this.options.hooks) {
-      this.hooks.addListeners(this.options.hooks);
+      if (this.options.hooks) {
+        this.hooks.addListeners(this.options.hooks);
+      }
     }
 
     if (!this.options.tableName) {
@@ -475,28 +494,10 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
         );
       }
 
-      // Checks whether the name is ambiguous with isColString
-      // we check whether the attribute starts *or* ends because the following query:
-      // { '$json.key$' }
-      // could be interpreted as both
-      // "json"."key" (accessible attribute 'key' on model 'json')
-      // or
-      // "$json" #>> {key$} (accessing key 'key$' on attribute '$json')
-      if (attributeName.startsWith('$') || attributeName.endsWith('$')) {
+      const reservedCharacter = findReservedAttributeNameCharacter(attributeName);
+      if (reservedCharacter !== null) {
         throw new Error(
-          `Name of attribute "${attributeName}" in model "${this.modelName}" cannot start or end with "$" as "$attribute$" is reserved syntax used to reference nested columns in queries.`,
-        );
-      }
-
-      if (attributeName.includes('.')) {
-        throw new Error(
-          `Name of attribute "${attributeName}" in model "${this.modelName}" cannot include the character "." as it would be ambiguous with the syntax used to reference nested columns, and nested json keys, in queries.`,
-        );
-      }
-
-      if (attributeName.includes('::')) {
-        throw new Error(
-          `Name of attribute "${attributeName}" in model "${this.modelName}" cannot include the character sequence "::" as it is reserved syntax used to cast attributes in queries.`,
+          `Name of attribute ${JSON.stringify(attributeName)} in model "${this.modelName}" cannot include the character ${describeReservedAttributeNameCharacter(reservedCharacter)}. The characters "$", ".", ":", "[", "]" and control characters are reserved syntax used to reference attributes in queries (e.g. "$association.attribute$", "json.key", "attribute::cast", "json[0]"). Column names are not affected by this restriction.`,
         );
       }
 
@@ -524,8 +525,9 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
           rawAttribute.field ??
           underscoredIf(attributeName, this.underscored);
 
+        const { unique: ignoreUnique, index: ignoreIndex, ...otherOptions } = rawAttribute;
         const builtAttribute = pojo<NormalizedAttributeOptions>({
-          ...omit(rawAttribute, ['unique', 'index']),
+          ...otherOptions,
           type: this.#sequelize.normalizeDataType(rawAttribute.type),
           references: normalizeReference(rawAttribute.references),
 
@@ -687,8 +689,33 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
     }
 
     this.#refreshIndexes(attributeIndexes);
+    this.#refreshAttributeGettersAndSetters();
 
     this.hooks.runSync('afterDefinitionRefresh');
+  }
+
+  #refreshAttributeGettersAndSetters(): void {
+    const modelPrototype = getModelClass().prototype;
+
+    for (const attributeName of this.#attributes.keys()) {
+      if (attributeName in modelPrototype) {
+        this.#sequelize.log(
+          `Attribute ${attributeName} in model ${this.modelName} is shadowing a built-in property of the Model prototype. This is not recommended. Consider renaming your attribute.`,
+        );
+
+        continue;
+      }
+
+      Object.defineProperty(this.model.prototype, attributeName, {
+        configurable: true,
+        get(this: Model) {
+          return this.get(attributeName);
+        },
+        set(this: Model, value: unknown) {
+          this.set(attributeName, value);
+        },
+      });
+    }
   }
 
   #refreshIndexes(attributeIndexes: IndexOptions[]): void {
@@ -1009,12 +1036,8 @@ export function mergeModelOptions<M extends Model>(
           : [existingHooks[hookType]];
 
         if (!Array.isArray(optionValue[hookType])) {
-          // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- became valid in TS 5.8
-          // @ts-ignore -- typescript doesn't like this merge algorithm.
           existingHooks[hookType] = [...existingHooksOfType, optionValue[hookType]];
         } else {
-          // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- This error only occurs on TS 5.3+
-          // @ts-ignore -- typescript doesn't like this merge algorithm.
           existingHooks[hookType] = [...existingHooksOfType, ...optionValue[hookType]];
         }
       }

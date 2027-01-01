@@ -8,16 +8,10 @@ import { DataTypes, IndexHints, Op, TableHints, or, sql as sqlTag } from '@seque
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { buildInvalidOptionReceivedError } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { expect } from 'chai';
-import {
-  beforeAll2,
-  createSequelizeInstance,
-  expectsql,
-  getTestDialect,
-  sequelize,
-} from '../../support';
+import { beforeAll2, createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const { attribute, col, cast, where, fn, literal } = sqlTag;
-const dialectName = getTestDialect();
+const dialectName = sequelize.dialect.name;
 
 describe('QueryGenerator#selectQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -314,6 +308,49 @@ describe('QueryGenerator#selectQuery', () => {
     });
   });
 
+  it('supports a table with a schema, without a model', () => {
+    expectsql(queryGenerator.selectQuery({ tableName: 'myTable', schema: 'mySchema' }), {
+      default: 'SELECT * FROM [mySchema].[myTable];',
+      sqlite3: 'SELECT * FROM `mySchema.myTable`;',
+    });
+  });
+
+  it('does not add HAVING if it is an empty object', () => {
+    expectsql(queryGenerator.selectQuery('myTable', { having: {} }), {
+      default: 'SELECT * FROM [myTable];',
+    });
+  });
+
+  it('adds HAVING inside the subquery, using the table alias', () => {
+    expectsql(
+      queryGenerator.selectQuery('myTable', {
+        subQuery: true,
+        // @ts-expect-error -- internal option, not part of the public types
+        tableAs: 'test',
+        having: { creationYear: { [Op.gt]: 2002 } },
+      }),
+      {
+        default:
+          'SELECT [test].* FROM (SELECT * FROM [myTable] AS [test] HAVING [test].[creationYear] > 2002) AS [test];',
+        oracle:
+          'SELECT "test".* FROM (SELECT * FROM "myTable" "test" HAVING "test"."creationYear" > 2002) "test";',
+      },
+    );
+  });
+
+  if (sequelize.dialect.supports.dataTypes.ARRAY) {
+    it('escapes strings in array values of attributes without a known type', () => {
+      expectsql(
+        queryGenerator.selectQuery('myTable', {
+          where: { aliases: { [Op.contains]: ["Queen's"] } },
+        }),
+        {
+          default: `SELECT * FROM [myTable] WHERE [myTable].[aliases] @> ARRAY['Queen''s']::VARCHAR(255)[];`,
+        },
+      );
+    });
+  }
+
   it('escapes WHERE clause correctly', () => {
     const { User } = vars;
 
@@ -355,7 +392,7 @@ describe('QueryGenerator#selectQuery', () => {
         postgres: `SELECT "data"->'email' AS "email" FROM "Users" AS "User";`,
         mariadb: `SELECT json_compact(json_extract(\`data\`,'$.email')) AS \`email\` FROM \`Users\` AS \`User\`;`,
         'sqlite3 mysql': `SELECT json_extract([data],'$.email') AS [email] FROM [Users] AS [User];`,
-        oracle: `SELECT json_value("data",'$."email"') AS "email" FROM "Users" "User";`,
+        oracle: `SELECT json_value("data",'$.email') AS "email" FROM "Users" "User";`,
       });
     });
   }
@@ -558,6 +595,122 @@ describe('QueryGenerator#selectQuery', () => {
             ON 'on' AND 'where' 
           LEFT OUTER JOIN "Users" "projects->owner"
             ON "projects"."ownerId" = "projects->owner"."id";
+        `,
+      });
+    });
+
+    it('keeps Op.or conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: { [Op.or]: [{ id: 1 }, { id: 2 }] },
+                through: {
+                  attributes: [],
+                  where: { [Op.or]: [{ userId: 3 }, { projectId: 4 }] },
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND ([contributors->ProjectContributor].[userId] = 3 OR [contributors->ProjectContributor].[projectId] = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND ([contributors].[id] = 1 OR [contributors].[id] = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND ("contributors->ProjectContributor"."userId" = 3 OR "contributors->ProjectContributor"."projectId" = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND ("contributors"."id" = 1 OR "contributors"."id" = 2);
+        `,
+      });
+    });
+
+    it('keeps multiline literal conditions of belongsToMany includes grouped', () => {
+      const { Project } = vars;
+
+      const sql = queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: ['id'],
+          include: _validateIncludedElements({
+            model: Project,
+            include: [
+              {
+                attributes: ['id'],
+                association: Project.associations.contributors,
+                where: literal('a = 1\nOR b = 2'),
+                through: {
+                  attributes: [],
+                  where: literal('c = 3\n\tOR d = 4'),
+                },
+              },
+            ],
+          }).include,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default: `
+          SELECT
+            [Project].[id],
+            [contributors].[id] AS [contributors.id]
+          FROM [Projects] AS [Project]
+          INNER JOIN (
+            [ProjectContributors] AS [contributors->ProjectContributor]
+            INNER JOIN [Users] AS [contributors]
+            ON [contributors].[id] = [contributors->ProjectContributor].[userId]
+            AND (c = 3 OR d = 4)
+          )
+          ON [Project].[id] = [contributors->ProjectContributor].[projectId]
+          AND (a = 1 OR b = 2);
+        `,
+        oracle: `
+          SELECT
+            "Project"."id",
+            "contributors"."id" AS "contributors.id"
+          FROM "Projects" "Project"
+          INNER JOIN (
+            "ProjectContributors" "contributors->ProjectContributor"
+            INNER JOIN "Users" "contributors"
+            ON "contributors"."id" = "contributors->ProjectContributor"."userId"
+            AND (c = 3 OR d = 4)
+          )
+          ON "Project"."id" = "contributors->ProjectContributor"."projectId"
+          AND (a = 1 OR b = 2);
         `,
       });
     });
@@ -924,8 +1077,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         { timestamps: false },
       );
 
-      interface TProject
-        extends Model<InferAttributes<TProject>, InferCreationAttributes<TProject>> {
+      interface TProject extends Model<
+        InferAttributes<TProject>,
+        InferCreationAttributes<TProject>
+      > {
         id: CreationOptional<number>;
       }
 
@@ -2254,6 +2409,31 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
   });
 
   describe('minifyAliases', () => {
+    const { maxTableAliasLength } = sequelize.dialect.supports;
+
+    function selectWithAliasOfLength(length: number): string {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Project = localSequelize.define('Project', {}, { timestamps: false });
+      const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
+      const as = 'a'.repeat(length);
+
+      Project.hasMany(User, { as, foreignKey: 'projectId' });
+
+      return localSequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          include: _validateIncludedElements({
+            model: Project,
+            include: [{ association: Project.associations[as], attributes: [] }],
+          }).include,
+          order: [[Project.associations[as], 'age', 'ASC']],
+          minifyAliases: true,
+        },
+        Project,
+      );
+    }
+
     it('minifies custom attributes', () => {
       const { User } = vars;
 
@@ -2274,6 +2454,255 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         oracle: `SELECT 1 AS "_0" FROM "Users" "User" GROUP BY "_0" ORDER BY "_0";`,
       });
     });
+
+    it('quotes minified aliases in join conditions', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Author = localSequelize.define(
+        'Author',
+        {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            autoIncrement: true,
+            columnName: 'author_id',
+          },
+        },
+        { timestamps: false },
+      );
+      const Book = localSequelize.define('Book', {}, { timestamps: false });
+
+      Author.hasMany(Book, { as: 'books', foreignKey: 'authorId' });
+
+      const options = _validateIncludedElements({
+        model: Author,
+        attributes: [['author_id', 'id']],
+        include: [{ association: Author.associations.books, attributes: ['id'] }],
+        limit: 1,
+        minifyAliases: true,
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Author.table, options, Author);
+
+      const quote = (identifier: string) =>
+        localSequelize.queryGenerator.quoteIdentifier(identifier);
+
+      expect(sql).to.include(`ON ${quote('_0')} = ${quote('books')}.${quote('authorId')}`);
+    });
+
+    it('groups by the column when a minified alias has the same name', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SIGN', col('duration')), 'duration']],
+          group: ['duration'],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SIGN([duration]) AS [_0] FROM [Projects] AS [Project] GROUP BY [duration];',
+        oracle: 'SELECT SIGN("duration") AS "_0" FROM "Projects" "Project" GROUP BY "duration";',
+      });
+    });
+
+    it('groups by a minified alias in a subquery when an outer include has a column with that name', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define(
+        'Task',
+        { prio: DataTypes.INTEGER },
+        { timestamps: false },
+      );
+      const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
+      Task.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+
+      const getGroup = (subQuery: boolean) => {
+        const options = _validateIncludedElements({
+          model: Task,
+          attributes: [[fn('ABS', col('prio')), 'age']],
+          include: [{ association: Task.associations.user, attributes: [] }],
+          group: ['age'],
+          subQuery,
+          minifyAliases: true,
+        });
+        const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+
+        return /GROUP BY .(\w+)/.exec(sql)?.[1];
+      };
+
+      expect(getGroup(true)).to.equal('_0');
+      expect(getGroup(false)).to.equal('age');
+    });
+
+    it('orders by the column of an association when a minified alias has the same name', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define(
+        'Task',
+        { prio: DataTypes.INTEGER },
+        { timestamps: false },
+      );
+      const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
+      const association = Task.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+
+      for (const subQuery of [true, false]) {
+        const options = _validateIncludedElements({
+          model: Task,
+          attributes: ['id', 'userId', [fn('ABS', col('prio')), 'age']],
+          include: [{ association, attributes: [] }],
+          order: [[association, col('age'), 'ASC']],
+          limit: 2,
+          subQuery,
+          minifyAliases: true,
+        });
+        const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+        const quote = (name: string) => localSequelize.queryGenerator.quoteIdentifiers(name);
+
+        expect(sql).to.include(`ORDER BY ${quote('user.age')} ASC`);
+      }
+    });
+
+    it('uses the minified table alias in expressions of included attributes', () => {
+      const localSequelize = createSequelizeInstance({ minifyAliases: true });
+      const Task = localSequelize.define('Task', {}, { timestamps: false });
+      const User = localSequelize.define('User', {}, { timestamps: false });
+      const longAlias = 'a'.repeat(257);
+      const aliases = [`${longAlias}1`, `${longAlias}2`];
+
+      const include = aliases.map(as => ({
+        association: Task.belongsTo(User, { as, foreignKey: 'userId' }),
+        attributes: [[fn('ABS', sqlTag.attribute(`$${as}.id$`)), 'copy']] as any,
+      }));
+
+      const options = _validateIncludedElements({
+        model: Task,
+        attributes: ['id'],
+        include,
+        minifyAliases: true,
+      });
+
+      const sql = localSequelize.queryGenerator.selectQuery(Task.table, options, Task);
+
+      const minifies = maxTableAliasLength < longAlias.length;
+      const [first, second] = minifies ? ['%0', '%1'] : aliases;
+      expectsql(sql, {
+        default: `
+          SELECT [Task].[id],
+            [${first}].[id] AS [_0], ABS([${first}].[id]) AS [_1],
+            [${second}].[id] AS [_2], ABS([${second}].[id]) AS [_3]
+          FROM [Tasks] AS [Task]
+          LEFT OUTER JOIN [Users] AS [${first}] ON [Task].[userId] = [${first}].[id]
+          LEFT OUTER JOIN [Users] AS [${second}] ON [Task].[userId] = [${second}].[id];`,
+        oracle: `
+          SELECT "Task"."id",
+            "${first}"."id" AS "_0", ABS("${first}"."id") AS "_1",
+            "${second}"."id" AS "_2", ABS("${second}"."id") AS "_3"
+          FROM "Tasks" "Task"
+          LEFT OUTER JOIN "Users" "${first}" ON "Task"."userId" = "${first}"."id"
+          LEFT OUTER JOIN "Users" "${second}" ON "Task"."userId" = "${second}"."id";`,
+      });
+    });
+
+    it('minifies references to selected aliases', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SUM', col('duration')), 'total']],
+          group: [col('total')],
+          having: where(col('total'), Op.gt, 1),
+          order: [
+            [col('total'), 'DESC'],
+            sqlTag.identifier('total'),
+            fn('ABS', col('total')),
+            fn('ABS', col('duration')),
+          ],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SUM([duration]) AS [_0] FROM [Projects] AS [Project] GROUP BY [_0] HAVING [_0] > 1 ORDER BY [_0] DESC, [_0], ABS([_0]), ABS([duration]);',
+        oracle:
+          'SELECT SUM("duration") AS "_0" FROM "Projects" "Project" GROUP BY "_0" HAVING "_0" > 1 ORDER BY "_0" DESC, "_0", ABS("_0"), ABS("duration");',
+      });
+    });
+
+    it('does not minify columns that have the same name as a selected alias', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('SIGN', col('duration')), 'duration']],
+          where: where(col('duration'), Op.gt, 1),
+          group: [col('duration')],
+          order: [col('duration'), fn('ABS', col('duration'))],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT SIGN([duration]) AS [_0] FROM [Projects] AS [Project] WHERE [duration] > 1 GROUP BY [duration] ORDER BY [_0], ABS([duration]);',
+        oracle:
+          'SELECT SIGN("duration") AS "_0" FROM "Projects" "Project" WHERE "duration" > 1 GROUP BY "duration" ORDER BY "_0", ABS("duration");',
+      });
+    });
+
+    it('does not minify qualified columns that have the same name as a selected alias', () => {
+      const { Project } = vars;
+
+      const sql = sequelize.queryGenerator.selectQuery(
+        Project.table,
+        {
+          model: Project,
+          attributes: [[fn('ABS', col('duration')), 'Project.duration']],
+          order: [col('Project.duration'), sqlTag.identifier('Project.duration')],
+          minifyAliases: true,
+        },
+        Project,
+      );
+
+      expectsql(sql, {
+        default:
+          'SELECT ABS([duration]) AS [_0] FROM [Projects] AS [Project] ORDER BY [Project].[duration], [_0];',
+        oracle:
+          'SELECT ABS("duration") AS "_0" FROM "Projects" "Project" ORDER BY "Project"."duration", "_0";',
+      });
+    });
+
+    if (maxTableAliasLength < Number.MAX_SAFE_INTEGER) {
+      it('does not minify a table alias at the dialect limit', () => {
+        const sql = selectWithAliasOfLength(maxTableAliasLength);
+
+        expect(sql).to.include('a'.repeat(maxTableAliasLength));
+        expect(sql).to.not.include('%0');
+      });
+
+      it('minifies a table alias one character over the dialect limit', () => {
+        const sql = selectWithAliasOfLength(maxTableAliasLength + 1);
+
+        expect(sql).to.not.include('a'.repeat(maxTableAliasLength + 1));
+        expect(sql).to.include('%0');
+      });
+    } else {
+      it('never minifies table aliases when the dialect has no limit', () => {
+        const sql = selectWithAliasOfLength(1000);
+
+        expect(sql).to.include('a'.repeat(1000));
+        expect(sql).to.not.include('%0');
+      });
+    }
   });
 
   describe('optimizer hints', () => {

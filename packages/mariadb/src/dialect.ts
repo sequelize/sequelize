@@ -53,15 +53,18 @@ export class MariaDbDialect extends AbstractDialect<
   MariaDbConnectionOptions
 > {
   static supports = AbstractDialect.extendSupport({
+    maxTableAliasLength: 256,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,
     lock: true,
     forShare: 'LOCK IN SHARE MODE',
     settingIsolationLevelDuringTransaction: false,
+    repeatableReadFailsOnConcurrentInsert: true,
     schemas: true,
     inserts: {
       ignoreDuplicates: ' IGNORE',
       updateOnDuplicate: ' ON DUPLICATE KEY UPDATE',
+      requiresLastInsertIdOnDuplicate: true,
     },
     index: {
       collate: false,

@@ -1,6 +1,6 @@
 import { useErrorCause } from '../../utils/deprecations.js';
-import type { DatabaseErrorSubclassOptions } from '../database-error';
-import { DatabaseError } from '../database-error';
+import type { DatabaseErrorSubclassOptions } from '../database-error.js';
+import { DatabaseError } from '../database-error.js';
 
 interface UnknownConstraintErrorOptions {
   constraint?: string;

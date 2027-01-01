@@ -1,11 +1,16 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
 import { AbstractQueryInterface, QueryTypes } from '@sequelize/core';
+import { getIndexColumnNames } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
+import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { assertNoReservedBind } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
-import intersection from 'lodash/intersection.js';
-import uniq from 'lodash/uniq.js';
+import { OracleQueryInterfaceInternal } from './query-interface.internal.js';
 
 export class OracleQueryInterface extends AbstractQueryInterface {
+  constructor(dialect, internalQueryInterface) {
+    super(dialect, internalQueryInterface ?? new OracleQueryInterfaceInternal(dialect));
+  }
+
   async upsert(tableName, insertValues, updateValues, where, options) {
     if (options.bind) {
       assertNoReservedBind(options.bind);
@@ -20,7 +25,8 @@ export class OracleQueryInterface extends AbstractQueryInterface {
       .map(c => c.fields);
     const indexKeys = Object.values(model.getIndexes())
       .filter(c => c.unique && c.fields.length > 0)
-      .map(c => c.fields);
+      .map(c => getIndexColumnNames(c))
+      .filter(columnNames => columnNames != null);
 
     options.type = QueryTypes.UPSERT;
     options.updateOnDuplicate = Object.keys(updateValues);
@@ -45,27 +51,41 @@ export class OracleQueryInterface extends AbstractQueryInterface {
     // Always use PK, if no constraint available OR update data contains PK
     if (
       options.upsertKeys.length === 0 ||
-      intersection(options.updateOnDuplicate, primaryKeys).length
+      options.updateOnDuplicate.some(field => primaryKeys.includes(field))
     ) {
       options.upsertKeys = primaryKeys;
     }
 
-    options.upsertKeys = uniq(options.upsertKeys);
+    const hasConflictFields = Boolean(options.conflictFields?.length);
+    options.upsertKeys = [
+      ...new Set(hasConflictFields ? options.conflictFields : options.upsertKeys),
+    ];
 
-    let whereHasNull = false;
+    if (
+      hasConflictFields ||
+      isWhereEmpty(where) ||
+      primaryKeys.some(columnName => where[columnName] === null)
+    ) {
+      const candidateKeys = hasConflictFields
+        ? [options.upsertKeys]
+        : [options.upsertKeys, ...uniqueKeys, ...indexKeys];
+      const matchedKey = candidateKeys.find(
+        columnNames =>
+          columnNames.length > 0 &&
+          columnNames.every(columnName => insertValues[columnName] != null),
+      );
 
-    primaryKeys.forEach(element => {
-      if (where[element] === null) {
-        whereHasNull = true;
+      where = {};
+      for (const columnName of matchedKey ?? []) {
+        const attribute = model.modelDefinition.columns.get(columnName);
+        where[attribute?.attributeName ?? columnName] = insertValues[columnName];
       }
-    });
 
-    if (whereHasNull === true) {
-      where = options.upsertKeys.reduce((result, attribute) => {
-        result[attribute] = insertValues[attribute];
-
-        return result;
-      }, {});
+      updateValues = Object.fromEntries(
+        Object.entries(updateValues).filter(
+          ([columnName, value]) => value != null || !primaryKeys.includes(columnName),
+        ),
+      );
     }
 
     if (typeof tableName === 'object') {

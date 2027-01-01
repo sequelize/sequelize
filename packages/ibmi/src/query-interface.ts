@@ -7,7 +7,7 @@ import type {
 import { AbstractQueryInterface, Transaction } from '@sequelize/core';
 import { START_TRANSACTION_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
-import type { IBMiConnection } from './connection-manager';
+import type { IBMiConnection } from './connection-manager.js';
 import type { IBMiDialect } from './dialect.js';
 import { IBMiQueryInterfaceInternal } from './query-interface.internal.js';
 
@@ -31,15 +31,13 @@ export class IBMiQueryInterface<
       throw new Error('Unable to start a transaction without the transaction object.');
     }
 
-    if (options) {
-      rejectInvalidOptions(
-        'startTransactionQuery',
-        this.sequelize.dialect,
-        START_TRANSACTION_QUERY_SUPPORTABLE_OPTIONS,
-        this.sequelize.dialect.supports.startTransaction,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'startTransactionQuery',
+      this.sequelize.dialect,
+      START_TRANSACTION_QUERY_SUPPORTABLE_OPTIONS,
+      this.sequelize.dialect.supports.startTransaction,
+      options,
+    );
 
     const connection = transaction.getConnection() as IBMiConnection;
     await connection.beginTransaction();

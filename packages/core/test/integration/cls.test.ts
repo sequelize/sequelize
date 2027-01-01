@@ -1,4 +1,9 @@
-import type { InferAttributes, InferCreationAttributes, ModelStatic } from '@sequelize/core';
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes, Model, QueryTypes } from '@sequelize/core';
 import type { ModelHooks } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-hooks.js';
 import { expect } from 'chai';
@@ -7,10 +12,9 @@ import sinon from 'sinon';
 import {
   beforeAll2,
   createMultiTransactionalTestSequelizeInstance,
-  getTestDialect,
   sequelize,
   setResetMode,
-} from './support';
+} from './support.js';
 
 describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () => {
   if (!sequelize.dialect.supports.transactions) {
@@ -25,6 +29,7 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
     });
 
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
+      declare id: CreationOptional<number>;
       declare name: string | null;
     }
 
@@ -62,7 +67,7 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
         await vars.clsSequelize.transaction(async () => {
           const transactionB = vars.clsSequelize.getCurrentClsTransaction();
 
-          expect(transactionA === transactionB).to.equal(true, 'transactions should be the same');
+          expect(transactionB).to.equal(transactionA, 'transactions should be the same');
         });
       });
     });
@@ -172,12 +177,51 @@ describe('AsyncLocalStorage (ContinuationLocalStorage) Transactions (CLS)', () =
     });
   });
 
+  describe('transaction hooks', () => {
+    beforeEach(async () => {
+      await vars.User.truncate();
+    });
+
+    it('does not run afterCommit hooks in the context of the committed transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await vars.clsSequelize.transaction(async transaction => {
+        transaction.afterCommit(async () => {
+          transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+          await vars.User.create({ name: 'created in afterCommit' });
+        });
+      });
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
+    });
+
+    it('does not run afterRollback hooks in the context of the rolled back transaction', async () => {
+      let transactionInHook: unknown = 'unset';
+
+      await expect(
+        vars.clsSequelize.transaction(async transaction => {
+          transaction.afterRollback(async () => {
+            transactionInHook = vars.clsSequelize.getCurrentClsTransaction();
+            await vars.User.create({ name: 'created in afterRollback' });
+          });
+
+          throw new Error('rollback requested');
+        }),
+      ).to.be.rejectedWith('rollback requested');
+
+      expect(transactionInHook).to.equal(undefined);
+      expect(await vars.User.count()).to.equal(1);
+    });
+  });
+
   it('promises returned by sequelize.query are correctly patched', async () => {
+    const { dummyTable } = sequelize.dialect.supports.select;
+
     await vars.clsSequelize.transaction(async t => {
-      await vars.clsSequelize.query(
-        `select 1 ${getTestDialect() === 'oracle' ? 'FROM DUAL' : ''}`,
-        { type: QueryTypes.SELECT },
-      );
+      await vars.clsSequelize.query(`select 1 ${dummyTable ? `FROM ${dummyTable}` : ''}`, {
+        type: QueryTypes.SELECT,
+      });
 
       return expect(vars.clsSequelize.getCurrentClsTransaction()).to.equal(t);
     });

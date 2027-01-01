@@ -1,7 +1,7 @@
 import { BaseSqlExpression, SQL_IDENTIFIER } from './base-sql-expression.js';
 
 /**
- * Use {@link sql.list} instead.
+ * Use {@link @sequelize/core!sql.list} instead.
  */
 export class List extends BaseSqlExpression {
   declare protected readonly [SQL_IDENTIFIER]: 'list';
@@ -16,8 +16,8 @@ export class List extends BaseSqlExpression {
  * as an SQL list, and not as an SQL Array.
  *
  * @example
- * ```ts
- * sequelize.query(sql`SELECT * FROM users WHERE id IN ${list([1, 2, 3])}`);
+ * ```ts #list
+ * await sequelize.query(sql`SELECT * FROM users WHERE id IN ${sql.list([1, 2, 3])}`);
  * ```
  *
  * Will generate:

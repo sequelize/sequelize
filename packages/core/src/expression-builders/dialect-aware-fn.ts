@@ -6,7 +6,7 @@ import { BaseSqlExpression } from './base-sql-expression.js';
 import { JsonPath } from './json-path.js';
 
 /**
- * Unlike {@link sql.fn}, this class does not accept a function name.
+ * Unlike {@link @sequelize/core!sql.fn}, this class does not accept a function name.
  * It must instead be extended by a class that implements the {@link applyForDialect} method, in which
  * the function name is provided.
  *
@@ -59,7 +59,7 @@ export abstract class DialectAwareFn extends BaseSqlExpression {
    * This is useful when the SQL version must be bypassed due to a limitation of the dialect that Sequelize cannot detect,
    * such as a missing extension.
    *
-   * ```ts
+   * ```ts #as-java-script
    * const User = sequelize.define('User', {
    *   uuid: {
    *     type: DataTypes.UUID,
@@ -73,6 +73,7 @@ export abstract class DialectAwareFn extends BaseSqlExpression {
       throw new Error(`JavaScript is not supported by the ${this.constructor.name} function.`);
     }
 
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- the arrow function captures `this`
     return () => this.applyForJavaScript();
   }
 
@@ -102,7 +103,7 @@ export class Unquote extends DialectAwareFn {
 
     if (arg instanceof JsonPath) {
       return dialect.queryGenerator.jsonPathExtractionQuery(
-        dialect.queryGenerator.escape(arg.expression),
+        dialect.queryGenerator.escape(arg.expression, options),
         arg.path,
         true,
       );

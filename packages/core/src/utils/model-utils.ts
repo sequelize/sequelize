@@ -1,8 +1,19 @@
 import { isString } from '@sequelize/utils';
 import type { TableOrModel } from '../abstract-dialect/query-generator.types.js';
 import type { TableNameWithSchema } from '../abstract-dialect/query-interface.js';
-import type { Model, ModelStatic } from '../model';
 import { ModelDefinition } from '../model-definition.js';
+import type { Model, ModelStatic } from '../model.js';
+
+let modelClass: typeof Model | undefined;
+
+// model.js registers its class here, because importing it in this file would be circular.
+export function setModelClass(model: typeof Model): void {
+  modelClass = model;
+}
+
+export function getModelClass(): typeof Model {
+  return modelClass!;
+}
 
 /**
  * Returns true if the value is a model subclass.
@@ -10,10 +21,9 @@ import { ModelDefinition } from '../model-definition.js';
  * @param val The value whose type will be checked
  */
 export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> {
-  // TODO: temporary workaround due to cyclic import. Should not be necessary once Model is fully migrated to TypeScript.
-  const { Model: TmpModel } = require('../model');
-
-  return typeof val === 'function' && val.prototype instanceof TmpModel;
+  return (
+    modelClass !== undefined && typeof val === 'function' && val.prototype instanceof modelClass
+  );
 }
 
 /**
@@ -23,7 +33,9 @@ export function isModelStatic<M extends Model>(val: any): val is ModelStatic<M> 
  * return true if one of the models is scoped, or a variant with a different schema.
  *
  * @example
- * isSameInitialModel(a, a.withScope('myScope')) // true;
+ * ```ts #is-same-initial-model
+ * isSameInitialModel(User, User.withScope('myScope')); // true
+ * ```
  *
  * @param a
  * @param b

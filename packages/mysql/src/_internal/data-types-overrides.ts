@@ -4,8 +4,8 @@ import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/ab
 import { isValidTimeZone } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dayjs.js';
 import { isString } from '@sequelize/utils';
 import dayjs from 'dayjs';
-import timezone from 'dayjs/plugin/timezone';
-import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone.js';
+import utc from 'dayjs/plugin/utc.js';
 import wkx from 'wkx';
 
 dayjs.extend(utc);
@@ -120,16 +120,30 @@ export class DATE extends BaseTypes.DATE {
   }
 }
 
+function castAsJson(sql: string): string {
+  return `CAST(${sql} AS JSON)`;
+}
+
 export class JSON extends BaseTypes.JSON {
   escape(value: any): string {
     // In MySQL, JSON cannot be directly compared to a text, we need to cast it to JSON
     // This is not necessary for the values of INSERT & UPDATE statements, so we could omit this
     // if we add context to the escape & getBindParamSql methods
-    return `CAST(${super.escape(value)} AS JSON)`;
+    return castAsJson(super.escape(value));
   }
 
   getBindParamSql(value: any, options: BindParamOptions): string {
-    return `CAST(${super.getBindParamSql(value, options)} AS JSON)`;
+    return castAsJson(super.getBindParamSql(value, options));
+  }
+}
+
+export class JsonPathExtractionResult extends BaseTypes.JsonPathExtractionResult {
+  escape(value: any): string {
+    return castAsJson(super.escape(value));
+  }
+
+  getBindParamSql(value: any, options: BindParamOptions): string {
+    return castAsJson(super.getBindParamSql(value, options));
   }
 }
 
@@ -141,18 +155,32 @@ export class UUID extends BaseTypes.UUID {
 }
 
 export class GEOMETRY extends BaseTypes.GEOMETRY {
-  toBindableValue(value: GeoJson) {
-    const srid = this.options.srid ? `, ${this.options.srid}` : '';
+  escape(value: GeoJson): string {
+    const dialect = this._getDialect();
 
-    return `ST_GeomFromText(${this._getDialect().escapeString(
-      wkx.Geometry.parseGeoJSON(value).toWkt(),
-    )}${srid})`;
+    return this.#toSqlFunctionCall(value, param => {
+      return typeof param === 'number' ? String(param) : dialect.escapeString(param);
+    });
+  }
+
+  toBindableValue(value: GeoJson) {
+    return this.escape(value);
   }
 
   getBindParamSql(value: GeoJson, options: BindParamOptions) {
-    const srid = this.options.srid ? `, ${options.bindParam(this.options.srid)}` : '';
+    return this.#toSqlFunctionCall(value, param => options.bindParam(param));
+  }
 
-    return `ST_GeomFromText(${options.bindParam(wkx.Geometry.parseGeoJSON(value).toWkt())}${srid})`;
+  #toSqlFunctionCall(value: GeoJson, toSqlParam: (param: string | number) => string): string {
+    const srid = getSrid(value, this.options.srid);
+    const wkt = toSqlParam(wkx.Geometry.parseGeoJSON(value).toWkt());
+
+    if (!srid) {
+      return `ST_GeomFromText(${wkt})`;
+    }
+
+    // Without this option, MySQL expects latitude first for geographic SRIDs such as 4326. GeoJSON puts longitude first.
+    return `ST_GeomFromText(${wkt}, ${toSqlParam(srid)}, 'axis-order=long-lat')`;
   }
 
   toSql() {
@@ -167,6 +195,20 @@ export class GEOMETRY extends BaseTypes.GEOMETRY {
 
     return sql;
   }
+}
+
+function getSrid(value: GeoJson, columnSrid: number | undefined): number | undefined {
+  const crsName = value.crs?.type === 'name' ? value.crs.properties?.name : undefined;
+  if (!crsName) {
+    return columnSrid;
+  }
+
+  const match = /^(?:EPSG:|urn:ogc:def:crs:EPSG::)(\d+)$/.exec(crsName);
+  if (!match) {
+    throw new Error(`Invalid SRID in GeoJSON crs: ${crsName}`);
+  }
+
+  return Number(match[1]);
 }
 
 export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {

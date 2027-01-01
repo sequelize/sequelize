@@ -5,11 +5,11 @@ import type {
   InferCreationAttributes,
   ModelStatic,
 } from '@sequelize/core';
-import { DataTypes, Model, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
+import { DataTypes, Model, Op, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import DayjsTimezone from 'dayjs/plugin/timezone';
-import pick from 'lodash/pick';
+import DayjsTimezone from 'dayjs/plugin/timezone.js';
+import pick from 'lodash/pick.js';
 import moment from 'moment';
 import 'moment-timezone';
 import type { Moment } from 'moment-timezone';
@@ -17,14 +17,16 @@ import { Blob } from 'node:buffer';
 import {
   allowDeprecationsInSuite,
   beforeAll2,
+  getTestDialect,
   isOracleJSONConstraintsSupported,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
 dayjs.extend(DayjsTimezone);
 
 const dialect = sequelize.dialect;
+const dialectName = getTestDialect();
 
 enum TestEnum {
   A = 'A',
@@ -64,7 +66,7 @@ describe('DataTypes', () => {
     });
 
     // TODO: add length check constraint in sqlite
-    if (dialect.name !== 'sqlite3') {
+    if (dialectName !== 'sqlite3') {
       it('throws if the string is too long', async () => {
         await expect(
           vars.User.create({
@@ -135,7 +137,7 @@ describe('DataTypes', () => {
     });
 
     it('accepts strings', async () => {
-      if (dialect.name === 'oracle') {
+      if (dialectName === 'oracle') {
         const expected = await getRawBytesForOracle(vars.User, 'binaryStringAttr', 'abc');
         await testSimpleInOut(vars.User, 'binaryStringAttr', 'abc', expected as any);
       } else {
@@ -145,7 +147,7 @@ describe('DataTypes', () => {
 
     it('is deserialized as a string when DataType is not specified', async () => {
       const expected =
-        dialect.name === 'oracle'
+        dialectName === 'oracle'
           ? await getRawBytesForOracle(vars.User, 'binaryStringAttr', 'abc')
           : 'abc';
 
@@ -180,9 +182,9 @@ describe('DataTypes', () => {
     });
 
     // TODO: add length check constraint in sqlite
-    if (dialect.name !== 'sqlite3') {
+    if (dialectName !== 'sqlite3') {
       const maxValue =
-        dialect.name === 'oracle'
+        dialectName === 'oracle'
           ? '10000000000' // too long for RAW(5), max is 0xFFFFFFFFFF
           : '123456'; // too long for other dialects
 
@@ -303,7 +305,7 @@ describe('DataTypes', () => {
     });
 
     it('serialize/deserializes strings', async () => {
-      if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
         // mysql trims CHAR columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
         await testSimpleInOut(vars.User, 'charAttr', '12345 ', '12345');
@@ -321,7 +323,7 @@ describe('DataTypes', () => {
     });
 
     it('is deserialized as a string when DataType is not specified', async () => {
-      if (dialect.name === 'mysql' || dialect.name === 'mariadb') {
+      if (dialectName === 'mysql' || dialectName === 'mariadb') {
         // mysql trims CHAR columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
         await testSimpleInOutRaw(vars.User, 'charAttr', '12345 ', '12345');
@@ -376,7 +378,7 @@ describe('DataTypes', () => {
       return { User };
     });
 
-    if (dialect.name === 'oracle') {
+    if (dialectName === 'oracle') {
       // When string is inserted to CHAR.BINARY(internally RAW column is used), it is stored as binary.
       // For 'abc', We see it is written as [0x0A, 0xBC] but not [0x61, 0x62, 0x63].
       // ' 1234' -> [0x20, 0x31, 0x32, 0x33, 0x34].
@@ -403,7 +405,7 @@ describe('DataTypes', () => {
     } else {
       it('is serialized/deserialized as strings', async () => {
         // mysql does not pad columns, unless PAD_CHAR_TO_FULL_LENGTH is true
-        if (dialect.name === 'db2') {
+        if (dialectName === 'db2') {
           await testSimpleInOut(vars.User, 'binaryCharAttr', '1234', '1234 ');
         } else {
           await testSimpleInOut(vars.User, 'binaryCharAttr', '1234', '1234');
@@ -413,7 +415,7 @@ describe('DataTypes', () => {
       it('is deserialized as a string when DataType is not specified', async () => {
         // mysql does not pad columns, unless PAD_CHAR_TO_FULL_LENGTH is true
         // https://dev.mysql.com/doc/refman/8.0/en/sql-mode.html#sqlmode_pad_char_to_full_length
-        if (dialect.name === 'db2') {
+        if (dialectName === 'db2') {
           await testSimpleInOutRaw(vars.User, 'binaryCharAttr', Buffer.from(' 234'), ' 234 ');
         } else {
           await testSimpleInOutRaw(vars.User, 'binaryCharAttr', Buffer.from(' 234'), ' 234');
@@ -586,14 +588,14 @@ describe('DataTypes', () => {
       await expect(vars.User.create({ booleanAttr: Buffer.from([]) })).to.be.rejected;
     });
 
-    if (dialect.name === 'mysql' || dialect.name === 'sqlite3' || dialect.name === 'mariadb') {
+    if (dialectName === 'mysql' || dialectName === 'sqlite3' || dialectName === 'mariadb') {
       // MySQL uses TINYINT(1). We can't know if the value is a boolean if the DataType is not specified.
       // SQLite: sqlite3 does not tell us which type a column is, so we can't know if the value is a boolean.
       it('is deserialized as a number when DataType is not specified', async () => {
         await testSimpleInOutRaw(vars.User, 'booleanAttr', true, 1);
         await testSimpleInOutRaw(vars.User, 'booleanAttr', false, 0);
       });
-    } else if (dialect.name === 'oracle') {
+    } else if (dialectName === 'oracle') {
       // Oracle uses CHAR(1).
       it('is deserialized as a char string when DataType is not specified', async () => {
         await testSimpleInOutRaw(vars.User, 'booleanAttr', true, '1');
@@ -800,9 +802,43 @@ describe('DataTypes', () => {
       it('is deserialized as a string when DataType is not specified', async () => {
         // oracle dialect returns BigInt as JS number by default in raw sql mode
         // unless its overwritten by fetchTypeHandler.
-        const expected = dialect.name === 'oracle' ? 123 : '123';
+        // SQLite does not tell us which type a column is, so only unsafe integers are returned as strings.
+        const expected = ['oracle', 'sqlite3'].includes(dialectName) ? 123 : '123';
 
         await testSimpleInOutRaw(vars.User, 'bigintAttr', 123n, expected);
+      });
+
+      it('returns the same rows with and without bind parameters', async () => {
+        const { User } = vars;
+        await User.truncate();
+        await Promise.all(
+          [0n, -1n, 251n, 300n, 9_007_199_254_740_993n, -9_223_372_036_854_775_808n].map(
+            async bigintAttr => User.create({ bigintAttr }),
+          ),
+        );
+
+        const { queryGenerator } = User;
+        const table = queryGenerator.quoteTable(User);
+        const attr = queryGenerator.quoteIdentifier('bigintAttr');
+        const total = queryGenerator.quoteIdentifier('total');
+
+        await Promise.all(
+          [
+            `SELECT * FROM ${table} WHERE ${attr} <> $value ORDER BY ${attr}`,
+            `SELECT * FROM ${table} WHERE ${attr} = $value`,
+            `SELECT COUNT(*) AS ${total}, MAX(${attr}) AS ${attr} FROM ${table} WHERE ${attr} <> $value`,
+          ].map(async query => {
+            const withoutBind = await sequelize.query(query.replace('$value', '7'), {
+              type: QueryTypes.SELECT,
+            });
+            const withBind = await sequelize.query(query, {
+              type: QueryTypes.SELECT,
+              bind: { value: 7 },
+            });
+
+            expect(withBind).to.deep.eq(withoutBind);
+          }),
+        );
       });
 
       if (dialect.supports.dataTypes.INTS.unsigned) {
@@ -825,6 +861,12 @@ describe('DataTypes', () => {
             await User.sync({ force: true });
 
             return { User };
+          });
+
+          it('is deserialized as a string when DataType is not specified', async () => {
+            const expected = dialect.name === 'oracle' ? 123 : '123';
+
+            await testSimpleInOutRaw(vars2.User, 'intAttr', 123n, expected);
           });
 
           it('rejects out-of-range numbers', async () => {
@@ -1037,7 +1079,7 @@ describe('DataTypes', () => {
       await expect(vars.User.create({ decimalAttr: 'abc' })).to.be.rejected;
     });
 
-    if (dialect.name === 'sqlite3' || dialect.name === 'oracle') {
+    if (dialectName === 'sqlite3' || dialectName === 'oracle') {
       // sqlite3 doesn't give us a way to do sql type-based parsing, *and* returns bigints as js numbers.
       // this behavior is undesired but is still tested against to ensure we update this test when this is finally fixed.
       //
@@ -1084,19 +1126,19 @@ describe('DataTypes', () => {
         vars.User,
         'decimalAttr',
         123.4,
-        dialect.name === 'mssql' ? '123.4' : '123.40',
+        dialectName === 'mssql' ? '123.4' : '123.40',
       );
       await testSimpleInOut(
         vars.User,
         'decimalAttr',
         123n,
-        dialect.name === 'mssql' ? '123' : '123.00',
+        dialectName === 'mssql' ? '123' : '123.00',
       );
       await testSimpleInOut(
         vars.User,
         'decimalAttr',
         '123.4',
-        dialect.name === 'mssql' ? '123.4' : '123.40',
+        dialectName === 'mssql' ? '123.4' : '123.40',
       );
       await testSimpleInOut(vars.User, 'decimalAttr', '123.451', '123.45');
     });
@@ -1114,7 +1156,7 @@ describe('DataTypes', () => {
     it('does not lose precision', async () => {
       // FIXME: Tedious parses Decimal as a JS number, which loses precision.
       //  https://github.com/tediousjs/tedious/issues/678
-      if (dialect.name === 'mssql') {
+      if (dialectName === 'mssql') {
         return;
       }
 
@@ -1158,7 +1200,7 @@ describe('DataTypes', () => {
         vars.User,
         'decimalAttr',
         123n,
-        dialect.name === 'mssql' ? '123' : '123.00',
+        dialectName === 'mssql' ? '123' : '123.00',
       );
     });
   });
@@ -1247,14 +1289,14 @@ describe('DataTypes', () => {
         vars.User,
         'dateAttr',
         '2022-01-01T00:00:00Z',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '2022-01-01 00:00:00.000+00'
           : // sqlite decided to have a weird format that is not ISO 8601 compliant
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '2022-01-01 00:00:00.000 +00:00'
-            : dialect.name === 'db2'
+            : dialectName === 'db2' || dialectName === 'ibmi'
               ? '2022-01-01 00:00:00.000000+00'
-              : dialect.name === 'oracle'
+              : dialectName === 'oracle'
                 ? new Date('2022-01-01T00:00:00Z') // For oracle, DATE columns are fetched as js dates for raw sql.
                 : '2022-01-01 00:00:00+00',
       );
@@ -1294,7 +1336,7 @@ describe('DataTypes', () => {
 
     it('clamps to specified precision', async () => {
       // sqlite and oracle do not support restricting the precision
-      if (dialect.name !== 'sqlite3' && dialect.name !== 'oracle') {
+      if (dialectName !== 'sqlite3' && dialectName !== 'oracle') {
         await testSimpleInOut(
           vars.User,
           'dateMinPrecisionAttr',
@@ -1309,7 +1351,7 @@ describe('DataTypes', () => {
         );
 
         // Date is also used for inserting, so we also lose precision during insert.
-        if (dialect.name === 'mysql' || dialect.name === 'mariadb' || dialect.name === 'db2') {
+        if (dialectName === 'mysql' || dialectName === 'mariadb' || dialectName === 'db2') {
           await testSimpleInOutRaw(
             vars.User,
             'dateMaxPrecisionAttr',
@@ -1333,6 +1375,12 @@ describe('DataTypes', () => {
         '2022-01-01T12:13:14.123456Z',
         new Date('2022-01-01T12:13:14.123Z'),
       );
+    });
+
+    it('accepts dates that precede the unix epoch', async () => {
+      const date = new Date('1969-07-20T20:17:40.123Z');
+
+      await testSimpleInOut(vars.User, 'dateMaxPrecisionAttr', date, date);
     });
   });
 
@@ -1394,15 +1442,10 @@ describe('DataTypes', () => {
       }
     });
 
-    if (dialect.name === 'oracle') {
+    if (dialectName === 'oracle') {
       // Date columns are always fetched as js dates for raw sql.
       it(`is deserialized as a date when DataType is not specified`, async () => {
-        await testSimpleInOutRaw(
-          vars.User,
-          'dateAttr',
-          '2022-01-01',
-          new Date('2022-01-01T00:00:00.000Z'),
-        );
+        await testSimpleInOutRaw(vars.User, 'dateAttr', '2022-01-01', new Date(2022, 0, 1));
       });
     } else {
       it(`is deserialized as a string when DataType is not specified`, async () => {
@@ -1450,10 +1493,10 @@ describe('DataTypes', () => {
         vars.User,
         'timeMinPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '04:05:06.000'
           : // sqlite3 does not support restricting the precision of TIME
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '04:05:06.123456'
             : '04:05:06',
       );
@@ -1462,10 +1505,10 @@ describe('DataTypes', () => {
         vars.User,
         'timeTwoPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql'
+        dialectName === 'mssql'
           ? '04:05:06.120'
           : // sqlite3 does not support restricting the precision of TIME
-            dialect.name === 'sqlite3'
+            dialectName === 'sqlite3'
             ? '04:05:06.123456'
             : '04:05:06.12',
       );
@@ -1476,7 +1519,7 @@ describe('DataTypes', () => {
         vars.User,
         'timeMaxPrecisionAttr',
         '04:05:06.123456',
-        dialect.name === 'mssql' ? '04:05:06.123' : '04:05:06.123456',
+        dialectName === 'mssql' ? '04:05:06.123' : '04:05:06.123456',
       );
     });
   });
@@ -1521,7 +1564,7 @@ describe('DataTypes', () => {
 
   describe('UUID default values', () => {
     beforeAll2(async () => {
-      if (dialect.name === 'postgres') {
+      if (dialectName === 'postgres') {
         await sequelize.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"');
       }
     });
@@ -1640,6 +1683,12 @@ describe('DataTypes', () => {
       await testSimpleInOut(vars.User, 'attr', Buffer.from('abc'), Buffer.from([97, 98, 99]));
     });
 
+    it('preserves bytes that are not valid text', async () => {
+      const bytes = [0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff];
+
+      await testSimpleInOut(vars.User, 'attr', Buffer.from(bytes), Buffer.from(bytes));
+    });
+
     it('accepts ArrayBuffers & Uint8Arrays', async () => {
       // Uint8Arrays
       await testSimpleInOut(
@@ -1657,32 +1706,27 @@ describe('DataTypes', () => {
       );
     });
 
-    // Node 14 doesn't support Blob
-    if (Blob) {
-      it('rejects Blobs & non-Uint8Array ArrayBufferViews', async () => {
-        await expect(
-          vars.User.create({
-            // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- error only appears in TS 5.5+
-            // @ts-ignore -- intentionally testing invalid input
-            attr: new Blob(['abcd']),
-          }),
-        ).to.be.rejectedWith(
-          ValidationError,
-          'Validation error: Blob instances are not supported values, because reading their data is an async operation. Call blob.arrayBuffer() to get a buffer, and pass that to Sequelize instead.',
-        );
+    it('rejects Blobs & non-Uint8Array ArrayBufferViews', async () => {
+      await expect(
+        vars.User.create({
+          // @ts-expect-error -- intentionally testing invalid input
+          attr: new Blob(['abcd']),
+        }),
+      ).to.be.rejectedWith(
+        ValidationError,
+        'Validation error: Blob instances are not supported values, because reading their data is an async operation. Call blob.arrayBuffer() to get a buffer, and pass that to Sequelize instead.',
+      );
 
-        await expect(
-          vars.User.create({
-            // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- error only appears in TS 5.5+
-            // @ts-ignore -- intentionally testing invalid input
-            attr: new Uint16Array([49, 50, 51, 52]),
-          }),
-        ).to.be.rejectedWith(
-          ValidationError,
-          'Validation error: Uint16Array(4) [ 49, 50, 51, 52 ] is not a valid binary value: Only strings, Buffer, Uint8Array and ArrayBuffer are supported.',
-        );
-      });
-    }
+      await expect(
+        vars.User.create({
+          // @ts-expect-error -- intentionally testing invalid input
+          attr: new Uint16Array([49, 50, 51, 52]),
+        }),
+      ).to.be.rejectedWith(
+        ValidationError,
+        'Validation error: Uint16Array(4) [ 49, 50, 51, 52 ] is not a valid binary value: Only strings, Buffer, Uint8Array and ArrayBuffer are supported.',
+      );
+    });
 
     it('accepts strings', async () => {
       await testSimpleInOut(vars.User, 'attr', 'abc', Buffer.from([97, 98, 99]));
@@ -1701,7 +1745,7 @@ describe('DataTypes', () => {
   for (const jsonTypeName of ['JSON', 'JSONB'] as const) {
     const JsonType = DataTypes[jsonTypeName];
     describe(`DataTypes.${jsonTypeName}`, () => {
-      if (dialect.name === 'oracle') {
+      if (dialectName === 'oracle') {
         before(async function checkOracleVersionForJSONSupport(this: Mocha.Context) {
           return (async () => {
             if (!(await isOracleJSONConstraintsSupported())) {
@@ -1776,7 +1820,7 @@ describe('DataTypes', () => {
 
       it('produces the right DataType in the database', async () => {
         const table = await sequelize.queryInterface.describeTable(vars.User.table);
-        switch (dialect.name) {
+        switch (dialectName) {
           // mssql & sqlite use text columns with CHECK constraints
           case 'mssql':
             expect(table.jsonStr.type).to.equal('NVARCHAR(MAX)');
@@ -1827,8 +1871,8 @@ describe('DataTypes', () => {
       //
       // Oracle JSON is BLOB column and it returns Buffer for raw sql.
       // When native JSON support is added, this can be removed.
-      if (dialect.name !== 'mariadb' && dialect.name !== 'oracle') {
-        if (dialect.name === 'mssql' || dialect.name === 'sqlite3') {
+      if (dialectName !== 'mariadb' && dialectName !== 'oracle') {
+        if (dialectName === 'mssql' || dialectName === 'sqlite3') {
           // MSSQL: does not have a JSON type, so we can't parse it if our DataType is not specified.
           // SQLite: sqlite3 does not tell us the type of a column, we cannot parse based on it.
           it(`is deserialized as a JSON string value when DataType is not specified`, async () => {
@@ -1958,6 +2002,8 @@ describe('DataTypes', () => {
         declare dateArray: Array<string | Date> | null;
         declare stringArray: string[];
         declare arrayOfArrayOfStrings: string[][];
+        declare blobArray: Buffer[];
+        declare arrayOfArrayOfBlobs: Buffer[][];
       }
 
       User.init(
@@ -1969,6 +2015,8 @@ describe('DataTypes', () => {
           dateArray: DataTypes.ARRAY(DataTypes.DATE),
           stringArray: DataTypes.ARRAY(DataTypes.TEXT),
           arrayOfArrayOfStrings: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.TEXT)),
+          blobArray: DataTypes.ARRAY(DataTypes.BLOB),
+          arrayOfArrayOfBlobs: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.BLOB)),
         },
         { sequelize },
       );
@@ -2009,6 +2057,14 @@ describe('DataTypes', () => {
       );
     });
 
+    it('preserves bytes that are not valid text', async () => {
+      const blob = Buffer.from([0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff]);
+      const empty = Buffer.alloc(0);
+
+      await testSimpleInOut(vars.User, 'blobArray', [blob, empty], [blob, empty]);
+      await testSimpleInOut(vars.User, 'arrayOfArrayOfBlobs', [[blob], [empty]], [[blob], [empty]]);
+    });
+
     it(`is deserialized as a parsed array when DataType is not specified`, async () => {
       await testSimpleInOutRaw(
         vars.User,
@@ -2047,6 +2103,67 @@ describe('DataTypes', () => {
           booleanArray: 1,
         }),
       ).to.be.rejected;
+    });
+
+    // Regression test for https://github.com/sequelize/sequelize/issues/15860
+    it('serialize/deserializes arrays through the scope and schema variants of a model', async () => {
+      const Article = sequelize.define(
+        'Article',
+        {
+          tags: DataTypes.ARRAY(DataTypes.STRING(20)),
+          enumArray: DataTypes.ARRAY(DataTypes.ENUM(Object.values(TestEnum))),
+          arrayOfArrayOfIntegers: DataTypes.ARRAY(DataTypes.ARRAY(DataTypes.INTEGER)),
+        },
+        {
+          scopes: {
+            tagged: { where: { tags: { [Op.contains]: ['a,b'] } } },
+          },
+        },
+      );
+
+      await sequelize.createSchema('archive');
+      const ArchivedArticle = Article.withSchema('archive');
+
+      await Article.sync({ force: true });
+      await ArchivedArticle.sync({ force: true });
+
+      const values = {
+        tags: ['a,b', 'c'],
+        enumArray: [TestEnum.A, TestEnum['D,E']],
+        arrayOfArrayOfIntegers: [
+          [1, 2],
+          [3, 4],
+        ],
+      };
+
+      for (const model of [
+        Article,
+        Article.withoutScope(),
+        Article.withScope('tagged'),
+        ArchivedArticle,
+        ArchivedArticle.withScope('tagged'),
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        const createdArticle = await model.create(values);
+        const id = createdArticle.get('id');
+
+        // eslint-disable-next-line no-await-in-loop
+        const article = await model.findOne({
+          rejectOnEmpty: true,
+          where: { id, enumArray: { [Op.contains]: [TestEnum['D,E']] } },
+        });
+        expect(article.get()).to.deep.include(values);
+
+        // eslint-disable-next-line no-await-in-loop
+        await model.update({ enumArray: [TestEnum.B] }, { where: { id } });
+        // eslint-disable-next-line no-await-in-loop
+        await article.reload();
+        expect(article.get('enumArray')).to.deep.eq([TestEnum.B]);
+      }
+
+      // the variants of a schema share its table, and the two schemas do not share anything
+      expect(await Article.count()).to.eq(3);
+      expect(await ArchivedArticle.count()).to.eq(2);
     });
   });
 
@@ -2265,23 +2382,34 @@ export async function testSimpleInOutRaw<M extends Model, Key extends keyof Crea
   outVal: unknown,
   message?: string,
 ): Promise<void> {
+  const roundTrippedValue = await roundTripAttributeValueRaw(model, attributeName, inVal);
+  expect(roundTrippedValue).to.deep.eq(outVal, message);
+}
+
+export async function roundTripAttributeValueRaw<
+  M extends Model,
+  Key extends keyof CreationAttributes<M>,
+>(model: ModelStatic<M>, attributeName: Key, inVal: CreationAttributes<M>[Key]): Promise<unknown> {
   // @ts-expect-error -- we can't guarantee that this model doesn't expect more than one property, but it's just a test util.
   const createdUser = await model.create({ [attributeName]: inVal });
+  // @ts-expect-error -- it's not worth it to type .id for these internal tests.
+  const params = { id: createdUser.id };
 
   const quotedTableName = model.queryGenerator.quoteIdentifier(model.tableName);
   const quotedId = model.queryGenerator.quoteIdentifier('id');
-  const fetchedUser = await model.sequelize.query<any>(
-    `SELECT * FROM ${quotedTableName} WHERE ${quotedId} = :id`,
-    {
-      type: QueryTypes.SELECT,
-      replacements: {
-        // @ts-expect-error -- it's not worth it to type .id for these internal tests.
-        id: createdUser.id,
-      },
-    },
-  );
+  const selectSql = `SELECT * FROM ${quotedTableName} WHERE ${quotedId} =`;
+  const fetchedUsers = await model.sequelize.query<any>(`${selectSql} :id`, {
+    type: QueryTypes.SELECT,
+    replacements: params,
+  });
+  const usersFetchedWithBind = await model.sequelize.query<any>(`${selectSql} $id`, {
+    type: QueryTypes.SELECT,
+    bind: params,
+  });
 
-  expect(fetchedUser[0][attributeName]).to.deep.eq(outVal, message);
+  expect(usersFetchedWithBind).to.deep.eq(fetchedUsers);
+
+  return fetchedUsers[0][attributeName];
 }
 
 /*

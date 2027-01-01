@@ -7,7 +7,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, BelongsTo, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize, setResetMode } from '../support';
+import { sequelize, setResetMode } from '../support.js';
 
 describe('Sequelize#destroyAll', () => {
   setResetMode('drop');

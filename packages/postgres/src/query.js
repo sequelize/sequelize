@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DatabaseError,
@@ -11,41 +9,43 @@ import {
   UnknownConstraintError,
   ValidationErrorItem,
 } from '@sequelize/core';
+import { makeBufferFromTypedArray } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/buffer.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { pojo } from '@sequelize/utils';
-import escapeRegExp from 'lodash/escapeRegExp';
-import forOwn from 'lodash/forOwn';
-import isEmpty from 'lodash/isEmpty';
-import isEqual from 'lodash/isEqual';
-import mapKeys from 'lodash/mapKeys';
-import toPairs from 'lodash/toPairs';
-import zipObject from 'lodash/zipObject';
+import { isDeepStrictEqual } from 'node:util';
 
 const debug = logger.debugContext('sql:pg');
 
+function zipFields(columnList, valueList) {
+  const values = valueList.split(', ');
+
+  return Object.fromEntries(columnList.split(', ').map((column, i) => [column, values[i]]));
+}
+
+// pg-native sends every parameter as text, which corrupts binary values: https://github.com/brianc/node-libpq/issues/113
+function toNativeParameter(value) {
+  return ArrayBuffer.isView(value)
+    ? `\\x${makeBufferFromTypedArray(value).toString('hex')}`
+    : value;
+}
+
 export class PostgresQuery extends AbstractQuery {
-  async run(sql, parameters, options) {
+  async run(sql, parameters) {
     const { connection } = this;
 
-    if (!isEmpty(this.options.searchPath)) {
+    if (this.options.searchPath) {
       sql = this.sequelize.queryGenerator.setSearchPath(this.options.searchPath) + sql;
-    }
-
-    if (options?.minifyAliases && this.options.includeAliases) {
-      for (const [alias, original] of toPairs(this.options.includeAliases)
-        // Sorting to replace the longest aliases first to prevent alias collision
-        .sort((a, b) => b[1].length - a[1].length)) {
-        const reg = new RegExp(escapeRegExp(original), 'g');
-
-        sql = sql.replace(reg, alias);
-      }
     }
 
     this.sql = sql;
 
     const query = new Promise((resolve, reject) => {
       if (parameters && parameters.length > 0) {
-        connection.query(sql, parameters, (error, result) => {
+        const driverParameters = this.sequelize.dialect.options.native
+          ? parameters.map(toNativeParameter)
+          : parameters;
+
+        connection.query(sql, driverParameters, (error, result) => {
           error ? reject(error) : resolve(result);
         });
       } else {
@@ -81,7 +81,7 @@ export class PostgresQuery extends AbstractQuery {
 
     complete();
 
-    let rows = Array.isArray(queryResult)
+    const rows = Array.isArray(queryResult)
       ? queryResult.reduce((allRows, r) => allRows.concat(r.rows || []), [])
       : queryResult.rows;
     const rowCount = Array.isArray(queryResult)
@@ -90,17 +90,6 @@ export class PostgresQuery extends AbstractQuery {
           0,
         )
       : queryResult.rowCount || 0;
-
-    if (options?.minifyAliases && this.options.aliasesMapping) {
-      rows = rows.map(row =>
-        toPairs(row).reduce((acc, [key, value]) => {
-          const mapping = this.options.aliasesMapping.get(key);
-          acc[mapping || key] = value;
-
-          return acc;
-        }, {}),
-      );
-    }
 
     const isTableNameQuery = sql.startsWith('SELECT table_name FROM information_schema.tables');
     const isRelNameQuery = sql.startsWith('SELECT relname FROM pg_class WHERE oid IN');
@@ -143,9 +132,9 @@ export class PostgresQuery extends AbstractQuery {
         }
 
         // Map column index in table to column name
-        const columns = zipObject(
-          row.column_indexes,
-          this.sequelize.queryGenerator.fromArray(row.column_names),
+        const columnNames = this.sequelize.queryGenerator.fromArray(row.column_names);
+        const columns = Object.fromEntries(
+          row.column_indexes.map((columnIndex, i) => [columnIndex, columnNames[i]]),
         );
         delete row.column_indexes;
         delete row.column_names;
@@ -212,14 +201,9 @@ export class PostgresQuery extends AbstractQuery {
         }
 
         result = rows.map(row => {
-          return mapKeys(row, (value, key) => {
-            const targetAttr = attrsMap[key];
-            if (typeof targetAttr === 'string' && targetAttr !== key) {
-              return targetAttr;
-            }
-
-            return key;
-          });
+          return Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [attrsMap[key] ?? key, value]),
+          );
         });
       }
 
@@ -339,8 +323,12 @@ export class PostgresQuery extends AbstractQuery {
     const errDetail = err.detail || err.messageDetail;
 
     switch (code) {
+      // postgres 18 reports RESTRICT violations as 23001 (restrict_violation) instead of 23503
+      case '23001':
       case '23503':
-        index = errMessage.match(/violates foreign key constraint "(.+?)"/);
+        index = errMessage.match(
+          /violates (?:RESTRICT setting of )?foreign key constraint "(.+?)"/,
+        );
         index = index ? index[1] : undefined;
         table = errMessage.match(/on table "(.+?)"/);
         table = table ? table[1] : undefined;
@@ -356,11 +344,11 @@ export class PostgresQuery extends AbstractQuery {
         // there are multiple different formats of error messages for this error code
         // this regex should check at least two
         if (errDetail && (match = errDetail.replaceAll('"', '').match(/Key \((.*?)\)=\((.*?)\)/))) {
-          fields = zipObject(match[1].split(', '), match[2].split(', '));
+          fields = zipFields(match[1], match[2]);
           errors = [];
           message = 'Validation error';
 
-          forOwn(fields, (value, field) => {
+          for (const [field, value] of Object.entries(fields)) {
             errors.push(
               new ValidationErrorItem(
                 this.getUniqueConstraintErrorMessage(field),
@@ -371,11 +359,15 @@ export class PostgresQuery extends AbstractQuery {
                 'not_unique',
               ),
             );
-          });
+          }
 
           if (this.model) {
             for (const index of this.model.getIndexes()) {
-              if (index.unique && isEqual(index.fields, Object.keys(fields)) && index.msg) {
+              if (
+                index.unique &&
+                isDeepStrictEqual(index.fields, Object.keys(fields)) &&
+                index.msg
+              ) {
                 message = index.msg;
                 break;
               }
@@ -394,7 +386,7 @@ export class PostgresQuery extends AbstractQuery {
         match = errDetail.match(/Key \((.*?)\)=\((.*?)\)/);
 
         if (match) {
-          fields = zipObject(match[1].split(', '), match[2].split(', '));
+          fields = zipFields(match[1], match[2]);
         }
 
         message = 'Exclusion constraint error';

@@ -11,8 +11,9 @@ import {
   InvalidConnectionError,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
+import type oracledb from 'oracledb';
 import type { Connection as oracledbConnection } from 'oracledb';
-import oracledb from 'oracledb';
+import { loadOracledb } from './_internal/load-oracledb.js';
 import type { OracleDialect } from './dialect.js';
 
 export type oracledbModule = typeof oracledb;
@@ -23,8 +24,10 @@ export interface OracleConnection extends oracledbConnection, AbstractConnection
   on(event: 'error', listener: (err: any) => void): this;
 }
 
-export interface OracleConnectionOptions
-  extends Omit<oracledb.ConnectionAttributes, 'connectionString' | 'user'> {
+export interface OracleConnectionOptions extends Omit<
+  oracledb.ConnectionAttributes,
+  'connectionString' | 'user'
+> {
   database?: string;
 
   host?: string;
@@ -36,13 +39,6 @@ export class OracleConnectionManager extends AbstractConnectionManager<
   OracleDialect,
   OracleConnection
 > {
-  readonly #lib: typeof oracledb;
-  constructor(dialect: OracleDialect) {
-    super(dialect);
-    this.extendLib();
-    this.#lib = oracledb;
-  }
-
   buildConnectString(config: ConnectionOptions<OracleDialect>) {
     if (config.connectString) {
       if (config.host || config.database || config.port) {
@@ -76,39 +72,20 @@ export class OracleConnectionManager extends AbstractConnectionManager<
     return connectString;
   }
 
-  /**
-   * Method for initializing the lib
-   */
-  extendLib() {
-    oracledb.fetchAsString = [oracledb.CLOB];
-
-    // Retrieve BLOB always as Buffer.
-    oracledb.fetchAsBuffer = [oracledb.BLOB];
-  }
-
   async connect(config: ConnectionOptions<OracleDialect>): Promise<OracleConnection> {
     const connectionConfig: OracleConnectionOptions = {
       connectString: this.buildConnectString(config),
       ...config,
     };
 
+    const lib = await loadOracledb();
+
     try {
-      const connection: OracleConnection = (await this.#lib.getConnection(
+      const connection: OracleConnection = (await lib.getConnection(
         connectionConfig,
       )) as OracleConnection;
 
       debug('connection acquired');
-      connection.on('error', error => {
-        switch (error.code) {
-          case 'ESOCKET':
-          case 'ECONNRESET':
-          case 'EPIPE':
-          case 'PROTOCOL_CONNECTION_LOST':
-            void this.sequelize.pool.destroy(connection);
-            break;
-          default:
-        }
-      });
 
       return connection;
     } catch (error: any) {

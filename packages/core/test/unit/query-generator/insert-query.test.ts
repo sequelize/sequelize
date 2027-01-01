@@ -1,6 +1,13 @@
-import { DataTypes, ParameterStyle, literal } from '@sequelize/core';
+import { DataTypes, ParameterStyle, fn, literal } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import {
+  allowDeprecationsInSuite,
+  beforeAll2,
+  createSequelizeInstance,
+  expectPerDialect,
+  expectsql,
+  sequelize,
+} from '../../support.js';
 
 describe('QueryGenerator#insertQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -15,7 +22,138 @@ describe('QueryGenerator#insertQuery', () => {
       { timestamps: false },
     );
 
-    return { User };
+    const AutoIncrementModel = sequelize.define(
+      'AutoIncrementModel',
+      {
+        day: DataTypes.DATEONLY,
+      },
+      { timestamps: false },
+    );
+
+    return { User, AutoIncrementModel };
+  });
+
+  it('binds string, number and null values', () => {
+    expectsql(
+      queryGenerator.insertQuery('myTable', { firstName: 'John', age: 42, lastName: null }),
+      {
+        query: {
+          default:
+            'INSERT INTO [myTable] ([firstName],[age],[lastName]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3);',
+          'db2 ibmi':
+            'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([firstName],[age],[lastName]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3));',
+        },
+        bind: { default: { sequelize_1: 'John', sequelize_2: 42, sequelize_3: null } },
+      },
+    );
+  });
+
+  it('does not alter strings that contain special characters', () => {
+    expectsql(
+      queryGenerator.insertQuery('myTable', {
+        firstName: `foo';DROP TABLE myTable;`,
+        data: JSON.stringify({ info: 'Look ma a " quote' }),
+      }),
+      {
+        query: {
+          default: 'INSERT INTO [myTable] ([firstName],[data]) VALUES ($sequelize_1,$sequelize_2);',
+          'db2 ibmi':
+            'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([firstName],[data]) VALUES ($sequelize_1,$sequelize_2));',
+        },
+        bind: {
+          default: {
+            sequelize_1: `foo';DROP TABLE myTable;`,
+            sequelize_2: '{"info":"Look ma a \\" quote"}',
+          },
+        },
+      },
+    );
+  });
+
+  it('binds Buffer values', () => {
+    const insertBuffer = () =>
+      queryGenerator.insertQuery('myTable', { data: Buffer.from('Sequelize') });
+
+    const ibmiError = new Error(
+      'is not a valid string. Only the string type is accepted for non-binary strings.',
+    );
+
+    expectsql(() => insertBuffer().query, {
+      default: 'INSERT INTO [myTable] ([data]) VALUES ($sequelize_1);',
+      db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "myTable" ("data") VALUES ($sequelize_1));',
+      ibmi: ibmiError,
+    });
+    expectPerDialect(() => insertBuffer().bind, {
+      default: { sequelize_1: Buffer.from('Sequelize') },
+      ibmi: ibmiError,
+    });
+  });
+
+  it('supports function calls as values', () => {
+    expectsql(queryGenerator.insertQuery('myTable', { createdAt: fn('NOW') }), {
+      query: {
+        default: 'INSERT INTO [myTable] ([createdAt]) VALUES (NOW());',
+        'db2 ibmi':
+          'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([createdAt]) VALUES (NOW()));',
+      },
+      bind: { default: {} },
+    });
+  });
+
+  it('inserts a row with only default values if no values are provided', () => {
+    expectsql(queryGenerator.insertQuery('myTable', {}), {
+      query: {
+        default: 'INSERT INTO [myTable] VALUES ();',
+        'mssql postgres sqlite3': 'INSERT INTO [myTable] DEFAULT VALUES;',
+        db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "myTable");',
+        ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "myTable" VALUES ())',
+      },
+      bind: { default: {} },
+    });
+  });
+
+  it('supports a table with a schema', () => {
+    expectsql(
+      queryGenerator.insertQuery(
+        { tableName: 'myTable', schema: 'mySchema' },
+        { firstName: 'John' },
+      ),
+      {
+        query: {
+          default: 'INSERT INTO [mySchema].[myTable] ([firstName]) VALUES ($sequelize_1);',
+          sqlite3: 'INSERT INTO `mySchema.myTable` (`firstName`) VALUES ($sequelize_1);',
+          'db2 ibmi':
+            'SELECT * FROM FINAL TABLE (INSERT INTO [mySchema].[myTable] ([firstName]) VALUES ($sequelize_1));',
+        },
+        bind: { default: { sequelize_1: 'John' } },
+      },
+    );
+  });
+
+  it('omits the schema if it is the default schema', () => {
+    const { query } = queryGenerator.insertQuery(
+      { tableName: 'myTable', schema: dialect.getDefaultSchema() },
+      { firstName: 'John' },
+    );
+
+    expectsql(query, {
+      default: 'INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
+      'db2 ibmi':
+        'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1));',
+    });
+  });
+
+  it('uses the schema option of the Sequelize instance by default', () => {
+    const schemaSequelize = createSequelizeInstance({ schema: 'mySchema' });
+
+    const { query } = schemaSequelize.queryGenerator.insertQuery('myTable', { firstName: 'John' });
+
+    expectsql(query, {
+      default: 'INSERT INTO [mySchema].[myTable] ([firstName]) VALUES ($sequelize_1);',
+      sqlite3: 'INSERT INTO `mySchema.myTable` (`firstName`) VALUES ($sequelize_1);',
+      'db2 ibmi':
+        'SELECT * FROM FINAL TABLE (INSERT INTO [mySchema].[myTable] ([firstName]) VALUES ($sequelize_1));',
+    });
   });
 
   // you'll find more replacement tests in query-generator tests
@@ -86,6 +224,60 @@ describe('QueryGenerator#insertQuery', () => {
     });
   });
 
+  it('omits nullish values if omitNull is true', () => {
+    const { User } = vars;
+
+    const { query, bind } = queryGenerator.insertQuery(
+      User.table,
+      { firstName: 'John', lastName: null },
+      {},
+      { omitNull: true },
+    );
+
+    expectsql(query, {
+      default: `INSERT INTO [Users] ([firstName]) VALUES ($sequelize_1);`,
+      db2: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName") VALUES ($sequelize_1));`,
+      ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName") VALUES ($sequelize_1))`,
+    });
+    expect(bind).to.deep.eq({ sequelize_1: 'John' });
+  });
+
+  it('uses the omitNull option of the Sequelize instance by default', () => {
+    const { User } = vars;
+    const omitNullSequelize = createSequelizeInstance({ omitNull: true });
+
+    const { query, bind } = omitNullSequelize.queryGenerator.insertQuery(User.table, {
+      firstName: 'John',
+      lastName: null,
+      username: undefined,
+    });
+
+    expectsql(query, {
+      default: `INSERT INTO [Users] ([firstName]) VALUES ($sequelize_1);`,
+      db2: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName") VALUES ($sequelize_1));`,
+      ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName") VALUES ($sequelize_1))`,
+    });
+    expect(bind).to.deep.eq({ sequelize_1: 'John' });
+  });
+
+  it('keeps nullish values if omitNull is false, even if the Sequelize instance sets it', () => {
+    const { User } = vars;
+    const omitNullSequelize = createSequelizeInstance({ omitNull: true });
+
+    const { query } = omitNullSequelize.queryGenerator.insertQuery(
+      User.table,
+      { firstName: 'John', lastName: null },
+      {},
+      { omitNull: false },
+    );
+
+    expectsql(query, {
+      default: `INSERT INTO [Users] ([firstName],[lastName]) VALUES ($sequelize_1,$sequelize_2);`,
+      db2: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName","lastName") VALUES ($sequelize_1,$sequelize_2));`,
+      ibmi: `SELECT * FROM FINAL TABLE (INSERT INTO "Users" ("firstName","lastName") VALUES ($sequelize_1,$sequelize_2))`,
+    });
+  });
+
   it('throws an error if the bindParam option is used', () => {
     const { User } = vars;
 
@@ -129,6 +321,43 @@ describe('QueryGenerator#insertQuery', () => {
     expect(bind).to.be.undefined;
   });
 
+  it('throws an error if returning is used with parameterStyle: REPLACEMENT on a dialect that returns into binds', () => {
+    if (!dialect.supports.returnIntoValues) {
+      return;
+    }
+
+    const { User } = vars;
+
+    expect(() => {
+      queryGenerator.insertQuery(
+        User.table,
+        { firstName: 'John' },
+        {},
+        { returning: true, parameterStyle: ParameterStyle.REPLACEMENT },
+      );
+    }).to.throw(
+      `The ${dialect.name} dialect requires bind parameters for insert queries that use the returning option.`,
+    );
+  });
+
+  it('inserts the default value of auto-increment attributes set to null', () => {
+    const { AutoIncrementModel } = vars;
+
+    const { query } = queryGenerator.insertQuery(
+      AutoIncrementModel.table,
+      { id: null },
+      AutoIncrementModel.getAttributes(),
+    );
+
+    expectsql(query, {
+      default: 'INSERT INTO [AutoIncrementModels] ([id]) VALUES (DEFAULT);',
+      sqlite3: 'INSERT INTO `AutoIncrementModels` (`id`) VALUES (NULL);',
+      mssql: 'INSERT INTO [AutoIncrementModels] DEFAULT VALUES;',
+      db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT));',
+      ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT))',
+    });
+  });
+
   // This test was added due to a regression where these values were being converted to strings
   it('binds number values', () => {
     if (!sequelize.dialect.supports.dataTypes.ARRAY) {
@@ -151,7 +380,68 @@ describe('QueryGenerator#insertQuery', () => {
     });
   });
 
+  if (dialect.supports.inserts.ignoreDuplicates !== false) {
+    it('supports ignoreDuplicates: true', () => {
+      const { query, bind } = queryGenerator.insertQuery(
+        'myTable',
+        { firstName: 'John' },
+        {},
+        { ignoreDuplicates: true },
+      );
+
+      expectsql(query, {
+        default: 'INSERT IGNORE INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
+        postgres:
+          'INSERT INTO "myTable" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING;',
+        sqlite3: 'INSERT OR IGNORE INTO `myTable` (`firstName`) VALUES ($sequelize_1);',
+      });
+      expect(bind).to.deep.eq({ sequelize_1: 'John' });
+    });
+  }
+
   describe('returning', () => {
+    it('returns all columns with returning: true if the attributes are not provided', () => {
+      if (dialect.supports.returnIntoValues) {
+        return;
+      }
+
+      const { query, bind } = queryGenerator.insertQuery(
+        'myTable',
+        { firstName: 'John' },
+        {},
+        { returning: true },
+      );
+
+      expectsql(query, {
+        default: 'INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1) RETURNING *;',
+        // TODO: insertQuery should throw if returning is not supported
+        'mariadb mysql snowflake': 'INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1);',
+        mssql: 'INSERT INTO [myTable] ([firstName]) OUTPUT INSERTED.* VALUES ($sequelize_1);',
+        'db2 ibmi':
+          'SELECT * FROM FINAL TABLE (INSERT INTO [myTable] ([firstName]) VALUES ($sequelize_1));',
+      });
+      expect(bind).to.deep.eq({ sequelize_1: 'John' });
+    });
+
+    if (dialect.supports.inserts.ignoreDuplicates !== false && dialect.supports.returnValues) {
+      it('supports returning: true with ignoreDuplicates: true', () => {
+        const { query, bind } = queryGenerator.insertQuery(
+          'myTable',
+          { firstName: 'John' },
+          {},
+          { ignoreDuplicates: true, returning: true },
+        );
+
+        expectsql(query, {
+          postgres:
+            'INSERT INTO "myTable" ("firstName") VALUES ($sequelize_1) ON CONFLICT DO NOTHING RETURNING *;',
+          sqlite3:
+            'INSERT OR IGNORE INTO `myTable` (`firstName`) VALUES ($sequelize_1) RETURNING *;',
+        });
+        expect(bind).to.deep.eq({ sequelize_1: 'John' });
+      });
+    }
+
     it('supports returning: true', () => {
       const { User } = vars;
 
@@ -181,8 +471,7 @@ describe('QueryGenerator#insertQuery', () => {
     });
 
     it('supports array of strings (column names)', () => {
-      // node-oracledb requires OUTBIND definition, RETURNING '*' isn't valid for oracle.
-      if (dialect.name === 'oracle') {
+      if (dialect.supports.returnIntoValues) {
         return;
       }
 
@@ -214,8 +503,7 @@ describe('QueryGenerator#insertQuery', () => {
     });
 
     it('supports array of literals', () => {
-      // node-oracledb requires OUTBIND definition, '*' isn't valid for oracle.
-      if (dialect.name === 'oracle') {
+      if (dialect.supports.returnIntoValues) {
         return;
       }
 
@@ -275,7 +563,7 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000',
           },
           snowflake: {
-            sequelize_1: '2011-03-27 10:01:55.000',
+            sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           sqlite3: {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
@@ -287,10 +575,32 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           oracle: {
-            sequelize_1: new Date('2011-03-27T10:01:55Z'),
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date('2011-03-27T10:01:55Z'),
+            },
           },
         },
       });
+    });
+
+    it('binds date-only values', () => {
+      const Event = sequelize.define('Event', { day: DataTypes.DATEONLY }, { timestamps: false });
+
+      for (const day of ['2011-03-27', new Date('2011-03-27T22:01:55Z')]) {
+        const result = queryGenerator.insertQuery(Event.table, { day }, Event.getAttributes());
+        expectsql(result, {
+          query: {
+            default: 'INSERT INTO [Events] ([day]) VALUES ($sequelize_1);',
+            'db2 ibmi':
+              'SELECT * FROM FINAL TABLE (INSERT INTO "Events" ("day") VALUES ($sequelize_1));',
+            oracle: `INSERT INTO "Events" ("day") VALUES (TO_DATE($sequelize_1, 'YYYY-MM-DD'));`,
+          },
+          bind: {
+            default: { sequelize_1: '2011-03-27' },
+          },
+        });
+      }
     });
 
     it('binds boolean values', () => {
@@ -359,6 +669,36 @@ describe('QueryGenerator#insertQuery', () => {
         sequelize_1: null,
         sequelize_2: 'bar',
       });
+    });
+  });
+
+  describe('with quoteIdentifiers: false', () => {
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
+
+    it('only quotes identifiers on dialects that always require it', () => {
+      const unquotedSequelize = createSequelizeInstance({ quoteIdentifiers: false });
+
+      expectsql(
+        unquotedSequelize.queryGenerator.insertQuery(
+          { tableName: 'myTable', schema: 'mySchema' },
+          { firstName: `foo';DROP TABLE mySchema.myTable;`, age: 42, createdAt: fn('NOW') },
+        ),
+        {
+          query: {
+            default:
+              'INSERT INTO [mySchema].[myTable] ([firstName],[age],[createdAt]) VALUES ($sequelize_1,$sequelize_2,NOW());',
+            sqlite3:
+              'INSERT INTO `mySchema.myTable` (`firstName`,`age`,`createdAt`) VALUES ($sequelize_1,$sequelize_2,NOW());',
+            'oracle postgres snowflake':
+              'INSERT INTO mySchema.myTable (firstName,age,createdAt) VALUES ($sequelize_1,$sequelize_2,NOW());',
+            'db2 ibmi':
+              'SELECT * FROM FINAL TABLE (INSERT INTO [mySchema].[myTable] ([firstName],[age],[createdAt]) VALUES ($sequelize_1,$sequelize_2,NOW()));',
+          },
+          bind: {
+            default: { sequelize_1: `foo';DROP TABLE mySchema.myTable;`, sequelize_2: 42 },
+          },
+        },
+      );
     });
   });
 });

@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const queryInterface = sequelize.queryInterface;
 
@@ -40,6 +40,30 @@ describe('QueryInterface#dropAllTables', () => {
       await queryInterface.dropAllTables();
       const tables = await queryInterface.listTables();
       expect(tables).to.be.empty;
+    });
+
+    describe('with cyclic foreign keys', () => {
+      beforeEach(async () => {
+        // the cycle means no table can be dropped before the foreign keys are removed, unless the drop cascades
+        await queryInterface.addColumn('levels', 'bossId', {
+          type: DataTypes.INTEGER,
+          references: { table: 'actors', key: 'id' },
+        });
+      });
+
+      it('should drop all tables', async () => {
+        await queryInterface.dropAllTables();
+        const tables = await queryInterface.listTables();
+        expect(tables).to.be.empty;
+      });
+
+      if (sequelize.dialect.supports.dropTable.cascade) {
+        it('should drop all tables when cascade is disabled', async () => {
+          await queryInterface.dropAllTables({ cascade: false });
+          const tables = await queryInterface.listTables();
+          expect(tables).to.be.empty;
+        });
+      }
     });
   });
 

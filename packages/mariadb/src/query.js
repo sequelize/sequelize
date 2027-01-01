@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DataTypes,
@@ -11,8 +9,6 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import zipObject from 'lodash/zipObject';
 
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
@@ -94,6 +90,20 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
+      const definition = this.model?.modelDefinition;
+      const key = definition?.autoIncrementAttributeName;
+      const insertId = data[this.getInsertIdField()];
+      if (
+        result &&
+        insertId &&
+        insertId !== '0' &&
+        definition?.primaryKeysAttributeNames.size === 1 &&
+        definition.primaryKeysAttributeNames.has(key) &&
+        String(result.getDataValue(key)) !== String(insertId)
+      ) {
+        result.set(key, insertId, { raw: true });
+      }
+
       return [result, data.affectedRows === 1];
     }
 
@@ -183,31 +193,34 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     const meta = rows.meta;
-    for (const [i, _field] of Object.keys(this.model.fieldRawAttributesMap).entries()) {
-      const modelField = this.model.fieldRawAttributesMap[_field];
-      if (modelField.type instanceof DataTypes.JSON) {
-        // Value is returned as String, not JSON
-        rows = rows.map(row => {
-          // JSON fields for MariaDB server 10.5.2+ already results in JSON format so we can skip JSON.parse
-          // In this case the column type field will be MYSQL_TYPE_STRING, but the extended type will indicate 'json'
-          if (
-            row[modelField.fieldName] &&
-            typeof row[modelField.fieldName] === 'string' &&
-            (!meta[i] || meta[i].dataTypeFormat !== 'json')
-          ) {
-            row[modelField.fieldName] = JSON.parse(row[modelField.fieldName]);
-          }
+    const tableName = this.model.table.tableName;
+    const minifiedAliases = new Map(
+      Array.from(this.options.aliasesMapping ?? [], ([alias, name]) => [name, alias]),
+    );
 
-          if (DataTypes.JSON.parse) {
-            return DataTypes.JSON.parse(
-              modelField,
-              this.sequelize.options,
-              row[modelField.fieldName],
-            );
-          }
+    for (const field of Object.keys(this.model.fieldRawAttributesMap)) {
+      const modelField = this.model.fieldRawAttributesMap[field];
+      if (!(modelField.type instanceof DataTypes.JSON)) {
+        continue;
+      }
 
-          return row;
-        });
+      const key = minifiedAliases.get(modelField.fieldName) ?? modelField.fieldName;
+
+      const metaEntry =
+        meta?.find(column => column.name() === key || column.name() === modelField.field) ??
+        meta?.find(
+          column => column.orgName() === modelField.field && column.orgTable() === tableName,
+        );
+
+      // JSON columns on MariaDB 10.5.2+ are already decoded by the driver
+      if (metaEntry?.isDataTypeFormatJson()) {
+        continue;
+      }
+
+      for (const row of rows) {
+        if (row[key] && typeof row[key] === 'string') {
+          row[key] = JSON.parse(row[key]);
+        }
       }
     }
   }
@@ -231,13 +244,20 @@ export class MariaDbQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          // The values of the key are joined with "-", which they can also contain themselves.
+          // What remains after the values of the other columns is the value of the last column.
+          const columnCount = uniqueKey.fields.length;
+          if (values.length > columnCount) {
+            values.push(values.splice(columnCount - 1).join('-'));
+          }
+
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -248,7 +268,7 @@ export class MariaDbQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
       }

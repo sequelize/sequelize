@@ -6,7 +6,7 @@ import type { DialectAwareFn } from './dialect-aware-fn.js';
 import type { JsonPath } from './json-path.js';
 
 /**
- * Use {@link sql.attribute} instead.
+ * Use {@link @sequelize/core!sql.attribute} instead.
  */
 export class Attribute extends BaseSqlExpression {
   declare protected readonly [SQL_IDENTIFIER]: 'attribute';
@@ -26,9 +26,9 @@ export class Attribute extends BaseSqlExpression {
  * @example
  * Let's say the class User has an attribute `firstName`, which maps to the column `first_name`.
  *
- * ```ts
- * User.findAll({
- *  where: sql`${attribute('firstName')} = 'John'`
+ * ```ts #attribute
+ * await User.findAll({
+ *   where: sql`${sql.attribute('firstName')} = 'John'`,
  * });
  * ```
  *
@@ -41,9 +41,9 @@ export class Attribute extends BaseSqlExpression {
  * @example
  * Let's say the class User has an attribute `data`, which is a JSON column.
  *
- * ```ts
- * User.findAll({
- *  where: sql`${attribute('data.registered')} = 'true'`
+ * ```ts #json-attribute
+ * await User.findAll({
+ *   where: sql`${sql.attribute('data.registered')} = 'true'`,
  * });
  * ```
  *

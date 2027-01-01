@@ -15,13 +15,13 @@ import { Value } from './value.js';
 import { where } from './where.js';
 
 /**
- * The template tag function used to easily create {@link sql.literal}.
+ * The template tag function used to easily create {@link @sequelize/core!sql.literal}.
  *
  * @param rawSql
  * @param values
  * @example
- * ```ts
- * sql`SELECT * FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)} = ${value}`
+ * ```ts #sql
+ * sql`SELECT * FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)} = ${value}`;
  * ```
  */
 export function sql(rawSql: TemplateStringsArray, ...values: unknown[]): Literal {
