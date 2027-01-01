@@ -2518,6 +2518,33 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }
 
+      // Map updateOnDuplicate attributes to fields. This must happen before the
+      // individualHooks branch too: each instance is inserted individually through
+      // `instance.save`, which expects field names and upsertKeys, just like bulkInsert.
+      if (options.updateOnDuplicate) {
+        options.updateOnDuplicate = options.updateOnDuplicate.map(attrName => {
+          return modelDefinition.getColumnName(attrName);
+        });
+
+        if (options.conflictAttributes) {
+          options.upsertKeys = options.conflictAttributes.map(attrName =>
+            modelDefinition.getColumnName(attrName),
+          );
+        } else {
+          const upsertKeys = [];
+
+          for (const i of model.getIndexes()) {
+            if (i.unique && !i.where) {
+              // Don't infer partial indexes, nor indexes on expressions
+              upsertKeys.push(...(getIndexColumnNames(i) ?? []));
+            }
+          }
+
+          options.upsertKeys =
+            upsertKeys.length > 0 ? upsertKeys : Object.values(model.primaryKeys).map(x => x.field);
+        }
+      }
+
       if (options.individualHooks) {
         await Promise.all(
           instances.map(async instance => {
@@ -2528,9 +2555,20 @@ ${associationOwner._getAssociationDebugList()}`);
             };
             delete individualOptions.fields;
             delete individualOptions.individualHooks;
-            delete individualOptions.ignoreDuplicates;
 
-            await instance.save(individualOptions);
+            try {
+              await instance.save(individualOptions);
+            } catch (error) {
+              // Dialects that return the inserted row (e.g. Postgres, SQLite) throw
+              // EmptyResultError when ignoreDuplicates caused the insert to be skipped.
+              // That is the expected outcome here, not a failure of the whole bulkCreate.
+              if (
+                !options.ignoreDuplicates ||
+                !(error instanceof SequelizeErrors.EmptyResultError)
+              ) {
+                throw error;
+              }
+            }
           }),
         );
       } else {
@@ -2610,33 +2648,6 @@ ${associationOwner._getAssociationDebugList()}`);
         for (const attrName in model.tableAttributes) {
           const attribute = modelDefinition.attributes.get(attrName);
           fieldMappedAttributes[attribute.columnName] = attribute;
-        }
-
-        // Map updateOnDuplicate attributes to fields
-        if (options.updateOnDuplicate) {
-          options.updateOnDuplicate = options.updateOnDuplicate.map(attrName => {
-            return modelDefinition.getColumnName(attrName);
-          });
-
-          if (options.conflictAttributes) {
-            options.upsertKeys = options.conflictAttributes.map(attrName =>
-              modelDefinition.getColumnName(attrName),
-            );
-          } else {
-            const upsertKeys = [];
-
-            for (const i of model.getIndexes()) {
-              if (i.unique && !i.where) {
-                // Don't infer partial indexes, nor indexes on expressions
-                upsertKeys.push(...(getIndexColumnNames(i) ?? []));
-              }
-            }
-
-            options.upsertKeys =
-              upsertKeys.length > 0
-                ? upsertKeys
-                : Object.values(model.primaryKeys).map(x => x.field);
-          }
         }
 
         // Map returning attributes to fields
