@@ -79,8 +79,8 @@ describe('InstanceValidator', () => {
         pass: ['AB'],
       },
       isDecimal: {
-        fail: ['a'],
-        pass: ['0.2'],
+        fail: ['a', '.', '.e10', 'e10'],
+        pass: ['0.2', '-.5', '9.', '1.5e-3'],
       },
       isFloat: {
         fail: ['a'],
