@@ -1,6 +1,7 @@
 import { EMPTY_ARRAY, EMPTY_OBJECT, isNotNullish, shallowClonePojo } from '@sequelize/utils';
 import assert from 'node:assert';
 import { getBelongsToAssociationsWithTarget } from './_model-internals/get-belongs-to-associations-with-target.js';
+import { JSON as JsonDataType } from './abstract-dialect/data-types.js';
 import type { BelongsToAssociation } from './associations/index.js';
 import { mayRunHook } from './hooks.js';
 import type { ModelDefinition } from './model-definition.js';
@@ -28,6 +29,12 @@ import { Op } from './operators.js';
 type PendingRows = ReadonlyMap<ModelDefinition<any>, ReadonlySet<string | null>>;
 
 const NO_PENDING_ROWS: PendingRows = new Map();
+
+const PENDING_ROWS = Symbol('pendingRows');
+
+interface CascadingDestroyOptions extends DestroyManyOptions {
+  [PENDING_ROWS]?: PendingRows;
+}
 
 /**
  * The goal of this class is to become the new home of all the static methods that are currently present on the Model class,
@@ -59,15 +66,9 @@ export class ModelRepository<M extends Model = Model> {
     instanceOrInstances: readonly M[] | M,
     options: DestroyManyOptions = EMPTY_OBJECT,
   ): Promise<number> {
-    return this.#destroy(instanceOrInstances, options, NO_PENDING_ROWS);
-  }
-
-  async #destroy(
-    instanceOrInstances: readonly M[] | M,
-    options: DestroyManyOptions,
-    pendingRows: PendingRows,
-  ): Promise<number> {
-    options = shallowClonePojo(options);
+    const { [PENDING_ROWS]: pendingRows = NO_PENDING_ROWS, ...destroyOptions } =
+      shallowClonePojo<CascadingDestroyOptions>(options);
+    options = destroyOptions;
     options.manualOnDelete ??= ManualOnDelete.paranoid;
 
     assertHasPrimaryKey(this.#modelDefinition);
@@ -326,10 +327,13 @@ export class ModelRepository<M extends Model = Model> {
 This would lead to an active record being associated with a deleted record.`);
             }
 
-            await source.model.modelRepository.#destroy(
+            const cascadeOptions: CascadingDestroyOptions = {
+              ...options,
+              [PENDING_ROWS]: allPendingRows,
+            };
+            await source.model.modelRepository._UNSTABLE_destroy(
               associatedInstances,
-              options,
-              allPendingRows,
+              cascadeOptions,
             );
 
             return;
@@ -363,13 +367,23 @@ This would lead to an active record being associated with a deleted record.`);
 
 function getRowKey(instance: Model): string | null {
   const primaryKey = getModelPkWhere(instance, false, true);
+  if (!primaryKey) {
+    return null;
+  }
 
-  return (
-    primaryKey &&
-    JSON.stringify(primaryKey, (_key, value) => {
-      return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
-    })
+  const { attributes } = instance.modelDefinition;
+
+  return JSON.stringify(
+    Object.entries(primaryKey).map(([attributeName, value]) => {
+      const isJson = attributes.getOrThrow(attributeName).type instanceof JsonDataType;
+
+      return JSON.stringify(value, isJson ? undefined : stringifyNumbers);
+    }),
   );
+}
+
+function stringifyNumbers(_key: string, value: unknown): unknown {
+  return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
 }
 
 const modelRepositories = new WeakMap<ModelDefinition, ModelRepository>();

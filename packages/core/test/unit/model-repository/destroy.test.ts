@@ -1,5 +1,5 @@
-import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, ManualOnDelete, Model, Transaction } from '@sequelize/core';
+import type { InferAttributes, InferCreationAttributes, ModelStatic } from '@sequelize/core';
+import { DataTypes, ManualOnDelete, Model, ModelRepository, Transaction } from '@sequelize/core';
 import { Attribute, PrimaryKey, Table, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -312,6 +312,83 @@ describe('ModelRepository#destroy', () => {
         const deleted = await getDeletedModels(Parent.build({ x: 1 }), Child.build({ x: 1 }));
 
         expect(deleted).to.deep.equal(['UnderscoreNode', 'DotNode']);
+      });
+    }
+  });
+
+  describe('when cascading to rows of the same model', () => {
+    function stubQueries(model: ModelStatic, ...foundInstances: Model[]) {
+      const findAll = sinon.stub(model, 'findAll').resolves([]);
+      for (const [i, instance] of foundInstances.entries()) {
+        findAll.onCall(i).resolves([instance]);
+      }
+
+      sinon
+        .stub(sequelize, 'transaction')
+        .callsFake(async (callback: any) => callback(new Transaction(sequelize, {})));
+
+      return sinon.stub(sequelize.queryInterface, 'bulkDelete').resolves(1);
+    }
+
+    const cascadeToParent = {
+      foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
+      foreignKeyConstraints: false,
+    } as const;
+
+    it('uses the custom repository of the model, and does not expose internal options to hooks', async () => {
+      const calls: unknown[] = [];
+
+      class CustomRepository extends ModelRepository {
+        async _UNSTABLE_destroy(instances: any, options: any) {
+          calls.push([instances].flat().map((instance: Model) => instance.get('id')));
+
+          return super._UNSTABLE_destroy(instances, { ...options });
+        }
+      }
+
+      class Node extends Model<any, any> {
+        static get modelRepository(): ModelRepository {
+          return repository;
+        }
+      }
+
+      Node.init({ parentId: DataTypes.INTEGER }, { sequelize });
+      Node.belongsTo(Node, cascadeToParent);
+      const repository = new CustomRepository(Node.modelDefinition);
+
+      const first = Node.build({ id: 1, parentId: 2 });
+      const second = Node.build({ id: 2, parentId: 1 });
+      const bulkDelete = stubQueries(Node, second, first);
+      const hookSymbols: symbol[] = [];
+      Node.hooks.addListener('beforeDestroyMany', (_instances, options) => {
+        hookSymbols.push(...Object.getOwnPropertySymbols(options));
+      });
+
+      await Node.modelRepository._UNSTABLE_destroy(first, { manualOnDelete: ManualOnDelete.all });
+
+      expect(calls).to.deep.equal([[1], [2]]);
+      expect(bulkDelete.callCount).to.equal(2);
+      expect(hookSymbols).to.deep.equal([]);
+      for (const call of bulkDelete.getCalls()) {
+        expect(Object.getOwnPropertySymbols(call.args[1])).to.deep.equal([]);
+      }
+    });
+
+    if (sequelize.dialect.supports.dataTypes.JSONB) {
+      it('distinguishes numbers from strings in JSONB primary keys', async () => {
+        const Node = sequelize.define(
+          'JsonbNode',
+          { id: { type: DataTypes.JSONB, primaryKey: true }, parentId: DataTypes.JSONB },
+          { timestamps: false },
+        );
+        Node.belongsTo(Node, cascadeToParent);
+        const bulkDelete = stubQueries(Node, Node.build({ id: '1', parentId: 1 }));
+
+        await Node.modelRepository._UNSTABLE_destroy(Node.build({ id: 1 }), {
+          manualOnDelete: ManualOnDelete.all,
+        });
+
+        expect(bulkDelete.callCount).to.equal(2);
       });
     }
   });
