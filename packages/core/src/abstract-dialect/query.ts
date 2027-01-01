@@ -618,13 +618,21 @@ function sortByDepth(inputKeys: string[]) {
 }
 
 /**
- * Converts a value into a string suitable for hash concatenation. Buffers are rendered as hex.
+ * Length-prefix text and hex values so they cannot consume a neighboring part
+ * or imitate the rest of a joined row's path. Dates use a distinct tag and a
+ * delimited timestamp because Date#toString would discard milliseconds.
  *
  * @param obj - The value to stringify.
  * @returns The string representation used for hashing.
  */
 function stringify(obj: unknown) {
-  return obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
+  if (obj instanceof Date) {
+    return `d${obj.getTime()}:`;
+  }
+
+  const value = obj instanceof Buffer ? obj.toString('hex') : (obj?.toString() ?? '');
+
+  return `${value.length}:${value}`;
 }
 
 /**
@@ -682,7 +690,7 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
 /**
  * Returns or computes the `HashEntry` for the given dotted include prefix.
  *
- * The hash of an item is defined as `parentHash + prefix + attributeValues`, where
+ * The hash of an item is defined as `parentHash + stringify(prefix) + attributeValues`, where
  * `attributeValues` are the PK or unique key values at this prefix. This makes each
  * child's hash dependent on its parent, preventing collisions across siblings.
  *
@@ -723,7 +731,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: string[] = [prefix];
+  const hashParts: string[] = [stringify(prefix)];
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
