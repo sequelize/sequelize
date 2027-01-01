@@ -32,7 +32,7 @@ function cloneValue(
       const out: unknown[] = [];
       out.length = value.length;
       clones.set(value, out);
-      for (const index of value.keys()) {
+      for (let index = 0; index < value.length; index++) {
         if (index in value) {
           out[index] = cloneValue(value[index], transferUnclonables, clones);
         }

@@ -22,6 +22,14 @@ import type { Model, Transactionable } from './model.js';
 import { Op } from './operators.js';
 
 /**
+ * The primary keys of the rows that will be deleted once a cascade is done, per model.
+ * Models can share a table but have different cascades, so this can't be tracked per table.
+ */
+type PendingRows = ReadonlyMap<ModelDefinition<any>, ReadonlySet<string | null>>;
+
+const NO_PENDING_ROWS: PendingRows = new Map();
+
+/**
  * The goal of this class is to become the new home of all the static methods that are currently present on the Model class,
  * as a way to enable a true Repository Mode for Sequelize.
  *
@@ -51,18 +59,13 @@ export class ModelRepository<M extends Model = Model> {
     instanceOrInstances: readonly M[] | M,
     options: DestroyManyOptions = EMPTY_OBJECT,
   ): Promise<number> {
-    return this.#destroy(instanceOrInstances, options, EMPTY_ARRAY);
+    return this.#destroy(instanceOrInstances, options, NO_PENDING_ROWS);
   }
 
-  /**
-   * @param instanceOrInstances
-   * @param options
-   * @param pendingRowKeys The rows that will be deleted once this cascade is done. See {@link getRowKey}
-   */
   async #destroy(
     instanceOrInstances: readonly M[] | M,
     options: DestroyManyOptions,
-    pendingRowKeys: Iterable<string>,
+    pendingRows: PendingRows,
   ): Promise<number> {
     options = shallowClonePojo(options);
     options.manualOnDelete ??= ManualOnDelete.paranoid;
@@ -97,16 +100,11 @@ export class ModelRepository<M extends Model = Model> {
         options.transaction = transaction;
         Object.freeze(options);
 
-        return this.#destroyInternal(instances, cascadingAssociations, options, pendingRowKeys);
+        return this.#destroyInternal(instances, cascadingAssociations, options, pendingRows);
       });
     } else {
       Object.freeze(options);
-      result = await this.#destroyInternal(
-        instances,
-        cascadingAssociations,
-        options,
-        pendingRowKeys,
-      );
+      result = await this.#destroyInternal(instances, cascadingAssociations, options, pendingRows);
     }
 
     if (mayRunHook('afterDestroyMany', options.noHooks)) {
@@ -120,10 +118,10 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: DestroyManyOptions,
-    pendingRowKeys: Iterable<string>,
+    pendingRows: PendingRows,
   ): Promise<number> {
     if (cascadingAssociations.length > 0) {
-      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, pendingRowKeys);
+      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, pendingRows);
     }
 
     const isSoftDelete = !options.hardDelete && this.#modelDefinition.isParanoid();
@@ -212,7 +210,12 @@ export class ModelRepository<M extends Model = Model> {
       // TODO: only fetch the attributes that are referenced by a foreign key, not all attributes.
       const instances: M[] = await modelDefinition.model.findAll(options);
 
-      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, EMPTY_ARRAY);
+      await this.#manuallyCascadeDestroy(
+        instances,
+        cascadingAssociations,
+        options,
+        NO_PENDING_ROWS,
+      );
     }
 
     const deletedAtAttributeName = modelDefinition.timestampAttributeNames.deletedAt;
@@ -273,14 +276,18 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: CommonDestroyOptions & Transactionable,
-    pendingRowKeys: Iterable<string>,
+    pendingRows: PendingRows,
   ) {
     assert(options.transaction, 'Handling ON DELETE in JavaScript requires a transaction.');
 
-    const allPendingRowKeys = new Set([
-      ...pendingRowKeys,
-      ...instances.map(instance => getRowKey(instance)).filter(isNotNullish),
-    ]);
+    const allPendingRows = new Map(pendingRows);
+    allPendingRows.set(
+      this.#modelDefinition,
+      new Set([
+        ...(pendingRows.get(this.#modelDefinition) ?? EMPTY_ARRAY),
+        ...instances.map(instance => getRowKey(instance)).filter(isNotNullish),
+      ]),
+    );
 
     const isSoftDelete = !options.hardDelete && this.#modelDefinition.isParanoid();
 
@@ -306,11 +313,9 @@ export class ModelRepository<M extends Model = Model> {
               },
             });
 
-            const associatedInstances = foundInstances.filter(instance => {
-              const rowKey = getRowKey(instance);
-
-              return rowKey === null || !allPendingRowKeys.has(rowKey);
-            });
+            const associatedInstances = foundInstances.filter(
+              instance => !allPendingRows.get(source)?.has(getRowKey(instance)),
+            );
 
             if (associatedInstances.length === 0) {
               return;
@@ -324,7 +329,7 @@ This would lead to an active record being associated with a deleted record.`);
             await source.model.modelRepository.#destroy(
               associatedInstances,
               options,
-              allPendingRowKeys,
+              allPendingRows,
             );
 
             return;
@@ -356,26 +361,15 @@ This would lead to an active record being associated with a deleted record.`);
   // async bulkRestore(options: unknown): Promise<M> {}
 }
 
-/**
- * Returns a string that identifies the row of an instance across all tables, or null if it has no primary key.
- *
- * @param instance
- */
 function getRowKey(instance: Model): string | null {
   const primaryKey = getModelPkWhere(instance, false, true);
-  if (primaryKey === null) {
-    return null;
-  }
 
-  const { modelDefinition } = instance;
-  const table = modelDefinition.sequelize.queryGenerator.quoteTable(modelDefinition.table);
-  const columns = Object.entries(primaryKey)
-    .map(([attributeName, value]) => [modelDefinition.getColumnName(attributeName), value])
-    .sort(([columnA], [columnB]) => (columnA < columnB ? -1 : 1));
-
-  return JSON.stringify([table, columns], (_key, value) => {
-    return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
-  });
+  return (
+    primaryKey &&
+    JSON.stringify(primaryKey, (_key, value) => {
+      return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
+    })
+  );
 }
 
 const modelRepositories = new WeakMap<ModelDefinition, ModelRepository>();

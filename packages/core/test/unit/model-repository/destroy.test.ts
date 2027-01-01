@@ -243,26 +243,28 @@ describe('ModelRepository#destroy', () => {
   describe('when cascading to a row that looks like the row that is being deleted', () => {
     const primaryKey = { type: DataTypes.INTEGER, primaryKey: true };
 
-    async function getQueries(parent: Model, child: Model): Promise<string[]> {
-      const ParentModel = parent.modelDefinition.model;
-      const ChildModel = child.modelDefinition.model;
-      ChildModel.belongsTo(ParentModel, {
-        foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
-        foreignKeyConstraints: false,
-        targetKey: 'x',
-      } as any);
+    async function getDeletedModels(...chain: Model[]): Promise<unknown[]> {
+      for (const [i, { modelDefinition }] of chain.entries()) {
+        sinon.stub(modelDefinition.model, 'findAll').resolves([chain[i]]);
+        if (i > 0) {
+          modelDefinition.model.belongsTo(chain[i - 1].modelDefinition.model, {
+            foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
+            foreignKeyConstraints: false,
+            targetKey: 'x',
+          } as any);
+        }
+      }
 
       sinon
         .stub(sequelize, 'transaction')
         .callsFake(async (callback: any) => callback(new Transaction(sequelize, {})));
-      sinon.stub(ChildModel, 'findAll').resolves([child]);
-      const stub = sinon.stub(sequelize, 'queryRaw');
+      const stub = sinon.stub(sequelize.queryInterface, 'bulkDelete').resolves(1);
 
-      await ParentModel.modelRepository._UNSTABLE_destroy(parent, {
+      await chain[0].modelDefinition.model.modelRepository._UNSTABLE_destroy(chain[0], {
         manualOnDelete: ManualOnDelete.all,
       });
 
-      return stub.getCalls().map(call => call.args[0]);
+      return stub.getCalls().map(call => (call.args[0] as any).modelName);
     }
 
     it('deletes the row if only the order of the primary key columns is different', async () => {
@@ -270,9 +272,27 @@ describe('ModelRepository#destroy', () => {
       const Parent = sequelize.define('XyNode', { x: primaryKey, y: primaryKey }, options);
       const Child = sequelize.define('YxNode', { y: primaryKey, x: primaryKey }, options);
 
-      const queries = await getQueries(Parent.build({ x: 1, y: 2 }), Child.build({ x: 2, y: 1 }));
+      const deleted = await getDeletedModels(
+        Parent.build({ x: 1, y: 2 }),
+        Child.build({ x: 2, y: 1 }),
+      );
 
-      expect(queries).to.have.length(2);
+      expect(deleted).to.deep.equal(['YxNode', 'XyNode']);
+    });
+
+    it('follows the cascades of another model that uses the same row', async () => {
+      const options = { tableName: 'nodes', timestamps: false };
+      const Parent = sequelize.define('OriginalNode', { x: primaryKey }, options);
+      const Alias = sequelize.define('AliasNode', { x: primaryKey }, options);
+      const Leaf = sequelize.define('LeafNode', { x: primaryKey }, { timestamps: false });
+
+      const deleted = await getDeletedModels(
+        Parent.build({ x: 1 }),
+        Alias.build({ x: 1 }),
+        Leaf.build({ x: 1 }),
+      );
+
+      expect(deleted).to.deep.equal(['LeafNode', 'AliasNode', 'OriginalNode']);
     });
 
     if (!sequelize.dialect.supports.schemas) {
@@ -289,9 +309,9 @@ describe('ModelRepository#destroy', () => {
           { ...options, schemaDelimiter: '_' },
         );
 
-        const queries = await getQueries(Parent.build({ x: 1 }), Child.build({ x: 1 }));
+        const deleted = await getDeletedModels(Parent.build({ x: 1 }), Child.build({ x: 1 }));
 
-        expect(queries).to.have.length(2);
+        expect(deleted).to.deep.equal(['UnderscoreNode', 'DotNode']);
       });
     }
   });
