@@ -4169,6 +4169,17 @@ Instead of specifying a Model, either:
       );
     }
 
+    // Hooks that run after the validators can write invalid data, including by mutating a value in place,
+    // which we cannot detect. Validate again only if there is such a hook.
+    // This is checked before running the hooks, because a listener can remove itself.
+    const mustValidateAfterHooks =
+      options.validate &&
+      ['afterValidate', `before${hook}`, 'beforeSave'].some(
+        hookName =>
+          this.constructor.hooks.hasListeners(hookName) ||
+          this.sequelize.hooks.hasListeners(hookName),
+      );
+
     // Validate
     if (options.validate) {
       await this.validate(options);
@@ -4200,17 +4211,7 @@ Instead of specifying a Model, either:
         options.fields = uniq(options.fields.concat(hookChanged));
       }
 
-      // Hooks that run after the validators can write invalid data, including by mutating a value in place,
-      // which we cannot detect. Validate again only if there is such a hook.
-      if (
-        hookChanged &&
-        options.validate &&
-        ['afterValidate', `before${hook}`, 'beforeSave'].some(
-          hookName =>
-            this.constructor.hooks.hasListeners(hookName) ||
-            this.sequelize.hooks.hasListeners(hookName),
-        )
-      ) {
+      if (hookChanged && mustValidateAfterHooks) {
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
         await this.validate(options);
         delete options.skip;
