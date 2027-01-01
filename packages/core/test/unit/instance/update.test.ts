@@ -78,4 +78,37 @@ describe('Model#update', () => {
 
     await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
   });
-});
+
+    it('re-validates when a beforeUpdate hook mutates a JSON value in place', async () => {
+      const User = sequelize.define(
+        'User',
+        {
+          name: { type: DataTypes.STRING },
+          payload: { type: DataTypes.JSON },
+        },
+        {
+          hooks: {
+            beforeUpdate(instance) {
+              instance.getDataValue('payload').age = -1;
+              instance.changed('payload', true);
+            },
+          },
+          validate: {
+            payloadAgeIsNotNegative() {
+              if (this.payload && this.payload.age < 0) {
+                throw new Error('payload.age must not be negative');
+              }
+            },
+          },
+        },
+      );
+      const instance = User.build(
+        { id: 1, name: 'john', payload: { age: 30 } },
+        { isNewRecord: false, raw: true },
+      );
+
+      await expect(instance.update({ payload: { age: 31 } })).to.be.rejectedWith(
+        'payload.age must not be negative',
+      );
+    });
+  });

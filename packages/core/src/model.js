@@ -4176,7 +4176,8 @@ Instead of specifying a Model, either:
 
     // Run before hook
     if (options.hooks) {
-      const beforeHookValues = pick(this.dataValues, options.fields);
+      // Deep clone so that in-place mutations of object values (e.g. JSON) by hooks are detected.
+      const beforeHookValues = cloneDeep(pick(this.dataValues, options.fields));
       let ignoreChanged = difference(this.changed(), options.fields); // In case of update where it's only supposed to update the passed values and the hook values
       let hookChanged;
       let afterHookValues;
@@ -4192,7 +4193,7 @@ Instead of specifying a Model, either:
 
         hookChanged = [];
         for (const key of Object.keys(afterHookValues)) {
-          if (afterHookValues[key] !== beforeHookValues[key]) {
+          if (!isEqual(afterHookValues[key], beforeHookValues[key])) {
             hookChanged.push(key);
           }
         }
