@@ -18,7 +18,7 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import semver from 'semver';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const dialect = sequelize.dialect;
 const { stored, virtual } = dialect.supports.generatedColumns;

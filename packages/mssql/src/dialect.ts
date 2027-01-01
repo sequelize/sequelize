@@ -17,8 +17,6 @@ import { MsSqlQueryGenerator } from './query-generator.js';
 import { MsSqlQueryInterface } from './query-interface.js';
 import { MsSqlQuery } from './query.js';
 
-export { TDS_VERSION, ISOLATION_LEVEL as TEDIOUS_ISOLATION_LEVEL } from 'tedious';
-
 export interface MsSqlDialectOptions {
   /**
    * The tedious library to use.
@@ -141,7 +139,7 @@ export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConn
       // SQL Server 2017 Express (version 14), minimum supported version, all the way
       // up to the most recent version. When increasing this version, remember to
       // update also the minimum version in the documentation at
-      //   https://github.com/sequelize/website/blob/main/docs/other-topics/dialect-specific-things.md
+      //   https://github.com/sequelize/sequelize/blob/main/docs/other-topics/dialect-specific-things.md
       // and set the relevant years for the mssql Docker images in the ci.yml file at
       //   .github/workflows/ci.yml
       minimumDatabaseVersion: '14.0.1000',

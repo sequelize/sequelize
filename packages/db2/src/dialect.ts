@@ -43,9 +43,7 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
     migrations: false,
     schemas: true,
     finalTable: true,
-    autoIncrement: {
-      defaultValue: false,
-    },
+    bulkDefault: true,
     alterColumn: {
       unique: false,
     },
@@ -70,6 +68,9 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
     },
     removeColumn: {
       cascade: true,
+    },
+    dropTable: {
+      concurrentDropConstraints: false,
     },
     renameTable: {
       changeSchema: false,

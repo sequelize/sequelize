@@ -17,6 +17,17 @@ describe('isPlainObject', () => {
     expect(isPlainObject([])).to.be.false;
   });
 
+  it('describes values that cannot be converted to JSON in its assertion error', () => {
+    class Node {
+      self = this;
+    }
+
+    expect(() => isPlainObject.assert(new Node())).to.throw(
+      'to be a plain object (an object built using the literal syntax, or pojo()) but got [object Object] instead',
+    );
+    expect(() => isPlainObject.assert(1n)).to.throw('but got 1n instead');
+  });
+
   it('narrows the TypeScript type', () => {
     const value = upcast<AnyRecord | null>(null);
     if (isPlainObject(value)) {

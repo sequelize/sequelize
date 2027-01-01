@@ -1,5 +1,5 @@
-import type { AbstractDialect } from '../abstract-dialect/dialect';
-import { DialectAwareFn } from './dialect-aware-fn';
+import type { AbstractDialect } from '../abstract-dialect/dialect.js';
+import { DialectAwareFn } from './dialect-aware-fn.js';
 
 /**
  * Do not use me directly. Use {@link @sequelize/core!sql.random}

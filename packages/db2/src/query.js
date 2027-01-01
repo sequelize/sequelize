@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DatabaseError,
@@ -10,7 +8,6 @@ import {
   ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import forOwn from 'lodash/forOwn';
 import assert from 'node:assert';
 import { callIbmDb } from './_internal/call-ibm-db.js';
 
@@ -43,10 +40,10 @@ export class Db2Query extends AbstractQuery {
 
     const params = [];
     if (parameters) {
-      forOwn(parameters, (value, key) => {
+      for (const [key, value] of Object.entries(parameters)) {
         const param = this.getSQLTypeFromJsType(value, key);
         params.push(param);
-      });
+      }
     }
 
     const SQL = this.sql.toUpperCase();
@@ -320,7 +317,7 @@ export class Db2Query extends AbstractQuery {
       }
 
       const errors = [];
-      forOwn(fields, (value, field) => {
+      for (const [field, value] of Object.entries(fields)) {
         errors.push(
           new ValidationErrorItem(
             this.getUniqueConstraintErrorMessage(field),
@@ -331,7 +328,7 @@ export class Db2Query extends AbstractQuery {
             'not_unique',
           ),
         );
-      });
+      }
 
       return new UniqueConstraintError({ message, errors, cause: err, fields });
     }

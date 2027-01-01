@@ -2,16 +2,7 @@
   "bugs": "https://github.com/sequelize/sequelize/issues",
   "description": "Oracle Database Connector for Sequelize",
   "exports": {
-    ".": {
-      "import": {
-        "types": "./lib/index.d.mts",
-        "default": "./lib/index.mjs"
-      },
-      "require": {
-        "types": "./lib/index.d.ts",
-        "default": "./lib/index.js"
-      }
-    }
+    ".": "./lib/index.js"
   },
   "files": [
     "lib"
@@ -22,15 +13,20 @@
   "homepage": "https://sequelize.org",
   "license": "MIT",
   "name": "@sequelize/oracle",
-  "repository": "https://github.com/sequelize/sequelize",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sequelize/sequelize.git",
+    "directory": "packages/oracle"
+  },
   "scripts": {
     "build": "../../build-packages.mjs oracle",
     "test": "concurrently \"npm:test-*\"",
-    "test-typings": "tsc --noEmit --project tsconfig.json",
+    "test-typings": "tsrs --noEmit --project tsconfig.json",
+    "test-unit": "mocha src/**/*.test.ts",
     "test-exports": "../../dev/sync-exports.mjs ./src --check-outdated",
     "sync-exports": "../../dev/sync-exports.mjs ./src"
   },
-  "type": "commonjs",
+  "type": "module",
   "version": "7.0.0-alpha.48",
   "publishConfig": {
     "access": "public"
@@ -38,10 +34,17 @@
   "dependencies": {
     "@sequelize/core": "workspace:*",
     "@sequelize/utils": "workspace:*",
-    "@types/oracledb": "^7.0.3",
+    "@types/oracledb": "^26.1.0",
     "dayjs": "^1.11.23",
-    "lodash": "^4.18.1",
-    "oracledb": "^26.0.0",
-    "semver": "^7.8.5"
+    "oracledb": "^26.1.0",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@types/chai": "5.2.3",
+    "@types/mocha": "10.0.10",
+    "@types/sinon": "22.0.2",
+    "chai": "6.3.0",
+    "mocha": "12.0.3",
+    "sinon": "22.1.0"
   }
 }

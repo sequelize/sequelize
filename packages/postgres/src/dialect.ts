@@ -26,6 +26,9 @@ export interface PostgresDialectOptions {
    * Defines whether the native library shall be used or not.
    * If true, you need to have `pg-native` installed.
    *
+   * Connecting fails if you use a connection option that has no effect with `pg-native`,
+   * such as `statement_timeout`. To use SSL, set `ssl: { sslmode: 'require' }`.
+   *
    * @default false
    */
   native?: boolean;
@@ -212,6 +215,10 @@ export class PostgresDialect extends AbstractDialect<
       .replaceAll('\0', '\\0');
 
     return `'${value}'`;
+  }
+
+  toBindableRawValue(value: unknown): unknown {
+    return value;
   }
 
   canBackslashEscape() {

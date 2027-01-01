@@ -7,17 +7,13 @@ import { expect } from 'chai';
 
 describe('exports', () => {
   it('exposes /package.json', async () => {
-    // TODO: uncomment test once https://nodejs.org/api/esm.html#json-modules are stable
-    // await import('@sequelize/core/package.json', {
-    //   assert: { type: 'json' }
-    // });
-
-    require('@sequelize/core/package.json');
+    await import('@sequelize/core/package.json', { with: { type: 'json' } });
   });
 
   it('blocks access to lib files', async () => {
     // @ts-expect-error -- we're testing that this will be rejected
-    await expect(import('@sequelize/core/lib/model')).to.be.rejectedWith(
+    await expect(import('@sequelize/core/lib/model')).to.be.rejected.and.eventually.have.property(
+      'code',
       'ERR_PACKAGE_PATH_NOT_EXPORTED',
     );
   });

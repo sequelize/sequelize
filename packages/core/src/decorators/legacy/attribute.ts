@@ -29,7 +29,11 @@ type AttributeDecoratorOption = DataType | InheritedAttributeOptions;
  *
  * @example
  * The simplest way to use it is to pass a data type as the parameter:
- * ```ts
+ * ```ts #attribute +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   declare firstName: string | null;
@@ -38,7 +42,11 @@ type AttributeDecoratorOption = DataType | InheritedAttributeOptions;
  *
  * @example
  * `@Attribute` also accepts an option bag, {@link index~AttributeOptions}, which allows you to configure all available attribute definition options.
- * ```ts
+ * ```ts #attribute-options +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute({
  *     type: DataTypes.STRING,
@@ -85,7 +93,11 @@ type UniqueOptions = NonNullable<AttributeOptions['unique']>;
  *
  * @example
  * This makes "firstName" unique
- * ```ts
+ * ```ts #unique +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, Unique } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @Unique
@@ -95,7 +107,11 @@ type UniqueOptions = NonNullable<AttributeOptions['unique']>;
  *
  * @example
  * This creates a composite unique on columns "firstName" and "lastName"
- * ```ts
+ * ```ts #composite-unique +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, Unique } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @Unique('firstName-lastName')
@@ -118,7 +134,11 @@ export const Unique = createOptionalAttributeOptionsDecorator<UniqueOptions>(
  * It is a shortcut for setting the `allowNull` option of the {@link Attribute} decorator to true.
  *
  * @example
- * ```ts
+ * ```ts #allow-null +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { AllowNull, Attribute } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @AllowNull
@@ -137,7 +157,11 @@ export const AllowNull = createOptionalAttributeOptionsDecorator<boolean>(
  * It is a shortcut for setting the `allowNull` option of the {@link Attribute} decorator to false.
  *
  * @example
- * ```ts
+ * ```ts #not-null +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @NotNull
@@ -156,7 +180,11 @@ export const NotNull = createOptionalAttributeOptionsDecorator<boolean>(
  * it is a shortcut for setting the `primaryKey` option of the {@link Attribute} decorator to true.
  *
  * @example
- * ```ts
+ * ```ts #primary-key +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, PrimaryKey } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.INTEGER)
  *   @PrimaryKey
@@ -177,7 +205,11 @@ export const PrimaryKey = createOptionalAttributeOptionsDecorator<boolean>(
  * Some dialects require the field to be a primary key.
  *
  * @example
- * ```ts
+ * ```ts #auto-increment +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, AutoIncrement, PrimaryKey } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.INTEGER)
  *   @PrimaryKey
@@ -206,7 +238,11 @@ export const Comment = createRequiredAttributeOptionsDecorator<string>(
  * The `@Default` decorator is used to set a default value for an attribute, it is a shortcut for setting the `defaultValue` option of the {@link Attribute} decorator.
  *
  * @example
- * ```ts
+ * ```ts #default +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, Default } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @Default('John Doe')
@@ -227,7 +263,11 @@ export const Default = createRequiredAttributeOptionsDecorator<unknown>(
  * Learn about naming strategies in our documentation.
  *
  * @example
- * ```ts
+ * ```ts #column-name +imports
+ * import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model } from '@sequelize/core';
+ * import { Attribute, ColumnName } from '@sequelize/core/decorators-legacy';
+ *
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   @Attribute(DataTypes.STRING)
  *   @ColumnName('first_name')

@@ -16,7 +16,7 @@ import {
   Table,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const dialect = sequelize.dialect;
 

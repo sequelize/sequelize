@@ -16,6 +16,7 @@ const STRING_CONNECTION_OPTION_MAP: Record<keyof StringConnectionOptions, undefi
   password2: undefined,
   password3: undefined,
   passwordSha1: undefined,
+  serverPublicKey: undefined,
   socketPath: undefined,
   ssl: undefined,
   user: undefined,
@@ -28,6 +29,7 @@ export const STRING_CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<StringConn
 type BooleanConnectionOptions = PickByType<Omit<MySqlConnectionOptions, AnyOptions>, boolean>;
 
 const BOOLEAN_CONNECTION_OPTION_MAP = {
+  allowPublicKeyRetrieval: undefined,
   compress: undefined,
   disableEval: undefined,
   enableCleartextPlugin: undefined,
@@ -37,6 +39,8 @@ const BOOLEAN_CONNECTION_OPTION_MAP = {
   isServer: undefined,
   jsonStrings: undefined,
   multipleStatements: undefined,
+  noBackslashEscapes: undefined,
+  pipelining: undefined,
   trace: undefined,
   waitForConnections: undefined,
 } as const satisfies Record<keyof BooleanConnectionOptions, undefined>;
@@ -45,13 +49,17 @@ export const BOOLEAN_CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<BooleanCo
   BOOLEAN_CONNECTION_OPTION_MAP,
 );
 
-type NumberConnectionOptions = PickByType<Omit<MySqlConnectionOptions, AnyOptions>, number>;
+type NumberConnectionOptions = PickByType<
+  Omit<MySqlConnectionOptions, AnyOptions | 'pipelining'>,
+  number
+>;
 
 const NUMBER_CONNECTION_OPTION_MAP = {
   port: undefined,
   connectionLimit: undefined,
   connectTimeout: undefined,
   charsetNumber: undefined,
+  maxAllowedPacket: undefined,
   maxIdle: undefined,
   queueLimit: undefined,
   idleTimeout: undefined,

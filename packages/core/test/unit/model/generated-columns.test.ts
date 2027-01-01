@@ -3,7 +3,7 @@ import { DataTypes, Model, sql } from '@sequelize/core';
 import { Attribute, GeneratedAs, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('Model generated attributes', () => {
   const vars = beforeAll2(() => {

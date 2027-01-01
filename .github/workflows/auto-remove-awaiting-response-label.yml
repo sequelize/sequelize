@@ -3,6 +3,10 @@ on:
   issue_comment:
     types: [created]
 
+permissions:
+  issues: write
+  pull-requests: write
+
 jobs:
   auto-remove-awaiting-response-label:
     name: Run

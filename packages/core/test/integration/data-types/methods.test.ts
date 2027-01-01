@@ -9,7 +9,7 @@ import type {
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, beforeEach2, sequelize, setResetMode } from '../support';
+import { beforeAll2, beforeEach2, sequelize, setResetMode } from '../support.js';
 
 // This test suite ensures DataType methods are called at the appropriate time
 

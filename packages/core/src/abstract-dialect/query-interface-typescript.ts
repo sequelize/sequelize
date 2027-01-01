@@ -1,21 +1,20 @@
-import { isNotNullish } from '@sequelize/utils';
-import isEmpty from 'lodash/isEmpty';
+import { isAnyObject, isNotNullish } from '@sequelize/utils';
 import assert from 'node:assert';
-import type { ConstraintChecking } from '../deferrable';
-import { Deferrable } from '../deferrable';
-import { QueryTypes } from '../enums';
-import { BaseError } from '../errors';
+import type { ConstraintChecking } from '../deferrable.js';
+import { Deferrable } from '../deferrable.js';
+import { QueryTypes } from '../enums.js';
+import { BaseError } from '../errors/index.js';
 import { setTransactionFromCls } from '../model-internals.js';
 import type { ModelStatic } from '../model.js';
-import type { QueryRawOptions, Sequelize } from '../sequelize';
-import { COMPLETES_TRANSACTION, Transaction } from '../transaction';
+import type { QueryRawOptions, Sequelize } from '../sequelize.js';
+import { COMPLETES_TRANSACTION, Transaction } from '../transaction.js';
 import { isErrorWithStringCode } from '../utils/check.js';
 import {
   noSchemaDelimiterParameter,
   noSchemaParameter,
   showAllToListSchemas,
   showAllToListTables,
-} from '../utils/deprecations';
+} from '../utils/deprecations.js';
 import type { AbstractConnection } from './connection-manager.js';
 import type { AbstractDialect } from './dialect.js';
 import type { TableOrModel } from './query-generator.types.js';
@@ -50,7 +49,29 @@ import type {
   SetIsolationLevelOptions,
   ShowConstraintsOptions,
   StartTransactionOptions,
-} from './query-interface.types';
+} from './query-interface.types.js';
+
+const BULK_DELETE_OPTIONS: Record<keyof QiBulkDeleteOptions, true> = {
+  [COMPLETES_TRANSACTION]: true,
+  benchmark: true,
+  bind: true,
+  connection: true,
+  fieldMap: true,
+  instance: true,
+  limit: true,
+  logQueryParameters: true,
+  logging: true,
+  mapToModel: true,
+  nest: true,
+  offset: true,
+  plain: true,
+  replacements: true,
+  retry: true,
+  supportsSearchPath: true,
+  transaction: true,
+  useMaster: true,
+  where: true,
+};
 
 export type WithoutForeignKeyChecksCallback<T> = (connection: AbstractConnection) => Promise<T>;
 
@@ -369,19 +390,12 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    *
    * This method returns an array of hashes containing information about all attributes in the table.
    *
-   * ```js
-   * {
-   *    name: {
-   *      type:         'VARCHAR(255)', // this will be 'CHARACTER VARYING' for pg!
-   *      allowNull:    true,
-   *      defaultValue: null
-   *    },
-   *    isBetaMember: {
-   *      type:         'TINYINT(1)', // this will be 'BOOLEAN' for pg!
-   *      allowNull:    false,
-   *      defaultValue: false
-   *    }
-   * }
+   * ```ts #describe-table
+   * const columns = await queryInterface.describeTable('Users');
+   *
+   * columns.name.type; // 'VARCHAR(255)', or 'CHARACTER VARYING(255)' for PostgreSQL
+   * columns.name.allowNull; // true
+   * columns.name.defaultValue; // null
    * ```
    *
    * @param tableName
@@ -417,7 +431,7 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
        * it will not throw an error like built-ins do (e.g. DESCRIBE on MySql).
        */
-      if (isEmpty(data)) {
+      if (Object.keys(data).length === 0) {
         throw new Error(
           `No description found for table ${table.tableName}${table.schema ? ` in schema ${table.schema}` : ''}. Check the table name and schema; remember, they _are_ case sensitive.`,
         );
@@ -484,79 +498,81 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * - PRIMARY KEY
    *
    * @example UNIQUE
-   * ```ts
-   * queryInterface.addConstraint('Users', {
+   * ```ts #unique
+   * await queryInterface.addConstraint('Users', {
    *   fields: ['email'],
    *   type: 'UNIQUE',
-   *   name: 'custom_unique_constraint_name'
+   *   name: 'custom_unique_constraint_name',
    * });
    * ```
    *
    * @example CHECK
-   * ```ts
-   * queryInterface.addConstraint('Users', {
+   * ```ts #check
+   * await queryInterface.addConstraint('Users', {
    *   fields: ['roles'],
    *   type: 'CHECK',
    *   where: {
-   *      roles: ['user', 'admin', 'moderator', 'guest']
-   *   }
+   *     roles: ['user', 'admin', 'moderator', 'guest'],
+   *   },
    * });
    * ```
    *
    * @example Default - MSSQL only
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['roles'],
-   *    type: 'DEFAULT',
-   *    defaultValue: 'guest'
+   * ```ts #default
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['roles'],
+   *   type: 'DEFAULT',
+   *   defaultValue: 'guest',
    * });
    * ```
    *
    * @example Primary Key
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['username'],
-   *    type: 'PRIMARY KEY',
-   *    name: 'custom_primary_constraint_name'
+   * ```ts #primary-key
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['username'],
+   *   type: 'PRIMARY KEY',
+   *   name: 'custom_primary_constraint_name',
    * });
    * ```
    *
    * @example Composite Primary Key
-   * ```ts
-   * queryInterface.addConstraint('Users', {
-   *    fields: ['first_name', 'last_name'],
-   *    type: 'PRIMARY KEY',
-   *    name: 'custom_primary_constraint_name'
+   * ```ts #composite-primary-key
+   * await queryInterface.addConstraint('Users', {
+   *   fields: ['first_name', 'last_name'],
+   *   type: 'PRIMARY KEY',
+   *   name: 'custom_primary_constraint_name',
    * });
    * ```
    *
    * @example Foreign Key
-   * ```ts
-   * queryInterface.addConstraint('Posts', {
+   * ```ts #foreign-key
+   * await queryInterface.addConstraint('Posts', {
    *   fields: ['username'],
    *   type: 'FOREIGN KEY',
    *   name: 'custom_fkey_constraint_name',
-   *   references: { //Required field
+   *   // Required field
+   *   references: {
    *     table: 'target_table_name',
-   *     field: 'target_column_name'
+   *     field: 'target_column_name',
    *   },
-   *   onDelete: 'cascade',
-   *   onUpdate: 'cascade'
+   *   onDelete: 'CASCADE',
+   *   onUpdate: 'CASCADE',
    * });
    * ```
    *
    * @example Composite Foreign Key
-   * ```ts
-   * queryInterface.addConstraint('TableName', {
+   * ```ts #composite-foreign-key
+   * await queryInterface.addConstraint('TableName', {
    *   fields: ['source_column_name', 'other_source_column_name'],
    *   type: 'FOREIGN KEY',
    *   name: 'custom_fkey_constraint_name',
-   *   references: { //Required field
+   *   // Required field
+   *   references: {
    *     table: 'target_table_name',
-   *     fields: ['target_column_name', 'other_target_column_name']
+   *     fields: ['target_column_name', 'other_target_column_name'],
    *   },
-   *   onDelete: 'cascade',
-   *   onUpdate: 'cascade'
+   *   onDelete: 'CASCADE',
+   *   onUpdate: 'CASCADE',
    * });
    * ```
    *
@@ -720,12 +736,10 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * You must use this connection to execute queries
    *
    * @example
-   * ```ts
-   * await this.queryInterface.withoutForeignKeyChecks(options, async connection => {
-   *   const truncateOptions = { ...options, connection };
-   *
+   * ```ts #without-foreign-key-checks
+   * await queryInterface.withoutForeignKeyChecks(async connection => {
    *   for (const model of models) {
-   *     await model.truncate(truncateOptions);
+   *     await model.truncate({ connection });
    *   }
    * });
    * ```
@@ -956,12 +970,31 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
   }
 
   /**
-   * Deletes records from a table
+   * Deletes records from a table.
+   * All records are deleted if the `where` option is not specified.
    *
    * @param tableOrModel
    * @param options
    */
   async bulkDelete(tableOrModel: TableOrModel, options?: QiBulkDeleteOptions): Promise<number> {
+    if (arguments.length > 2 || (options !== undefined && !isAnyObject(options))) {
+      throw new TypeError(
+        'QueryInterface#bulkDelete expects a table and an options object. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).',
+      );
+    }
+
+    if (options && !options.where) {
+      const unknownOptions = Reflect.ownKeys(options).filter(
+        key => !Object.hasOwn(BULK_DELETE_OPTIONS, key),
+      );
+
+      if (unknownOptions.length > 0) {
+        throw new TypeError(
+          `QueryInterface#bulkDelete received unknown options without a "where" option: ${unknownOptions.map(String).join(', ')}. The condition must be specified using the "where" option: bulkDelete(table, { where, ...options }).`,
+        );
+      }
+    }
+
     const bulkDeleteOptions = { ...options };
     const sql = this.queryGenerator.bulkDeleteQuery(tableOrModel, bulkDeleteOptions);
     // unlike bind, replacements are handled by QueryGenerator, not QueryRaw
