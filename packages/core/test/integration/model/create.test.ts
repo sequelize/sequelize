@@ -1,3 +1,4 @@
+import type { Transaction } from '@sequelize/core';
 import {
   DataTypes,
   Op,
@@ -946,6 +947,32 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           expect(user.get('maId')).to.be.ok;
           expect(user.get('maId')).to.equal(1);
         });
+      });
+    }
+
+    if (['mysql', 'mariadb'].includes(dialectName)) {
+      it('generates auto-increment values if sql_mode includes NO_AUTO_VALUE_ON_ZERO', async function () {
+        await this.customSequelize.transaction(async (transaction: Transaction) => {
+          await this.customSequelize.query("SET SESSION sql_mode = 'NO_AUTO_VALUE_ON_ZERO'", {
+            transaction,
+          });
+          await this.User.create({ username: 'create' }, { transaction });
+          await this.User.findOrCreate({ where: { username: 'findOrCreate' }, transaction });
+          await this.User.upsert({ id: null, username: 'upsert' }, { transaction });
+          await this.User.create({ id: 0, username: 'zero' }, { transaction });
+        });
+
+        const users = await this.User.findAll({
+          attributes: ['id', 'username'],
+          order: ['id'],
+          raw: true,
+        });
+        expect(users).to.deep.equal([
+          { id: 0, username: 'zero' },
+          { id: 1, username: 'create' },
+          { id: 2, username: 'findOrCreate' },
+          { id: 3, username: 'upsert' },
+        ]);
       });
     }
 
