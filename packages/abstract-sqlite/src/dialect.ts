@@ -101,7 +101,7 @@ export abstract class AbstractSqliteDialect<
       options,
       dataTypeOverrides: DataTypes,
       sequelize,
-      minimumDatabaseVersion: '3.8.0',
+      minimumDatabaseVersion: '3.25.0',
       dataTypesDocumentationUrl: 'https://www.sqlite.org/datatype3.html',
       name,
     });
