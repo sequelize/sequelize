@@ -733,6 +733,26 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       expect(queries.maxRunning).to.equal(1);
     });
 
+    it('sends queries on one connection at once if the driver pipelines them', async () => {
+      if (dialectName !== 'postgres' && dialectName !== 'mysql') {
+        return;
+      }
+
+      const pipelineSequelize = await createSingleTransactionalTestSequelizeInstance(sequelize, {
+        [dialectName === 'postgres' ? 'pipeline' : 'pipelining']: true,
+      });
+      const queries = countRunningQueries();
+
+      await pipelineSequelize.withConnection(async connection => {
+        await Promise.all([
+          pipelineSequelize.query('SELECT 1', { connection }),
+          pipelineSequelize.query('SELECT 2', { connection }),
+        ]);
+      });
+
+      expect(queries.maxRunning).to.equal(2);
+    });
+
     it('keeps running queries on a connection after one fails', async () => {
       const { transactionSequelize, User } = await defineUser();
 

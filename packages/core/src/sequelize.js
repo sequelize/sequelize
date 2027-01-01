@@ -466,7 +466,7 @@ Use Sequelize#query if you wish to use replacements.`);
           return query.run(sql, convertedBindParameters);
         };
 
-        return await (this.dialect.supports.concurrentQueriesPerConnection
+        return await (this.dialect.canRunConcurrentQueries(connection)
           ? run()
           : enqueueOnConnection(connection, run));
       } finally {

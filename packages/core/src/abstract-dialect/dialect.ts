@@ -4,7 +4,7 @@ import type { Sequelize } from '../sequelize.js';
 import { logger } from '../utils/logger.js';
 import { cloneDeep, merge } from '../utils/object.js';
 import type { DeepPartial } from '../utils/types.js';
-import type { AbstractConnectionManager } from './connection-manager.js';
+import type { AbstractConnection, AbstractConnectionManager } from './connection-manager.js';
 import type { AbstractDataType } from './data-types.js';
 import * as BaseDataTypes from './data-types.js';
 import type { AbstractQueryGenerator } from './query-generator.js';
@@ -796,6 +796,15 @@ export abstract class AbstractDialect<
 
   getParserForDatabaseDataType(databaseDataType: unknown): TypeParser | undefined {
     return this.#dataTypeParsers.get(databaseDataType);
+  }
+
+  /**
+   * Whether Sequelize may send several queries on this connection at once. If not, it runs them one at a time.
+   *
+   * @param _connection
+   */
+  canRunConcurrentQueries(_connection: AbstractConnection): boolean {
+    return this.supports.concurrentQueriesPerConnection;
   }
 
   abstract getDefaultSchema(): string;
