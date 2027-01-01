@@ -259,6 +259,40 @@ describe('Model variant reuse', () => {
     ).to.eq(variant);
   });
 
+  it('supports scopes that use the same object many times', () => {
+    const { User } = vars;
+
+    // counts how many times the innermost value is read, which is 6 ** 6 times if every use of every object is described
+    let readCount = 0;
+    const createWhere = (keys: string[], innermost: string) => {
+      let value: object = literal(innermost);
+      Object.defineProperty(value, 'val', {
+        enumerable: true,
+        get() {
+          readCount++;
+
+          return [innermost];
+        },
+      });
+
+      for (let depth = 0; depth < 6; depth++) {
+        const child = value;
+        value = Object.fromEntries(keys.map(key => [key, child]));
+      }
+
+      return { name: value };
+    };
+
+    const keys = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const variant = User.withScope({ method: ['where', createWhere(keys, 'x')] });
+    expect(readCount).to.be.within(1, 10_000);
+
+    expect(User.withScope({ method: ['where', createWhere([...keys].reverse(), 'x')] })).to.eq(
+      variant,
+    );
+    expect(User.withScope({ method: ['where', createWhere(keys, 'y')] })).not.to.eq(variant);
+  });
+
   it('compares the models included by a scope', () => {
     const { User, Project } = vars;
 

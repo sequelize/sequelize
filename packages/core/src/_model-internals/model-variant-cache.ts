@@ -13,6 +13,11 @@ const MAX_DEPTH = 10;
  */
 const MAX_ITEMS = 50;
 
+/**
+ * How many values {@link describeValue} looks at in total. An object that is used many times in a scope is described each time.
+ */
+const MAX_VALUES = 10_000;
+
 const cleanupRegistry = new FinalizationRegistry<{
   variants: Map<string, Set<WeakRef<ModelStatic>>>;
   key: string;
@@ -80,10 +85,18 @@ export class ModelVariantCache {
  * @param scope
  */
 export function getModelVariantKey(schema: string, scopeNames: string[], scope: object): string {
-  return `${schema} ${scopeNames.join(',')} ${describeValue(scope, 0)}`;
+  const budget = { values: MAX_VALUES };
+  const description = describeValue(scope, 0, budget);
+
+  // a partial description would depend on the order of the keys of an object
+  return `${schema} ${scopeNames.join(',')} ${budget.values < 0 ? 'large' : description}`;
 }
 
-function describeValue(value: unknown, depth: number): string {
+function describeValue(value: unknown, depth: number, budget: { values: number }): string {
+  if (--budget.values < 0) {
+    return '';
+  }
+
   if (typeof value === 'function') {
     return 'function';
   }
@@ -102,7 +115,7 @@ function describeValue(value: unknown, depth: number): string {
 
   if (depth < MAX_DEPTH) {
     if (Array.isArray(value)) {
-      const items = value.slice(0, MAX_ITEMS).map(item => describeValue(item, depth + 1));
+      const items = value.slice(0, MAX_ITEMS).map(item => describeValue(item, depth + 1, budget));
 
       return `${value.length}[${items.join(',')}]`;
     }
@@ -110,7 +123,7 @@ function describeValue(value: unknown, depth: number): string {
     if (isPlainObject(value) || value instanceof BaseSqlExpression) {
       const entries: string[] = [];
       for (const key of [...Object.keys(value), ...getOperators(value)]) {
-        entries.push(`${String(key)}:${describeValue((value as any)[key], depth + 1)}`);
+        entries.push(`${String(key)}:${describeValue((value as any)[key], depth + 1, budget)}`);
       }
 
       // the order of the keys of an object is not significant
