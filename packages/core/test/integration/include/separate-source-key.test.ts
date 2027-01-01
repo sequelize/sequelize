@@ -127,4 +127,51 @@ describe('separate includes whose source key is not selected', () => {
       ['b', 'note-b'],
     ]);
   });
+
+  it('loads the associated rows if the source key is only selected under an alias', async () => {
+    const users = await vars.User.findAll({
+      attributes: ['name', ['id', 'uid']],
+      include: [{ association: 'tasks', attributes: ['title'], separate: true }],
+      order: [['name', 'ASC']],
+    });
+
+    expect(
+      users.map(user => [user.name, user.get('uid' as any), user.tasks![0].title]),
+    ).to.deep.equal([
+      ['a', 1, 'task-a'],
+      ['b', 2, 'task-b'],
+    ]);
+  });
+
+  it('loads the associated rows of an included model if the source key is only selected under an alias', async () => {
+    const team = await vars.Team.findOne({
+      attributes: ['title'],
+      include: [
+        {
+          association: 'users',
+          attributes: ['name', ['id', 'uid']],
+          include: [{ association: 'tasks', attributes: ['title'], separate: true }],
+        },
+      ],
+      rejectOnEmpty: true,
+    });
+
+    expect(team.users!.map(user => [user.name, user.tasks![0].title])).to.have.deep.members([
+      ['a', 'task-a'],
+      ['b', 'task-b'],
+    ]);
+  });
+
+  it('loads the associated rows if the foreign key is only selected under an alias', async () => {
+    const users = await vars.User.findAll({
+      attributes: ['name'],
+      include: [{ association: 'tasks', attributes: ['title', ['userId', 'uid']], separate: true }],
+      order: [['name', 'ASC']],
+    });
+
+    expect(users.map(user => [user.name, user.tasks![0].title])).to.deep.equal([
+      ['a', 'task-a'],
+      ['b', 'task-b'],
+    ]);
+  });
 });
