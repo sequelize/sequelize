@@ -1,5 +1,6 @@
 import type { Transaction } from '@sequelize/core';
 import {
+  DatabaseError,
   DataTypes,
   Op,
   Sequelize,
@@ -973,6 +974,18 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           { id: 2, username: 'findOrCreate' },
           { id: 3, username: 'upsert' },
         ]);
+      });
+
+      it('explains that an autoIncrement attribute has a column that is not AUTO_INCREMENT', async function () {
+        await this.customSequelize.queryInterface.changeColumn(this.User.table, 'id', {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+        });
+
+        await expect(this.User.create({ username: 'create' })).to.be.rejectedWith(
+          DatabaseError,
+          'Attribute "id" of model "User" is declared with autoIncrement: true, but its column "id" is not AUTO_INCREMENT in the database.',
+        );
       });
     }
 

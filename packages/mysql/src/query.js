@@ -9,6 +9,7 @@ import {
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
 
+const ER_BAD_NULL_ERROR = 1048;
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
 const ER_ROW_IS_REFERENCED = 1451;
@@ -230,6 +231,21 @@ export class MySqlQuery extends AbstractQuery {
         }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
+      }
+
+      case ER_BAD_NULL_ERROR: {
+        const error = new DatabaseError(err);
+
+        const modelDefinition = this.model?.modelDefinition;
+        const attributeName = modelDefinition?.autoIncrementAttributeName;
+        if (attributeName && this.isInsertQuery()) {
+          const columnName = modelDefinition.getColumnName(attributeName);
+          if (err.sqlMessage === `Column '${columnName}' cannot be null`) {
+            error.message = `Attribute "${attributeName}" of model "${this.model.name}" is declared with autoIncrement: true, but its column "${columnName}" is not AUTO_INCREMENT in the database. Add AUTO_INCREMENT to the column, or replace autoIncrement with a defaultValue that matches the default of the column.`;
+          }
+        }
+
+        return error;
       }
 
       case ER_ROW_IS_REFERENCED:
