@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('Model#reload', () => {
   afterEach(() => {

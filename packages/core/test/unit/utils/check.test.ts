@@ -8,7 +8,7 @@ import {
   isWhereEmpty,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { expect } from 'chai';
-import { allowDeprecationsInSuite, sequelize } from '../../support';
+import { allowDeprecationsInSuite, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 

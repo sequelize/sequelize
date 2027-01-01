@@ -12,20 +12,20 @@ export type DeepWriteable<T> = {
 
 /**
  * Returns all shallow properties that accept `undefined` or `null`.
- * Does not include Optional properties, only `undefined` or `null`.
+ * Includes optional properties, unless `exactOptionalPropertyTypes` is enabled.
  *
  * @example
- * ```typescript
- * type UndefinedProps = NullishPropertiesOf<{
- *   id: number | undefined,
- *   createdAt: string | undefined,
- *   firstName: string | null, // nullable properties are included
- *   lastName?: string, // optional properties are not included.
+ * ```ts #nullish-properties-of
+ * type NullishProps = NullishPropertiesOf<{
+ *   id: number | undefined;
+ *   createdAt: string | undefined;
+ *   firstName: string | null; // nullable properties are included
+ *   lastName?: string; // optional properties are included
  * }>;
  *
  * // is equal to
  *
- * type UndefinedProps = 'id' | 'createdAt' | 'firstName';
+ * type ExpectedNullishProps = 'id' | 'createdAt' | 'firstName' | 'lastName';
  * ```
  */
 export type NullishPropertiesOf<T> = {
@@ -36,22 +36,22 @@ export type NullishPropertiesOf<T> = {
  * Makes all shallow properties of an object `optional` if they accept `undefined` or `null` as a value.
  *
  * @example
- * ```typescript
- * type MyOptionalType = MakeUndefinedOptional<{
- *   id: number | undefined,
- *   firstName: string,
- *   lastName: string | null,
+ * ```ts #make-nullish-optional
+ * type MyOptionalType = MakeNullishOptional<{
+ *   id: number | undefined;
+ *   firstName: string;
+ *   lastName: string | null;
  * }>;
  *
  * // is equal to
  *
- * type MyOptionalType = {
+ * interface ExpectedOptionalType {
  *   // this property is optional.
- *   id?: number | undefined,
- *   firstName: string,
+ *   id?: number | undefined;
+ *   firstName: string;
  *   // this property is optional.
- *   lastName?: string | null,
- * };
+ *   lastName?: string | null;
+ * }
  * ```
  */
 export type MakeNullishOptional<T extends object> = PartialBy<T, NullishPropertiesOf<T>>;

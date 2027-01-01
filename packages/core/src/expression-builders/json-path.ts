@@ -23,8 +23,8 @@ export class JsonPath extends BaseSqlExpression {
  * @param path The path to the property. If a number is used, it will be treated as an array index, otherwise as a key.
  *
  * @example
- * ```ts
- * sql`${jsonPath('data', ['name'])} = '"John"'`
+ * ```ts #key
+ * sql`${sql.jsonPath(sql.attribute('data'), ['name'])} = '"John"'`;
  * ```
  *
  * will produce
@@ -37,9 +37,9 @@ export class JsonPath extends BaseSqlExpression {
  * ```
  *
  * @example
- * ```ts
+ * ```ts #array-index
  * // notice here that 0 is a number, not a string. It will be treated as an array index.
- * sql`${jsonPath('array', [0])}`
+ * sql`${sql.jsonPath(sql.attribute('array'), [0])}`;
  * ```
  *
  * will produce
@@ -52,9 +52,9 @@ export class JsonPath extends BaseSqlExpression {
  * ```
  *
  * @example
- * ```ts
+ * ```ts #object-key
  * // notice here that 0 is a string, not a number. It will be treated as an object key.
- * sql`${jsonPath('object', ['0'])}`
+ * sql`${sql.jsonPath(sql.attribute('object'), ['0'])}`;
  * ```
  *
  * will produce
@@ -63,7 +63,7 @@ export class JsonPath extends BaseSqlExpression {
  * -- postgres
  * "object"->'0'
  * -- sqlite, mysql, mariadb
- * JSON_EXTRACT(`object`, '$.0')
+ * JSON_EXTRACT(`object`, '$."0"')
  * ```
  */
 export function jsonPath(expression: Expression, path: ReadonlyArray<string | number>): JsonPath {

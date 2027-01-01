@@ -20,9 +20,11 @@ const tuple = buildAssertionFunction((value: unknown): value is AnyRecord => {
  * A plain object is an object that either has no prototype at all (no inherited methods) or only inherits from Object.prototype
  *
  * @example
+ * ```ts #is-plain-object
  * isPlainObject({ a: 1 }); // true
  * isPlainObject(pojo()); // true
  * isPlainObject(new Date()); // false
+ * ```
  *
  * @param value The value to compare.
  */

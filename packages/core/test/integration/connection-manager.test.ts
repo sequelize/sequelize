@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import type { SinonFakeTimers } from 'sinon';
-import { sequelize, useFakeTimers } from './support';
+import { sequelize, useFakeTimers } from './support.js';
 
 describe('ConnectionManager', () => {
   // pg-native's Client#end() calls the global setImmediate, so it never resolves under fake timers

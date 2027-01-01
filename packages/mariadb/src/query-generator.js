@@ -1,9 +1,7 @@
-'use strict';
-
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
+import semver from 'semver';
 import { MariaDbQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
@@ -53,15 +51,15 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
 
         attributesClause += `, UNIQUE ${this.quoteIdentifier(indexName)} (${columns.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -120,13 +118,13 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const constraintString = [];
 
     for (const attributeName in attributes) {
+      const attrName = this.quoteIdentifier(attributeName);
       let definition = attributes[attributeName];
       if (definition.includes('REFERENCES')) {
-        const attrName = this.quoteIdentifier(attributeName);
         definition = definition.replace(/.+?(?=REFERENCES)/, '');
         constraintString.push(`FOREIGN KEY (${attrName}) ${definition}`);
       } else {
-        attrString.push(`\`${attributeName}\` \`${attributeName}\` ${definition}`);
+        attrString.push(`${attrName} ${attrName} ${definition}`);
       }
     }
 
@@ -140,17 +138,27 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
+    // MariaDB < 10.5.2 does not have RENAME COLUMN
+    const databaseVersion = this.dialect.sequelize.getDatabaseVersionIfExist();
+    const supportsRenameColumn = databaseVersion == null || semver.gte(databaseVersion, '10.5.2');
+
     const attrString = [];
 
     for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+      if (supportsRenameColumn) {
+        attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
+      } else {
+        const definition = attributes[attrName];
+        attrString.push(
+          `${this.quoteIdentifier(attrBefore)} ${this.quoteIdentifier(attrName)} ${definition}`,
+        );
+      }
     }
 
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),
-      'CHANGE',
+      supportsRenameColumn ? 'RENAME COLUMN' : 'CHANGE',
       attrString.join(', '),
       ';',
     ]);

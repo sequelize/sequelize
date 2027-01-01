@@ -12,7 +12,7 @@ import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-o
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isError } from '@sequelize/utils';
-import * as SnowflakeSdk from 'snowflake-sdk';
+import type SnowflakeSdk from 'snowflake-sdk';
 import type { SnowflakeDialect } from './dialect.js';
 
 export type SnowflakeSdkModule = typeof SnowflakeSdk;
@@ -42,11 +42,13 @@ export class SnowflakeConnectionManager extends AbstractConnectionManager<
   SnowflakeDialect,
   SnowflakeConnection
 > {
-  readonly #lib: SnowflakeSdkModule;
+  #lib: SnowflakeSdkModule | undefined;
 
-  constructor(dialect: SnowflakeDialect) {
-    super(dialect);
-    this.#lib = this.dialect.options.snowflakeSdkModule ?? SnowflakeSdk;
+  async #loadLib(): Promise<SnowflakeSdkModule> {
+    this.#lib ??=
+      this.dialect.options.snowflakeSdkModule ?? (await import('snowflake-sdk')).default;
+
+    return this.#lib;
   }
 
   /**
@@ -64,12 +66,14 @@ export class SnowflakeConnectionManager extends AbstractConnectionManager<
       );
     }
 
+    const lib = await this.#loadLib();
+
     try {
       const snowflakeConfig: SnowflakeSdk.ConnectionOptions = removeUndefined({
         schema: this.sequelize.options.schema,
         ...config,
       });
-      const connection: SnowflakeConnection = this.#lib.createConnection(snowflakeConfig);
+      const connection: SnowflakeConnection = lib.createConnection(snowflakeConfig);
 
       await new Promise<void>((resolve, reject) => {
         connection.connect(err => {

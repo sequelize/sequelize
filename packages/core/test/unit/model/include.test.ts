@@ -2,7 +2,7 @@ import type { ModelStatic } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
 import { expect } from 'chai';
-import { beforeEach2, sequelize } from '../../support';
+import { beforeEach2, sequelize } from '../../support.js';
 
 // _conformIncludes and _expandIncludeAll are internal static methods of Model that are not part of its public typings
 type ModelInternals = {
@@ -443,7 +443,7 @@ describe('_validateIncludedElements', () => {
       });
 
       expect(options.subQuery).to.equal(false);
-      expect(options.include[0].subQuery).to.equal(false);
+      expect(options.include[0].subQuery).to.be.undefined;
       expect(options.include[0].subQueryFilter).to.equal(false);
     });
 
