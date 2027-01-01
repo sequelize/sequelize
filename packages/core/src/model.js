@@ -611,38 +611,44 @@ ${associationOwner._getAssociationDebugList()}`);
     addAllIncludes(this, includes);
   }
 
+  static _mapIncludeAttributes(include) {
+    include.model._expandAttributes(include);
+
+    include.originalAttributes ??= include.model._injectDependentVirtualAttributes(
+      include.attributes,
+    );
+
+    include = mapFinderOptions(include, include.model);
+
+    if (include.attributes.length > 0) {
+      each(include.model.primaryKeys, (attr, key) => {
+        // Include the primary key if it's not already included - take into account that the pk might be aliased (due to a .field prop)
+        if (
+          !include.attributes.some(includeAttr => {
+            if (attr.field !== key) {
+              return (
+                Array.isArray(includeAttr) &&
+                includeAttr[0] === attr.field &&
+                includeAttr[1] === key
+              );
+            }
+
+            return includeAttr === key;
+          })
+        ) {
+          include.attributes.unshift(key);
+        }
+      });
+    }
+
+    return include;
+  }
+
   static _validateIncludedElement(include, tableNames, options) {
     tableNames[include.model.table] = true;
 
     if (include.attributes && !options.raw) {
-      include.model._expandAttributes(include);
-
-      include.originalAttributes = include.model._injectDependentVirtualAttributes(
-        include.attributes,
-      );
-
-      include = mapFinderOptions(include, include.model);
-
-      if (include.attributes.length > 0) {
-        each(include.model.primaryKeys, (attr, key) => {
-          // Include the primary key if it's not already included - take into account that the pk might be aliased (due to a .field prop)
-          if (
-            !include.attributes.some(includeAttr => {
-              if (attr.field !== key) {
-                return (
-                  Array.isArray(includeAttr) &&
-                  includeAttr[0] === attr.field &&
-                  includeAttr[1] === key
-                );
-              }
-
-              return includeAttr === key;
-            })
-          ) {
-            include.attributes.unshift(key);
-          }
-        });
-      }
+      include = this._mapIncludeAttributes(include);
     } else {
       include = mapFinderOptions(include, include.model);
     }
@@ -705,7 +711,23 @@ ${associationOwner._getAssociationDebugList()}`);
           : include.association.source;
     }
 
+    const hasExplicitAttributes = Boolean(include.attributes);
+
     model._injectScope(include);
+
+    if (include.limit && include.separate === undefined) {
+      include.separate = true;
+    }
+
+    if (
+      include.attributes &&
+      !hasExplicitAttributes &&
+      !include.separate &&
+      options.topBuildsInstances
+    ) {
+      include = this._mapIncludeAttributes(include);
+      include.hasScopeAttributes = true;
+    }
 
     // This check should happen after injecting the scope, since the scope may contain a .attributes
     if (!include.attributes) {
@@ -724,10 +746,6 @@ ${associationOwner._getAssociationDebugList()}`);
         : include.association.scope;
     }
 
-    if (include.limit && include.separate === undefined) {
-      include.separate = true;
-    }
-
     if (include.separate === true) {
       if (!(include.association instanceof HasManyAssociation)) {
         throw new TypeError('Only HasMany associations support include.separate');
@@ -741,6 +759,14 @@ ${associationOwner._getAssociationDebugList()}`);
         !flattenDepth(options.attributes, 2).includes(association.sourceKey)
       ) {
         options.attributes.push(association.sourceKey);
+      }
+
+      if (
+        !options.separate &&
+        options.originalAttributes?.length > 0 &&
+        !flattenDepth(options.originalAttributes, 2).includes(association.sourceKey)
+      ) {
+        options.originalAttributes.push(association.sourceKey);
       }
 
       if (
@@ -4001,6 +4027,10 @@ Instead of specifying a Model, either:
     const include = this._options.includeMap[key];
     const association = include.association;
     const primaryKeyAttribute = include.model.primaryKeyAttribute;
+    const attributes =
+      include.hasScopeAttributes && !options.comesFromDatabase
+        ? undefined
+        : include.originalAttributes;
     const childOptions = {
       isNewRecord: this.isNewRecord,
       include: include.include,
@@ -4008,12 +4038,12 @@ Instead of specifying a Model, either:
       includeMap: include.includeMap,
       includeValidated: true,
       raw: options.raw,
-      attributes: include.originalAttributes,
+      attributes,
       comesFromDatabase: options.comesFromDatabase,
     };
     let isEmpty;
 
-    if (include.originalAttributes === undefined || include.originalAttributes.length > 0) {
+    if (attributes === undefined || attributes.length > 0) {
       if (association.isSingleAssociation) {
         if (Array.isArray(value)) {
           value = value[0];

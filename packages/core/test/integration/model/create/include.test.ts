@@ -71,6 +71,29 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(persistedProduct.user.last_name).to.equal('Broadstone');
       });
 
+      it('should store the values that the scope of the included model does not select', async function () {
+        const User = this.sequelize.define('User', { name: DataTypes.STRING });
+        const Task = this.sequelize.define(
+          'Task',
+          { title: DataTypes.STRING, detail: DataTypes.STRING },
+          { defaultScope: { attributes: ['title'] } },
+        );
+
+        User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+        await this.sequelize.sync({ force: true });
+
+        const user = await User.create(
+          { name: 'User 1', tasks: [{ title: 'Task 1', detail: 'Detail 1' }] },
+          { include: ['tasks'] },
+        );
+        expect(user.tasks[0].detail).to.equal('Detail 1');
+
+        const task = await Task.withoutScope().findOne({ rejectOnEmpty: true });
+        expect(task.detail).to.equal('Detail 1');
+        expect(task.userId).to.equal(user.id);
+      });
+
       it('should create data for BelongsTo relations with no nullable FK', async function () {
         const Product = this.sequelize.define('Product', {
           title: DataTypes.STRING,

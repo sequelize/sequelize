@@ -2077,6 +2077,114 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       }
     });
 
+    it('returns all the rows of an include whose scope does not select the primary key', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        { title: DataTypes.STRING },
+        {
+          timestamps: false,
+          defaultScope: { attributes: ['title'] },
+          scopes: {
+            renamed: { attributes: [['title', 'name']] },
+            withoutId: { attributes: { exclude: ['id'] } },
+          },
+        },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create({ name: 'User 1' });
+      await Task.bulkCreate([
+        { title: 'Task 1', userId: user.id },
+        { title: 'Task 2', userId: user.id },
+      ]);
+
+      const findTasks = async (model: any) => {
+        const foundUser = await User.findOne({
+          include: [{ model, as: 'tasks' }],
+          order: [['tasks', 'id', 'ASC']],
+          rejectOnEmpty: true,
+        });
+
+        return foundUser.get({ plain: true }).tasks;
+      };
+
+      expect(await findTasks(Task)).to.deep.equal([{ title: 'Task 1' }, { title: 'Task 2' }]);
+      expect(await findTasks(Task.withScope('renamed'))).to.deep.equal([
+        { name: 'Task 1' },
+        { name: 'Task 2' },
+      ]);
+      expect(await findTasks(Task.withScope('withoutId'))).to.deep.equal([
+        { title: 'Task 1', userId: user.id },
+        { title: 'Task 2', userId: user.id },
+      ]);
+    });
+
+    it('does not expose the primary key of an include with limited attributes after a reload', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        { title: DataTypes.STRING },
+        { timestamps: false, scopes: { onlyTitle: { attributes: ['title'] } } },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const { id } = await User.create({ name: 'User 1' });
+      await Task.create({ title: 'Task 1', userId: id });
+
+      for (const include of [
+        { model: Task.withScope('onlyTitle'), as: 'tasks' },
+        { model: Task, as: 'tasks', attributes: ['title'] },
+      ]) {
+        const user = await User.findByPk(id, { include: [include], rejectOnEmpty: true });
+
+        await user.reload();
+        expect(user.get({ plain: true }).tasks).to.deep.equal([{ title: 'Task 1' }]);
+
+        await user.reload();
+        expect(user.get({ plain: true }).tasks).to.deep.equal([{ title: 'Task 1' }]);
+      }
+    });
+
+    it('does not add the primary key of a nested include to a raw query if its scope does not select it', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        { title: DataTypes.STRING },
+        { timestamps: false, defaultScope: { attributes: ['title'] } },
+      );
+      const Comment = this.sequelize.define(
+        'Comment',
+        { text: DataTypes.STRING },
+        { timestamps: false, defaultScope: { attributes: ['text'] } },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+      Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create({ name: 'User 1' });
+      const task = await Task.create({ title: 'Task 1', userId: user.id });
+      await Comment.create({ text: 'Comment 1', taskId: task.id });
+
+      const rows = await User.findAll({
+        attributes: ['name'],
+        include: [{ association: 'tasks', include: ['comments'] }],
+        raw: true,
+      });
+
+      expect(rows).to.deep.equal([
+        { name: 'User 1', 'tasks.title': 'Task 1', 'tasks.comments.text': 'Comment 1' },
+      ]);
+    });
+
     it('should allow through model to be paranoid', async function () {
       const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
       const Customer = this.sequelize.define(
