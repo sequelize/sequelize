@@ -349,6 +349,29 @@ export interface WhereOperators<AttributeType = any> {
   [Op.isNot]?: WhereOperators<AttributeType>[typeof Op.is]; // accepts the same types as Op.is
 
   /**
+   * Null-safe inequality. Unlike `[Op.ne]: null` (`IS NOT NULL`), this compares
+   * the value to NULL and is true when the column is not NULL.
+   *
+   * @example
+   * ```ts #is-distinct-from
+   * { [Op.isDistinctFrom]: null }, // IS DISTINCT FROM NULL
+   * { [Op.isDistinctFrom]: 5 }, // IS DISTINCT FROM 5
+   * ```
+   */
+  [Op.isDistinctFrom]?: OperatorValues<AttributeType>;
+
+  /**
+   * Null-safe equality. Unlike `[Op.eq]: null` (`IS NULL`), NULL matches NULL.
+   *
+   * @example
+   * ```ts #is-not-distinct-from
+   * { [Op.isNotDistinctFrom]: null }, // IS NOT DISTINCT FROM NULL
+   * { [Op.isNotDistinctFrom]: 5 }, // IS NOT DISTINCT FROM 5
+   * ```
+   */
+  [Op.isNotDistinctFrom]?: OperatorValues<AttributeType>;
+
+  /**
    * @example
    * ```ts #gte
    * { [Op.gte]: 6 } // >= 6

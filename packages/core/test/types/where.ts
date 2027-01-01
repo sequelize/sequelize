@@ -20,6 +20,12 @@ expectTypeOf<{ needed: number; optional?: number }>().toMatchTypeOf<WhereOptions
 
   // @ts-expect-error -- cannot use column references in Op.any
   const b: WhereOptions<MyModel> = { hi: { [Op.eq]: { [Op.all]: [Sequelize.col('SOME_COL')] } } };
+
+  // @ts-expect-error -- IS DISTINCT FROM does not support ANY
+  const c: WhereOptions<MyModel> = { hi: { [Op.isDistinctFrom]: { [Op.any]: [1, 2] } } };
+
+  // @ts-expect-error -- IS NOT DISTINCT FROM does not support ALL
+  const d: WhereOptions<MyModel> = { hi: { [Op.isNotDistinctFrom]: { [Op.all]: [1, 2] } } };
 }
 
 // Relations / Associations

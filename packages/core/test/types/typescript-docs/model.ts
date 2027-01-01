@@ -43,6 +43,16 @@ export const values: Values[] = [
   // #endregion is
   { [Op.isNot]: null }, // IS NOT NULL #line is-not
 
+  // #region is-distinct-from
+  { [Op.isDistinctFrom]: null }, // IS DISTINCT FROM NULL
+  { [Op.isDistinctFrom]: 5 }, // IS DISTINCT FROM 5
+  // #endregion is-distinct-from
+
+  // #region is-not-distinct-from
+  { [Op.isNotDistinctFrom]: null }, // IS NOT DISTINCT FROM NULL
+  { [Op.isNotDistinctFrom]: 5 }, // IS NOT DISTINCT FROM 5
+  // #endregion is-not-distinct-from
+
   { [Op.gte]: 6 }, // >= 6 #line gte
   { [Op.lte]: 10 }, // <= 10 #line lte
   { [Op.lt]: 10 }, // < 10 #line lt

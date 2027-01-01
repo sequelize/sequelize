@@ -221,6 +221,38 @@ export interface OpTypes {
    */
   readonly isNot: unique symbol;
   /**
+   * Null-safe inequality, `IS DISTINCT FROM`. Unlike `Op.ne`, a comparison
+   * with NULL is true or false rather than NULL.
+   *
+   * ```ts #is-distinct-from
+   * [Op.isDistinctFrom]: null
+   * ```
+   * In SQL
+   * ```sql
+   * IS DISTINCT FROM null
+   * ```
+   *
+   * MySQL and MariaDB have no such operator; Sequelize emits `NOT (a <=> b)`.
+   * Oracle emits `DECODE(a, b, 0, 1) = 1`, which treats NULL the same way.
+   * SQL Server emits `NOT EXISTS (SELECT a INTERSECT SELECT b)`, and SQLite `a IS NOT b`.
+   */
+  readonly isDistinctFrom: unique symbol;
+  /**
+   * Null-safe equality, `IS NOT DISTINCT FROM`. Unlike `Op.eq`, NULL equals NULL.
+   *
+   * ```ts #is-not-distinct-from
+   * [Op.isNotDistinctFrom]: null
+   * ```
+   * In SQL
+   * ```sql
+   * IS NOT DISTINCT FROM null
+   * ```
+   *
+   * MySQL and MariaDB emit `a <=> b`. Oracle emits `DECODE(a, b, 1, 0) = 1`.
+   * SQL Server emits `EXISTS (SELECT a INTERSECT SELECT b)`, and SQLite `a IS b`.
+   */
+  readonly isNotDistinctFrom: unique symbol;
+  /**
    * Operator LIKE
    *
    * ```ts #like
@@ -561,6 +593,8 @@ export const Op: OpTypes = {
   not: Symbol.for('not'),
   is: Symbol.for('is'),
   isNot: Symbol.for('isNot'),
+  isDistinctFrom: Symbol.for('isDistinctFrom'),
+  isNotDistinctFrom: Symbol.for('isNotDistinctFrom'),
   in: Symbol.for('in'),
   notIn: Symbol.for('notIn'),
   like: Symbol.for('like'),

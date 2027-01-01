@@ -39,6 +39,8 @@ export const all: WhereOperators<number> = {
 export const booleans: WhereOperators<boolean | null> = {
   [Op.is]: null, // #line is
   [Op.isNot]: null, // #line is-not
+  [Op.isDistinctFrom]: null, // #line is-distinct-from
+  [Op.isNotDistinctFrom]: null, // #line is-not-distinct-from
 };
 
 export const strings: WhereOperators<string> = {
