@@ -474,6 +474,31 @@ describe('Model', () => {
         expect(users[2].uniqueName).to.equal('Michael');
         expect(users[2].secretValue).to.equal('26');
       });
+
+      it('should support the ignoreDuplicates option with individualHooks', async function () {
+        await this.User.create({ uniqueName: 'Peter', secretValue: '42' });
+
+        let hookCalls = 0;
+        this.User.hooks.addListener('beforeCreate', () => {
+          hookCalls++;
+        });
+
+        await this.User.bulkCreate(
+          [
+            { uniqueName: 'Peter', secretValue: '43' },
+            { uniqueName: 'Paul', secretValue: '23' },
+          ],
+          { ignoreDuplicates: true, individualHooks: true },
+        );
+
+        expect(hookCalls).to.equal(2);
+        const users = await this.User.findAll({ order: ['id'] });
+        expect(users.length).to.equal(2);
+        expect(users[0].uniqueName).to.equal('Peter');
+        expect(users[0].secretValue).to.equal('42');
+        expect(users[1].uniqueName).to.equal('Paul');
+        expect(users[1].secretValue).to.equal('23');
+      });
     } else {
       it('should throw an error when the ignoreDuplicates option is passed', async function () {
         const data = [
@@ -522,6 +547,33 @@ describe('Model', () => {
           expect(users[1].secretValue).to.equal('24');
           expect(users[2].uniqueName).to.equal('Michael');
           expect(users[2].secretValue).to.equal('26');
+        });
+
+        it('should support the updateOnDuplicate option with individualHooks', async function () {
+          await this.User.create({ uniqueName: 'Peter', secretValue: '42' });
+
+          let hookCalls = 0;
+          this.User.hooks.addListener('beforeCreate', () => {
+            hookCalls++;
+          });
+
+          // `secretValue` is stored in the `secret_value` column, so this also
+          // verifies that attribute names are mapped to column names.
+          await this.User.bulkCreate(
+            [
+              { uniqueName: 'Peter', secretValue: '43' },
+              { uniqueName: 'Paul', secretValue: '23' },
+            ],
+            { updateOnDuplicate: ['secretValue'], individualHooks: true },
+          );
+
+          expect(hookCalls).to.equal(2);
+          const users = await this.User.findAll({ order: ['id'] });
+          expect(users.length).to.equal(2);
+          expect(users[0].uniqueName).to.equal('Peter');
+          expect(users[0].secretValue).to.equal('43');
+          expect(users[1].uniqueName).to.equal('Paul');
+          expect(users[1].secretValue).to.equal('23');
         });
 
         describe('should support the updateOnDuplicate option with primary keys', () => {
