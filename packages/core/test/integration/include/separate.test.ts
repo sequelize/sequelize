@@ -669,6 +669,55 @@ if (current.dialect.supports.groupedLimit) {
         ).to.deep.equal([[3, 2]]);
       });
 
+      it('should load the rows of a limited separate include once when several results share the same parent', async function () {
+        const Company = this.sequelize.define('Company', {});
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+
+        User.belongsTo(Company, { as: 'company' });
+        Company.hasMany(Task, { as: 'tasks' });
+        Task.belongsTo(User, { as: 'user' });
+
+        await this.sequelize.sync({ force: true });
+        await Company.bulkCreate([{ id: 1 }, { id: 2 }]);
+        await User.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+          { id: 3, companyId: 2 },
+        ]);
+        await Task.bulkCreate([
+          { id: 1, companyId: 1 },
+          { id: 2, companyId: 1 },
+          { id: 3, companyId: 1 },
+          { id: 4, companyId: 2 },
+        ]);
+
+        const findTasks = async (include: any[]) => {
+          const users = await User.findAll({
+            include: [
+              {
+                association: 'company',
+                include: [
+                  {
+                    association: 'tasks',
+                    separate: true,
+                    limit: 2,
+                    order: [['id', 'ASC']],
+                    include,
+                  },
+                ],
+              },
+            ],
+            order: [['id', 'ASC']],
+          });
+
+          return users.map((user: any) => user.company.tasks.map((task: any) => task.id));
+        };
+
+        expect(await findTasks([])).to.deep.equal([[1, 2], [1, 2], [4]]);
+        expect(await findTasks(['user'])).to.deep.equal([[1, 2], [1, 2], [4]]);
+      });
+
       it('does not modify values that look like the placeholder used for grouped limits', async function () {
         const User = this.sequelize.define('User', {});
         const Task = this.sequelize.define('Task', {});
