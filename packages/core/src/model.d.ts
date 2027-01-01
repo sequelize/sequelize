@@ -1906,11 +1906,15 @@ export interface AttributeOptions<M extends Model = Model> {
    * but the column itself can be a foreign key, such as the foreign key of a `belongsTo` association.
    *
    * @example
-   * ```ts
-   * total: {
-   *   type: DataTypes.INTEGER,
-   *   generatedAs: sql`${sql.attribute('price')} * ${sql.attribute('quantity')}`,
-   * }
+   * ```ts #generated-as
+   * sequelize.define('LineItem', {
+   *   price: DataTypes.INTEGER,
+   *   quantity: DataTypes.INTEGER,
+   *   total: {
+   *     type: DataTypes.INTEGER,
+   *     generatedAs: sql`${sql.attribute('price')} * ${sql.attribute('quantity')}`,
+   *   },
+   * });
    * ```
    */
   generatedAs?: BaseSqlExpression | GeneratedColumnOptions | undefined;
@@ -1998,15 +2002,19 @@ export interface GeneratedColumnOptions {
    * so they do not resolve to the columns of a subquery.
    *
    * @example
-   * ```ts
-   * // the most recent order of a customer
-   * lastOrderId: {
-   *   type: DataTypes.INTEGER,
-   *   generatedAs: {
-   *     expression: sql`(SELECT max(id) FROM orders WHERE "customerId" = ${sql.attribute('id')})`,
-   *     dependsOn: ['orders'],
+   * ```ts #generated-as-depends-on
+   * const Customer = sequelize.define('Customer', {
+   *   // the most recent order of a customer
+   *   lastOrderId: {
+   *     type: DataTypes.INTEGER,
+   *     generatedAs: {
+   *       expression: sql`(SELECT max(id) FROM "Orders" WHERE "customerId" = ${sql.attribute('id')})`,
+   *       dependsOn: ['orders'],
+   *     },
    *   },
-   * }
+   * });
+   * const Order = sequelize.define('Order', {});
+   * Customer.hasMany(Order, { as: 'orders', foreignKey: 'customerId' });
    * ```
    */
   dependsOn?: readonly string[] | undefined;

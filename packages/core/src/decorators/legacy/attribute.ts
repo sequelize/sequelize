@@ -285,8 +285,21 @@ export const ColumnName = createRequiredAttributeOptionsDecorator<string>(
  * Sequelize never writes to it. See {@link AttributeOptions.generatedAs}.
  *
  * @example
- * ```ts
+ * ```ts #generated-as +imports
+ * import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+ * import { DataTypes, Model, sql } from '@sequelize/core';
+ * import { Attribute, GeneratedAs } from '@sequelize/core/decorators-legacy';
+ *
  * class LineItem extends Model<InferAttributes<LineItem>, InferCreationAttributes<LineItem>> {
+ *   @Attribute(DataTypes.INTEGER)
+ *   declare price: number;
+ *
+ *   @Attribute(DataTypes.INTEGER)
+ *   declare quantity: number;
+ *
+ *   @Attribute(DataTypes.STRING)
+ *   declare sku: string;
+ *
  *   @Attribute(DataTypes.INTEGER)
  *   @GeneratedAs(sql`${sql.attribute('price')} * ${sql.attribute('quantity')}`)
  *   declare total: CreationOptional<number>;
