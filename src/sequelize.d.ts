@@ -438,7 +438,7 @@ export class Sequelize extends Hooks {
    * })
    * ```
    *
-   * @param fn The function you want to call
+   * @param fn The function you want to call. Do not use user input, as it could call any function of the database.
    * @param args All further arguments will be passed as arguments to the function
    */
   public static fn: typeof fn;
@@ -457,7 +457,7 @@ export class Sequelize extends Hooks {
    * Creates a object representing a call to the cast function.
    *
    * @param val The value to cast
-   * @param type The type to cast it to
+   * @param type The type to cast it to. It is not escaped, do not use user input.
    */
   public static cast: typeof cast;
   public cast: typeof cast;
@@ -1457,7 +1457,7 @@ export class Sequelize extends Hooks {
  * })
  * ```
  *
- * @param fn The function you want to call
+ * @param fn The function you want to call. Do not use user input, as it could call any function of the database.
  * @param args All further arguments will be passed as arguments to the function
  */
 export function fn(fn: string, ...args: unknown[]): Fn;
@@ -1474,7 +1474,7 @@ export function col(col: string): Col;
  * Creates a object representing a call to the cast function.
  *
  * @param val The value to cast
- * @param type The type to cast it to
+ * @param type The type to cast it to. It is not escaped, do not use user input.
  */
 export function cast(val: unknown, type: string): Cast;
 

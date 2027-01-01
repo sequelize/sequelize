@@ -2004,7 +2004,7 @@ class Model {
    * Run an aggregation method on the specified field
    *
    * @param {string}          attribute The attribute to aggregate over. Can be a field name or *
-   * @param {string}          aggregateFunction The function to use for aggregation, e.g. sum, max etc.
+   * @param {string}          aggregateFunction The function to use for aggregation, e.g. sum, max etc. Do not use user input, as it could call any function of the database.
    * @param {object}          [options] Query options. See sequelize.query for full options
    * @param {object}          [options.where] A hash of search attributes.
    * @param {Function}        [options.logging=false] A function that gets executed while running the query to log the sql.

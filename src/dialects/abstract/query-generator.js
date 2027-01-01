@@ -65,6 +65,11 @@ class QueryGenerator {
     this.dialect = options._dialect.name;
     this._dialect = options._dialect;
 
+    const { TICK_CHAR_LEFT: start, TICK_CHAR_RIGHT: end } = options._dialect;
+    // "#" is valid in some dialects, but starts a comment in MySQL
+    const identifier = `(?:[a-z_][\\w$]*|\\${start}(?:[^\\${end}]|\\${end}{2})+\\${end})`;
+    this._fnNamePattern = new RegExp(`^(?:${identifier}(?:\\.${identifier})*)?$`, 'i');
+
     // wrap quoteIdentifier with common logic
     this._initQuoteIdentifier();
   }
@@ -2416,6 +2421,10 @@ https://github.com/sequelize/sequelize/discussions/15694`);
       return `CAST(${result} AS ${smth.type.toUpperCase()})`;
     }
     if (smth instanceof Utils.Fn) {
+      if (!this._fnNamePattern.test(smth.fn)) {
+        throw new Error(`Invalid SQL function name: ${JSON.stringify(smth.fn)}. It must be an identifier, which can be quoted and prefixed with a schema. Use sequelize.literal() to write any other SQL.`);
+      }
+
       return `${smth.fn}(${
         smth.args.map(arg => {
           if (arg instanceof Utils.SequelizeMethod) {
