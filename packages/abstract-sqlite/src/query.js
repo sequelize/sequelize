@@ -42,7 +42,9 @@ export class AbstractSqliteQuery extends AbstractQuery {
       if (this.instance && this.instance.dataValues) {
         // If we are creating an instance, and we get no rows, the create failed but did not throw.
         // This probably means a conflict happened and was ignored, to avoid breaking a transaction.
-        if (this.isInsertQuery() && !this.isUpsertQuery() && results.length === 0) {
+        // Without the "returning" option, rows are never returned, so the number of changes is used instead.
+        const insertedRowCount = this.options.returning ? results.length : metaData.changes;
+        if (this.isInsertQuery() && !this.isUpsertQuery() && insertedRowCount === 0) {
           throw new EmptyResultError();
         }
 

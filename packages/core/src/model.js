@@ -131,6 +131,10 @@ const validQueryKeywords = new Set([
   'supportsSearchPath',
 ]);
 
+// Option that bulkCreate uses to let `save` skip the insert of a duplicate. Its value is the instance that may be skipped,
+// so it has no effect if a hook passes its options to another query.
+const SKIPPABLE_INSTANCE = Symbol('skippableInstance');
+
 // List of attributes that should not be implicitly passed into subqueries/includes.
 const nonCascadingOptions = [
   'include',
@@ -2518,6 +2522,33 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }
 
+      // Map updateOnDuplicate attributes to fields. This must happen before the
+      // individualHooks branch too: each instance is inserted individually through
+      // `instance.save`, which expects field names and upsertKeys, just like bulkInsert.
+      if (options.updateOnDuplicate) {
+        options.updateOnDuplicate = options.updateOnDuplicate.map(attrName => {
+          return modelDefinition.getColumnName(attrName);
+        });
+
+        if (options.conflictAttributes) {
+          options.upsertKeys = options.conflictAttributes.map(attrName =>
+            modelDefinition.getColumnName(attrName),
+          );
+        } else {
+          const upsertKeys = [];
+
+          for (const i of model.getIndexes()) {
+            if (i.unique && !i.where) {
+              // Don't infer partial indexes, nor indexes on expressions
+              upsertKeys.push(...(getIndexColumnNames(i) ?? []));
+            }
+          }
+
+          options.upsertKeys =
+            upsertKeys.length > 0 ? upsertKeys : Object.values(model.primaryKeys).map(x => x.field);
+        }
+      }
+
       if (options.individualHooks) {
         await Promise.all(
           instances.map(async instance => {
@@ -2528,7 +2559,10 @@ ${associationOwner._getAssociationDebugList()}`);
             };
             delete individualOptions.fields;
             delete individualOptions.individualHooks;
-            delete individualOptions.ignoreDuplicates;
+
+            if (options.ignoreDuplicates) {
+              individualOptions[SKIPPABLE_INSTANCE] = instance;
+            }
 
             await instance.save(individualOptions);
           }),
@@ -2610,33 +2644,6 @@ ${associationOwner._getAssociationDebugList()}`);
         for (const attrName in model.tableAttributes) {
           const attribute = modelDefinition.attributes.get(attrName);
           fieldMappedAttributes[attribute.columnName] = attribute;
-        }
-
-        // Map updateOnDuplicate attributes to fields
-        if (options.updateOnDuplicate) {
-          options.updateOnDuplicate = options.updateOnDuplicate.map(attrName => {
-            return modelDefinition.getColumnName(attrName);
-          });
-
-          if (options.conflictAttributes) {
-            options.upsertKeys = options.conflictAttributes.map(attrName =>
-              modelDefinition.getColumnName(attrName),
-            );
-          } else {
-            const upsertKeys = [];
-
-            for (const i of model.getIndexes()) {
-              if (i.unique && !i.where) {
-                // Don't infer partial indexes, nor indexes on expressions
-                upsertKeys.push(...(getIndexColumnNames(i) ?? []));
-              }
-            }
-
-            options.upsertKeys =
-              upsertKeys.length > 0
-                ? upsertKeys
-                : Object.values(model.primaryKeys).map(x => x.field);
-          }
         }
 
         // Map returning attributes to fields
@@ -4283,7 +4290,33 @@ Instead of specifying a Model, either:
       args = [this, this.constructor.table, values, options];
     }
 
-    const [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
+    const isSkippable = query === 'insert' && options[SKIPPABLE_INSTANCE] === this;
+    const { autoIncrementAttributeName } = modelDefinition;
+    const autoIncrementValue = this.dataValues[autoIncrementAttributeName];
+
+    let queryResult;
+    try {
+      queryResult = await this.constructor.queryInterface[query](...args);
+    } catch (error) {
+      // Dialects that return the inserted row (e.g. Postgres, SQLite) throw this error if the insert was skipped.
+      if (isSkippable && error instanceof SequelizeErrors.EmptyResultError) {
+        return this;
+      }
+
+      throw error;
+    }
+
+    const [result, rowsUpdated] = queryResult;
+
+    // The other dialects (e.g. MySQL, MariaDB) report that no row was inserted.
+    if (isSkippable && rowsUpdated === 0) {
+      if (autoIncrementAttributeName) {
+        // The query replaced it with an insert ID that does not exist.
+        this.dataValues[autoIncrementAttributeName] = autoIncrementValue;
+      }
+
+      return this;
+    }
 
     if (versionAttr) {
       // Check to see that a row was updated, otherwise it's an optimistic locking error.
