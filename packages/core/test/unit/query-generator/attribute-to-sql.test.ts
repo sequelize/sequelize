@@ -1136,6 +1136,22 @@ describe('QueryGenerator#attributeToSql', () => {
     );
 
     testSql(
+      {
+        type: sequelize.normalizeDataType(DataTypes.ENUM('a', 'b')),
+        field: 'foo',
+        generatedAs: literal('bar'),
+      },
+      {
+        'mariadb mysql postgres': "ENUM('a', 'b') GENERATED ALWAYS AS (bar) STORED",
+        sqlite3: 'TEXT GENERATED ALWAYS AS (bar) STORED',
+        mssql: `AS CAST(bar AS NVARCHAR(255)) PERSISTED CHECK ([foo] IN(N'a', N'b'))`,
+        db2: `VARCHAR(255) CHECK ("foo" IN('a', 'b')) GENERATED ALWAYS AS (bar)`,
+        oracle: `VARCHAR2(512) GENERATED ALWAYS AS (bar) VIRTUAL NULL CHECK ("foo" IN('a', 'b'))`,
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
       { type: 'INTEGER', primaryKey: true, generatedAs: literal('a + b') },
       {
         default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED PRIMARY KEY',

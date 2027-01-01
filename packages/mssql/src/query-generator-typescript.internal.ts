@@ -446,12 +446,13 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
       if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
         template += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
       }
+    }
 
-      if (attribute.type instanceof DataTypes.ENUM) {
-        template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
-          .map(value => this.escape(value))
-          .join(', ')}))`;
-      }
+    // SQL Server only accepts a CHECK on a computed column that is persisted
+    if (attribute.type instanceof DataTypes.ENUM && generated?.stored !== false) {
+      template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
+        .map(value => this.escape(value))
+        .join(', ')}))`;
     }
 
     if (
