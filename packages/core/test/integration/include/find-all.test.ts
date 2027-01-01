@@ -1872,6 +1872,7 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         await alice.addFollowedTeams([1, 2]);
         await bob.addFollowedTeams([1]);
 
+        this.models = { User, Team, Player };
         this.findUsers = async (include: any, options?: any) => {
           const users = await User.findAll({
             attributes: ['name'],
@@ -2020,6 +2021,65 @@ describe(Support.getTestDialectTeaser('Include'), () => {
         });
 
         expect(users).to.deep.equal([{ name: 'Alice' }, { name: 'Bob' }]);
+      });
+
+      it('keeps them when the instance is reloaded', async function () {
+        const { User } = this.models;
+        const user = await User.findOne({
+          where: { name: 'Alice' },
+          include: [{ association: 'mainTeam', attributes: [], include: [players] }],
+          order: [['mainTeam', 'players', 'name', 'ASC']],
+        });
+
+        await user.reload({ order: [['mainTeam', 'players', 'name', 'ASC']] });
+
+        expect(user.mainTeam.players.map((player: any) => player.name)).to.deep.equal([
+          'Red 1',
+          'Red 2',
+        ]);
+      });
+
+      for (const separate of [false, true]) {
+        describe(`when creating instances with a nested include using separate: ${separate}`, () => {
+          const values = {
+            name: 'Carol',
+            teams: [{ id: 3, name: 'Green', players: [{ name: 'Green 1' }] }],
+          };
+          const include = [
+            { association: 'teams', attributes: [], include: [{ ...players, separate }] },
+          ];
+
+          it('does not insert the include with create', async function () {
+            const { Player, Team, User } = this.models;
+            await User.create(values, { include });
+
+            expect(await User.count()).to.equal(3);
+            expect(await Team.count()).to.equal(2);
+            expect(await Player.count()).to.equal(3);
+          });
+
+          it('does not insert the include with bulkCreate', async function () {
+            const { Player, Team, User } = this.models;
+            await User.bulkCreate([values], { include });
+
+            expect(await User.count()).to.equal(3);
+            expect(await Team.count()).to.equal(2);
+            expect(await Player.count()).to.equal(3);
+          });
+        });
+      }
+
+      it('does not select the keys of the include in an aggregate query', async function () {
+        const { User } = this.models;
+        const include = [
+          { association: 'teams', attributes: [], include: [{ ...players, separate: true }] },
+        ];
+
+        // Alice has two teams, so her id is counted twice
+        const [alice, bob] = await User.findAll({ order: [['name', 'ASC']] });
+        expect(await User.sum('id', { include })).to.equal(alice.id * 2 + bob.id);
+        expect(await User.min('id', { include })).to.equal(alice.id);
+        expect(await User.max('id', { include })).to.equal(bob.id);
       });
 
       it('does not select the keys of the include in a grouped query', async function () {

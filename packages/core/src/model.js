@@ -1726,6 +1726,7 @@ ${associationOwner._getAssociationDebugList()}`);
   static async aggregate(attribute, aggregateFunction, options) {
     options = cloneDeep(options) ?? {};
     options.model = this;
+    options.raw = true;
 
     // We need to preserve attributes here as the `injectScope` call would inject non aggregate columns.
     const prevAttributes = options.attributes;
@@ -4067,11 +4068,12 @@ Instead of specifying a Model, either:
     };
     let isEmpty;
 
-    if (
-      include.originalAttributes === undefined ||
-      include.originalAttributes.length > 0 ||
-      (include.isLoadedForNestedIncludes && !this.isNewRecord)
-    ) {
+    // `originalAttributes` can hold keys that were only added to load the nested includes
+    const isSkipped = include.isLoadedForNestedIncludes
+      ? this.isNewRecord
+      : include.originalAttributes?.length === 0;
+
+    if (!isSkipped) {
       if (association.isSingleAssociation) {
         if (Array.isArray(value)) {
           value = value[0];
