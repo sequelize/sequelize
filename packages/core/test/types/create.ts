@@ -1,5 +1,5 @@
 import { expectTypeOf } from 'expect-type';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 (async () => {
   const user = await User.create(

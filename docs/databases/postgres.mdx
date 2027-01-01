@@ -48,7 +48,7 @@ The following options are accepted by the PostgreSQL dialect:
 | `database`                            | The name of the database to connect to.                                                                                                                                                                                                                                    |
 | `user`                                | The user to authenticate as.                                                                                                                                                                                                                                               |
 | `password`                            | The user's password.                                                                                                                                                                                                                                                       |
-| `host`                                | The host to connect to (either an IP, a domain name, or a path to a Unix socket).                                                                                                                                                                                          |
+| `host`                                | The host to connect to (either an IP, a domain name, or the path to the directory of a Unix socket).                                                                                                                                                                       |
 | `port`                                | The port to connect to. Default is `5432`.                                                                                                                                                                                                                                 |
 | `ssl`                                 | The SSL configuration to use when connecting to the server. Passed directly to [`TLSSocket`](https://nodejs.org/docs/latest/api/tls.html#class-tlstlssocket), supports all [`tls.connect`](https://nodejs.org/docs/latest/api/tls.html#tlsconnectoptions-callback) options |
 | `query_timeout`                       | The number of milliseconds before a query call will timeout, default is no timeout.                                                                                                                                                                                        |
@@ -72,7 +72,7 @@ and you can find more information about them in the [pg documentation](https://n
 
 ### Connection via Unix Socket
 
-To connect to PostgreSQL using a Unix socket, you can use the `host` option with the absolute path to the socket file:
+To connect to PostgreSQL using a Unix socket, you can use the `host` option with the absolute path to the directory that contains the socket file:
 
 ```ts
 const sequelize = new Sequelize({
@@ -102,12 +102,12 @@ and we rely on the help of the community to keep this documentation up to date.
 
 :::
 
-Redshift doesn't support `client_min_messages`, you must set it to `'ignore'`:
+Redshift doesn't support `client_min_messages`, you must set `clientMinMessages` to `false`:
 
 ```ts
 new Sequelize({
   dialect: PostgresDialect,
   // Your pg options here
-  clientMinMessages: 'ignore',
+  clientMinMessages: false,
 });
 ```

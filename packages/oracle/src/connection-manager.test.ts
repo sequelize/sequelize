@@ -193,7 +193,10 @@ describe('OracleConnectionManager', () => {
     });
   });
 
-  it('configures the driver to return CLOBs as strings and BLOBs as buffers', () => {
+  it('configures the driver to return CLOBs as strings and BLOBs as buffers', async () => {
+    sinon.stub(oracledb, 'getConnection').resolves();
+    await connectionManager.connect({ host: 'localhost' });
+
     expect(oracledb.fetchAsString).to.deep.eq([oracledb.CLOB]);
     expect(oracledb.fetchAsBuffer).to.deep.eq([oracledb.BLOB]);
   });

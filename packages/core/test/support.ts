@@ -7,8 +7,8 @@ import { isNodeError } from '@sequelize/utils/node';
 import * as chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import chaiDatetime from 'chai-datetime';
-import defaults from 'lodash/defaults';
-import isObject from 'lodash/isObject';
+import defaults from 'lodash/defaults.js';
+import isObject from 'lodash/isObject.js';
 import type { ExclusiveTestFunction, PendingTestFunction, TestFunction } from 'mocha';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -18,16 +18,16 @@ import type { SinonFakeTimers } from 'sinon';
 import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 import type { Class } from 'type-fest';
-import { CONFIG, SQLITE_DATABASES_DIR } from './config/config';
+import { CONFIG, SQLITE_DATABASES_DIR } from './config/config.js';
 
-export { getSqliteDatabasePath } from './config/config';
+export { getSqliteDatabasePath } from './config/config.js';
 
 export type DialectName =
   'mysql' | 'postgres' | 'sqlite3' | 'mariadb' | 'mssql' | 'db2' | 'snowflake' | 'ibmi' | 'oracle';
 
 const expect = chai.expect;
 
-const packagesDir = path.resolve(__dirname, '..', '..');
+const packagesDir = path.resolve(import.meta.dirname, '..', '..');
 
 /**
  * Values of the DIALECT environment variable that share the expectations of another dialect.
@@ -690,6 +690,31 @@ export function beforeAll2<T extends Record<string, any>>(cb: () => Promise<T> |
   });
 
   return out;
+}
+
+/**
+ * Sets `process.env.TZ` for the current describe block and restores the previous value afterwards.
+ * Database connections that depend on the process time zone must be opened in a `before` hook registered after this call.
+ *
+ * @param timezone
+ */
+export function useProcessTimezone(timezone: string): void {
+  let previousTimezone: string | undefined;
+  let previousEffectiveTimezone: string;
+
+  before(() => {
+    previousTimezone = process.env.TZ;
+    previousEffectiveTimezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    process.env.TZ = timezone;
+  });
+
+  after(() => {
+    // on Windows, only an assignment changes the time zone of the process: deleting TZ does not
+    process.env.TZ = previousTimezone ?? previousEffectiveTimezone;
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    }
+  });
 }
 
 export function typeTest(_name: string, _callback: () => void): void {

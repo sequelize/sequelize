@@ -11,7 +11,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, Model, Op, sql } from '@sequelize/core';
 import { Attribute, AutoIncrement, Default, PrimaryKey } from '@sequelize/core/decorators-legacy';
-import { Profile, Project, sequelize, Task, User } from './_setup';
+import { Profile, Project, sequelize, Task, User } from './_setup.js';
 
 type Values = WhereOperators<number> | WhereOperators<number[]> | WhereOperators<boolean | null>;
 

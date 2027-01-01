@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import type { IsURLOptions } from 'validator';
 import baseValidator from 'validator';
-import type { Model } from '../model';
+import type { Model } from '../model.js';
 
 export const Validator = {
   ...baseValidator,

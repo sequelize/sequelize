@@ -6,7 +6,7 @@ import {
   getTestDialectTeaser,
   sequelize,
   setResetMode,
-} from './support';
+} from './support.js';
 
 const dialectName = getTestDialect();
 

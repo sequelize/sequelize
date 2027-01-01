@@ -8,8 +8,8 @@ import type {
 import { DataTypes, Model, Op, QueryTypes, ValidationError, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import DayjsTimezone from 'dayjs/plugin/timezone';
-import pick from 'lodash/pick';
+import DayjsTimezone from 'dayjs/plugin/timezone.js';
+import pick from 'lodash/pick.js';
 import moment from 'moment';
 import 'moment-timezone';
 import type { Moment } from 'moment-timezone';
@@ -21,7 +21,7 @@ import {
   isOracleJSONConstraintsSupported,
   sequelize,
   setResetMode,
-} from '../support';
+} from '../support.js';
 
 dayjs.extend(DayjsTimezone);
 
@@ -1294,7 +1294,7 @@ describe('DataTypes', () => {
           : // sqlite decided to have a weird format that is not ISO 8601 compliant
             dialectName === 'sqlite3'
             ? '2022-01-01 00:00:00.000 +00:00'
-            : dialectName === 'db2'
+            : dialectName === 'db2' || dialectName === 'ibmi'
               ? '2022-01-01 00:00:00.000000+00'
               : dialectName === 'oracle'
                 ? new Date('2022-01-01T00:00:00Z') // For oracle, DATE columns are fetched as js dates for raw sql.
@@ -1445,12 +1445,7 @@ describe('DataTypes', () => {
     if (dialectName === 'oracle') {
       // Date columns are always fetched as js dates for raw sql.
       it(`is deserialized as a date when DataType is not specified`, async () => {
-        await testSimpleInOutRaw(
-          vars.User,
-          'dateAttr',
-          '2022-01-01',
-          new Date('2022-01-01T00:00:00.000Z'),
-        );
+        await testSimpleInOutRaw(vars.User, 'dateAttr', '2022-01-01', new Date(2022, 0, 1));
       });
     } else {
       it(`is deserialized as a string when DataType is not specified`, async () => {

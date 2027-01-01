@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support';
+import { beforeAll2, expectsql, getTestDialect, sequelize } from '../../support.js';
 
 describe('QueryInterface#changeColumn', () => {
   if (getTestDialect() === 'sqlite3') {
@@ -104,6 +104,26 @@ describe('QueryInterface#changeColumn', () => {
       snowflake:
         'ALTER TABLE "users" ALTER COLUMN "level_id" SET NOT NULL;ALTER TABLE "users" ALTER COLUMN "level_id" DROP DEFAULT;ALTER TABLE "users" ALTER COLUMN "level_id" TYPE FLOAT;',
       oracle: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" BINARY_FLOAT NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "level_id" BINARY_FLOAT '; ELSE RAISE; END IF; END; END;`,
+    });
+  });
+
+  it('escapes the column name', async () => {
+    const { User } = vars;
+
+    await sequelize.queryInterface.changeColumn(User.table, 'my\'`"]Column', {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+    });
+
+    expectsql(vars.stub.lastCall.args[0], {
+      ibmi: `ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" SET DATA TYPE REAL ALTER COLUMN "my'\`""]Column" SET NOT NULL`,
+      mssql: `ALTER TABLE [users] ALTER COLUMN [my'\`"]]Column] REAL NOT NULL;`,
+      db2: `ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" SET DATA TYPE REAL ALTER COLUMN "my'\`""]Column" SET NOT NULL;`,
+      'mariadb mysql':
+        'ALTER TABLE `users` CHANGE `my\'``"]Column` `my\'``"]Column` FLOAT NOT NULL;',
+      postgres: `ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" SET NOT NULL;ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" DROP DEFAULT;ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" TYPE REAL;`,
+      snowflake: `ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" SET NOT NULL;ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" DROP DEFAULT;ALTER TABLE "users" ALTER COLUMN "my'\`""]Column" TYPE FLOAT;`,
+      oracle: `DECLARE CONS_NAME VARCHAR2(200); BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "my''\`""]Column" BINARY_FLOAT NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 OR SQLCODE = -1451 THEN EXECUTE IMMEDIATE 'ALTER TABLE "users" MODIFY "my''\`""]Column" BINARY_FLOAT '; ELSE RAISE; END IF; END; END;`,
     });
   });
 

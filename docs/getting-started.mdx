@@ -22,9 +22,12 @@ If you're looking for Sequelize v6 (published as `sequelize` instead of `@sequel
 :::
 
 ```bash npm2yarn
-# This will install Sequelize 7, the latest alpha release of Sequelize
-npm i @sequelize/core@alpha
+# This will install the latest release of Sequelize 7
+npm i @sequelize/core
 ```
+
+You also need [the package of your database](#connecting-to-a-database), such as `@sequelize/postgres`.
+Always use the same version for all `@sequelize` packages.
 
 ## Connecting to a database
 
@@ -105,29 +108,43 @@ in your project.
 Sequelize makes use of the the [`exports`](https://nodejs.org/api/packages.html#exports) `package.json` field.
 You may need to update your `tsconfig.json` configuration to make sure TypeScript's module resolution supports it.
 
-At time of writing (TS 5.4), this can be done in two ways:
-
-- Set [`moduleResolution`](https://www.typescriptlang.org/tsconfig#moduleResolution) to `node16`, `nodenext`, or `bundler`,
-- or set [`resolvePackageJsonExports`](https://www.typescriptlang.org/tsconfig#resolvePackageJsonExports) to `true`.
+To do this, set [`moduleResolution`](https://www.typescriptlang.org/tsconfig#moduleResolution) to `node16`, `nodenext`, or `bundler`.
 
 :::
 
-## CommonJS or ESM?
+Most of our examples use decorators. To use them, enable [`experimentalDecorators`](https://www.typescriptlang.org/tsconfig#experimentalDecorators).
+This `tsconfig.json` file works for an application that runs in Node.js:
 
-Our documentation makes heavy use of ECMAScript Modules (ESM), but CommonJS is fully supported by Sequelize.
-To use Sequelize in a CommonJS project, simply use `require` instead of `import`:
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "strict": true,
+    "experimentalDecorators": true
+  }
+}
+```
+
+Our examples are ECMAScript modules, so you also need to set `"type": "module"` in your `package.json` file. See [CommonJS](#commonjs) if you use CommonJS.
+
+If you also enable [`verbatimModuleSyntax`](https://www.typescriptlang.org/tsconfig#verbatimModuleSyntax), which `tsc --init` does by default,
+add the `type` keyword when you import a type, such as `import { type InferAttributes } from '@sequelize/core'`.
+
+Node.js cannot run decorators, so you need to compile your code before you run it.
+
+## CommonJS
+
+Sequelize is published as [ECMAScript modules](https://nodejs.org/api/esm.html) (ESM), and so are the examples in our documentation.
+We recommend that your application uses them too. They also give you access to [top-level await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await), which many of our examples use.
+
+The versions of Node.js that Sequelize supports can load most ECMAScript modules with `require`, so this usually works in a CommonJS application:
 
 ```js
-// how you would import Sequelize in ESM
-import { Sequelize, Op, Model, DataTypes } from '@sequelize/core';
-
-// how you would import Sequelize in CommonJS
 const { Sequelize, Op, Model, DataTypes } = require('@sequelize/core');
 ```
 
-Most of the methods provided by Sequelize are asynchronous and therefore return [Promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise).
-we highly recommend using **ECMAScript Modules**, as they give you access to [Top-Level Await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await), which we use extensively in our examples.
-Head to [Node.js' documentation](https://nodejs.org/api/esm.html) to learn how to use them in Node.js.
+This is a feature of Node.js, and we do not guarantee that it keeps working with Sequelize. It does not work everywhere: [AWS Lambda](./other-topics/aws-lambda.md#ecmascript-modules-and-commonjs) and Jest need [extra configuration](./other-topics/upgrade.md#sequelize-is-published-as-ecmascript-modules).
 
 ## Logging
 

@@ -51,7 +51,8 @@ Post.findAll({
 SELECT * FROM "posts" WHERE "authorId" IS NULL;
 ```
 
-Using an array as the value will make Sequelize use the `Op.in` operator:
+Using an array as the value will make Sequelize use the `Op.in` operator, unless the attribute is an [`ARRAY`][array],
+in which case it uses the `Op.eq` operator:
 
 ```ts
 Post.findAll({
@@ -110,7 +111,7 @@ Post.findAll({
 ```
 
 ```sql
-SELECT * FROM "posts" WHERE "authorId" <> 12;
+SELECT * FROM "posts" WHERE "authorId" != 12;
 ```
 
 </TabItem>
@@ -119,14 +120,11 @@ SELECT * FROM "posts" WHERE "authorId" <> 12;
 :::info
 
 As mentioned in [the section about Implicit Operators](#implicit-operator), Sequelize can infer the `Op.eq` operator if you omit it,
-but there are cases where you need to explicitly use it, for instance when you want to do an equality check against an array, or a JSON object:
+but there are cases where you need to explicitly use it, for instance when you want to do an equality check against a JSON object:
 
 ```ts
 Post.findAll({
   where: {
-    tags: {
-      [Op.eq]: ['cooking', 'food'],
-    },
     jsonMetadata: {
       [Op.eq]: { key: 'value' },
     },
@@ -137,13 +135,13 @@ Post.findAll({
 Produces:
 
 ```sql
-SELECT * FROM "posts" WHERE "tags" = ARRAY['cooking', 'food'] AND "jsonMetadata" = '{"key": "value"}';
+SELECT * FROM "posts" WHERE "jsonMetadata" = '{"key":"value"}';
 ```
 
 Whereas omitting the `Op.eq` operator would produce the following:
 
 ```sql
-SELECT * FROM "posts" WHERE "tags" IN ('cooking', 'food') AND "jsonMetadata"->'key' = 'value';
+SELECT * FROM "posts" WHERE "jsonMetadata"->'key' = '"value"';
 ```
 
 :::
@@ -452,7 +450,7 @@ Post.findAll({
 ```
 
 ```sql
-SELECT * FROM "posts" WHERE "title" LIKE 'Inflation is above 10\\%' ESCAPE '\\';
+SELECT * FROM "posts" WHERE "title" LIKE 'Inflation is above 10\%' ESCAPE '\';
 ```
 
 ### Regexp Operator
@@ -528,8 +526,8 @@ SELECT * FROM "posts" WHERE "title" !~* '^The Fox';
 The `Op.startsWith` and `Op.endsWith` operators are used to check if a value starts or ends with a string.
 Their negated versions are `Op.notStartsWith` and `Op.notEndsWith`.
 
-Unlike the `LIKE` and `REGEXP` operators, these operators are case-sensitive, and will do an exact match against the string,
-not a pattern match.
+Unlike the `LIKE` and `REGEXP` operators, these operators are meant to do an exact match against the string,
+not a pattern match. Whether they are case-sensitive depends on the database and its settings, just like for `LIKE`.
 
 These operators do not exist natively in most dialects, but are still available through Sequelize as Sequelize
 will generate the appropriate replacement.
@@ -545,11 +543,11 @@ This is considered to be a bug and will be fixed in a future release.
 
 The `Op.substring` and `Op.notSubstring` operators are used to check if a value contains a string.
 
-Unlike the `LIKE` and `REGEXP` operators, these operators are case-sensitive, and will do an exact match against the string,
-not a pattern match.
+Unlike the `LIKE` and `REGEXP` operators, these operators are meant to do an exact match against the string,
+not a pattern match. Whether they are case-sensitive depends on the database and its settings, just like for `LIKE`.
 
 Just like `Op.startsWith` and `Op.endsWith`, these operators do not exist natively in most dialects,
-but are still available through Sequelize as Sequelize.
+but are still available through Sequelize as Sequelize will generate the appropriate replacement.
 
 :::caution
 

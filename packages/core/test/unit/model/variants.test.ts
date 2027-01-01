@@ -3,7 +3,7 @@ import { DataTypes, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import assert from 'node:assert';
 import sinon from 'sinon';
-import { beforeEach2, expectsql, sequelize } from '../../support';
+import { beforeEach2, expectsql, sequelize } from '../../support.js';
 
 describe('Model.getInitialModel', () => {
   it('always returns the initial model', () => {

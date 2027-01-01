@@ -5,7 +5,7 @@ import {
   expectPerDialect,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryGenerator#quoteIdentifier', () => {
   const queryGenerator = sequelize.queryGenerator;

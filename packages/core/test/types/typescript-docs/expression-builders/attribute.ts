@@ -1,5 +1,5 @@
 import { sql } from '@sequelize/core';
-import { User } from '../_setup';
+import { User } from '../_setup.js';
 
 export async function attribute() {
   // #region attribute

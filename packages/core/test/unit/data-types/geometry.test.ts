@@ -1,8 +1,8 @@
 import type { DataTypeInstance, GeoJsonPoint } from '@sequelize/core';
 import { DataTypes, GeoJsonType } from '@sequelize/core';
 import { expect } from 'chai';
-import { expectsql, sequelize } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { expectsql, sequelize } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const dialect = sequelize.dialect;
 

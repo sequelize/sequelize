@@ -14,7 +14,7 @@ import { DataTypes, JSON_NULL, Model, Op, SQL_NULL, and, json, or, sql } from '@
 import type { FormatWhereOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator-typescript.js';
 import { expect } from 'chai';
 import { expectTypeOf } from 'expect-type';
-import attempt from 'lodash/attempt';
+import attempt from 'lodash/attempt.js';
 import util from 'node:util';
 import {
   allowDeprecationsInSuite,
@@ -24,7 +24,7 @@ import {
   expectsql,
   getTestDialectTeaser,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 const { literal, col, where, fn, cast, attribute } = sql;
 
@@ -457,7 +457,7 @@ Caused by: "undefined" cannot be escaped`),
           default: `[dateAttr] = '2013-01-01 00:00:00.000 +00:00'`,
           'mariadb mysql': `\`dateAttr\` = '2013-01-01 00:00:00.000'`,
           mssql: `[dateAttr] = N'2013-01-01 00:00:00.000 +00:00'`,
-          'db2 snowflake ibmi': `"dateAttr" = '2013-01-01 00:00:00.000'`,
+          'db2 ibmi': `"dateAttr" = '2013-01-01 00:00:00.000'`,
           oracle: `"dateAttr" = TO_TIMESTAMP_TZ('2013-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
         },
       );
@@ -526,7 +526,7 @@ Caused by: "undefined" cannot be escaped`),
             default: `[dateAttr] > '2021-01-01 00:00:00.000 +00:00'`,
             mssql: `[dateAttr] > N'2021-01-01 00:00:00.000 +00:00'`,
             'mariadb mysql': `\`dateAttr\` > '2021-01-01 00:00:00.000'`,
-            'db2 ibmi snowflake': `"dateAttr" > '2021-01-01 00:00:00.000'`,
+            'db2 ibmi': `"dateAttr" > '2021-01-01 00:00:00.000'`,
             oracle: `"dateAttr" > TO_TIMESTAMP_TZ('2021-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
           },
         );
@@ -541,7 +541,7 @@ Caused by: "undefined" cannot be escaped`),
             default: `[dateAttr] BETWEEN '2021-01-01 00:00:00.000 +00:00' AND '2022-01-01 00:00:00.000 +00:00'`,
             mssql: `[dateAttr] BETWEEN N'2021-01-01 00:00:00.000 +00:00' AND N'2022-01-01 00:00:00.000 +00:00'`,
             'mariadb mysql': `\`dateAttr\` BETWEEN '2021-01-01 00:00:00.000' AND '2022-01-01 00:00:00.000'`,
-            'db2 ibmi snowflake': `"dateAttr" BETWEEN '2021-01-01 00:00:00.000' AND '2022-01-01 00:00:00.000'`,
+            'db2 ibmi': `"dateAttr" BETWEEN '2021-01-01 00:00:00.000' AND '2022-01-01 00:00:00.000'`,
             oracle: `"dateAttr" BETWEEN TO_TIMESTAMP_TZ('2021-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM') AND TO_TIMESTAMP_TZ('2022-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
           },
         );
@@ -552,7 +552,7 @@ Caused by: "undefined" cannot be escaped`),
             default: `[dateAttr] IN ('2021-01-01 00:00:00.000 +00:00')`,
             mssql: `[dateAttr] IN (N'2021-01-01 00:00:00.000 +00:00')`,
             'mariadb mysql': `\`dateAttr\` IN ('2021-01-01 00:00:00.000')`,
-            'db2 ibmi snowflake': `"dateAttr" IN ('2021-01-01 00:00:00.000')`,
+            'db2 ibmi': `"dateAttr" IN ('2021-01-01 00:00:00.000')`,
             oracle: `"dateAttr" IN (TO_TIMESTAMP_TZ('2021-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM'))`,
           },
         );
@@ -703,7 +703,7 @@ Caused by: "undefined" cannot be escaped`),
           default: `[dateAttr] = '2021-01-01 00:00:00.000 +00:00'`,
           mssql: `[dateAttr] = N'2021-01-01 00:00:00.000 +00:00'`,
           'mariadb mysql': `\`dateAttr\` = '2021-01-01 00:00:00.000'`,
-          'db2 ibmi snowflake': `"dateAttr" = '2021-01-01 00:00:00.000'`,
+          'db2 ibmi': `"dateAttr" = '2021-01-01 00:00:00.000'`,
           oracle: `"dateAttr" = TO_TIMESTAMP_TZ('2021-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
         },
       );

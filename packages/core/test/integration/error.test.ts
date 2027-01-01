@@ -16,7 +16,7 @@ import {
   getTestDialect,
   getTestDialectTeaser,
   sequelize,
-} from './support';
+} from './support.js';
 
 const dialect = getTestDialect();
 const queryInterface = sequelize.queryInterface;

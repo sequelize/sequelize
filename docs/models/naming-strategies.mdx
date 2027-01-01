@@ -102,7 +102,7 @@ console.log(User.table.tableName);
 
 ### Enforcing the table name to be equal to the model name
 
-You can stop the auto-pluralization performed by Sequelize using the [`freezeTableName: true`](pathname:///api/v7/interfaces/_sequelize_core.index.ModelOptions.html#freezeTableName) option.
+You can stop the auto-pluralization performed by Sequelize using the [`freezeTableName: true`](pathname:///api/v7/interfaces/_sequelize_core.index.ModelOptions.html#freezetablename) option.
 Sequelize will use the model name as the table name, without any modifications.
 
 Note that setting `freezeTableName` also causes Sequelize to ignore the `underscored` option for table names.
@@ -189,7 +189,13 @@ We also have a [One-to-Many relationship](../associations/basics.md#one-to-many-
 <TabItem value="ts" label="TypeScript">
 
 ```typescript
-import { Model, NonAttribute, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import {
+  DataTypes,
+  Model,
+  NonAttribute,
+  InferAttributes,
+  InferCreationAttributes,
+} from '@sequelize/core';
 import { Table, Attribute, BelongsTo } from '@sequelize/core/decorators-legacy';
 
 @Table({ underscored: true })
@@ -203,11 +209,11 @@ class Task extends Model {
   @Attribute(DataTypes.STRING)
   declare title: string | null;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'userId')
   declare user: NonAttribute<User>;
 
   // added by @BelongsTo
-  declare UserId: number;
+  declare userId: number;
 }
 ```
 
@@ -215,7 +221,7 @@ class Task extends Model {
 <TabItem value="js" label="JavaScript">
 
 ```js
-import { Model } from '@sequelize/core';
+import { DataTypes, Model } from '@sequelize/core';
 import { Table, Attribute, BelongsTo } from '@sequelize/core/decorators-legacy';
 
 @Table({ underscored: true })
@@ -229,7 +235,7 @@ class Task extends Model {
   @Attribute(DataTypes.STRING)
   title;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'userId')
   user;
 }
 ```
@@ -241,8 +247,8 @@ class Task extends Model {
 
 [Associations](../associations/basics.md) automatically add the necessary Foreign Key attributes to your models.
 
-By default, the name of this attribute is equal to the name of the target model + the name of its primary key. In this example,
-an attribute called `UserId` is added on the `Task` model.
+You choose the name of this attribute when you declare the association. In this example,
+an attribute called `userId` is added on the `Task` model.
 
 :::
 
@@ -250,13 +256,13 @@ Without the `underscored` option, Sequelize would automatically define:
 
 - A [`createdAt`](./auto-timestamps.mdx) attribute for each model, pointing to a column named `createdAt` in each table.
 - An [`updatedAt`](./auto-timestamps.mdx) attribute for each model, pointing to a column named `updatedAt` in each table.
-- A `UserId` attribute in the `Task` model, pointing to a column named `UserId` in the task table.
+- A `userId` attribute in the `Task` model, pointing to a column named `userId` in the task table.
 
 With the `underscored` option enabled, Sequelize will instead define:
 
 - A [`createdAt`](./auto-timestamps.mdx) attribute for each model, pointing to a column named `created_at` in each table.
 - An [`updatedAt`](./auto-timestamps.mdx) attribute for each model, pointing to a column named `updated_at` in each table.
-- A `UserId` attribute in the `Task` model, pointing to a column named `user_id` in the task table.
+- A `userId` attribute in the `Task` model, pointing to a column named `user_id` in the task table.
 
 Note that in both cases the fields are still [camelCase](https://en.wikipedia.org/wiki/Camel_case) in the JavaScript side; this option only changes how these fields are mapped to the database itself. The `field` option of every attribute is set to their snake_case version, but the attribute itself remains camelCase.
 
@@ -266,16 +272,16 @@ With `underscored: true`, calling `sequelize.sync()` after the above code will e
 CREATE TABLE IF NOT EXISTS "users" (
   "id" SERIAL,
   "username" VARCHAR(255),
-  "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
-  "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+  "created_at" TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  "updated_at" TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   PRIMARY KEY ("id")
 );
 
 CREATE TABLE IF NOT EXISTS "tasks" (
   "id" SERIAL,
   "title" VARCHAR(255),
-  "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
-  "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+  "created_at" TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  "updated_at" TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   "user_id" INTEGER REFERENCES "users" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
   PRIMARY KEY ("id")
 );
@@ -298,7 +304,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   // This attribute will be named "first_name" in SQL, and "firstName" in JavaScript.
   // highlight-next-line
   @ColumnName('first_name')
-  declare firstName: number;
+  declare firstName: string;
 }
 ```
 

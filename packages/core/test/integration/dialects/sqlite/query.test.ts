@@ -5,7 +5,7 @@ import {
   createSingleTransactionalTestSequelizeInstance,
   getTestDialect,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 if (getTestDialect() === 'sqlite3') {
   describe('[SQLITE Specific] queries', () => {

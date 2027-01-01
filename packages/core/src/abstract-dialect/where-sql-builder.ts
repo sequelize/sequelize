@@ -13,7 +13,7 @@ import { Literal } from '../expression-builders/literal.js';
 import { Value } from '../expression-builders/value.js';
 import { Where } from '../expression-builders/where.js';
 import type { AbstractDialect, Expression, ModelDefinition, WhereOptions } from '../index.js';
-import { Op } from '../operators';
+import { Op } from '../operators.js';
 import type { ParsedJsonPropertyKey } from '../utils/attribute-syntax.js';
 import { parseAttributeSyntax, parseNestedJsonKeySyntax } from '../utils/attribute-syntax.js';
 import { noOpCol } from '../utils/deprecations.js';
