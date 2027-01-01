@@ -1446,6 +1446,58 @@ describe('Model', () => {
         expect(users[1].get('id')).to.equal(4);
         expect(users[2].get('id')).to.equal(5);
       });
+
+      if (['mysql', 'mariadb'].includes(dialectName)) {
+        describe('when only some records have a primary key', () => {
+          beforeEach(async function () {
+            this.Member = this.customSequelize.define('Member', {
+              id: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+                autoIncrement: true,
+                columnName: 'member_id',
+              },
+              name: { type: DataTypes.STRING, unique: true },
+              age: DataTypes.INTEGER,
+            });
+
+            await this.Member.sync({ force: true });
+          });
+
+          for (const ids of [
+            [9500, null],
+            [null, 9500],
+            [5, null, null],
+            [null, 9500, null],
+          ]) {
+            it(`should return the supplied values and the first generated value for ${JSON.stringify(ids)}`, async function () {
+              const { Member } = this;
+              const members = await Member.bulkCreate(ids.map((id, i) => ({ id, name: `${i}` })));
+
+              const firstGenerated = ids.indexOf(null);
+              const stored = await Member.findOne({ where: { name: `${firstGenerated}` } });
+              expect(members.map((member: any) => member.id)).to.deep.equal(
+                ids.map((id, i) => (i === firstGenerated ? stored.id : id)),
+              );
+            });
+          }
+
+          it('should not return generated values with updateOnDuplicate', async function () {
+            const { Member } = this;
+            await Member.create({ name: 'Bob', age: 20 });
+
+            const members = await Member.bulkCreate(
+              [
+                { name: 'Bob', age: 30 },
+                { id: 50, name: 'Alice', age: 30 },
+              ],
+              { updateOnDuplicate: ['age'] },
+            );
+
+            expect(members.map((member: any) => member.id)).to.deep.equal([null, 50]);
+          });
+        });
+      }
     });
 
     describe('virtual attribute', () => {

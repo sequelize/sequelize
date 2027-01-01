@@ -2656,7 +2656,18 @@ ${associationOwner._getAssociationDebugList()}`);
         );
         if (Array.isArray(results)) {
           const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
-          const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+          let rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+
+          const hasPrimaryKey = record =>
+            Boolean(record[modelDefinition.getColumnName(model.primaryKeyAttribute)]);
+          if (['mysql', 'mariadb'].includes(dialect) && records.some(hasPrimaryKey)) {
+            rows = [];
+            // Only the first generated key is reported, or with updateOnDuplicate the key of any record
+            const firstGenerated = records.findIndex(record => !hasPrimaryKey(record));
+            if (firstGenerated !== -1 && !isRecordSkipped && !options.updateOnDuplicate) {
+              rows[firstGenerated] = results[0];
+            }
+          }
 
           if (isRecordSkipped) {
             // A primary key that was not sent can be the one of a different row
