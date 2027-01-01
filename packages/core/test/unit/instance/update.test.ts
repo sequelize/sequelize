@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { sequelize } from '../../support.js';
+import { createSequelizeInstance, sequelize } from '../../support.js';
 
 describe('Model#update', () => {
   afterEach(() => {
@@ -31,8 +31,10 @@ describe('Model#update', () => {
   });
 
   it('runs model-level custom validators only once when no hook can change values', async () => {
+    // Other test files register global hooks on the shared instance, so use one that has none.
+    const hooklessSequelize = createSequelizeInstance();
     const modelValidator = sinon.spy();
-    const User = sequelize.define(
+    const User = hooklessSequelize.define(
       'User',
       {
         name: { type: DataTypes.STRING },
@@ -46,7 +48,7 @@ describe('Model#update', () => {
     const instance = User.build({ id: 1, name: 'john' }, { isNewRecord: false });
 
     // The typings of queryRaw don't cover the instance being returned when "instance" is set
-    sinon.stub(sequelize, 'queryRaw').resolves([instance, 1] as any);
+    sinon.stub(hooklessSequelize, 'queryRaw').resolves([instance, 1] as any);
 
     await instance.update({ name: 'jane' });
 
