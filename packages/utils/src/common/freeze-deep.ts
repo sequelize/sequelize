@@ -1,7 +1,7 @@
 import { isPlainObject } from './predicates/is-plain-object.js';
 
 export function freezeDeep<T extends object>(obj: T): T {
-  return Object.freeze(freezeDescendants(obj));
+  return freezeDescendants(Object.freeze(obj));
 }
 
 /**

@@ -16,6 +16,17 @@ describe('cloneDeepPlainValues', () => {
     expect(clonedValue).not.to.equal(value);
   });
 
+  it('keeps the holes of sparse arrays', () => {
+    const value: number[] = [];
+    value[2] = 7;
+    value.length = 4;
+
+    const clone = cloneDeepPlainValues(value);
+
+    expect(Object.keys(clone)).to.deep.equal(['2']);
+    expect(clone.length).to.equal(4);
+  });
+
   it('should clone nested structures', () => {
     const value = { a: { b: { c: 1 } } };
     const clonedValue = cloneDeepPlainValues(value);

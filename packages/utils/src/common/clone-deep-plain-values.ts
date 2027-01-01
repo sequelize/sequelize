@@ -30,9 +30,12 @@ function cloneValue(
 
     if (Array.isArray(value)) {
       const out: unknown[] = [];
+      out.length = value.length;
       clones.set(value, out);
-      for (const item of value) {
-        out.push(cloneValue(item, transferUnclonables, clones));
+      for (const index of value.keys()) {
+        if (index in value) {
+          out[index] = cloneValue(value[index], transferUnclonables, clones);
+        }
       }
 
       return out;

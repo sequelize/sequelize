@@ -367,9 +367,13 @@ function getRowKey(instance: Model): string | null {
     return null;
   }
 
-  const { schema, tableName } = instance.modelDefinition.table;
+  const { modelDefinition } = instance;
+  const table = modelDefinition.sequelize.queryGenerator.quoteTable(modelDefinition.table);
+  const columns = Object.entries(primaryKey)
+    .map(([attributeName, value]) => [modelDefinition.getColumnName(attributeName), value])
+    .sort(([columnA], [columnB]) => (columnA < columnB ? -1 : 1));
 
-  return JSON.stringify([schema, tableName, ...Object.values(primaryKey)], (_key, value) => {
+  return JSON.stringify([table, columns], (_key, value) => {
     return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
   });
 }

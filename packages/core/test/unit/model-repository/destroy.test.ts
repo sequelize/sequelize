@@ -1,5 +1,5 @@
 import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model } from '@sequelize/core';
+import { DataTypes, ManualOnDelete, Model, Transaction } from '@sequelize/core';
 import { Attribute, PrimaryKey, Table, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -238,5 +238,61 @@ describe('ModelRepository#destroy', () => {
     await repository._UNSTABLE_destroy([instance1]);
 
     expect(stub.callCount).to.eq(0);
+  });
+
+  describe('when cascading to a row that looks like the row that is being deleted', () => {
+    const primaryKey = { type: DataTypes.INTEGER, primaryKey: true };
+
+    async function getQueries(parent: Model, child: Model): Promise<string[]> {
+      const ParentModel = parent.modelDefinition.model;
+      const ChildModel = child.modelDefinition.model;
+      ChildModel.belongsTo(ParentModel, {
+        foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
+        foreignKeyConstraints: false,
+        targetKey: 'x',
+      } as any);
+
+      sinon
+        .stub(sequelize, 'transaction')
+        .callsFake(async (callback: any) => callback(new Transaction(sequelize, {})));
+      sinon.stub(ChildModel, 'findAll').resolves([child]);
+      const stub = sinon.stub(sequelize, 'queryRaw');
+
+      await ParentModel.modelRepository._UNSTABLE_destroy(parent, {
+        manualOnDelete: ManualOnDelete.all,
+      });
+
+      return stub.getCalls().map(call => call.args[0]);
+    }
+
+    it('deletes the row if only the order of the primary key columns is different', async () => {
+      const options = { tableName: 'nodes', timestamps: false };
+      const Parent = sequelize.define('XyNode', { x: primaryKey, y: primaryKey }, options);
+      const Child = sequelize.define('YxNode', { y: primaryKey, x: primaryKey }, options);
+
+      const queries = await getQueries(Parent.build({ x: 1, y: 2 }), Child.build({ x: 2, y: 1 }));
+
+      expect(queries).to.have.length(2);
+    });
+
+    if (!sequelize.dialect.supports.schemas) {
+      it('deletes the row if only the schema delimiter is different', async () => {
+        const options = { tableName: 'nodes', schema: 'tenant', timestamps: false };
+        const Parent = sequelize.define(
+          'DotNode',
+          { x: primaryKey },
+          { ...options, schemaDelimiter: '.' },
+        );
+        const Child = sequelize.define(
+          'UnderscoreNode',
+          { x: primaryKey },
+          { ...options, schemaDelimiter: '_' },
+        );
+
+        const queries = await getQueries(Parent.build({ x: 1 }), Child.build({ x: 1 }));
+
+        expect(queries).to.have.length(2);
+      });
+    }
   });
 });
