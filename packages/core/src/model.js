@@ -1,7 +1,6 @@
 import { EMPTY_OBJECT, every, find, pojo } from '@sequelize/utils';
 import assignWith from 'lodash/assignWith.js';
 import cloneDeepLodash from 'lodash/cloneDeep.js';
-import cloneDeepWith from 'lodash/cloneDeepWith.js';
 import defaultsLodash from 'lodash/defaults.js';
 import difference from 'lodash/difference.js';
 import each from 'lodash/each.js';
@@ -4177,27 +4176,7 @@ Instead of specifying a Model, either:
 
     // Run before hook
     if (options.hooks) {
-      // Deep clone so that in-place mutations of object values (e.g. JSON, Date, Buffer) by hooks are detected.
-      // Non-plain objects other than Date/Buffer (e.g. SQL expressions, model instances) are kept by reference.
-      const beforeHookValues = cloneDeepWith(pick(this.dataValues, options.fields), value => {
-        if (value instanceof Date) {
-          return new Date(value.getTime());
-        }
-
-        if (Buffer.isBuffer(value)) {
-          return Buffer.from(value);
-        }
-
-        if (Array.isArray(value) || isPlainObject(value)) {
-          return undefined;
-        }
-
-        if (value && (typeof value === 'object' || typeof value === 'function')) {
-          return value;
-        }
-
-        return undefined;
-      });
+      const beforeHookValues = pick(this.dataValues, options.fields);
       let ignoreChanged = difference(this.changed(), options.fields); // In case of update where it's only supposed to update the passed values and the hook values
       let hookChanged;
       let afterHookValues;
@@ -4213,7 +4192,7 @@ Instead of specifying a Model, either:
 
         hookChanged = [];
         for (const key of Object.keys(afterHookValues)) {
-          if (!isEqual(afterHookValues[key], beforeHookValues[key])) {
+          if (afterHookValues[key] !== beforeHookValues[key]) {
             hookChanged.push(key);
           }
         }
@@ -4221,9 +4200,17 @@ Instead of specifying a Model, either:
         options.fields = uniq(options.fields.concat(hookChanged));
       }
 
-      if (hookChanged && hookChanged.length > 0 && options.validate) {
-        // The hook can write invalid data, so validate again if it changed anything.
-
+      // Hooks that run after the validators can write invalid data, including by mutating a value in place,
+      // which we cannot detect. Validate again only if there is such a hook.
+      if (
+        hookChanged &&
+        options.validate &&
+        ['afterValidate', `before${hook}`, 'beforeSave'].some(
+          hookName =>
+            this.constructor.hooks.hasListeners(hookName) ||
+            this.sequelize.hooks.hasListeners(hookName),
+        )
+      ) {
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
         await this.validate(options);
         delete options.skip;

@@ -30,7 +30,7 @@ describe('Model#update', () => {
     );
   });
 
-  it('runs model-level custom validators only once when no hook changes values', async () => {
+  it('runs model-level custom validators only once when no hook can change values', async () => {
     const modelValidator = sinon.spy();
     const User = sequelize.define(
       'User',
@@ -51,6 +51,32 @@ describe('Model#update', () => {
     await instance.update({ name: 'jane' });
 
     expect(modelValidator).to.have.been.calledOnce;
+  });
+
+  it('re-validates when an afterValidate hook changes values', async () => {
+    const User = sequelize.define(
+      'User',
+      {
+        name: { type: DataTypes.STRING },
+      },
+      {
+        hooks: {
+          afterValidate(instance) {
+            instance.set('name', '');
+          },
+        },
+        validate: {
+          nameIsNotEmpty() {
+            if (!this.name) {
+              throw new Error('name must not be empty');
+            }
+          },
+        },
+      },
+    );
+    const instance = User.build({ id: 1, name: 'john' }, { isNewRecord: false });
+
+    await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
   });
 
   it('re-validates when a beforeUpdate hook changes values', async () => {
@@ -79,36 +105,36 @@ describe('Model#update', () => {
     await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
   });
 
-      if (sequelize.dialect.supports.dataTypes.JSON) {
+  if (sequelize.dialect.supports.dataTypes.JSON) {
     it('re-validates when a beforeUpdate hook mutates a JSON value in place', async () => {
-        const User = sequelize.define(
-          'User',
-          {
-            name: { type: DataTypes.STRING },
-            payload: { type: DataTypes.JSON },
-          },
-          {
-            hooks: {
-              beforeUpdate(instance) {
-                instance.getDataValue('payload').age = -1;
-                instance.changed('payload', true);
-              },
-            },
-            validate: {
-              payloadAgeIsNotNegative() {
-                if (this.payload && this.payload.age < 0) {
-                  throw new Error('payload.age must not be negative');
-                }
-              },
+      const User = sequelize.define(
+        'User',
+        {
+          name: { type: DataTypes.STRING },
+          payload: { type: DataTypes.JSON },
+        },
+        {
+          hooks: {
+            beforeUpdate(instance) {
+              instance.getDataValue('payload').age = -1;
+              instance.changed('payload', true);
             },
           },
-        );
-        const instance = User.build(
-          { id: 1, name: 'john', payload: { age: 30 } },
-          { isNewRecord: false, raw: true },
-        );
-  
-        await expect(instance.update({ payload: { age: 31 } })).to.be.rejectedWith(
+          validate: {
+            payloadAgeIsNotNegative() {
+              if (this.payload && this.payload.age < 0) {
+                throw new Error('payload.age must not be negative');
+              }
+            },
+          },
+        },
+      );
+      const instance = User.build(
+        { id: 1, name: 'john', payload: { age: 30 } },
+        { isNewRecord: false, raw: true },
+      );
+
+      await expect(instance.update({ payload: { age: 31 } })).to.be.rejectedWith(
         'payload.age must not be negative',
       );
     });
