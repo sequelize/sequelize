@@ -205,7 +205,9 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    if (options.attributes) {
+    // _validateIncludedElements, called below, can push to this list, so that case needs a copy
+    const validatesIncludes = options.include && !options.includeValidated;
+    if (options.attributes && (validatesIncludes || options.attributes.some(Array.isArray))) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
