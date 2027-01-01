@@ -1726,7 +1726,7 @@ ${associationOwner._getAssociationDebugList()}`);
   static async aggregate(attribute, aggregateFunction, options) {
     options = cloneDeep(options) ?? {};
     options.model = this;
-    options.raw = true;
+    options.raw ??= true;
 
     // We need to preserve attributes here as the `injectScope` call would inject non aggregate columns.
     const prevAttributes = options.attributes;

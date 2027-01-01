@@ -47,6 +47,17 @@ describe('Model', () => {
       expect(await this.Payment.min('amount', options)).to.equal(10);
       expect(await this.Payment.max('amount', options)).to.equal(90);
     });
+
+    it('returns instances with raw: false and plain: false', async function () {
+      const [row] = await this.Payment.sum('amount', {
+        where: { mood: 'happy' },
+        raw: false,
+        plain: false,
+      });
+
+      expect(row).to.be.instanceOf(this.Payment);
+      expect(row.get('sum')).to.equal(100);
+    });
   });
 
   for (const methodName of ['min', 'max'] as const) {
