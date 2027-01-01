@@ -1,4 +1,5 @@
-import { AggregateError, col, DataTypes, Op } from '@sequelize/core';
+import type { Model } from '@sequelize/core';
+import { AggregateError, col, DataTypes, EmptyResultError, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import {
@@ -498,6 +499,48 @@ describe('Model', () => {
         expect(users[0].secretValue).to.equal('42');
         expect(users[1].uniqueName).to.equal('Paul');
         expect(users[1].secretValue).to.equal('23');
+      });
+
+      for (const version of [false, true]) {
+        it(`should not run the after hooks of a skipped record with individualHooks (version: ${version})`, async function () {
+          const Item = this.customSequelize.define(
+            'Item',
+            { uniqueName: { type: DataTypes.STRING, unique: true } },
+            { version },
+          );
+          await Item.sync({ force: true });
+          await Item.create({ uniqueName: 'Peter' });
+
+          const hookCalls: string[] = [];
+          Item.hooks.addListener('afterCreate', (item: Model) => {
+            hookCalls.push(`afterCreate ${item.get('uniqueName')}`);
+          });
+          Item.hooks.addListener('afterSave', (item: Model) => {
+            hookCalls.push(`afterSave ${item.get('uniqueName')}`);
+          });
+
+          const items = await Item.bulkCreate([{ uniqueName: 'Peter' }, { uniqueName: 'Paul' }], {
+            ignoreDuplicates: true,
+            individualHooks: true,
+          });
+
+          expect(hookCalls).to.deep.equal(['afterCreate Paul', 'afterSave Paul']);
+          expect(items[0].get('id')).to.equal(null);
+          expect(await Item.count()).to.equal(2);
+        });
+      }
+
+      it('should reject if a hook throws EmptyResultError with ignoreDuplicates and individualHooks', async function () {
+        this.User.hooks.addListener('beforeCreate', () => {
+          throw new EmptyResultError('thrown by the hook');
+        });
+
+        await expect(
+          this.User.bulkCreate([{ uniqueName: 'Peter' }], {
+            ignoreDuplicates: true,
+            individualHooks: true,
+          }),
+        ).to.be.rejectedWith(EmptyResultError, 'thrown by the hook');
       });
     } else {
       it('should throw an error when the ignoreDuplicates option is passed', async function () {
