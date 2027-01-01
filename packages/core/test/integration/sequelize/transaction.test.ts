@@ -9,10 +9,10 @@ import {
   TransactionType,
   UniqueConstraintError,
 } from '@sequelize/core';
+import { runInsideQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/connection-queue.js';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { assert, expect } from 'chai';
 import delay from 'delay';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import {
@@ -795,7 +795,7 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
         if (runs === 1) {
           firstStarted();
           await released;
-          await rolledBack.rollback();
+          await runInsideQuery(rolledBack.getConnection(), async () => rolledBack.rollback());
           throw deadlock;
         }
       });
@@ -862,35 +862,22 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
       await rollBackFromARunningQuery(User, savepoint, transaction);
     });
 
-    it('queues a COMMIT sent from the async context of a query that has finished', async () => {
+    it('queues a query sent from a logging callback', async () => {
       const { transactionSequelize, User } = await defineUser();
-      let inFinishedQuery: (<R>(fn: () => R) => R) | undefined;
-      let countStarted!: () => void;
-      let releaseCount!: () => void;
-      const started = new Promise<void>(resolve => {
-        countStarted = resolve;
-      });
-      const released = new Promise<void>(resolve => {
-        releaseCount = resolve;
-      });
+      const queries = countRunningQueries();
+      const pending: Array<Promise<number>> = [];
 
-      const queries = countRunningQueries(async sql => {
-        // the first query is the one that starts the transaction
-        inFinishedQuery ??= AsyncLocalStorage.snapshot();
-        if (sql.includes('SELECT')) {
-          countStarted();
-          await released;
-        }
+      await transactionSequelize.transaction(async transaction => {
+        await User.findAll({
+          transaction,
+          logging: () => {
+            pending.push(User.count({ transaction }), User.count({ transaction }));
+          },
+        });
+        await Promise.all(pending);
       });
 
-      const transaction = await transactionSequelize.startUnmanagedTransaction();
-      const counting = User.count({ transaction });
-      await started;
-      // e.g. deferred work a finished query left behind
-      const committing = inFinishedQuery!(async () => transaction.commit());
-      releaseCount();
-      await Promise.all([counting, committing]);
-
+      expect(pending).to.have.length(2);
       expect(queries.maxRunning).to.equal(1);
     });
   });

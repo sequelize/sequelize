@@ -3,7 +3,6 @@ import defaults from 'lodash/defaults.js';
 import isPlainObject from 'lodash/isPlainObject.js';
 import map from 'lodash/map.js';
 import mapValues from 'lodash/mapValues.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { retryAsPromised as retry } from 'retry-as-promised';
 import packageJson from '../package.json' with { type: 'json' };
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
@@ -52,6 +51,7 @@ import {
   TransactionNestMode,
   TransactionType,
 } from './transaction.js';
+import { enqueueOnConnection } from './utils/connection-queue.js';
 import * as Deprecations from './utils/deprecations.js';
 import {
   noGetDialect,
@@ -69,50 +69,6 @@ import { Validator } from './utils/validator-extras.js';
 export { and, or } from './expression-builders/and-or.js';
 
 const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
-
-/**
- * The last query queued on each connection, for dialects that cannot run several queries on one connection at once.
- * These promises only ever resolve, so one failed query does not block the ones behind it.
- */
-const connectionQueues = new WeakMap();
-
-/** The queue slot whose query is running in the current async context. */
-const runningSlot = new AsyncLocalStorage();
-
-function enqueueOnConnection(connection, run) {
-  // A query sent on the connection from inside the query running on it cannot wait for that query, which may be
-  // waiting for it: the mysql Query#run awaits a ROLLBACK on a deadlock, and that ROLLBACK's hooks may query too.
-  // Sequelize cannot tell whether the running query awaits it, so it runs right away, as it did before the queue.
-  const slot = runningSlot.getStore();
-  if (slot?.running && slot.connection === connection) {
-    return run();
-  }
-
-  const previous = connectionQueues.get(connection);
-  let done;
-  connectionQueues.set(
-    connection,
-    new Promise(resolve => {
-      done = resolve;
-    }),
-  );
-
-  return runAfter(previous, { connection, running: true }, run, done);
-}
-
-// The caller must be the only one awaiting this promise, and it must use await rather than .then(),
-// or errors lose the caller's async stack trace.
-async function runAfter(previous, slot, run, done) {
-  try {
-    await previous;
-
-    return await runningSlot.run(slot, run);
-  } finally {
-    // Work the query left behind keeps this slot in its async context, so it must stop matching here.
-    slot.running = false;
-    done();
-  }
-}
 
 /**
  * This is the main class, the entry point to sequelize.
