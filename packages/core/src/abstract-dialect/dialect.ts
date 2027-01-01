@@ -214,6 +214,10 @@ export type DialectSupports = {
     INET: boolean;
     MACADDR: boolean;
     MACADDR8: boolean;
+    ENUM: {
+      /** Whether ENUMs are named types that belong to a schema, e.g. "CREATE TYPE x AS ENUM" */
+      namedType: boolean;
+    };
     DATETIME: {
       /** Whether "infinity" is a valid value in this dialect's DATETIME data type */
       infinity: boolean;
@@ -476,6 +480,9 @@ export abstract class AbstractDialect<
       MACADDR: false,
       MACADDR8: false,
       INET: false,
+      ENUM: {
+        namedType: false,
+      },
       JSON: false,
       JSONB: false,
       ARRAY: false,

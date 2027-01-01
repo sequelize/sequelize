@@ -89,7 +89,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         }
       });
 
-      if (dialect.startsWith('postgres')) {
+      if (Support.sequelize.dialect.supports.dataTypes.ENUM.namedType) {
         it('reads the enum values of the requested schema when two schemas share a table name', async function () {
           const MyTable1 = this.sequelize.define('my_enum_table', {
             state: DataTypes.ENUM('one', 'two'),
