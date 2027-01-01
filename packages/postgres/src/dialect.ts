@@ -15,7 +15,11 @@ import {
 } from './_internal/connection-options.js';
 import { registerPostgresDbDataTypeParsers } from './_internal/data-types-db.js';
 import * as DataTypes from './_internal/data-types-overrides.js';
-import type { PgModule, PostgresConnectionOptions } from './connection-manager.js';
+import type {
+  PgModule,
+  PostgresConnection,
+  PostgresConnectionOptions,
+} from './connection-manager.js';
 import { PostgresConnectionManager } from './connection-manager.js';
 import { PostgresQueryGenerator } from './query-generator.js';
 import { PostgresQueryInterface } from './query-interface.js';
@@ -226,6 +230,10 @@ export class PostgresDialect extends AbstractDialect<
     // - standard_conforming_strings is off
     // - the string is prefixed with E (out of scope for this method)
     return this.options.standardConformingStrings === false;
+  }
+
+  canRunConcurrentQueries(connection: PostgresConnection): boolean {
+    return connection.pipeline;
   }
 
   getDefaultSchema() {

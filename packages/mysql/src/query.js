@@ -6,6 +6,7 @@ import {
   UnknownConstraintError,
   ValidationErrorItem,
 } from '@sequelize/core';
+import { runInsideQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/connection-queue.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
 
@@ -56,7 +57,7 @@ export class MySqlQuery extends AbstractQuery {
         // MySQL automatically rolls-back transactions in the event of a deadlock.
         // However, we still initiate a manual rollback to ensure the connection gets released - see #13102.
         try {
-          await options.transaction.rollback();
+          await runInsideQuery(connection, async () => options.transaction.rollback());
         } catch {
           // Ignore errors - since MySQL automatically rolled back, we're
           // not that worried about this redundant rollback failing.
