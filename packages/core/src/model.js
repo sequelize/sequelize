@@ -735,12 +735,15 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      // "attributes" is used for the query, and "originalAttributes" to build the instances
+      for (const listName of ['attributes', 'originalAttributes']) {
+        const attributes = options[listName];
+        if (
+          attributes?.length > 0 &&
+          !flattenDepth(attributes, 2).includes(association.sourceKey)
+        ) {
+          options[listName] = [...attributes, association.sourceKey];
+        }
       }
 
       if (
@@ -1942,20 +1945,21 @@ ${associationOwner._getAssociationDebugList()}`);
    * @param {object}  [options] Instance build options
    */
   static bulkBuild(valueSets, options) {
-    options = { isNewRecord: true, ...options };
+    options = { isNewRecord: true, ...options, model: this };
+
+    if (options.attributes) {
+      options.attributes = options.attributes.map(attribute => {
+        return Array.isArray(attribute) ? attribute[1] : attribute;
+      });
+    }
 
     if (!options.includeValidated) {
       this._conformIncludes(options, this);
       if (options.include) {
         this._expandIncludeAll(options);
         _validateIncludedElements(options);
+        options.includeValidated = true;
       }
-    }
-
-    if (options.attributes) {
-      options.attributes = options.attributes.map(attribute => {
-        return Array.isArray(attribute) ? attribute[1] : attribute;
-      });
     }
 
     return valueSets.map(values => this.build(values, options));
