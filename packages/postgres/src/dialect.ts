@@ -128,6 +128,7 @@ export class PostgresDialect extends AbstractDialect<
       MACADDR: true,
       MACADDR8: true,
       INET: true,
+      ENUM: { namedType: true },
     },
     jsonOperations: true,
     jsonExtraction: {
