@@ -2030,13 +2030,13 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         default: `
           SELECT
             [User].*,
-            [mainProject->tags].[id] AS [_0],
-            [mainProject->tags->ProjectTags].[createdAt] AS [_1],
-            [mainProject->tags->ProjectTags].[updatedAt] AS [_2],
-            [mainProject->tags->ProjectTags].[tagId] AS [_3],
-            [mainProject->tags->ProjectTags].[projectId] AS [_4]
+            [mainProject->tags].[id] AS [_1],
+            [mainProject->tags->ProjectTags].[createdAt] AS [_2],
+            [mainProject->tags->ProjectTags].[updatedAt] AS [_3],
+            [mainProject->tags->ProjectTags].[tagId] AS [_4],
+            [mainProject->tags->ProjectTags].[projectId] AS [_5]
           FROM (
-            SELECT [User].[id], [mainProject].[id] AS [_5]
+            SELECT [User].[id], [mainProject].[id] AS [_0]
             FROM [mySchema].[Users] AS [User]
             INNER JOIN [mySchema].[Projects] AS [mainProject]
               ON [User].[mainProjectId] = [mainProject].[id]
@@ -2056,18 +2056,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
             INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
           )
-            ON [_5] = [mainProject->tags->ProjectTags].[projectId];
+            ON [_0] = [mainProject->tags->ProjectTags].[projectId];
         `,
         sqlite3: `
           SELECT
             \`User\`.*,
-            \`mainProject->tags\`.\`id\` AS \`_0\`,
-            \`mainProject->tags->ProjectTags\`.\`createdAt\` AS \`_1\`,
-            \`mainProject->tags->ProjectTags\`.\`updatedAt\` AS \`_2\`,
-            \`mainProject->tags->ProjectTags\`.\`tagId\` AS \`_3\`,
-            \`mainProject->tags->ProjectTags\`.\`projectId\` AS \`_4\`
+            \`mainProject->tags\`.\`id\` AS \`_1\`,
+            \`mainProject->tags->ProjectTags\`.\`createdAt\` AS \`_2\`,
+            \`mainProject->tags->ProjectTags\`.\`updatedAt\` AS \`_3\`,
+            \`mainProject->tags->ProjectTags\`.\`tagId\` AS \`_4\`,
+            \`mainProject->tags->ProjectTags\`.\`projectId\` AS \`_5\`
           FROM (
-            SELECT \`User\`.\`id\`, \`mainProject\`.\`id\` AS \`_5\`
+            SELECT \`User\`.\`id\`, \`mainProject\`.\`id\` AS \`_0\`
             FROM \`mySchema.Users\` AS \`User\`
             INNER JOIN \`mySchema.Projects\` AS \`mainProject\`
               ON \`User\`.\`mainProjectId\` = \`mainProject\`.\`id\`
@@ -2087,18 +2087,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             \`mySchema.ProjectTags\` AS \`mainProject->tags->ProjectTags\`
             INNER JOIN \`mySchema.Tags\` AS \`mainProject->tags\` ON \`mainProject->tags\`.\`id\` = \`mainProject->tags->ProjectTags\`.\`tagId\`
           )
-            ON \`_5\` = \`mainProject->tags->ProjectTags\`.\`projectId\`;
+            ON \`_0\` = \`mainProject->tags->ProjectTags\`.\`projectId\`;
         `,
         mssql: `
           SELECT
             [User].*,
-            [mainProject->tags].[id] AS [_0],
-            [mainProject->tags->ProjectTags].[createdAt] AS [_1],
-            [mainProject->tags->ProjectTags].[updatedAt] AS [_2],
-            [mainProject->tags->ProjectTags].[tagId] AS [_3],
-            [mainProject->tags->ProjectTags].[projectId] AS [_4]
+            [mainProject->tags].[id] AS [_1],
+            [mainProject->tags->ProjectTags].[createdAt] AS [_2],
+            [mainProject->tags->ProjectTags].[updatedAt] AS [_3],
+            [mainProject->tags->ProjectTags].[tagId] AS [_4],
+            [mainProject->tags->ProjectTags].[projectId] AS [_5]
           FROM (
-            SELECT [User].[id], [mainProject].[id] AS [_5]
+            SELECT [User].[id], [mainProject].[id] AS [_0]
             FROM [mySchema].[Users] AS [User]
             INNER JOIN [mySchema].[Projects] AS [mainProject]
               ON [User].[mainProjectId] = [mainProject].[id]
@@ -2118,18 +2118,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
             INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
           )
-            ON [_5] = [mainProject->tags->ProjectTags].[projectId];
+            ON [_0] = [mainProject->tags->ProjectTags].[projectId];
         `,
         'db2 ibmi': `
           SELECT
             [User].*,
-            [mainProject->tags].[id] AS [_0],
-            [mainProject->tags->ProjectTags].[createdAt] AS [_1],
-            [mainProject->tags->ProjectTags].[updatedAt] AS [_2],
-            [mainProject->tags->ProjectTags].[tagId] AS [_3],
-            [mainProject->tags->ProjectTags].[projectId] AS [_4]
+            [mainProject->tags].[id] AS [_1],
+            [mainProject->tags->ProjectTags].[createdAt] AS [_2],
+            [mainProject->tags->ProjectTags].[updatedAt] AS [_3],
+            [mainProject->tags->ProjectTags].[tagId] AS [_4],
+            [mainProject->tags->ProjectTags].[projectId] AS [_5]
           FROM (
-            SELECT [User].[id], [mainProject].[id] AS [_5]
+            SELECT [User].[id], [mainProject].[id] AS [_0]
             FROM [mySchema].[Users] AS [User]
             INNER JOIN [mySchema].[Projects] AS [mainProject]
               ON [User].[mainProjectId] = [mainProject].[id]
@@ -2149,18 +2149,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
             INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
           )
-            ON [_5] = [mainProject->tags->ProjectTags].[projectId];
+            ON [_0] = [mainProject->tags->ProjectTags].[projectId];
         `,
         oracle: `
           SELECT
             "User".*,
-            "mainProject->tags"."id" AS "_0",
-            "mainProject->tags->ProjectTags"."createdAt" AS "_1",
-            "mainProject->tags->ProjectTags"."updatedAt" AS "_2",
-            "mainProject->tags->ProjectTags"."tagId" AS "_3",
-            "mainProject->tags->ProjectTags"."projectId" AS "_4"
+            "mainProject->tags"."id" AS "_1",
+            "mainProject->tags->ProjectTags"."createdAt" AS "_2",
+            "mainProject->tags->ProjectTags"."updatedAt" AS "_3",
+            "mainProject->tags->ProjectTags"."tagId" AS "_4",
+            "mainProject->tags->ProjectTags"."projectId" AS "_5"
           FROM (
-            SELECT "User"."id", "mainProject"."id" AS "_5"
+            SELECT "User"."id", "mainProject"."id" AS "_0"
             FROM "mySchema"."Users" "User"
             INNER JOIN "mySchema"."Projects" "mainProject"
               ON "User"."mainProjectId" = "mainProject"."id"
@@ -2180,7 +2180,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             "mySchema"."ProjectTags" "mainProject->tags->ProjectTags"
             INNER JOIN "mySchema"."Tags" "mainProject->tags" ON "mainProject->tags"."id" = "mainProject->tags->ProjectTags"."tagId"
           )
-            ON "_5" = "mainProject->tags->ProjectTags"."projectId";
+            ON "_0" = "mainProject->tags->ProjectTags"."projectId";
         `,
       });
     });

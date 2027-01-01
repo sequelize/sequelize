@@ -758,9 +758,63 @@ ${associationOwner._getAssociationDebugList()}`);
     // Validate child includes
     if (Object.hasOwn(include, 'include')) {
       _validateIncludedElements(include, tableNames);
+      this._loadIncludeForNestedIncludes(include);
     }
 
     return include;
+  }
+
+  /**
+   * An include whose `attributes` option is empty is left out of the result, unless one of its own includes
+   * has something to return. In that case it needs an instance to attach them to, and the keys to tell its rows apart.
+   *
+   * @param {object} include
+   */
+  static _loadIncludeForNestedIncludes(include) {
+    if (include.originalAttributes?.length !== 0 || include.separate) {
+      return;
+    }
+
+    let rootOptions = include;
+    while (rootOptions.parent) {
+      rootOptions = rootOptions.parent;
+    }
+
+    // Selecting the keys of a table that is not part of the GROUP BY clause is an error in most databases
+    if (rootOptions.raw || rootOptions.group) {
+      return;
+    }
+
+    const nestedIncludes = include.include.filter(
+      nested =>
+        !nested._pseudo &&
+        (nested.originalAttributes?.length !== 0 || nested.isLoadedForNestedIncludes),
+    );
+    if (nestedIncludes.length === 0) {
+      return;
+    }
+
+    include.isLoadedForNestedIncludes = true;
+
+    // `separate` includes are matched with their parent through this key, so it has to be set on the instance
+    include.originalAttributes = uniq(
+      nestedIncludes.filter(nested => nested.separate).map(nested => nested.association.sourceKey),
+    );
+
+    // The query of the `separate` include validates its own includes again, and adds the keys then
+    if (include.isInSeparateQuery) {
+      return;
+    }
+
+    const { modelDefinition } = include.model;
+    include.attributes = uniq([
+      ...modelDefinition.primaryKeysAttributeNames,
+      ...include.originalAttributes,
+    ]).map(attributeName => {
+      const columnName = modelDefinition.getColumnName(attributeName);
+
+      return columnName === attributeName ? attributeName : [columnName, attributeName];
+    });
   }
 
   static _expandIncludeAll(options, associationOwner) {
@@ -1675,6 +1729,7 @@ ${associationOwner._getAssociationDebugList()}`);
   static async aggregate(attribute, aggregateFunction, options) {
     options = cloneDeep(options) ?? {};
     options.model = this;
+    options.raw ??= true;
 
     // We need to preserve attributes here as the `injectScope` call would inject non aggregate columns.
     const prevAttributes = options.attributes;
@@ -4046,7 +4101,12 @@ Instead of specifying a Model, either:
     };
     let isEmpty;
 
-    if (include.originalAttributes === undefined || include.originalAttributes.length > 0) {
+    // `originalAttributes` can hold keys that were only added to load the nested includes
+    const isSkipped = include.isLoadedForNestedIncludes
+      ? this.isNewRecord
+      : include.originalAttributes?.length === 0;
+
+    if (!isSkipped) {
       if (association.isSingleAssociation) {
         if (Array.isArray(value)) {
           value = value[0];
