@@ -229,4 +229,54 @@ describe('Model#update', () => {
       instance.update({ birthday: new Date('2025-01-01T00:00:00.000Z') }),
     ).to.be.rejectedWith('birthday must not be before 2020');
   });
+
+  it('does not validate again when a beforeUpdate hook disables validation', async () => {
+    const modelValidator = sinon.spy();
+    const User = sequelize.define(
+      'User',
+      { name: DataTypes.STRING },
+      {
+        hooks: {
+          beforeUpdate(_instance, options) {
+            options.validate = false;
+          },
+        },
+        validate: { modelValidator },
+      },
+    );
+    const instance = User.build({ id: 1, name: 'john' }, { isNewRecord: false });
+    sinon.stub(sequelize, 'queryRaw').resolves([instance, 1] as any);
+
+    await instance.update({ name: 'jane' });
+
+    expect(modelValidator).to.have.been.calledOnce;
+  });
+
+  it('validates the changes of a beforeUpdate hook that enables validation', async () => {
+    const User = sequelize.define(
+      'User',
+      { name: DataTypes.STRING },
+      {
+        hooks: {
+          beforeUpdate(instance, options) {
+            options.validate = true;
+            instance.set('name', '');
+          },
+        },
+        validate: {
+          nameIsNotEmpty() {
+            if (!this.name) {
+              throw new Error('name must not be empty');
+            }
+          },
+        },
+      },
+    );
+    const instance = User.build({ id: 1, name: 'john' }, { isNewRecord: false });
+    sinon.stub(sequelize, 'queryRaw').resolves([instance, 1] as any);
+
+    await expect(instance.update({ name: 'jane' }, { validate: false })).to.be.rejectedWith(
+      'name must not be empty',
+    );
+  });
 });

@@ -4177,13 +4177,12 @@ Instead of specifying a Model, either:
           this.constructor.hooks.hasListeners(hookName) ||
           this.sequelize.hooks.hasListeners(hookName),
       );
-    let mustValidateAfterHooks = false;
+    let mustValidateAfterHooks = hasHookAfterValidators();
 
     // Validate
     if (options.validate) {
       // This is checked both before and after validating, because a listener can remove itself,
       // and the validation hooks can add a listener.
-      mustValidateAfterHooks = hasHookAfterValidators();
       await this.validate(options);
       mustValidateAfterHooks ||= hasHookAfterValidators();
     }
@@ -4214,7 +4213,7 @@ Instead of specifying a Model, either:
         options.fields = uniq(options.fields.concat(hookChanged));
       }
 
-      if (hookChanged && mustValidateAfterHooks) {
+      if (hookChanged && options.validate && mustValidateAfterHooks) {
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
         await this.validate(options);
         delete options.skip;
