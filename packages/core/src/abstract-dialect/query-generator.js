@@ -2315,7 +2315,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
   generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
     const isRootParent =
-      !include.parent.association && include.parent.model.name === topLevelInfo.names.model.name;
+      !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
     const { minifiedAliases } = topLevelInfo.options;
 
     const through = include.through;
@@ -2363,7 +2363,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       main: [],
       subQuery: [],
     };
-    let attrSource = association.sourceKey;
     let sourceJoinOn;
     let targetJoinOn;
     let throughWhere;
@@ -2376,81 +2375,34 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       }
     }
 
-    // Figure out if we need to use field or attribute
-    if (!topLevelInfo.subQuery) {
-      attrSource = association.sourceKeyField;
-    }
-
-    if (topLevelInfo.subQuery && !include.subQuery && !include.parent.subQuery && !isRootParent) {
-      attrSource = association.sourceKeyField;
-    }
-
-    if (topLevelInfo.subQuery && !include.subQuery && isRootParent) {
-      const sourceKeyAttribute = this._getAliasForFieldFromQueryOptions(
-        association.sourceKeyField,
-        topLevelInfo.options,
-      );
-
-      if (sourceKeyAttribute) {
-        attrSource = sourceKeyAttribute[1];
-      } else {
-        attrSource = association.sourceKeyField;
-        attributes.subQuery.push(
-          `${this.quoteIdentifier(tableSource)}.${this.quoteIdentifier(attrSource)}`,
-        );
-      }
-    }
+    const sourceKeyColumn = `${quotedParentTableName}.${this.quoteIdentifier(association.sourceKeyField)}`;
 
     // Build source side of the JOIN predicate for the through association.
-    // This condition is reused by the actual JOIN and any subquery WHERE filters.
+    if (topLevelInfo.subQuery && !include.subQuery && (isRootParent || include.parent.subQuery)) {
+      // The parent is inside the subquery and this join is not, so the subquery must select the source key.
+      const sourceKeyPath = isRootParent
+        ? association.sourceKey
+        : `${tableSource.replaceAll('->', '.')}.${association.sourceKey}`;
+      let minifiedSourceKey = minifiedAliases?.findColumn(tableSource, sourceKeyPath);
 
-    if (topLevelInfo.subQuery && !include.subQuery && include.parent.subQuery && minifiedAliases) {
-      // When the parent include is also part of a subquery (especially with minified aliases),
-      // the source key may only be available under a projected alias. Thus, we resolve
-      // and reference the aliased attribute (or project it if missing) instead of the raw column
-      // name to avoid referencing a missing column.
-      let aliasedSource =
-        minifiedAliases.findColumn(tableSource, attrSource) ??
-        minifiedAliases.findColumn(tableSource, association.sourceKeyField);
-
-      if (!aliasedSource) {
-        const joinColumn = association.sourceKeyField || attrSource || identSource;
-
-        if (isRootParent) {
-          sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)} = `;
-        } else {
-          const aliasBase = `${tableSource.replaceAll('->', '.')}.${joinColumn}`;
-
-          aliasedSource = minifiedAliases.addColumn(tableSource, aliasBase);
-
-          const projection = `${quotedParentTableName}.${this.quoteIdentifier(joinColumn)} AS ${this.quoteIdentifier(aliasedSource)}`;
-
-          if (!attributes.subQuery.includes(projection)) {
-            attributes.subQuery.push(projection);
-          }
+      if (!minifiedSourceKey) {
+        if (!isRootParent) {
+          minifiedSourceKey = minifiedAliases?.addColumn(tableSource, sourceKeyPath);
         }
+
+        const sourceKeyAlias = minifiedSourceKey ?? sourceKeyPath;
+        attributes.subQuery.push(
+          sourceKeyAlias === association.sourceKeyField
+            ? sourceKeyColumn
+            : `${sourceKeyColumn} AS ${this.quoteIdentifier(sourceKeyAlias)}`,
+        );
       }
 
-      if (!sourceJoinOn) {
-        sourceJoinOn = `${this.quoteIdentifier(aliasedSource)} = `;
-      }
-    } else if (
-      topLevelInfo.subQuery &&
-      !include.subQuery &&
-      include.parent.subQuery &&
-      !isRootParent
-    ) {
-      // Subquery + non-root parent: use the source key that the subquery selects for the parent path,
-      // prefixed by the main subquery alias when available.
-      const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
-
-      if (mainAlias) {
-        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(`${tableSource}.${attrSource}`)} = `;
-      } else {
-        sourceJoinOn = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)} = `;
-      }
+      sourceJoinOn = minifiedSourceKey
+        ? `${this.quoteIdentifier(minifiedSourceKey)} = `
+        : `${topLevelInfo.names.quotedAs}.${this.quoteIdentifier(sourceKeyPath)} = `;
     } else {
-      sourceJoinOn = `${quotedParentTableName}.${this.quoteIdentifier(attrSource)} = `;
+      sourceJoinOn = `${sourceKeyColumn} = `;
     }
 
     sourceJoinOn += `${quotedThroughAs}.${this.quoteIdentifier(identSource)}`;

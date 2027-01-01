@@ -61,22 +61,12 @@ describe('Include', () => {
       },
     ];
 
-    const nestedInclude: Includeable[] = [
-      {
-        association: parent,
-        attributes: [],
-        required: true,
-        subQuery: false,
-        include: [
-          {
-            association: tags,
-            attributes: [],
-            through: { attributes: [] },
-            required: true,
-          },
-        ],
-      },
-    ];
+    const nestedInclude = {
+      association: parent,
+      attributes: [],
+      required: true,
+      include,
+    };
 
     return {
       User,
@@ -115,7 +105,15 @@ describe('Include', () => {
   });
 
   it('uses the sourceKey column for a nested self-association', async () => {
-    const ids = await findUserIds(vars.User, vars.nestedInclude, { subQuery: true });
+    const ids = await findUserIds(vars.User, [{ ...vars.nestedInclude, subQuery: false }], {
+      subQuery: true,
+    });
+
+    expect(ids).to.deep.equal(vars.expectedNestedIds);
+  });
+
+  it('keeps the sourceKey of a nested include available when that include is in the subquery', async () => {
+    const ids = await findUserIds(vars.User, [vars.nestedInclude], { subQuery: true });
 
     expect(ids).to.deep.equal(vars.expectedNestedIds);
   });
