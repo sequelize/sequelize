@@ -46,6 +46,7 @@ import {
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
+  ensureSeparateKey,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
@@ -145,6 +146,9 @@ const nonCascadingOptions = [
   'having',
   'subQuery',
   'hasMultiAssociation',
+  'groupedLimit',
+  'throughKey',
+  'through',
 ];
 
 /**
@@ -727,21 +731,28 @@ ${associationOwner._getAssociationDebugList()}`);
     }
 
     if (include.separate === true) {
-      if (!(include.association instanceof HasManyAssociation)) {
-        throw new TypeError('Only HasMany associations support include.separate');
+      if (!(
+        association instanceof HasManyAssociation || association instanceof BelongsToManyAssociation
+      )) {
+        throw new TypeError('Only HasMany and BelongsToMany associations support include.separate');
       }
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      if (options.attributes?.length) {
+        if (association instanceof BelongsToManyAssociation) {
+          include.restoreSource = ensureSeparateKey(
+            this,
+            options.attributes,
+            association.sourceKey,
+          );
+        } else if (!flattenDepth(options.attributes, 2).includes(association.sourceKey)) {
+          options.attributes.push(association.sourceKey);
+        }
       }
 
       if (
+        association instanceof HasManyAssociation &&
         include.attributes &&
         include.attributes.length > 0 &&
         !flattenDepth(include.attributes, 2).includes(association.foreignKey)
@@ -1602,21 +1613,36 @@ ${associationOwner._getAssociationDebugList()}`);
           );
         }
 
-        const map = await include.association.get(results, {
+        const findOptions = {
           ...omit(options, nonCascadingOptions),
-          ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
+          ...omit(include, ['parent', 'association', 'as', 'originalAttributes', 'restoreSource']),
           // The scope of the included model has already been merged into the include options,
           // so the association must not apply the default scope of its target on top of it.
           scope: false,
-        });
+        };
 
+        if (include.association instanceof BelongsToManyAssociation) {
+          // The getter joins the through model itself. Keep the pseudo include for hydration.
+          findOptions.include = include.include.filter(child => !child._pseudo);
+          delete findOptions.includeMap;
+          delete findOptions.includeNames;
+          findOptions.joinTableAttributes = include.through.attributes;
+          findOptions.rejectOnEmpty = false;
+        }
+
+        const map = await include.association.get(results, findOptions);
         for (const result of results) {
-          result.set(include.association.as, map.get(result.get(include.association.sourceKey)), {
-            raw: true,
-          });
+          const key = result.get(include.association.sourceKey, { raw: true });
+          result.set(include.association.as, map.get(key), { raw: true });
         }
       }),
     );
+
+    for (const include of options.include) {
+      if (include.restoreSource) {
+        results.forEach(include.restoreSource);
+      }
+    }
 
     return original;
   }

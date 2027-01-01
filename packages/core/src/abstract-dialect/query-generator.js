@@ -1288,16 +1288,18 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         if (options.groupedLimit.on instanceof BelongsToManyAssociation) {
           // BTM includes needs to join the through table on to check ID
-          groupedTableName = options.groupedLimit.on.throughModel.name;
+          const through = options.groupedLimit.through;
+          groupedTableName = through?.as ?? options.groupedLimit.on.throughModel.name;
 
           const groupedLimitOptions = _validateIncludedElements({
             include: [
               {
-                as: options.groupedLimit.on.throughModel.name,
-                association: options.groupedLimit.on.fromSourceToThrough,
+                as: groupedTableName,
+                association: through?.association ?? options.groupedLimit.on.fromSourceToThrough,
+                attributes: through?.attributes,
                 duplicating: false, // The UNION'ed query may contain duplicates, but each sub-query cannot
                 required: true,
-                where: and(new Literal(placeholder), options.groupedLimit.through?.where),
+                where: and(new Literal(placeholder), through?.where),
               },
             ],
             model,
@@ -1311,6 +1313,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             options.includeNames || [],
           );
           include = groupedLimitOptions.include;
+          if (through?.association) {
+            // A separate include needs a model instance even without other joins.
+            options.include ??= include;
+          }
 
           if (Array.isArray(options.order)) {
             // We need to make sure the order by attributes are available to the parent query
@@ -1320,6 +1326,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               }
 
               let alias = `subquery_order_${i}`;
+              if (through?.association && typeof order === 'string') {
+                order =
+                  this._getAliasForFieldFromQueryOptions(order, options)?.[0] ??
+                  model.modelDefinition.getColumnNameLoose(order);
+              }
+
               options.attributes.push([order, alias]);
 
               // We don't want to prepend model name when we alias the attributes, so quote them here
@@ -1352,7 +1364,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           tableName,
           {
             attributes: options.attributes,
-            offset: options.offset,
+            offset: options.groupedLimit.offset ?? options.offset,
             limit: options.groupedLimit.limit,
             order: groupedLimitOrder,
             minifiedAliases: options.minifiedAliases,
@@ -1363,6 +1375,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           model,
         ).replace(/;$/, '')}) ${this.#internals.getAliasToken()} sub`; // Every derived table must have its own alias
         const splicePos = baseQuery.indexOf(placeholder);
+        if (include && options.minifiedAliases) {
+          groupedTableName = options.minifiedAliases.getTable(groupedTableName);
+        }
 
         mainQueryItems.push(
           this.selectFromTableFragment(
@@ -2487,7 +2502,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
    * given include.
    */
   _generateSubQueryFilter(include, includeAs, topLevelInfo) {
-    if (!topLevelInfo.subQuery || !include.subQueryFilter) {
+    // A grouped limit also needs to filter out unmatched targets before paging.
+    const filterGroupedLimit =
+      topLevelInfo.options.groupedLimit?.through?.association &&
+      include.required &&
+      !include.parent.parent;
+    if (!filterGroupedLimit && !(topLevelInfo.subQuery && include.subQueryFilter)) {
       return;
     }
 
@@ -2559,7 +2579,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ? topAssociation.identifierField
         : topAssociation.sourceKeyField || topParent.model.primaryKeyField;
       const targetField = isBelongsTo
-        ? topAssociation.sourceKeyField || topInclude.model.primaryKeyField
+        ? topAssociation.targetKeyField
         : topAssociation.identifierField;
 
       const minifiedTopIncludeAs =
@@ -2576,7 +2596,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           include: _validateIncludedElements(topInclude).include,
           model: topInclude.model,
           where: {
-            [Op.and]: [topInclude.where, new Literal(join)],
+            [topInclude.or ? Op.or : Op.and]: [
+              topInclude.where,
+              topInclude.on ?? new Literal(join),
+            ],
           },
           tableAs: minifiedTopIncludeAs,
           includeIgnoreAttributes: false,

@@ -818,6 +818,7 @@ export interface IncludeOptions extends Filterable<any>, Projectable<any>, Paran
 
   /**
    * If true, runs a separate query to fetch the associated instances.
+   * Supported by hasMany and belongsToMany. The order and limit apply per parent.
    *
    * @default false
    */
@@ -3008,6 +3009,11 @@ export abstract class Model<
     target: ModelStatic<T>,
     options: BelongsToManyOptions<SKey, TKey, ThroughModel>,
   ): BelongsToManyAssociation<S, T, ThroughModel, SKey, TKey>;
+
+  /**
+   * @private
+   */
+  static _expandAttributes(options: Projectable): void;
 
   /**
    * @private

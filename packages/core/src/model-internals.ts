@@ -17,8 +17,16 @@ import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import type { Literal } from './expression-builders/literal.js';
 import type { ModelDefinition } from './model-definition.js';
-import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
+import type {
+  Attributes,
+  Filterable,
+  Model,
+  ModelStatic,
+  ProjectionAlias,
+  Transactionable,
+} from './model.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
@@ -27,6 +35,57 @@ import { isModelStatic } from './utils/model-utils.js';
 // The goal of this file is to include the different private methods that are currently present on the Model class.
 // This reduces the risk of having a user implement a static method with the same name as us in their Model subclass,
 // it also prevents accessing internal methods.
+
+// Keep aliases from overwriting the keys used to attach separate results.
+export function ensureSeparateKey(
+  model: ModelStatic,
+  attributes: Array<string | ProjectionAlias | Literal>,
+  key: string,
+  through = false,
+) {
+  const definition = model.modelDefinition;
+  const aliases = new Map<string, string>();
+  const names = new Set(attributes.map(attr => (Array.isArray(attr) ? attr[1] : attr)));
+  for (const [index, attr] of attributes.entries()) {
+    if (!Array.isArray(attr)) {
+      continue;
+    }
+
+    const [column, name] = attr;
+    if (
+      (name === key || (through && definition.primaryKeysAttributeNames.has(name))) &&
+      column !== definition.getColumnName(name)
+    ) {
+      let alias = `_${name}`;
+      while (names.has(alias) || definition.attributes.has(alias)) {
+        alias = `_${alias}`;
+      }
+
+      aliases.set(alias, name);
+      attributes[index] = [column, alias];
+    }
+  }
+
+  const added = !attributes.some(attr => (Array.isArray(attr) ? attr[1] : attr) === key);
+  if (added) {
+    attributes.push(key);
+  }
+
+  if (aliases.size === 0 && !(added && through)) {
+    return;
+  }
+
+  return (instance: Model) => {
+    if (added && through) {
+      delete instance.dataValues[key];
+    }
+
+    for (const [alias, name] of aliases) {
+      instance.dataValues[name] = instance.dataValues[alias];
+      delete instance.dataValues[alias];
+    }
+  };
+}
 
 export function _validateIncludedElements(options: any, tableNames: any = {}) {
   if (!isModelStatic(options.model)) {

@@ -22,6 +22,7 @@ import sinon from 'sinon';
 import {
   beforeEach2,
   createSequelizeInstance,
+  expectsql,
   getTestDialectTeaser,
   resetSequelizeInstance,
   sequelize,
@@ -277,6 +278,55 @@ describe(getTestDialectTeaser('belongsToMany'), () => {
 
     expect(Object.keys(Task.associations)).to.deep.eq(['users', 'usersTasks', 'userTask']);
     expect(Object.keys(User.associations)).to.deep.eq(['tasks', 'tasksUsers', 'taskUser']);
+  });
+
+  it('pages targets per source using the through columns and the mapped order column', async () => {
+    const User = sequelize.define('User', {});
+    const Project = sequelize.define('Project', {
+      position: { type: DataTypes.INTEGER, columnName: 'sort_order' },
+    });
+    const projects = User.belongsToMany(Project, {
+      through: 'Membership',
+      foreignKey: { name: 'userId', columnName: 'user_id' },
+      otherKey: { name: 'projectId', columnName: 'project_id' },
+    });
+    const query: SinonStub = sinon.stub(sequelize, 'queryRaw');
+    query.resolves([]);
+
+    const result = await projects.get([User.build({ id: 1 }), User.build({ id: 5 })], {
+      attributes: ['id'],
+      joinTableAttributes: ['userId', 'projectId'],
+      through: { as: 'link' },
+      order: [['position', 'DESC']],
+      offset: 1,
+      limit: 2,
+    });
+
+    expect([...result]).to.deep.equal([
+      [1, []],
+      [5, []],
+    ]);
+    expect(query).to.have.been.calledOnce;
+    const alias = sequelize.dialect.name === 'oracle' ? '' : 'AS';
+    const union = sequelize.dialect.supports['UNION ALL'] ? ' UNION ALL ' : ' UNION ';
+    const page = (pagination: string) =>
+      `SELECT [Project].* FROM (${[1, 5]
+        .map(
+          id => `
+      SELECT * FROM (
+        SELECT [Project].[id], [Project].[sort_order] AS [subquery_order_0],
+          [link].[user_id] AS [link.userId], [link].[project_id] AS [link.projectId]
+        FROM [Projects] ${alias} [Project]
+        INNER JOIN [Membership] ${alias} [link]
+          ON [Project].[id] = [link].[project_id] AND [link].[user_id] = ${id}
+        ORDER BY [subquery_order_0] DESC ${pagination}
+      ) ${alias} sub`,
+        )
+        .join(union)}) ${alias} [Project] ORDER BY [subquery_order_0] DESC;`;
+    expectsql(query.firstCall.args[0], {
+      default: page('LIMIT 2 OFFSET 1'),
+      'db2 ibmi mssql oracle': page('OFFSET 1 ROWS FETCH NEXT 2 ROWS ONLY'),
+    });
   });
 
   describe('proper syntax', () => {
