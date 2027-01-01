@@ -734,7 +734,8 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
     });
 
     it('sends queries on one connection at once if the driver pipelines them', async () => {
-      if (dialectName !== 'postgres' && dialectName !== 'mysql') {
+      // pg-native cannot connect with `pipeline`, because we set up the connection with several statements in one query
+      if (process.env.DIALECT !== 'postgres' && dialectName !== 'mysql') {
         return;
       }
 
