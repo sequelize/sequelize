@@ -1,6 +1,6 @@
 import { Model, isModelStatic, isSameInitialModel } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('isModelStatic', () => {
   it('returns true for model subclasses', () => {

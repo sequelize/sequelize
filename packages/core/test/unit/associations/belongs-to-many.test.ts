@@ -16,7 +16,7 @@ import {
   Model,
 } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
+import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import {
@@ -25,7 +25,7 @@ import {
   getTestDialectTeaser,
   resetSequelizeInstance,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe(getTestDialectTeaser('belongsToMany'), () => {
   beforeEach(() => {
@@ -128,7 +128,7 @@ describe(getTestDialectTeaser('belongsToMany'), () => {
       User.prototype[method] = originalMethod;
     });
 
-    User.belongsToMany(Task, { through: 'UserTasks', as: 'task' });
+    User.belongsToMany(Task, { through: 'UserTasks', as: 'tasks' });
 
     const user = User.build();
 

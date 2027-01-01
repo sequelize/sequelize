@@ -1,13 +1,14 @@
-import type { AbstractDialect, BoundQuery, Options } from '@sequelize/core';
+import type { AbstractDialect, BindOrReplacements, BoundQuery, Options } from '@sequelize/core';
 import { Sequelize } from '@sequelize/core';
+import { mapBindParameters } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import type { PostgresDialect } from '@sequelize/postgres';
 import { isNotString, pojo } from '@sequelize/utils';
 import { isNodeError } from '@sequelize/utils/node';
 import * as chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import chaiDatetime from 'chai-datetime';
-import defaults from 'lodash/defaults';
-import isObject from 'lodash/isObject';
+import defaults from 'lodash/defaults.js';
+import isObject from 'lodash/isObject.js';
 import type { ExclusiveTestFunction, PendingTestFunction, TestFunction } from 'mocha';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -17,18 +18,27 @@ import type { SinonFakeTimers } from 'sinon';
 import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 import type { Class } from 'type-fest';
-import { CONFIG, SQLITE_DATABASES_DIR } from './config/config';
+import { CONFIG, SQLITE_DATABASES_DIR } from './config/config.js';
 
-export { getSqliteDatabasePath } from './config/config';
+export { getSqliteDatabasePath } from './config/config.js';
 
 export type DialectName =
   'mysql' | 'postgres' | 'sqlite3' | 'mariadb' | 'mssql' | 'db2' | 'snowflake' | 'ibmi' | 'oracle';
 
 const expect = chai.expect;
 
-const packagesDir = path.resolve(__dirname, '..', '..');
+const packagesDir = path.resolve(import.meta.dirname, '..', '..');
 
-const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core']);
+/**
+ * Values of the DIALECT environment variable that share the expectations of another dialect.
+ */
+const DIALECT_VARIANTS: Record<string, DialectName> = {
+  'better-sqlite3': 'sqlite3',
+  'node-sqlite': 'sqlite3',
+  'postgres-native': 'postgres',
+};
+
+const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core', 'abstract-sqlite']);
 
 chai.use(chaiDatetime);
 chai.use(chaiAsPromised);
@@ -136,6 +146,7 @@ export function createSequelizeInstance<Dialect extends AbstractDialect = Abstra
   const sequelizeOptions = defaults(options, config, {
     // the test suite was written before CLS was turned on by default.
     disableClsTransactions: true,
+    minifyAliases: Boolean(process.env.SEQ_MINIFY_ALIASES),
   } as const);
 
   if (dialectName === 'postgres') {
@@ -163,13 +174,10 @@ export function getTestDialectClass(): Class<AbstractDialect> {
 }
 
 export function getTestDialect(): DialectName {
-  let envDialect = process.env.DIALECT || '';
+  const envDialect = process.env.DIALECT || '';
+  const testDialect = DIALECT_VARIANTS[envDialect] ?? envDialect;
 
-  if (envDialect === 'postgres-native') {
-    envDialect = 'postgres';
-  }
-
-  if (!getSupportedDialects().includes(envDialect)) {
+  if (!getSupportedDialects().includes(testDialect)) {
     throw new Error(
       `The DIALECT environment variable was set to ${JSON.stringify(envDialect)}, which is not a supported dialect. Set it to one of ${getSupportedDialects()
         .map(d => JSON.stringify(d))
@@ -177,17 +185,14 @@ export function getTestDialect(): DialectName {
     );
   }
 
-  return envDialect as DialectName;
+  return testDialect;
 }
 
 export function getTestDialectTeaser(moduleName: string): string {
-  let dialect: string = getTestDialect();
+  const dialect = getTestDialect();
+  const variant = process.env.DIALECT || dialect;
 
-  if (process.env.DIALECT === 'postgres-native') {
-    dialect = 'postgres-native';
-  }
-
-  return `[${dialect.toUpperCase()}] ${moduleName}`;
+  return `[${variant.toUpperCase()}] ${moduleName}`;
 }
 
 export function getPoolMax(): number {
@@ -208,7 +213,24 @@ type Permutations<T extends string, Depth extends number, U extends string = T> 
 
 type PartialRecord<K extends keyof any, V> = Partial<Record<K, V>>;
 
-export function expectPerDialect<Out>(method: () => Out, assertions: ExpectationRecord<Out>) {
+/**
+ * Runs `method` and checks its result, or the error it throws, against the expectation for the current dialect.
+ * If `method` returns a promise, the check happens once it settles, and the returned promise must be awaited.
+ * `method` must be typed precisely: if its return type is not a promise type (for example `any`),
+ * the synchronous overload is used and a missing `await` is not reported by the linter.
+ *
+ * @param method The function to test.
+ * @param assertions The expected result or error, per dialect. Keys are `default` or a space-separated list of dialect names.
+ */
+export function expectPerDialect<Out>(
+  method: () => Promise<Out>,
+  assertions: ExpectationRecord<Out>,
+): Promise<void>;
+export function expectPerDialect<Out>(method: () => Out, assertions: ExpectationRecord<Out>): void;
+export function expectPerDialect<Out>(
+  method: () => Out | Promise<Out>,
+  assertions: ExpectationRecord<Out>,
+): void | Promise<void> {
   const expectations =
     pojo<PartialRecord<'default' | DialectName, Out | Error | Expectation<Out>>>();
 
@@ -220,7 +242,7 @@ export function expectPerDialect<Out>(method: () => Out, assertions: Expectation
         throw new Error(`The 'default' expectation cannot be combined with other dialects.`);
       }
 
-      if (expectations[dialect] !== undefined) {
+      if (dialect in expectations) {
         throw new Error(`The expectation for ${dialect} was already defined.`);
       }
 
@@ -228,38 +250,74 @@ export function expectPerDialect<Out>(method: () => Out, assertions: Expectation
     }
   }
 
-  let result: Out | Error;
-
-  try {
-    result = method();
-  } catch (error: unknown) {
-    assert(error instanceof Error, 'method threw a non-error');
-
-    result = error;
-  }
-
-  const expectation = expectations[sequelize.dialect.name as DialectName] ?? expectations.default;
-  if (expectation === undefined) {
+  // Expectations are looked up by key, as null and undefined are valid expected values.
+  const dialectName = getTestDialect();
+  const isDefault = !(dialectName in expectations);
+  const expectationKey = isDefault ? 'default' : dialectName;
+  if (!(expectationKey in expectations)) {
     throw new Error(
       `No expectation was defined for ${sequelize.dialect.name} and the 'default' expectation has not been defined.`,
     );
   }
 
+  // The key is present, so the value is the expectation even when it is undefined.
+  const expectation = expectations[expectationKey] as Out | Error | Expectation<Out>;
+
+  let value: Out | Promise<Out>;
+
+  try {
+    value = method();
+  } catch (error: unknown) {
+    assert(error instanceof Error, 'method threw a non-error');
+
+    assertOutcomeMatchesExpectation({ threw: true, error }, expectation, isDefault);
+
+    return;
+  }
+
+  if (value instanceof Promise) {
+    return value.then(
+      resolvedValue => {
+        assertOutcomeMatchesExpectation(
+          { threw: false, value: resolvedValue },
+          expectation,
+          isDefault,
+        );
+      },
+      (error: unknown) => {
+        assert(error instanceof Error, 'method rejected with a non-error');
+
+        assertOutcomeMatchesExpectation({ threw: true, error }, expectation, isDefault);
+      },
+    );
+  }
+
+  assertOutcomeMatchesExpectation({ threw: false, value }, expectation, isDefault);
+}
+
+type Outcome<Out> = { threw: false; value: Out } | { threw: true; error: Error };
+
+function assertOutcomeMatchesExpectation<Out>(
+  outcome: Outcome<Out>,
+  expectation: Out | Error | Expectation<Out>,
+  isDefault: boolean,
+): void {
   if (expectation instanceof Error) {
-    assert(
-      result instanceof Error,
-      `Expected method to error with "${expectation.message}", but it returned ${inspect(result)}.`,
-    );
+    if (!outcome.threw) {
+      assert.fail(
+        `Expected method to error with "${expectation.message}", but it returned ${inspect(outcome.value)}.`,
+      );
+    }
 
-    expect(inlineErrorCause(result)).to.include(expectation.message);
+    expect(inlineErrorCause(outcome.error)).to.include(expectation.message);
   } else {
-    assert(
-      !(result instanceof Error),
-      `Did not expect query to error, but it errored with ${inlineErrorCause(result)}`,
-    );
+    if (outcome.threw) {
+      assert.fail(
+        `Did not expect method to error, but it errored with ${inlineErrorCause(outcome.error)}`,
+      );
+    }
 
-    const isDefault = expectations[sequelize.dialect.name as DialectName] === undefined;
-    assertMatchesExpectation(result, expectation, isDefault);
+    assertMatchesExpectation(outcome.value, expectation, isDefault);
   }
 }
 
@@ -361,10 +419,9 @@ type MaybeLazy<T> = T | (() => T);
  * @param query The SQL that was generated
  * @param assertions The SQL to compare against
  */
-export function expectsql(
-  query: MaybeLazy<string | Error>,
-  assertions: PartialRecord<ExpectationKey, string | Error>,
-): void;
+export type SqlExpectations = PartialRecord<ExpectationKey, string | Error>;
+
+export function expectsql(query: MaybeLazy<string | Error>, assertions: SqlExpectations): void;
 export function expectsql(
   query: MaybeLazy<BoundQuery | Error>,
   assertions: {
@@ -415,8 +472,8 @@ export function expectsql(
   }
 
   const dialect = sequelize.dialect;
-  const usedExpectationName =
-    dialect.name in expectations ? (dialect.name as DialectName) : 'default';
+  const dialectName = getTestDialect();
+  const usedExpectationName = dialectName in expectations ? dialectName : 'default';
 
   let expectation = expectations[usedExpectationName];
   if (expectation == null) {
@@ -465,10 +522,7 @@ export function expectsql(
   }
 
   if ('bind' in assertions) {
-    const bind =
-      assertions.bind[sequelize.dialect.name as DialectName] ||
-      assertions.bind.default ||
-      assertions.bind;
+    const bind = assertions.bind[dialectName] || assertions.bind.default || assertions.bind;
     // @ts-expect-error -- too difficult to type, but this is safe
     expect(query.bind).to.deep.equal(bind);
   }
@@ -534,6 +588,32 @@ export function minifySql(sql: string): string {
 }
 
 export const sequelize = createSequelizeInstance<AbstractDialect>();
+
+/**
+ * Replaces the bind parameters of a query with their escaped values,
+ * after checking that the dialect parses the query's placeholders into exactly those parameters.
+ *
+ * @param sql the SQL string
+ * @param bind the bind parameters
+ * @param sequelizeInstance the instance whose dialect parses and escapes the query
+ */
+export function inlineBindParameters(
+  sql: string,
+  bind: BindOrReplacements = {},
+  sequelizeInstance: Sequelize = sequelize,
+): string {
+  const values: Record<string, unknown> = Array.isArray(bind)
+    ? Object.fromEntries(bind.map((value, index) => [String(index + 1), value]))
+    : bind;
+
+  expect([...mapBindParameters(sql, sequelizeInstance.dialect).parameterSet]).to.have.members(
+    Object.keys(values),
+  );
+
+  return sql.replaceAll(/\$(\w+)/g, (_match, name: string) =>
+    sequelizeInstance.queryGenerator.escape(values[name]),
+  );
+}
 
 export function resetSequelizeInstance(sequelizeInstance: Sequelize = sequelize): void {
   sequelizeInstance.removeAllModels();
@@ -610,6 +690,31 @@ export function beforeAll2<T extends Record<string, any>>(cb: () => Promise<T> |
   });
 
   return out;
+}
+
+/**
+ * Sets `process.env.TZ` for the current describe block and restores the previous value afterwards.
+ * Database connections that depend on the process time zone must be opened in a `before` hook registered after this call.
+ *
+ * @param timezone
+ */
+export function useProcessTimezone(timezone: string): void {
+  let previousTimezone: string | undefined;
+  let previousEffectiveTimezone: string;
+
+  before(() => {
+    previousTimezone = process.env.TZ;
+    previousEffectiveTimezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    process.env.TZ = timezone;
+  });
+
+  after(() => {
+    // on Windows, only an assignment changes the time zone of the process: deleting TZ does not
+    process.env.TZ = previousTimezone ?? previousEffectiveTimezone;
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    }
+  });
 }
 
 export function typeTest(_name: string, _callback: () => void): void {

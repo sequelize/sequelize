@@ -1,5 +1,5 @@
 import { Model } from '@sequelize/core';
-import { sequelize } from './connection';
+import { sequelize } from './connection.js';
 
 class TestModel extends Model<{ foo: string; bar: string }, {}> {}
 

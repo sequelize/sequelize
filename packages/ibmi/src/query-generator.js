@@ -1,5 +1,3 @@
-'use strict';
-
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
   ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
@@ -13,9 +11,7 @@ import {
   nameIndex,
   removeTrailingSemicolon,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { pojo } from '@sequelize/utils';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject, pojo } from '@sequelize/utils';
 import util from 'node:util';
 import { IBMiQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
@@ -24,15 +20,13 @@ const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
   // Table queries
   createTableQuery(tableName, attributes, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'createTableQuery',
-        this.dialect,
-        CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
-        CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'createTableQuery',
+      this.dialect,
+      CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
+      CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
+      options,
+    );
 
     const primaryKeys = [];
     const foreignKeys = pojo();
@@ -61,7 +55,11 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
       const sortedPrimaryKeys = [...primaryKeys];
       sortedPrimaryKeys.sort();
 
-      each(options.uniqueKeys, (columns, indexName) => {
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
+
         // sort the columns for each unique key, so they can be easily compared
         // with the sorted primary key fields
         const sortedColumnFields = [...columns.fields];
@@ -73,15 +71,11 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
             return value === sortedPrimaryKeys[index];
           });
         if (uniqueIsPrimary) {
-          return true;
-        }
-
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
+          continue;
         }
 
         attributesClause += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${columns.fields.map(field => this.quoteIdentifier(field)).join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -104,15 +98,13 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
   }
 
   addColumnQuery(table, key, dataType, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'addColumnQuery',
-        this.dialect,
-        ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'addColumnQuery',
+      this.dialect,
+      ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     const column = isPlainObject(dataType) ? dataType : { type: dataType };
 
@@ -170,14 +162,9 @@ export class IBMiQueryGenerator extends IBMiQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
-    const attrString = [];
+    const newName = Object.keys(attributes)[0];
 
-    for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
-    }
-
-    return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${attrString.join(', ')};`;
+    return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)}`;
   }
 
   /*

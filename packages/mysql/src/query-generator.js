@@ -1,13 +1,9 @@
-'use strict';
-
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { EMPTY_SET } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
-import { inspect } from '@sequelize/utils';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { inspect, isPlainObject } from '@sequelize/utils';
 import { MySqlQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
@@ -57,15 +53,15 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
 
         attributesClause += `, UNIQUE ${this.quoteIdentifier(indexName)} (${columns.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -95,15 +91,13 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
   }
 
   addColumnQuery(table, key, dataType, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'addColumnQuery',
-        this.dialect,
-        ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
-        EMPTY_SET,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'addColumnQuery',
+      this.dialect,
+      ADD_COLUMN_QUERY_SUPPORTABLE_OPTIONS,
+      EMPTY_SET,
+      options,
+    );
 
     const column = isPlainObject(dataType) ? dataType : { type: dataType };
 
@@ -131,13 +125,13 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
     const constraintString = [];
 
     for (const attributeName in attributes) {
+      const attrName = this.quoteIdentifier(attributeName);
       let definition = attributes[attributeName];
       if (definition.includes('REFERENCES')) {
-        const attrName = this.quoteIdentifier(attributeName);
         definition = definition.replace(/.+?(?=REFERENCES)/, '');
         constraintString.push(`FOREIGN KEY (${attrName}) ${definition}`);
       } else {
-        attrString.push(`\`${attributeName}\` \`${attributeName}\` ${definition}`);
+        attrString.push(`${attrName} ${attrName} ${definition}`);
       }
     }
 
@@ -154,14 +148,13 @@ export class MySqlQueryGenerator extends MySqlQueryGeneratorTypeScript {
     const attrString = [];
 
     for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+      attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
     }
 
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),
-      'CHANGE',
+      'RENAME COLUMN',
       attrString.join(', '),
       ';',
     ]);

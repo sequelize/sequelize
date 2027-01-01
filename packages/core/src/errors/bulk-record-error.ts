@@ -1,5 +1,5 @@
-import type { Model } from '..';
-import { BaseError } from './base-error';
+import type { Model } from '../index.js';
+import { BaseError } from './base-error.js';
 
 /**
  * Thrown when bulk operation fails, it represents per record level error.

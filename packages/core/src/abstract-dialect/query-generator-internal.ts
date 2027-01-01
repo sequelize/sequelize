@@ -4,9 +4,10 @@ import type { AssociationPath } from '../expression-builders/association-path.js
 import type { Attribute } from '../expression-builders/attribute.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import type { Cast } from '../expression-builders/cast.js';
-import type { Col } from '../expression-builders/col.js';
+import { Col } from '../expression-builders/col.js';
 import type { DialectAwareFn } from '../expression-builders/dialect-aware-fn.js';
 import type { Fn } from '../expression-builders/fn.js';
+import { Identifier } from '../expression-builders/identifier.js';
 import type { JsonPath } from '../expression-builders/json-path.js';
 import type { Literal } from '../expression-builders/literal.js';
 import type { Sequelize } from '../sequelize.js';
@@ -14,15 +15,22 @@ import { extractModelDefinition } from '../utils/model-utils.js';
 import { injectReplacements } from '../utils/sql.js';
 import { attributeTypeToSql } from './data-types-utils.js';
 import type { AbstractDialect } from './dialect.js';
+import type { MinifiedAliases } from './minified-aliases.js';
 import type { EscapeOptions } from './query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from './query-generator.internal-types.js';
 import type { GetConstraintSnippetQueryOptions, TableOrModel } from './query-generator.types.js';
 import { WhereSqlBuilder, wrapAmbiguousWhere } from './where-sql-builder.js';
 
 interface TableAliasOptions extends EscapeOptions {
-  minifyAliases?: boolean;
-  includeAliases?: Map<string, string>;
-  reservedTableAliases?: Set<string>;
+  minifiedAliases?: MinifiedAliases;
+}
+
+interface ColumnAliasOptions extends EscapeOptions {
+  getMinifiedColumnAlias?(name: string): string | undefined;
+}
+
+export interface UniqueTypeOptions {
+  prefixLength?: number | undefined;
 }
 
 export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = AbstractDialect> {
@@ -49,6 +57,40 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
 
   getTechnicalSchemaNames(): readonly string[] {
     return EMPTY_ARRAY;
+  }
+
+  /**
+   * Returns whether columns of this SQL type can be unique in this dialect.
+   *
+   * @param _sqlType The SQL type of the column, as returned by the data type
+   * @param _options The length of the prefix of the column that is part of the unique index, if any (prefixLength)
+   */
+  canTypeBeUnique(_sqlType: string, _options?: UniqueTypeOptions): boolean {
+    return true;
+  }
+
+  /**
+   * Throws if columns of this SQL type cannot be unique in this dialect.
+   * Used by attributeToSql before adding UNIQUE to a column definition,
+   * to throw a clear error instead of the one of the database.
+   *
+   * @param columnName The name of the column
+   * @param sqlType The SQL type of the column, as returned by the data type
+   * @param options The length of the prefix of the column that is part of the unique index, if any (prefixLength)
+   */
+  assertTypeCanBeUnique(
+    columnName: string | undefined,
+    sqlType: string,
+    options?: UniqueTypeOptions,
+  ): void {
+    if (this.canTypeBeUnique(sqlType, options)) {
+      return;
+    }
+
+    const column = columnName == null ? 'The column' : `Column ${JSON.stringify(columnName)}`;
+    throw new Error(
+      `${column} cannot be unique: ${this.dialect.name} does not support unique constraints on ${sqlType} columns.`,
+    );
   }
 
   getConstraintSnippet(tableName: TableOrModel, options: GetConstraintSnippetQueryOptions) {
@@ -242,51 +284,8 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
     return `${this.quoteTableAlias(associationPath.associationPath.join('->'), options)}.${this.queryGenerator.quoteIdentifier(associationPath.attributeName)}`;
   }
 
-  getTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases || !options.includeAliases) {
-      return alias;
-    }
-
-    return (
-      options.includeAliases.get(alias) ||
-      options.includeAliases.get(alias.replaceAll('.', '->')) ||
-      alias
-    );
-  }
-
-  getMinifiedTableAlias(alias: string, options?: TableAliasOptions): string {
-    if (!options?.minifyAliases) {
-      return alias;
-    }
-
-    options.includeAliases ||= new Map();
-    options.reservedTableAliases ||= new Set(options.includeAliases.values());
-
-    const minifiedAlias = this.getTableAlias(alias, options);
-
-    if (minifiedAlias !== alias) {
-      return minifiedAlias;
-    }
-
-    if (Buffer.byteLength(alias, 'utf8') <= this.dialect.supports.maxTableAliasLength) {
-      return alias;
-    }
-
-    let newAlias;
-    let aliasIndex = options.includeAliases.size;
-
-    do {
-      newAlias = `%${aliasIndex++}`;
-    } while (options.reservedTableAliases.has(newAlias));
-
-    options.includeAliases.set(alias, newAlias);
-    options.reservedTableAliases.add(newAlias);
-
-    return newAlias;
-  }
-
   quoteTableAlias(alias: string, options?: TableAliasOptions): string {
-    const minifiedAlias = this.getMinifiedTableAlias(alias, options);
+    const minifiedAlias = options?.minifiedAliases?.addTable(alias) ?? alias;
 
     return this.queryGenerator.quoteIdentifier(minifiedAlias, minifiedAlias.startsWith('%'));
   }
@@ -384,10 +383,48 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     return `CAST(${castSql} AS ${targetSql})`;
   }
 
-  formatCol(piece: Col, options?: EscapeOptions) {
+  getSingleIdentifier(piece: unknown): string | undefined {
+    const identifiers =
+      piece instanceof Col
+        ? piece.identifiers
+        : piece instanceof Identifier
+          ? piece.values
+          : EMPTY_ARRAY;
+
+    const [name] = identifiers;
+    const isQualified = piece instanceof Col && typeof name === 'string' && name.includes('.');
+
+    return identifiers.length === 1 && typeof name === 'string' && !isQualified ? name : undefined;
+  }
+
+  formatIdentifier(piece: Identifier, options?: ColumnAliasOptions): string {
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
+    }
+
+    return piece.values
+      .map(value => {
+        return typeof value === 'string'
+          ? this.queryGenerator.quoteIdentifier(value)
+          : this.queryGenerator.quoteTable(value);
+      })
+      .join('.');
+  }
+
+  formatCol(piece: Col, options?: ColumnAliasOptions) {
     // TODO: can this be removed?
     if (piece.identifiers.length === 1 && piece.identifiers[0].startsWith('*')) {
       return '*';
+    }
+
+    const name = this.getSingleIdentifier(piece);
+    const minifiedAlias = name && options?.getMinifiedColumnAlias?.(name);
+
+    if (minifiedAlias) {
+      return this.queryGenerator.quoteIdentifier(minifiedAlias);
     }
 
     // Weird legacy behavior

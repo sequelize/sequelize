@@ -2,7 +2,7 @@ import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
 import { Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 describe('ModelRepository#_UNSTABLE_bulkDestroy', () => {
   const vars = beforeAll2(() => {

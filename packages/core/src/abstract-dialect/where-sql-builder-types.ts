@@ -8,8 +8,8 @@ import type { Op } from '../operators.js';
  * It also supports using a plain Array as an alias for `Op.and`. (unlike {@link AllowNotOrAndRecursive}).
  *
  * Example of plain-array treated as `Op.and`:
- * ```ts
- * User.findAll({ where: [{ id: 1 }, { id: 2 }] });
+ * ```ts #implicit-and
+ * await User.findAll({ where: [{ id: 1 }, { id: 2 }] });
  * ```
  *
  * Meant to be used by {@link WhereOptions}.
@@ -37,8 +37,8 @@ export type WhereOptions<TAttributes = any> =
  * Unlike {@link AllowNotOrAndWithImplicitAndArrayRecursive}, it does not allow the 'implicit AND Array'.
  *
  * Example of plain-array NOT treated as Op.and:
- * ```ts
- * User.findAll({ where: { id: [1, 2] } });
+ * ```ts #array-value
+ * await User.findAll({ where: { id: [1, 2] } });
  * ```
  *
  * Meant to be used by {@link WhereAttributeHashValue}.

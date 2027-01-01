@@ -17,8 +17,6 @@ import { MsSqlQueryGenerator } from './query-generator.js';
 import { MsSqlQueryInterface } from './query-interface.js';
 import { MsSqlQuery } from './query.js';
 
-export { TDS_VERSION, ISOLATION_LEVEL as TEDIOUS_ISOLATION_LEVEL } from 'tedious';
-
 export interface MsSqlDialectOptions {
   /**
    * The tedious library to use.
@@ -29,10 +27,29 @@ export interface MsSqlDialectOptions {
    * as the Sequelize team cannot guarantee its compatibility.
    */
   tediousModule?: TediousModule;
+
+  /**
+   * Whether string values are escaped & bound as Unicode (NVARCHAR) or
+   * as non-Unicode (VARCHAR) values.
+   *
+   * When enabled (the default), string literals are prefixed with `N` and bound
+   * parameters use the `NVarChar` type, which matches the `NVARCHAR` columns
+   * Sequelize creates by default.
+   *
+   * When disabled, string literals are emitted without the `N` prefix and bound
+   * parameters use the `VarChar` type. This is useful for schemas that use
+   * non-Unicode `VARCHAR` columns: comparing a `VARCHAR` column to a Unicode
+   * value forces SQL Server to implicitly convert the column for every row,
+   * which prevents the query optimizer from using an index seek on that column.
+   *
+   * @default true
+   */
+  useUnicodeStrings?: boolean;
 }
 
 const DIALECT_OPTION_NAMES = getSynchronizedTypeKeys<MsSqlDialectOptions>({
   tediousModule: undefined,
+  useUnicodeStrings: undefined,
 });
 
 export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConnectionOptions> {
@@ -121,7 +138,7 @@ export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConn
       // SQL Server 2017 Express (version 14), minimum supported version, all the way
       // up to the most recent version. When increasing this version, remember to
       // update also the minimum version in the documentation at
-      //   https://github.com/sequelize/website/blob/main/docs/other-topics/dialect-specific-things.md
+      //   https://github.com/sequelize/sequelize/blob/main/docs/other-topics/dialect-specific-things.md
       // and set the relevant years for the mssql Docker images in the ci.yml file at
       //   .github/workflows/ci.yml
       minimumDatabaseVersion: '14.0.1000',
@@ -138,6 +155,15 @@ export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConn
     return createNamedParamBindCollector('@');
   }
 
+  /**
+   * Whether string values are escaped & bound as Unicode (NVARCHAR) values.
+   *
+   * Defaults to {@link MsSqlDialectOptions.useUnicodeStrings} if set, and to `true` otherwise.
+   */
+  get useUnicodeStrings(): boolean {
+    return this.options.useUnicodeStrings ?? true;
+  }
+
   escapeBuffer(buffer: Buffer): string {
     const hex = buffer.toString('hex');
 
@@ -148,6 +174,12 @@ export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConn
     // http://www.postgresql.org/docs/8.2/static/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS
     // http://stackoverflow.com/q/603572/130598
     value = value.replaceAll("'", "''");
+
+    // The "N" prefix marks the literal as a Unicode (NVARCHAR) value.
+    // When it is omitted, the literal is a non-Unicode (VARCHAR) value.
+    if (!this.useUnicodeStrings) {
+      return `'${value}'`;
+    }
 
     return `N'${value}'`;
   }
