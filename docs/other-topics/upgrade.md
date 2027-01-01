@@ -1509,6 +1509,8 @@ If that is the case, `changeColumn` throws instead when it is called inside a tr
 
 ### `fn` only accepts valid function names
 
+_Pull Request [#18897]_
+
 The function name you pass to `sql.fn` or `Model.aggregate` must now be an identifier. It can be quoted, and prefixed with a schema.
 Any other name throws an error. Use the `sql` tag instead:
 
@@ -1603,3 +1605,4 @@ stop working in a future major release.
 [#18863]: https://github.com/sequelize/sequelize/pull/18863
 [#18864]: https://github.com/sequelize/sequelize/pull/18864
 [#18865]: https://github.com/sequelize/sequelize/pull/18865
+[#18897]: https://github.com/sequelize/sequelize/pull/18897
