@@ -2222,7 +2222,7 @@ export abstract class Model<TModelAttributes extends {} = any, TCreationAttribut
    * Run an aggregation method on the specified field
    *
    * @param field The field to aggregate over. Can be a field name or *
-   * @param aggregateFunction The function to use for aggregation, e.g. sum, max etc.
+   * @param aggregateFunction The function to use for aggregation, e.g. sum, max etc. Do not use user input, as it could call any function of the database.
    * @param options Query options. See sequelize.query for full options
    * @returns Returns the aggregate result cast to `options.dataType`, unless `options.plain` is false, in
    *     which case the complete data result is returned.

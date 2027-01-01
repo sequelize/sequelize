@@ -258,4 +258,39 @@ describe(Support.getTestDialectTeaser('Utils'), () => {
       });
     });
   });
+
+  describe('Sequelize.fn', () => {
+    const sql = Support.sequelize;
+    const generator = sql.queryInterface.queryGenerator;
+    const run = generator.handleSequelizeMethod.bind(generator);
+    const expectsql = Support.expectsql;
+    const { TICK_CHAR_LEFT, TICK_CHAR_RIGHT } = sql.dialect;
+
+    it('accepts quoted, schema-qualified and empty function names', () => {
+      expectsql(run(sql.fn(`app.pkg$1.${TICK_CHAR_LEFT}my fn${TICK_CHAR_RIGHT}`, 1)), {
+        default: 'app.pkg$1.[my fn](1)'
+      });
+
+      expectsql(run(sql.fn('', sql.fn('NOW'))), {
+        default: '(NOW())'
+      });
+    });
+
+    it('rejects function names that are not identifiers', () => {
+      const quotedName = `${TICK_CHAR_LEFT}fn${TICK_CHAR_RIGHT}`;
+
+      for (const name of [
+        'COUNT(*) FROM users --',
+        'COUNT DISTINCT',
+        'lower#',
+        'lower\'',
+        'app..lower',
+        '$$',
+        `${quotedName} OR ${quotedName}`,
+        quotedName.slice(0, -1)
+      ]) {
+        expect(() => run(sql.fn(name, 1)), name).to.throw('Invalid SQL function name');
+      }
+    });
+  });
 });

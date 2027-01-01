@@ -1015,7 +1015,7 @@ class Sequelize {
    * @see
    * {@link Sequelize.col}
    *
-   * @param {string} fn The function you want to call
+   * @param {string} fn The function you want to call. Do not use user input, as it could call any function of the database.
    * @param {any} args All further arguments will be passed as arguments to the function
    *
    * @since v2.0.0-dev3
@@ -1051,7 +1051,7 @@ class Sequelize {
    * Creates an object representing a call to the cast function.
    *
    * @param {any} val The value to cast
-   * @param {string} type The type to cast it to
+   * @param {string} type The type to cast it to. It is not escaped, do not use user input.
    * @since v2.0.0-dev3
    * @memberof Sequelize
    *
