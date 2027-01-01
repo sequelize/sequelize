@@ -323,19 +323,6 @@ export default [
       // Allow regular functions (needed for this.timeout() in Mocha describe blocks)
       'func-names': 'off',
       '@typescript-eslint/no-invalid-this': 'off',
-
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '/support\\.js$',
-              importNamePattern: '^\\*$',
-              message: 'Import what you need by name.',
-            },
-          ],
-        },
-      ],
     },
   },
   {
@@ -390,6 +377,23 @@ export default [
         {
           selector: 'Program',
           message: 'Write tests in TypeScript.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '/support\\.js$',
+              importNamePattern: '^\\*$',
+              message: 'Import what you need by name.',
+            },
+          ],
         },
       ],
     },
