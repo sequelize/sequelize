@@ -47,8 +47,12 @@ export function getGeneratedAttributeDependsOn(
  * resolved from the model's associations.
  *
  * @param model
+ * @param attributes the attributes to list the tables of, all of them by default
  */
-export function getGeneratedColumnDependencies(model: ModelStatic): GeneratedColumnDependency[] {
+export function getGeneratedColumnDependencies(
+  model: ModelStatic,
+  attributes: Iterable<NormalizedAttributeOptions> = model.modelDefinition.attributes.values(),
+): GeneratedColumnDependency[] {
   const { queryGenerator } = model.sequelize;
   const q = (identifier: string) => queryGenerator.quoteIdentifier(identifier);
   const dependencies = new Map<string, GeneratedColumnDependency>();
@@ -65,7 +69,7 @@ export function getGeneratedColumnDependencies(model: ModelStatic): GeneratedCol
     );
   }
 
-  for (const attribute of model.modelDefinition.attributes.values()) {
+  for (const attribute of attributes) {
     for (const associationName of getGeneratedAttributeDependsOn(attribute) ?? []) {
       const association = model.associations[associationName];
       if (!association) {

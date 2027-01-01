@@ -361,7 +361,7 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
    * Creates, replaces or drops the triggers that maintain the generated attributes of a model that use `dependsOn`,
    * then recomputes those attributes for the existing rows. Only the columns that already exist are maintained.
    *
-   * `sync` calls it. In migrations, call it after adding, changing or removing such a column.
+   * `sync` calls it. In migrations, call it after adding, changing or removing such a column or a column its expression reads.
    * It does nothing in dialects that do not support `dependsOn`.
    *
    * @param _model

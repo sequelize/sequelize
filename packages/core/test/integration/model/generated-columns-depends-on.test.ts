@@ -2,6 +2,7 @@ import type {
   CreationOptional,
   InferAttributes,
   InferCreationAttributes,
+  ModelStatic,
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model, QueryTypes, sql } from '@sequelize/core';
@@ -96,6 +97,31 @@ async function defineModels({ dependsOn = true, projectTable = 'dep_projects' } 
   sequelize.addModels([Customer, Link, Project]);
 
   return { Customer, Link, Project };
+}
+
+// a model with a column that holds the name of its customer
+function defineNote(Customer: ModelStatic, tableName = 'dep_notes') {
+  const Note = sequelize.define<any>(
+    `DepNote${modelCount++}`,
+    {
+      customerId: DataTypes.INTEGER,
+      customerName: {
+        type: DataTypes.STRING,
+        generatedAs: {
+          expression: sql`(SELECT customer.name FROM ${sql.identifier(Customer.table.tableName)} AS customer WHERE customer.id = ${sql.attribute('customerId')})`,
+          dependsOn: ['customer'],
+        },
+      },
+    },
+    { tableName, timestamps: false },
+  );
+  Note.belongsTo(Customer, {
+    as: 'customer',
+    foreignKey: 'customerId',
+    foreignKeyConstraints: false,
+  });
+
+  return Note;
 }
 
 // the triggers of the functions that maintain the generated columns of a table
@@ -324,6 +350,27 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       }
     });
 
+    it('computes a row whose columns an earlier trigger changes', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+      await Note.sync({ force: true });
+      const [first, second] = await Customer.bulkCreate([{ name: 'first' }, { name: 'second' }]);
+      const note = await Note.create({ customerId: first.id });
+      await sequelize.query(`ALTER TABLE dep_notes ADD COLUMN moved boolean;
+        CREATE FUNCTION dep_a_move() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW."customerId" = ${second.id}; RETURN NEW; END $$;
+        CREATE TRIGGER a_move BEFORE UPDATE ON dep_notes FOR EACH ROW EXECUTE FUNCTION dep_a_move();`);
+
+      try {
+        await sequelize.query('UPDATE dep_notes SET moved = true');
+        await note.reload();
+        expect(note.customerName).to.equal('second');
+      } finally {
+        await Note.drop();
+        await sequelize.query('DROP FUNCTION dep_a_move()');
+      }
+    });
+
     it('refreshes on every update when Postgres cannot tell the columns it reads', async () => {
       const { Customer } = await defineModels();
       await Customer.sync({ force: true });
@@ -349,7 +396,7 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
 
       sequelize.addModels([Note]);
       await Note.sync({ force: true });
-      // no guard, as the trigger of the row runs on every update
+      // one trigger on the table itself, which runs on every update
       expect(await countTriggers('dep_notes')).to.equal(4);
 
       const customer = await Customer.create({ name: 'fallback' });
@@ -360,7 +407,7 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       await Note.drop();
     });
 
-    it('lets sync alter a table whose trigger runs on update of the columns the expression reads', async () => {
+    it('lets sync alter a table whose trigger names the columns the expression reads', async () => {
       const { Customer } = await defineModels();
       await Customer.sync({ force: true });
 
@@ -384,7 +431,7 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
 
       sequelize.addModels([Note]);
       await Note.sync({ force: true });
-      // Postgres refuses to alter the type of "customerId" while a trigger runs on UPDATE OF it
+      // Postgres refuses to alter the type of "customerId" while a trigger names it
       await Note.sync({ alter: true });
 
       const customer = await Customer.create({ name: 'fallback' });
@@ -409,7 +456,7 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       await project.reload();
       expect(project.primaryCustomerId).to.equal(customer.id);
 
-      // own trigger and its guard, and an insert, update and delete trigger on each of the 2 tables read
+      // an insert and an update trigger on the table itself, and an insert, update and delete trigger on each of the 2 tables read
       expect(await countTriggers()).to.equal(8);
 
       // syncing again replaces them
@@ -463,6 +510,48 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       await sequelize.query(`UPDATE dep_customers SET name = 'renamed'`);
     });
 
+    it('keeps the triggers of a table that Postgres refuses to drop', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+      await Note.sync({ force: true });
+      await sequelize.query(
+        'CREATE TABLE dep_note_replies ("noteId" INTEGER REFERENCES dep_notes (id))',
+      );
+
+      try {
+        await expect(Note.drop()).to.be.rejectedWith('other objects depend on it');
+        expect(await countTriggers('dep_notes')).to.equal(5);
+      } finally {
+        await sequelize.query('DROP TABLE dep_note_replies');
+        await Note.drop();
+      }
+    });
+
+    it('lets a migration remove the column, or a column it reads', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+
+      for (const column of ['customerName', 'customerId']) {
+        // eslint-disable-next-line no-await-in-loop -- both use the same table
+        await Note.sync({ force: true });
+        // eslint-disable-next-line no-await-in-loop
+        await sequelize.queryInterface.addColumn('dep_notes', 'unrelated', DataTypes.INTEGER);
+        // eslint-disable-next-line no-await-in-loop
+        await sequelize.queryInterface.removeColumn('dep_notes', 'unrelated');
+        // eslint-disable-next-line no-await-in-loop
+        expect(await countTriggers('dep_notes')).to.equal(5);
+
+        // eslint-disable-next-line no-await-in-loop
+        await sequelize.queryInterface.removeColumn('dep_notes', column);
+        // eslint-disable-next-line no-await-in-loop
+        expect(await countTriggers('dep_notes')).to.equal(0);
+      }
+
+      await Note.drop();
+    });
+
     it('leaves alone the functions of a table of the same name in another schema', async () => {
       const { Customer, Link, Project } = await defineModels();
       await Customer.sync({ force: true });
@@ -508,6 +597,25 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       expect(await countTriggers(projectTable)).to.equal(8);
       await Link.drop();
       await Project.drop();
+    });
+
+    it('refreshes when a citext column it reads only changes case', async () => {
+      await sequelize.query('CREATE EXTENSION IF NOT EXISTS citext');
+      const Tag = sequelize.define<any>(
+        `DepTag${modelCount++}`,
+        { name: DataTypes.CITEXT },
+        { tableName: 'dep_tags', timestamps: false },
+      );
+      const Note = defineNote(Tag);
+      await Tag.sync({ force: true });
+      await Note.sync({ force: true });
+
+      const tag = await Tag.create({ name: 'acme' });
+      const note = await Note.create({ customerId: tag.id });
+      await tag.update({ name: 'ACME' });
+      await note.reload();
+      expect(note.customerName).to.equal('ACME');
+      await Note.drop();
     });
 
     it('refreshes each association to the same table', async () => {
@@ -589,6 +697,37 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       await sequelize.queryInterface.syncGeneratedColumnTriggers(Project);
 
       expect((await Project.findByPk(projectId))!.primaryCustomerId).to.equal(customer.id);
+    });
+
+    it('maintains the columns that exist when the model declares later ones', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      // neither the column nor the table it reads exists yet
+      const Region = sequelize.define(`DepRegion${modelCount++}`, {}, { tableName: 'dep_regions' });
+      Note.mergeAttributesDefault({
+        regionId: {
+          type: DataTypes.INTEGER,
+          generatedAs: {
+            expression: sql`(SELECT max(id) FROM dep_regions)`,
+            dependsOn: ['region'],
+          },
+        },
+      });
+      Note.belongsTo(Region, {
+        as: 'region',
+        foreignKey: 'customerId',
+        foreignKeyConstraints: false,
+      });
+      await Customer.sync({ force: true });
+      await sequelize.queryInterface.createTable('dep_notes', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        customerId: DataTypes.INTEGER,
+        customerName: DataTypes.STRING,
+      });
+
+      await sequelize.queryInterface.syncGeneratedColumnTriggers(Note);
+      expect(await countTriggers('dep_notes')).to.equal(5);
+      await Note.drop();
     });
   },
 );
