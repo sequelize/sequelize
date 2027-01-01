@@ -1,4 +1,9 @@
-import type { InferAttributes, InferCreationAttributes, ModelStatic } from '@sequelize/core';
+import type {
+  DataType,
+  InferAttributes,
+  InferCreationAttributes,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes, ManualOnDelete, Model, ModelRepository, Transaction } from '@sequelize/core';
 import { Attribute, PrimaryKey, Table, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
@@ -374,22 +379,40 @@ describe('ModelRepository#destroy', () => {
       }
     });
 
-    if (sequelize.dialect.supports.dataTypes.JSONB) {
-      it('distinguishes numbers from strings in JSONB primary keys', async () => {
+    function itDistinguishesNumbersFromStrings(
+      name: string,
+      type: DataType,
+      number: unknown,
+      string: unknown,
+    ) {
+      it(`distinguishes numbers from strings in ${name} primary keys`, async () => {
         const Node = sequelize.define(
-          'JsonbNode',
-          { id: { type: DataTypes.JSONB, primaryKey: true }, parentId: DataTypes.JSONB },
+          'JsonNode',
+          { id: { type, primaryKey: true }, parentId: type },
           { timestamps: false },
         );
         Node.belongsTo(Node, cascadeToParent);
-        const bulkDelete = stubQueries(Node, Node.build({ id: '1', parentId: 1 }));
+        const bulkDelete = stubQueries(Node, Node.build({ id: string, parentId: number }));
 
-        await Node.modelRepository._UNSTABLE_destroy(Node.build({ id: 1 }), {
+        await Node.modelRepository._UNSTABLE_destroy(Node.build({ id: number }), {
           manualOnDelete: ManualOnDelete.all,
         });
 
         expect(bulkDelete.callCount).to.equal(2);
       });
+    }
+
+    if (sequelize.dialect.supports.dataTypes.JSONB) {
+      itDistinguishesNumbersFromStrings('JSONB', DataTypes.JSONB, 1, '1');
+
+      if (sequelize.dialect.supports.dataTypes.ARRAY) {
+        itDistinguishesNumbersFromStrings(
+          'ARRAY(JSONB)',
+          DataTypes.ARRAY(DataTypes.JSONB),
+          [1],
+          ['1'],
+        );
+      }
     }
   });
 });

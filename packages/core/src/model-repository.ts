@@ -1,7 +1,7 @@
 import { EMPTY_ARRAY, EMPTY_OBJECT, isNotNullish, shallowClonePojo } from '@sequelize/utils';
 import assert from 'node:assert';
 import { getBelongsToAssociationsWithTarget } from './_model-internals/get-belongs-to-associations-with-target.js';
-import { JSON as JsonDataType } from './abstract-dialect/data-types.js';
+import { ARRAY, JSON as JsonDataType } from './abstract-dialect/data-types.js';
 import type { BelongsToAssociation } from './associations/index.js';
 import { mayRunHook } from './hooks.js';
 import type { ModelDefinition } from './model-definition.js';
@@ -384,7 +384,12 @@ function getRowKey(instance: Model): string | null {
 
   return JSON.stringify(
     Object.entries(primaryKey).map(([attributeName, value]) => {
-      const isJson = attributes.getOrThrow(attributeName).type instanceof JsonDataType;
+      let { type } = attributes.getOrThrow(attributeName);
+      while (type instanceof ARRAY) {
+        type = type.options.type;
+      }
+
+      const isJson = type instanceof JsonDataType;
 
       return JSON.stringify(value, isJson ? undefined : stringifyNumbers);
     }),
