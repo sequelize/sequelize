@@ -442,6 +442,12 @@ describe('DataTypes.DATEONLY', () => {
       expect(type.sanitize(date.valueOf())).to.equal('0001-01-01');
     });
 
+    it('does not modify dates with a zero month or day', () => {
+      expect(type.sanitize('0000-00-00')).to.equal('0000-00-00');
+      expect(type.sanitize('2022-00-00')).to.equal('2022-00-00');
+      expect(type.sanitize('2022-05-00')).to.equal('2022-05-00');
+    });
+
     if (dialect.supports.dataTypes.DATEONLY.infinity) {
       it('does not modify numeric infinity', () => {
         expect(type.sanitize(Number.POSITIVE_INFINITY)).to.equal(Number.POSITIVE_INFINITY);

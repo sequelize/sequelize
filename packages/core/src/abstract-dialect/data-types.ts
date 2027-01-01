@@ -1549,7 +1549,15 @@ function shiftToUtcOffset(date: AcceptedDate, offset: number) {
 
 const LOW_YEAR_PREFIX = /^00\d{2}(?=-)/;
 
+// MySQL & MariaDB can store dates with a zero month or day, such as 0000-00-00
+const ZERO_DATE_PART = /^\d{4}-(?:00-\d{2}|\d{2}-00)$/;
+
 function formatDateOnly(value: AcceptedDate): string {
+  // these are not calendar dates, parsing them would turn them into a different value
+  if (typeof value === 'string' && ZERO_DATE_PART.test(value)) {
+    return value;
+  }
+
   if (typeof value !== 'string' || !LOW_YEAR_PREFIX.test(value)) {
     return dayjs.utc(value).format('YYYY-MM-DD');
   }
