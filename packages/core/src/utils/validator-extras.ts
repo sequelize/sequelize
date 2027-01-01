@@ -43,7 +43,7 @@ export const Validator = {
     return !this.regex(str, pattern, modifiers);
   },
   isDecimal(str: string) {
-    return str !== '' && Boolean(/^(?:-?\d+)?(?:\.\d*)?(?:[Ee][+-]?\d+)?$/.test(str));
+    return /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(str);
   },
   min(str: string, val: number) {
     const number = Number.parseFloat(str);
