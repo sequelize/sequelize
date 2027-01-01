@@ -528,6 +528,30 @@ describe('Model', () => {
           expect(items[0].get('id')).to.equal(null);
           expect(await Item.count()).to.equal(2);
         });
+
+        it(`should only run the after hooks of inserted records with individualHooks and returning: false (version: ${version})`, async function () {
+          const Item = this.customSequelize.define(
+            'Item',
+            { uniqueName: { type: DataTypes.STRING, unique: true } },
+            { version },
+          );
+          await Item.sync({ force: true });
+          await Item.create({ uniqueName: 'Peter' });
+
+          const hookCalls: string[] = [];
+          Item.hooks.addListener('afterCreate', (item: Model) => {
+            hookCalls.push(`afterCreate ${item.get('uniqueName')}`);
+          });
+
+          await Item.bulkCreate([{ uniqueName: 'Peter' }, { uniqueName: 'Paul' }], {
+            ignoreDuplicates: true,
+            individualHooks: true,
+            returning: false,
+          });
+
+          expect(hookCalls).to.deep.equal(['afterCreate Paul']);
+          expect(await Item.count()).to.equal(2);
+        });
       }
 
       it('should reject if a hook throws EmptyResultError with ignoreDuplicates and individualHooks', async function () {
