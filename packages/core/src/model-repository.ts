@@ -23,12 +23,14 @@ import type { Model, Transactionable } from './model.js';
 import { Op } from './operators.js';
 
 /**
- * The primary keys of the rows that will be deleted once a cascade is done, per model.
+ * The rows that will be deleted once a cascade is done, linked to those of the cascade that caused it.
  * Models can share a table but have different cascades, so this can't be tracked per table.
  */
-type PendingRows = ReadonlyMap<ModelDefinition<any>, ReadonlySet<string | null>>;
-
-const NO_PENDING_ROWS: PendingRows = new Map();
+interface PendingRows {
+  readonly modelDefinition: ModelDefinition<any>;
+  readonly keys: ReadonlySet<string>;
+  readonly parent: PendingRows | undefined;
+}
 
 const PENDING_ROWS = Symbol('pendingRows');
 
@@ -66,7 +68,7 @@ export class ModelRepository<M extends Model = Model> {
     instanceOrInstances: readonly M[] | M,
     options: DestroyManyOptions = EMPTY_OBJECT,
   ): Promise<number> {
-    const { [PENDING_ROWS]: pendingRows = NO_PENDING_ROWS, ...destroyOptions } =
+    const { [PENDING_ROWS]: pendingRows, ...destroyOptions } =
       shallowClonePojo<CascadingDestroyOptions>(options);
     options = destroyOptions;
     options.manualOnDelete ??= ManualOnDelete.paranoid;
@@ -119,7 +121,7 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: DestroyManyOptions,
-    pendingRows: PendingRows,
+    pendingRows: PendingRows | undefined,
   ): Promise<number> {
     if (cascadingAssociations.length > 0) {
       await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, pendingRows);
@@ -211,12 +213,7 @@ export class ModelRepository<M extends Model = Model> {
       // TODO: only fetch the attributes that are referenced by a foreign key, not all attributes.
       const instances: M[] = await modelDefinition.model.findAll(options);
 
-      await this.#manuallyCascadeDestroy(
-        instances,
-        cascadingAssociations,
-        options,
-        NO_PENDING_ROWS,
-      );
+      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options);
     }
 
     const deletedAtAttributeName = modelDefinition.timestampAttributeNames.deletedAt;
@@ -277,18 +274,15 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: CommonDestroyOptions & Transactionable,
-    pendingRows: PendingRows,
+    pendingRows?: PendingRows,
   ) {
     assert(options.transaction, 'Handling ON DELETE in JavaScript requires a transaction.');
 
-    const allPendingRows = new Map(pendingRows);
-    allPendingRows.set(
-      this.#modelDefinition,
-      new Set([
-        ...(pendingRows.get(this.#modelDefinition) ?? EMPTY_ARRAY),
-        ...instances.map(instance => getRowKey(instance)).filter(isNotNullish),
-      ]),
-    );
+    const allPendingRows: PendingRows = {
+      modelDefinition: this.#modelDefinition,
+      keys: new Set(instances.map(instance => getRowKey(instance)).filter(isNotNullish)),
+      parent: pendingRows,
+    };
 
     const isSoftDelete = !options.hardDelete && this.#modelDefinition.isParanoid();
 
@@ -315,7 +309,7 @@ export class ModelRepository<M extends Model = Model> {
             });
 
             const associatedInstances = foundInstances.filter(
-              instance => !allPendingRows.get(source)?.has(getRowKey(instance)),
+              instance => !isPendingRow(instance, allPendingRows),
             );
 
             if (associatedInstances.length === 0) {
@@ -363,6 +357,21 @@ This would lead to an active record being associated with a deleted record.`);
   // async restore(instances: M[] | M, options: unknown): Promise<number> {}
   // async bulkUpdate(options: unknown): Promise<M> {}
   // async bulkRestore(options: unknown): Promise<M> {}
+}
+
+function isPendingRow(instance: Model, pendingRows: PendingRows): boolean {
+  const key = getRowKey(instance);
+  if (key === null) {
+    return false;
+  }
+
+  for (let rows: PendingRows | undefined = pendingRows; rows; rows = rows.parent) {
+    if (rows.modelDefinition === instance.modelDefinition && rows.keys.has(key)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function getRowKey(instance: Model): string | null {
