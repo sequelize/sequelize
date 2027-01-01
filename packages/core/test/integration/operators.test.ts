@@ -9,7 +9,8 @@ describe(Support.getTestDialectTeaser('Operators'), () => {
       await Item.sync({ force: true });
       await Item.bulkCreate([{ quantity: 1 }, { quantity: 2 }, { quantity: null }]);
 
-      const count = (operator, value) => Item.count({ where: { quantity: { [operator]: value } } });
+      const count = async (operator: symbol, value: number | null) =>
+        Item.count({ where: { quantity: { [operator]: value } } });
 
       expect(await count(Op.isDistinctFrom, 1)).to.equal(2);
       expect(await count(Op.isNotDistinctFrom, 1)).to.equal(1);
