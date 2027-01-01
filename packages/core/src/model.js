@@ -2380,6 +2380,14 @@ ${associationOwner._getAssociationDebugList()}`);
       delete updateValues[this.primaryKeyField];
     }
 
+    if (modelDefinition.autoIncrementAttributeName) {
+      const field = modelDefinition.getColumnName(modelDefinition.autoIncrementAttributeName);
+      if (updateValues[field] == null) {
+        // Setting it to null changes the key of the existing row, to 0 in MySQL
+        delete updateValues[field];
+      }
+    }
+
     const result = await this.queryInterface.upsert(
       this.table,
       insertValues,
