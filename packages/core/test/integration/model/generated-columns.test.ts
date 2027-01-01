@@ -18,7 +18,7 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import semver from 'semver';
-import { sequelize } from '../support.js';
+import { getTestDialect, sequelize } from '../support.js';
 
 const dialect = sequelize.dialect;
 const { stored, virtual } = dialect.supports.generatedColumns;
@@ -29,16 +29,19 @@ async function syncLineItem({
   generatedAs = sql`${sql.attribute('unitPrice')} * ${sql.attribute('quantity')}`,
   indexed = false,
   alter = false,
+  hasTrigger = false,
 }: {
   generatedAs?: BaseSqlExpression | GeneratedColumnOptions;
   indexed?: boolean;
   alter?: boolean;
+  hasTrigger?: boolean;
 } = {}) {
   @Table({
     modelName: `LineItem${modelCount++}`,
     tableName: 'line_items',
     underscored: true,
     timestamps: false,
+    hasTrigger,
     indexes: indexed ? [{ fields: ['total'] }] : [],
   })
   class LineItem extends Model<InferAttributes<LineItem>, InferCreationAttributes<LineItem>> {
@@ -85,23 +88,56 @@ async function syncLineItem({
     expect(item.total).to.equal(15);
   });
 
-  it('only refreshes the generated attributes after an update', async () => {
-    const LineItem = await syncLineItem();
-    const { id } = await LineItem.create({ unitPrice: 3, quantity: 2 });
+  for (const hasTrigger of [false, true]) {
+    it(`only refreshes the generated attributes after an update (hasTrigger: ${hasTrigger})`, async () => {
+      const LineItem = await syncLineItem({ hasTrigger });
+      const { id } = await LineItem.create({ unitPrice: 3, quantity: 2 });
 
-    // an unsaved change survives saving another attribute
-    const item = (await LineItem.findByPk(id))!;
-    item.unitPrice = 10;
-    await item.update({ quantity: 5 });
-    expect(item.total).to.equal(15);
-    expect(item.unitPrice).to.equal(10);
-    expect(item.changed()).to.deep.equal(['unitPrice']);
+      // an unsaved change survives saving another attribute
+      const item = (await LineItem.findByPk(id))!;
+      item.unitPrice = 10;
+      await item.update({ quantity: 5 });
+      expect(item.total).to.equal(15);
+      expect(item.unitPrice).to.equal(10);
+      expect(item.changed()).to.deep.equal(['unitPrice']);
 
-    // attributes left out of the query stay out
-    const partial = (await LineItem.findByPk(id, { attributes: ['id', 'quantity'] }))!;
-    await partial.update({ quantity: 6 });
-    expect(partial.get({ plain: true })).to.deep.equal({ id, quantity: 6, total: 18 });
-  });
+      // attributes left out of the query stay out
+      const partial = (await LineItem.findByPk(id, { attributes: ['id', 'quantity'] }))!;
+      await partial.update({ quantity: 6 });
+      expect(partial.get({ plain: true })).to.deep.equal({ id, quantity: 6, total: 18 });
+    });
+  }
+
+  if (dialect.supports.returnValues) {
+    it('refreshes the generated attributes that "returning" leaves out', async () => {
+      const LineItem = await syncLineItem();
+      const item = await LineItem.create({ unitPrice: 3, quantity: 2 });
+
+      await item.update({ quantity: 5 }, { returning: ['quantity'] });
+      expect(item.total).to.equal(15);
+    });
+  }
+
+  if (['mysql', 'postgres'].includes(dialect.name)) {
+    it('creates a row whose generated primary key the insert does not return', async () => {
+      const Code = sequelize.define(
+        'GeneratedCode',
+        {
+          value: { type: DataTypes.INTEGER, allowNull: false },
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            generatedAs: sql`${sql.attribute('value')} + 1`,
+          },
+        },
+        { timestamps: false },
+      );
+      await Code.sync({ force: true });
+
+      await Code.create({ value: 3 }, { returning: false });
+      expect(await Code.findByPk(4)).to.not.equal(null);
+    });
+  }
 
   it('does not write generated attributes listed in fields', async () => {
     const LineItem = await syncLineItem();
@@ -111,6 +147,7 @@ async function syncLineItem({
     item.changed('total', true);
     await item.save({ fields: ['quantity', 'total'] });
     expect(item.total).to.equal(12);
+    expect(item.changed()).to.equal(false);
   });
 
   it('reads the generated attributes back regardless of the default scope', async () => {
@@ -274,7 +311,7 @@ async function syncLineItem({
     expect(item.total).to.equal(8);
   });
 
-  if (dialect.name === 'sqlite3') {
+  if (getTestDialect() === 'sqlite3') {
     describe('sqlite3', () => {
       beforeEach(async () => {
         // SQLite keeps the expressions of generated columns only in the CREATE TABLE statement

@@ -947,7 +947,7 @@ ${associationOwner._getAssociationDebugList()}`);
       ) {
         // Most databases refuse to alter a column that a generated column reads, even to the same type,
         // so neither generated columns nor the columns their expression mentions are altered.
-        // The same goes for columns that use `dependsOn`: their trigger runs on UPDATE OF the columns they read.
+        // The same goes for columns that use `dependsOn`: their trigger compares the columns they read.
         const generatedExpressions = [...modelDefinition.physicalAttributes.values()]
           .map(attribute => {
             if (getGeneratedAttributeDependsOn(attribute)) {
@@ -4127,23 +4127,25 @@ Instead of specifying a Model, either:
       options.defaultFields = options.fields;
     }
 
-    const hasGeneratedAttributes = modelDefinition.generatedAttributeNames.size > 0;
+    const generatedColumnNames = [...modelDefinition.generatedAttributeNames].map(attributeName =>
+      modelDefinition.getColumnName(attributeName),
+    );
     const { returnValues } = this.sequelize.dialect.supports;
     if (options.returning === undefined) {
       if (options.association) {
         options.returning = false;
       } else if (this.isNewRecord) {
         options.returning = true;
-      } else if (hasGeneratedAttributes && returnValues) {
+      } else if (
+        generatedColumnNames.length > 0 &&
+        returnValues &&
+        !this.constructor.options.hasTrigger
+      ) {
         // the database recomputes generated attributes on every write. Only those are returned,
         // so unsaved changes and attributes the instance was loaded without are left alone.
-        // mssql tables with triggers return every column, because the table that captures
-        // the output needs their types, which a list of names does not carry.
-        options.returning = this.constructor.options.hasTrigger
-          ? true
-          : [...modelDefinition.generatedAttributeNames].map(attributeName =>
-              modelDefinition.getColumnName(attributeName),
-            );
+        // mssql tables with triggers can only return every column, because the table that captures
+        // the output needs their types, so their generated attributes are read back instead.
+        options.returning = generatedColumnNames;
       }
     }
 
@@ -4393,16 +4395,26 @@ Instead of specifying a Model, either:
 
     Object.assign(result.dataValues, values);
 
-    // read back the generated attributes the write could not return
+    const returnedGeneratedAttributes =
+      returnValues &&
+      (options.returning === true ||
+        (Array.isArray(options.returning) &&
+          generatedColumnNames.every(columnName => options.returning.includes(columnName))));
+
+    // read back the generated attributes the write did not return, unless the primary key is one of them
     if (
-      hasGeneratedAttributes &&
-      !(returnValues && options.returning) &&
-      this.constructor.primaryKeyAttributes.length > 0
+      generatedColumnNames.length > 0 &&
+      !returnedGeneratedAttributes &&
+      this.constructor.primaryKeyAttributes.length > 0 &&
+      this.constructor.primaryKeyAttributes.every(
+        attributeName => this.get(attributeName, { raw: true }) != null,
+      )
     ) {
       // built rather than raw, so the values go through the same parsing as any other read
       const generatedValues = await this.constructor.withoutScope().findOne({
         where: this.where(),
         attributes: [...modelDefinition.generatedAttributeNames],
+        useMaster: true,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,
@@ -4504,7 +4516,7 @@ Instead of specifying a Model, either:
       await this.constructor.hooks.runAsync(`afterSave`, result, options);
     }
 
-    for (const field of options.fields) {
+    for (const field of [...options.fields, ...modelDefinition.generatedAttributeNames]) {
       result._previousDataValues[field] = result.dataValues[field];
       this.changed(field, false);
     }
