@@ -11,6 +11,23 @@ describe('Sequelize', () => {
     });
   });
 
+  describe('constructor', () => {
+    it('supports options that contain circular references', () => {
+      const comments: { self?: object } = {};
+      comments.self = comments;
+
+      const { options, rawOptions } = createSequelizeInstance({
+        define: { comments } as object,
+      });
+
+      for (const { define } of [options, rawOptions]) {
+        const clone = (define as any).comments;
+        expect(clone.self).to.equal(clone);
+        expect(Object.isFrozen(clone)).to.equal(true);
+      }
+    });
+  });
+
   describe('query', () => {
     let stubs: Array<SinonStub<any>> = [];
 

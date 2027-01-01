@@ -1,4 +1,4 @@
-import { EMPTY_ARRAY, EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
+import { EMPTY_ARRAY, EMPTY_OBJECT, isNotNullish, shallowClonePojo } from '@sequelize/utils';
 import assert from 'node:assert';
 import { getBelongsToAssociationsWithTarget } from './_model-internals/get-belongs-to-associations-with-target.js';
 import type { BelongsToAssociation } from './associations/index.js';
@@ -51,6 +51,19 @@ export class ModelRepository<M extends Model = Model> {
     instanceOrInstances: readonly M[] | M,
     options: DestroyManyOptions = EMPTY_OBJECT,
   ): Promise<number> {
+    return this.#destroy(instanceOrInstances, options, EMPTY_ARRAY);
+  }
+
+  /**
+   * @param instanceOrInstances
+   * @param options
+   * @param pendingRowKeys The rows that will be deleted once this cascade is done. See {@link getRowKey}
+   */
+  async #destroy(
+    instanceOrInstances: readonly M[] | M,
+    options: DestroyManyOptions,
+    pendingRowKeys: Iterable<string>,
+  ): Promise<number> {
     options = shallowClonePojo(options);
     options.manualOnDelete ??= ManualOnDelete.paranoid;
 
@@ -84,11 +97,16 @@ export class ModelRepository<M extends Model = Model> {
         options.transaction = transaction;
         Object.freeze(options);
 
-        return this.#destroyInternal(instances, cascadingAssociations, options);
+        return this.#destroyInternal(instances, cascadingAssociations, options, pendingRowKeys);
       });
     } else {
       Object.freeze(options);
-      result = await this.#destroyInternal(instances, cascadingAssociations, options);
+      result = await this.#destroyInternal(
+        instances,
+        cascadingAssociations,
+        options,
+        pendingRowKeys,
+      );
     }
 
     if (mayRunHook('afterDestroyMany', options.noHooks)) {
@@ -102,9 +120,10 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: DestroyManyOptions,
+    pendingRowKeys: Iterable<string>,
   ): Promise<number> {
     if (cascadingAssociations.length > 0) {
-      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options);
+      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, pendingRowKeys);
     }
 
     const isSoftDelete = !options.hardDelete && this.#modelDefinition.isParanoid();
@@ -193,7 +212,7 @@ export class ModelRepository<M extends Model = Model> {
       // TODO: only fetch the attributes that are referenced by a foreign key, not all attributes.
       const instances: M[] = await modelDefinition.model.findAll(options);
 
-      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options);
+      await this.#manuallyCascadeDestroy(instances, cascadingAssociations, options, EMPTY_ARRAY);
     }
 
     const deletedAtAttributeName = modelDefinition.timestampAttributeNames.deletedAt;
@@ -254,8 +273,14 @@ export class ModelRepository<M extends Model = Model> {
     instances: readonly M[],
     cascadingAssociations: readonly BelongsToAssociation[],
     options: CommonDestroyOptions & Transactionable,
+    pendingRowKeys: Iterable<string>,
   ) {
     assert(options.transaction, 'Handling ON DELETE in JavaScript requires a transaction.');
+
+    const allPendingRowKeys = new Set([
+      ...pendingRowKeys,
+      ...instances.map(instance => getRowKey(instance)).filter(isNotNullish),
+    ]);
 
     const isSoftDelete = !options.hardDelete && this.#modelDefinition.isParanoid();
 
@@ -271,7 +296,7 @@ export class ModelRepository<M extends Model = Model> {
             // TODO: if we know this is the last cascade,
             //  we can avoid the fetch and call bulkDestroy directly instead of destroyMany.
             // TODO: only fetch the attributes that are referenced by a foreign key, not all attributes.
-            const associatedInstances = await source.model.findAll({
+            const foundInstances = await source.model.findAll({
               transaction: options.transaction,
               connection: options.connection,
               where: {
@@ -279,6 +304,12 @@ export class ModelRepository<M extends Model = Model> {
                   instance.get(association.targetKey),
                 ),
               },
+            });
+
+            const associatedInstances = foundInstances.filter(instance => {
+              const rowKey = getRowKey(instance);
+
+              return rowKey === null || !allPendingRowKeys.has(rowKey);
             });
 
             if (associatedInstances.length === 0) {
@@ -290,7 +321,11 @@ export class ModelRepository<M extends Model = Model> {
 This would lead to an active record being associated with a deleted record.`);
             }
 
-            await source.model.modelRepository._UNSTABLE_destroy(associatedInstances, options);
+            await source.model.modelRepository.#destroy(
+              associatedInstances,
+              options,
+              allPendingRowKeys,
+            );
 
             return;
           }
@@ -319,6 +354,24 @@ This would lead to an active record being associated with a deleted record.`);
   // async restore(instances: M[] | M, options: unknown): Promise<number> {}
   // async bulkUpdate(options: unknown): Promise<M> {}
   // async bulkRestore(options: unknown): Promise<M> {}
+}
+
+/**
+ * Returns a string that identifies the row of an instance across all tables, or null if it has no primary key.
+ *
+ * @param instance
+ */
+function getRowKey(instance: Model): string | null {
+  const primaryKey = getModelPkWhere(instance, false, true);
+  if (primaryKey === null) {
+    return null;
+  }
+
+  const { schema, tableName } = instance.modelDefinition.table;
+
+  return JSON.stringify([schema, tableName, ...Object.values(primaryKey)], (_key, value) => {
+    return typeof value === 'number' || typeof value === 'bigint' ? String(value) : value;
+  });
 }
 
 const modelRepositories = new WeakMap<ModelDefinition, ModelRepository>();
