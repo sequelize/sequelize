@@ -4171,18 +4171,21 @@ Instead of specifying a Model, either:
 
     // Hooks that run after the validators can write invalid data, including by mutating a value in place,
     // which we cannot detect. Validate again only if there is such a hook.
-    // This is checked before running the hooks, because a listener can remove itself.
-    const mustValidateAfterHooks =
-      options.validate &&
+    const hasHookAfterValidators = () =>
       ['afterValidate', `before${hook}`, 'beforeSave'].some(
         hookName =>
           this.constructor.hooks.hasListeners(hookName) ||
           this.sequelize.hooks.hasListeners(hookName),
       );
+    let mustValidateAfterHooks = false;
 
     // Validate
     if (options.validate) {
+      // This is checked both before and after validating, because a listener can remove itself,
+      // and the validation hooks can add a listener.
+      mustValidateAfterHooks = hasHookAfterValidators();
       await this.validate(options);
+      mustValidateAfterHooks ||= hasHookAfterValidators();
     }
 
     // Run before hook

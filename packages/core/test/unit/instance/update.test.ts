@@ -134,6 +134,34 @@ describe('Model#update', () => {
     await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
   });
 
+  it('re-validates when a beforeUpdate hook added by a beforeValidate hook changes values', async () => {
+    // Other test files register global hooks on the shared instance, so use one that has none.
+    const hooklessSequelize = createSequelizeInstance();
+    const User = hooklessSequelize.define(
+      'User',
+      {
+        name: { type: DataTypes.STRING },
+      },
+      {
+        validate: {
+          nameIsNotEmpty() {
+            if (!this.name) {
+              throw new Error('name must not be empty');
+            }
+          },
+        },
+      },
+    );
+    User.hooks.addListener('beforeValidate', () => {
+      User.hooks.addListener('beforeUpdate', instance => {
+        instance.set('name', '');
+      });
+    });
+    const instance = User.build({ id: 1, name: 'john' }, { isNewRecord: false });
+
+    await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
+  });
+
   if (sequelize.dialect.supports.dataTypes.JSON) {
     it('re-validates when a beforeUpdate hook mutates a JSON value in place', async () => {
       const User = sequelize.define(
