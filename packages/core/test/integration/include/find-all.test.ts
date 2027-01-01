@@ -1842,6 +1842,199 @@ describe(Support.getTestDialectTeaser('Include'), () => {
       expect(Number.parseInt(user.get('projectsCount'), 10)).to.equal(3);
     });
 
+    describe('nested includes of an include with attributes: []', () => {
+      beforeEach(async function () {
+        const User = this.sequelize.define('User', { name: DataTypes.STRING });
+        const Team = this.sequelize.define('Team', {
+          id: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'team_id' },
+          name: DataTypes.STRING,
+        });
+        const Player = this.sequelize.define('Player', { name: DataTypes.STRING });
+
+        User.hasOne(Team, { as: 'mainTeam', foreignKey: 'ownerId', inverse: { as: 'owner' } });
+        User.hasMany(Team, { as: 'teams', foreignKey: 'managerId', inverse: { as: 'manager' } });
+        User.belongsToMany(Team, { as: 'followedTeams', through: 'Follow' });
+        Team.hasMany(Player, { as: 'players', foreignKey: 'teamId' });
+
+        await this.sequelize.sync({ force: true });
+
+        const alice = await User.create({ name: 'Alice' });
+        const bob = await User.create({ name: 'Bob' });
+        await Team.bulkCreate([
+          { id: 1, name: 'Red', ownerId: alice.id, managerId: alice.id },
+          { id: 2, name: 'Blue', managerId: alice.id },
+        ]);
+        await Player.bulkCreate([
+          { name: 'Red 1', teamId: 1 },
+          { name: 'Red 2', teamId: 1 },
+          { name: 'Blue 1', teamId: 2 },
+        ]);
+        await alice.addFollowedTeams([1, 2]);
+        await bob.addFollowedTeams([1]);
+
+        this.findUsers = async (include: any, options?: any) => {
+          const users = await User.findAll({
+            attributes: ['name'],
+            include: [include],
+            ...options,
+            order: [['name', 'ASC'], ...(options?.order ?? [])],
+          });
+
+          return users.map((user: any) => user.get({ plain: true }));
+        };
+      });
+
+      const players = { association: 'players', attributes: ['name'] };
+      const redPlayers = { players: [{ name: 'Red 1' }, { name: 'Red 2' }] };
+      const bluePlayers = { players: [{ name: 'Blue 1' }] };
+
+      it('returns them through a single association', async function () {
+        const users = await this.findUsers(
+          {
+            association: 'mainTeam',
+            attributes: [],
+            include: [players],
+          },
+          { order: [['mainTeam', 'players', 'name', 'ASC']] },
+        );
+
+        expect(users).to.deep.equal([
+          { name: 'Alice', mainTeam: redPlayers },
+          { name: 'Bob', mainTeam: null },
+        ]);
+      });
+
+      it('returns them through a hasMany association', async function () {
+        const users = await this.findUsers(
+          {
+            association: 'teams',
+            attributes: [],
+            include: [players],
+          },
+          {
+            order: [
+              ['teams', 'id', 'ASC'],
+              ['teams', 'players', 'name', 'ASC'],
+            ],
+          },
+        );
+
+        expect(users).to.deep.equal([
+          { name: 'Alice', teams: [redPlayers, bluePlayers] },
+          { name: 'Bob', teams: [] },
+        ]);
+      });
+
+      it('returns them through a belongsToMany association', async function () {
+        const users = await this.findUsers(
+          {
+            association: 'followedTeams',
+            attributes: [],
+            through: { attributes: [] },
+            include: [players],
+          },
+          {
+            order: [
+              ['followedTeams', 'id', 'ASC'],
+              ['followedTeams', 'players', 'name', 'ASC'],
+            ],
+          },
+        );
+
+        expect(users).to.deep.equal([
+          { name: 'Alice', followedTeams: [redPlayers, bluePlayers] },
+          { name: 'Bob', followedTeams: [redPlayers] },
+        ]);
+      });
+
+      it('returns them through several includes with attributes: []', async function () {
+        const users = await this.findUsers(
+          {
+            association: 'mainTeam',
+            attributes: [],
+            include: [
+              {
+                association: 'manager',
+                attributes: [],
+                include: [{ association: 'teams', attributes: ['name'] }],
+              },
+            ],
+          },
+          { order: [['mainTeam', 'manager', 'teams', 'id', 'ASC']] },
+        );
+
+        expect(users).to.deep.equal([
+          { name: 'Alice', mainTeam: { manager: { teams: [{ name: 'Red' }, { name: 'Blue' }] } } },
+          { name: 'Bob', mainTeam: null },
+        ]);
+      });
+
+      it('returns them when they are loaded separately', async function () {
+        const users = await this.findUsers(
+          {
+            association: 'teams',
+            attributes: [],
+            include: [{ ...players, separate: true, order: [['name', 'ASC']] }],
+          },
+          { order: [['teams', 'id', 'ASC']] },
+        );
+
+        expect(users).to.deep.equal([
+          {
+            name: 'Alice',
+            teams: [
+              { id: 1, ...redPlayers },
+              { id: 2, ...bluePlayers },
+            ],
+          },
+          { name: 'Bob', teams: [] },
+        ]);
+      });
+
+      it('returns them inside an include that is loaded separately', async function () {
+        const [alice] = await this.findUsers({
+          association: 'teams',
+          separate: true,
+          attributes: ['name'],
+          where: { name: 'Red' },
+          order: [['owner', 'teams', 'id', 'ASC']],
+          include: [
+            {
+              association: 'owner',
+              attributes: [],
+              include: [{ association: 'teams', attributes: ['name'] }],
+            },
+          ],
+        });
+
+        expect(alice.teams).to.deep.equal([
+          { name: 'Red', owner: { teams: [{ name: 'Red' }, { name: 'Blue' }] } },
+        ]);
+      });
+
+      it('ignores the include when its nested includes also have attributes: []', async function () {
+        const users = await this.findUsers({
+          association: 'teams',
+          attributes: [],
+          include: [{ association: 'players', attributes: [] }],
+        });
+
+        expect(users).to.deep.equal([{ name: 'Alice' }, { name: 'Bob' }]);
+      });
+
+      it('does not select the keys of the include in a grouped query', async function () {
+        const users = await this.findUsers(
+          { association: 'mainTeam', attributes: [], include: [players] },
+          {
+            attributes: ['name', [sql.fn('COUNT', sql.col('mainTeam.team_id')), 'teamCount']],
+            group: ['User.id', 'User.name', 'mainTeam.players.id', 'mainTeam.players.name'],
+          },
+        );
+
+        expect(users.map((user: any) => user.name)).to.deep.equal(['Alice', 'Bob']);
+      });
+    });
+
     it('resolves attribute expressions against the included model', async function () {
       const User = this.sequelize.define('User', { name: DataTypes.STRING });
       const Project = this.sequelize.define('Project', {
