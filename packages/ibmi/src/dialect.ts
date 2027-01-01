@@ -41,6 +41,8 @@ const TIMESTAMP_REGEX = /^(\d{4}-\d{2}-\d{2})[ .-](\d{2})[:.](\d{2})[:.](\d{2})(
 
 export class IBMiDialect extends AbstractDialect<IbmiDialectOptions, IBMiConnectionOptions> {
   static readonly supports = AbstractDialect.extendSupport({
+    // commits and rolls back through odbc, outside queryRaw, so the core queue would reorder queries around COMMIT
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 128,
     'VALUES ()': true,
     'ON DUPLICATE KEY': false,
