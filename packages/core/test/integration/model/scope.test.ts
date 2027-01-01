@@ -1,8 +1,8 @@
 import { DataTypes, Op, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('scope', () => {
     beforeEach(async function () {
       this.ScopeMe = this.sequelize.define(

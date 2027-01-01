@@ -1,9 +1,9 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import upperFirst from 'lodash/upperFirst.js';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('associations'), () => {
+describe('associations', () => {
   describe('scope', () => {
     beforeEach(function () {
       this.Post = this.sequelize.define('post', {});

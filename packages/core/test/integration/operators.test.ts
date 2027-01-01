@@ -1,8 +1,8 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { sequelize } from '../support.js';
 
-describe(Support.getTestDialectTeaser('Operators'), () => {
+describe('Operators', () => {
   describe('REGEXP', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define(
@@ -39,7 +39,7 @@ describe(Support.getTestDialectTeaser('Operators'), () => {
       });
     });
 
-    if (Support.sequelize.dialect.supports.REGEXP) {
+    if (sequelize.dialect.supports.REGEXP) {
       describe('case sensitive', () => {
         it('should work with a regexp where', async function () {
           await this.User.create({ name: 'Foobar' });
@@ -78,7 +78,7 @@ describe(Support.getTestDialectTeaser('Operators'), () => {
       });
     }
 
-    if (Support.sequelize.dialect.supports.IREGEXP) {
+    if (sequelize.dialect.supports.IREGEXP) {
       describe('case insensitive', () => {
         it('should work with a case-insensitive regexp where', async function () {
           await this.User.create({ name: 'Foobar' });

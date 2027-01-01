@@ -4,9 +4,9 @@ import { expect } from 'chai';
 import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialectTeaser, sequelize } from '../../support.js';
+import { beforeAll2, sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('hasMany'), () => {
+describe('hasMany', () => {
   it('throws when invalid model is passed', () => {
     const User = sequelize.define('User');
 

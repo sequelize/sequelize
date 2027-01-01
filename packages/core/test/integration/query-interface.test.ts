@@ -9,10 +9,10 @@ import {
 import { expect } from 'chai';
 import uniq from 'lodash/uniq.js';
 import semver from 'semver';
-import * as Support from './support.js';
+import { getTestDialect, sequelize } from './support.js';
 
-const dialectName = Support.getTestDialect();
-const dialect = Support.sequelize.dialect;
+const dialectName = getTestDialect();
+const dialect = sequelize.dialect;
 
 describe('QueryInterface', () => {
   beforeEach(function () {

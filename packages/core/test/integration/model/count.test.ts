@@ -1,9 +1,14 @@
 import { col, DataTypes, fn, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support.js';
+import {
+  createSingleTestSequelizeInstance,
+  createSingleTransactionalTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+} from '../support.js';
 
-const dialectName = Support.getTestDialect();
+const dialectName = getTestDialect();
 
 describe('Model.count', () => {
   context('test-shared models', () => {
@@ -361,15 +366,15 @@ describe('Model.count', () => {
   });
 
   context('test-specific models', () => {
-    if (Support.sequelize.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
         const count1 = await User.count();
         const count2 = await User.count({ transaction: t });
@@ -388,7 +393,7 @@ describe('Model.count', () => {
   });
 
   describe('minifyAliases', () => {
-    const { maxTableAliasLength } = Support.sequelize.dialect.supports;
+    const { maxTableAliasLength } = sequelize.dialect.supports;
     const longAlias = 'a'.repeat(Math.min(maxTableAliasLength, 256));
     const ownerAlias = `${longAlias}1`;
     const reviewerAlias = `${longAlias}2`;
@@ -398,7 +403,7 @@ describe('Model.count', () => {
     ];
 
     beforeEach(async function () {
-      this.minifiedSequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
+      this.minifiedSequelize = createSingleTestSequelizeInstance({ minifyAliases: true });
       this.User = this.minifiedSequelize.define(
         'User',
         {

@@ -1,12 +1,10 @@
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support.js';
+import { sequelize } from '../support.js';
 
-const current = Support.sequelize;
-
-if (current.dialect.supports.groupedLimit) {
-  describe(Support.getTestDialectTeaser('Include'), () => {
+if (sequelize.dialect.supports.groupedLimit) {
+  describe('Include', () => {
     describe('separate', () => {
       it('should run a hasMany association in a separate query', async function () {
         const User = this.sequelize.define('User', {});

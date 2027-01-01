@@ -7,9 +7,9 @@ import {
 } from '@sequelize/core';
 import type { MariaDbDialect } from '@sequelize/mariadb';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 const env = process.env;
 
 describe('[MARIADB Specific] Connection Manager', () => {
@@ -18,7 +18,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
   }
 
   it('has existing init SQL', async () => {
-    const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+    const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
       initSql: `SET @myUserVariable='myValue'`,
     });
     const res = await sequelize.query('SELECT @myUserVariable');
@@ -27,7 +27,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
   });
 
   it('has existing init SQL array', async () => {
-    const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+    const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
       initSql: [`SET @myUserVariable1='myValue'`, `SET @myUserVariable2='myValue'`],
     });
     const res = await sequelize.query('SELECT @myUserVariable1, @myUserVariable2');
@@ -42,7 +42,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
       env.MARIADB_PORT_3306_TCP_ADDR || env.SEQ_MARIADB_HOST || env.SEQ_HOST || '127.0.0.1';
 
     it('Connection timeout', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
         host: testHost,
         port: 65_535,
         connectTimeout: 500,
@@ -53,7 +53,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
     });
 
     it('ECONNREFUSED', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
         host: testHost,
         port: 65_535,
       });
@@ -63,7 +63,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
     });
 
     it('ENOTFOUND', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
         host: 'http://wowow.example.com',
       });
       await expect(sequelize.pool.acquire()).to.have.been.rejectedWith(HostNotFoundError);
@@ -72,7 +72,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
     });
 
     it('EHOSTUNREACH', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
         host: '255.255.255.255',
       });
       await expect(sequelize.pool.acquire()).to.have.been.rejectedWith(HostNotReachableError);
@@ -81,7 +81,7 @@ describe('[MARIADB Specific] Connection Manager', () => {
     });
 
     it('ER_ACCESS_DENIED_ERROR | ELOGIN', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MariaDbDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MariaDbDialect>({
         database: 'db',
         user: 'was',
         password: 'ddsd',

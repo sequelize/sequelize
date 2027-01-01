@@ -1,14 +1,14 @@
 import { DataTypes } from '@sequelize/core';
 import type { MySqlDialect } from '@sequelize/mysql';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'mysql') {
   describe('[MYSQL Specific] Connection Manager', () => {
     it('-FOUND_ROWS can be suppressed to get back legacy behavior', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MySqlDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MySqlDialect>({
         flags: [],
       });
       const User = sequelize.define('User', { username: DataTypes.STRING });
@@ -30,7 +30,7 @@ if (dialect === 'mysql') {
     });
 
     it('should acquire a valid connection when keepDefaultTimezone is true', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance({
+      const sequelize = createSingleTestSequelizeInstance({
         keepDefaultTimezone: true,
         pool: { min: 1, max: 1, idle: 5000 },
       });

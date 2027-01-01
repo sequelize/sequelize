@@ -19,14 +19,13 @@ import {
   createMultiTransactionalTestSequelizeInstance,
   createSingleTransactionalTestSequelizeInstance,
   getTestDialect,
-  getTestDialectTeaser,
   sequelize,
   setResetMode,
 } from '../support.js';
 
 const dialectName = getTestDialect();
 
-describe(getTestDialectTeaser('Sequelize#transaction'), () => {
+describe('Sequelize#transaction', () => {
   if (!sequelize.dialect.supports.transactions) {
     return;
   }

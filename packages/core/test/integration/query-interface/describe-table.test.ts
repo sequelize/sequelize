@@ -1,18 +1,18 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { allowDeprecationsInSuite, getTestDialect, sequelize } from '../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('QueryInterface'), () => {
+describe('QueryInterface', () => {
   beforeEach(function () {
     this.queryInterface = this.sequelize.queryInterface;
   });
 
   describe('describeTable', () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0015']);
+    allowDeprecationsInSuite(['SEQUELIZE0015']);
 
-    if (Support.sequelize.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('reads the metadata of the table with schema in object', async function () {
         const MyTable1 = this.sequelize.define('my_table', {
           username1: DataTypes.STRING,
@@ -89,7 +89,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         }
       });
 
-      if (Support.sequelize.dialect.supports.dataTypes.ENUM.namedType) {
+      if (sequelize.dialect.supports.dataTypes.ENUM.namedType) {
         it('reads the enum values of the requested schema when two schemas share a table name', async function () {
           const MyTable1 = this.sequelize.define('my_enum_table', {
             state: DataTypes.ENUM('one', 'two'),

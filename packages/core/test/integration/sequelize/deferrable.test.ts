@@ -6,10 +6,10 @@ import {
   ForeignKeyConstraintError,
 } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { rand, sequelize } from '../support.js';
 
-if (Support.sequelize.dialect.supports.constraints.deferrable) {
-  describe(Support.getTestDialectTeaser('Sequelize'), () => {
+if (sequelize.dialect.supports.constraints.deferrable) {
+  describe('Sequelize', () => {
     describe('Deferrable', () => {
       const describeDeferrableTest = (title: string, defineModels: any) => {
         describe(title, () => {
@@ -17,12 +17,12 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
             this.run = async function (deferrable: any, options: any) {
               options ||= {};
 
-              const taskTableName = options.taskTableName || `tasks_${Support.rand()}`;
+              const taskTableName = options.taskTableName || `tasks_${rand()}`;
               const transactionOptions = {
                 constraintChecking: ConstraintChecking.DEFERRED,
                 ...options,
               };
-              const userTableName = `users_${Support.rand()}`;
+              const userTableName = `users_${rand()}`;
 
               const { Task, User } = await defineModels({
                 sequelize: this.sequelize,
@@ -73,7 +73,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
             });
 
             it('allows the violation of the foreign key constraint if the transaction deferred only the foreign key constraint', async function () {
-              const taskTableName = `tasks_${Support.rand()}`;
+              const taskTableName = `tasks_${rand()}`;
 
               const task = await this.run(Deferrable.INITIALLY_IMMEDIATE, {
                 constraintChecking: ConstraintChecking.DEFERRED([`${taskTableName}_user_id_fkey`]),
@@ -98,14 +98,14 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
 
       describeDeferrableTest(
         'set in define',
-        async ({ deferrable, sequelize, taskTableName, userTableName }: any) => {
-          const User = sequelize.define(
+        async ({ deferrable, sequelize: customSequelize, taskTableName, userTableName }: any) => {
+          const User = customSequelize.define(
             'User',
             { name: DataTypes.STRING },
             { tableName: userTableName },
           );
 
-          const Task = sequelize.define(
+          const Task = customSequelize.define(
             'Task',
             {
               title: DataTypes.STRING,
@@ -133,14 +133,14 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
 
       describeDeferrableTest(
         'set in addConstraint',
-        async ({ deferrable, sequelize, taskTableName, userTableName }: any) => {
-          const User = sequelize.define(
+        async ({ deferrable, sequelize: customSequelize, taskTableName, userTableName }: any) => {
+          const User = customSequelize.define(
             'User',
             { name: DataTypes.STRING },
             { tableName: userTableName },
           );
 
-          const Task = sequelize.define(
+          const Task = customSequelize.define(
             'Task',
             {
               title: DataTypes.STRING,
@@ -157,7 +157,7 @@ if (Support.sequelize.dialect.supports.constraints.deferrable) {
           await User.sync({ force: true });
           await Task.sync({ force: true });
 
-          await sequelize.queryInterface.addConstraint(taskTableName, {
+          await customSequelize.queryInterface.addConstraint(taskTableName, {
             fields: ['user_id'],
             type: 'FOREIGN KEY',
             name: `${taskTableName}_user_id_fkey`,

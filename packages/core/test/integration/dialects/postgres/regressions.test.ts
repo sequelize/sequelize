@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 async function getEnumNames(sequelize: any, table: string) {
   const enums = await sequelize.queryInterface.pgListEnums(table);
