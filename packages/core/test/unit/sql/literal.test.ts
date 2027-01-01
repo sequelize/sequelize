@@ -1,4 +1,5 @@
 import { Op, cast, fn, json, sql, where } from '@sequelize/core';
+import { expect } from 'chai';
 import { expectsql, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
@@ -177,6 +178,35 @@ describe('fn', () => {
       default: `concat(ARRAY['abc'])`,
       postgres: `concat(ARRAY['abc']::VARCHAR(255)[])`,
     });
+  });
+
+  it('accepts quoted, schema-qualified and empty function names', () => {
+    const quotedName = queryGenerator.quoteIdentifier('my fn');
+
+    expectsql(queryGenerator.escape(fn(`app.pkg$1.${quotedName}`, 1)), {
+      default: `app.pkg$1.[my fn](1)`,
+    });
+
+    expectsql(queryGenerator.escape(fn('', fn('NOW'))), {
+      default: `(NOW())`,
+    });
+  });
+
+  it('rejects function names that are not identifiers', () => {
+    const quotedName = queryGenerator.quoteIdentifier('fn');
+
+    for (const name of [
+      'COUNT(*) FROM users --',
+      'COUNT DISTINCT',
+      'lower#',
+      "lower'",
+      'app..lower',
+      '$$',
+      `${quotedName} OR ${quotedName}`,
+      quotedName.slice(0, -1),
+    ]) {
+      expect(() => queryGenerator.escape(fn(name, 1)), name).to.throw('Invalid SQL function name');
+    }
   });
 });
 

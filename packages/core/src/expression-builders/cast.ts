@@ -23,7 +23,7 @@ export class Cast extends BaseSqlExpression {
  * Creates an object representing a call to the cast function.
  *
  * @param val The value to cast
- * @param type The type to cast it to
+ * @param type The type to cast it to. Strings are not escaped, do not use user input.
  */
 export function cast(val: unknown, type: DataType): Cast {
   if (isPlainObject(val) && !(Op.col in val)) {

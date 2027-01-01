@@ -36,6 +36,7 @@ export interface UniqueTypeOptions {
 export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = AbstractDialect> {
   readonly dialect: Dialect;
   readonly whereSqlBuilder: WhereSqlBuilder;
+  readonly #fnNamePattern: RegExp;
 
   get sequelize(): Sequelize {
     return this.dialect.sequelize;
@@ -49,6 +50,11 @@ export class AbstractQueryGeneratorInternal<Dialect extends AbstractDialect = Ab
     this.dialect = dialect;
 
     this.whereSqlBuilder = new WhereSqlBuilder(dialect);
+
+    const { start, end } = dialect.identifierDelimiter;
+    // "#" is valid in some dialects, but starts a comment in MySQL
+    const identifier = `(?:[a-z_][\\w$]*|\\${start}(?:[^\\${end}]|\\${end}{2})+\\${end})`;
+    this.#fnNamePattern = new RegExp(`^(?:${identifier}(?:\\.${identifier})*)?$`, 'i');
   }
 
   getTechnicalDatabaseNames(): readonly string[] {
@@ -339,6 +345,12 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
   }
 
   formatFn(piece: Fn, options?: EscapeOptions): string {
+    if (!this.#fnNamePattern.test(piece.fn)) {
+      throw new Error(
+        `Invalid SQL function name: ${JSON.stringify(piece.fn)}. It must be an identifier, which can be quoted and prefixed with a schema. Use the "sql" template literal tag to write any other SQL.`,
+      );
+    }
+
     // arguments of a function can be anything, it's not necessarily the type of the attribute,
     // so we need to remove the type from their escape options
     const argEscapeOptions =
