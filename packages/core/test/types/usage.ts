@@ -1,4 +1,4 @@
-import { Group, User } from './models/user';
+import { Group, User } from './models/user.js';
 
 async function test(): Promise<void> {
   let user = await User.findOne({ include: [Group] });

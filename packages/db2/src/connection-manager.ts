@@ -6,8 +6,7 @@ import {
 } from '@sequelize/core';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { inspect, isError } from '@sequelize/utils';
-import type { ConnStr } from 'ibm_db';
-import * as IbmDb from 'ibm_db';
+import type * as IbmDb from 'ibm_db';
 import { callIbmDb } from './_internal/call-ibm-db.js';
 import type { Db2Dialect } from './dialect.js';
 
@@ -65,11 +64,12 @@ export type IbmDbModule = typeof IbmDb;
  * Use https://github.com/ibmdb/node-ibm_db to connect with DB2 server
  */
 export class Db2ConnectionManager extends AbstractConnectionManager<Db2Dialect, Db2Connection> {
-  readonly #lib: IbmDbModule;
+  #lib: IbmDbModule | undefined;
 
-  constructor(dialect: Db2Dialect) {
-    super(dialect);
-    this.#lib = this.dialect.options.ibmDbModule ?? IbmDb;
+  async #loadLib(): Promise<IbmDbModule> {
+    this.#lib ??= this.dialect.options.ibmDbModule ?? (await import('ibm_db'));
+
+    return this.#lib;
   }
 
   /**
@@ -103,13 +103,15 @@ export class Db2ConnectionManager extends AbstractConnectionManager<Db2Dialect, 
       }
     }
 
+    const lib = await this.#loadLib();
+
     // TODO: add relevant Database options to the connection options of this dialect
-    const connection: Db2Connection = new this.#lib.Database();
+    const connection: Db2Connection = new lib.Database();
 
     try {
       // ibm_db's ConnStr type requires PROTOCOL and has no index signature, but open() accepts any ODBC keywords
       await callIbmDb(callback =>
-        connection.open(connectionConfig as unknown as ConnStr, callback),
+        connection.open(connectionConfig as unknown as IbmDb.ConnStr, callback),
       );
     } catch (error) {
       if (!isError(error)) {

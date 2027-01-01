@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('Model#hasAlias', () => {
   const vars = beforeAll2(() => {

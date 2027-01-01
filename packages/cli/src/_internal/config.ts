@@ -65,12 +65,12 @@ const dialectInputSchema = z.union([
 const configSchema = z.strictObject({
   migrationFolder: z
     .string()
-    .default('/migrations')
-    .transform(val => path.join(projectRoot, val)),
+    .default('migrations')
+    .transform(val => path.resolve(projectRoot, val)),
   seedFolder: z
     .string()
-    .default('/seeds')
-    .transform(val => path.join(projectRoot, val)),
+    .default('seeds')
+    .transform(val => path.resolve(projectRoot, val)),
   timestampFormat: z.enum(TIMESTAMP_FORMATS).default('separated'),
   // Optional at the schema level so commands that do not need a database (e.g. migration generate)
   // can run without one. createUmzug() enforces its presence with a clear error at runtime.
@@ -82,7 +82,15 @@ const configSchema = z.strictObject({
  * (never a string), resolved from the user's config file at startup.
  */
 export type Config<Dialect extends AbstractDialect = AbstractDialect> = {
+  /**
+   * The folder of the migration files. Relative paths start from the folder of the config file.
+   * Defaults to `migrations`.
+   */
   migrationFolder: string;
+  /**
+   * The folder of the seed files. Relative paths start from the folder of the config file.
+   * Defaults to `seeds`.
+   */
   seedFolder: string;
   /**
    * The timestamp format used in the names of generated migration and seed files.

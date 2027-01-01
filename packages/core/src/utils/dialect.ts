@@ -57,20 +57,28 @@ export function quoteIdentifier(identifier: string, leftTick: string, rightTick:
     );
   }
 
-  // TODO [engine:node@>14]: drop regexp, use replaceAll with a string instead.
-  const leftTickRegExp = new RegExp(`\\${leftTick}`, 'g');
-
+  // This runs for every identifier of every query, so it does not build a RegExp per call.
+  // Most identifiers contain no tick at all, in which case nothing needs escaping.
+  // split + join instead of a replacement string: a tick such as "$" must not be read as a "$$" pattern.
   if (leftTick === rightTick) {
-    return leftTick + identifier.replace(leftTickRegExp, leftTick + leftTick) + rightTick;
+    if (!identifier.includes(leftTick)) {
+      return leftTick + identifier + rightTick;
+    }
+
+    return leftTick + identifier.split(leftTick).join(leftTick + leftTick) + rightTick;
   }
 
-  const rightTickRegExp = new RegExp(`\\${rightTick}`, 'g');
+  if (!identifier.includes(leftTick) && !identifier.includes(rightTick)) {
+    return leftTick + identifier + rightTick;
+  }
 
   return (
     leftTick +
     identifier
-      .replace(leftTickRegExp, leftTick + leftTick)
-      .replace(rightTickRegExp, rightTick + rightTick) +
+      .split(leftTick)
+      .join(leftTick + leftTick)
+      .split(rightTick)
+      .join(rightTick + rightTick) +
     rightTick
   );
 }

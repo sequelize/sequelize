@@ -2,7 +2,7 @@ import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('Model.bulkCreate', () => {
   const vars = beforeAll2(() => {
@@ -59,6 +59,42 @@ describe('Model.bulkCreate', () => {
         // Not worth checking that the reference of the array matches - just the contents.
         stub.getCall(0).args[2].upsertKeys,
       ).to.deep.equal(['account_id']);
+    });
+
+    it('should infer upsertKeys from unique indexes whose fields are objects', async () => {
+      const { stub } = vars;
+
+      const Model = sequelize.define(
+        'IndexFieldObjectModel',
+        {
+          accountId: {
+            type: DataTypes.INTEGER,
+            field: 'account_id',
+          },
+          purchaseCount: DataTypes.INTEGER,
+          name: DataTypes.STRING,
+        },
+        {
+          timestamps: false,
+          indexes: [
+            {
+              unique: true,
+              fields: [{ name: 'account_id', order: 'DESC' }, 'purchaseCount'],
+            },
+            {
+              name: 'index_field_object_model_lower_name',
+              unique: true,
+              fields: [sequelize.fn('lower', sequelize.col('name'))],
+            },
+          ],
+        },
+      );
+
+      await Model.bulkCreate([{ accountId: 42, purchaseCount: 3, name: 'a' }], {
+        updateOnDuplicate: ['name'],
+      });
+
+      expect(stub.getCall(0).args[2].upsertKeys).to.deep.equal(['account_id', 'purchaseCount']);
     });
   }
 });

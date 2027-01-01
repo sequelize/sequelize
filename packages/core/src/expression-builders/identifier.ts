@@ -1,4 +1,4 @@
-import type { TableOrModel } from '../abstract-dialect/query-generator.types';
+import type { TableOrModel } from '../abstract-dialect/query-generator.types.js';
 import { BaseSqlExpression, SQL_IDENTIFIER } from './base-sql-expression.js';
 
 /**
@@ -21,8 +21,8 @@ export class Identifier extends BaseSqlExpression {
  *
  * @param values The identifiers to escape. Automatically joins them with a period (`.`).
  * @example
- * ```ts
- * sequelize.query(sql`SELECT * FROM users WHERE ${identifier('firstName')} = 'John'`);
+ * ```ts #identifier
+ * await sequelize.query(sql`SELECT * FROM users WHERE ${sql.identifier('firstName')} = 'John'`);
  * ```
  *
  * Will generate (identifier quoting depending on the dialect):
