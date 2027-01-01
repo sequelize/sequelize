@@ -3,7 +3,7 @@ import { isPlainObject } from './predicates/is-plain-object.js';
 export function freezeDeep<T extends object>(obj: T): T {
   Object.freeze(obj);
 
-  freezeDescendants(obj);
+  freezeDescendantsInternal(obj, new Set([obj]));
 
   return obj;
 }
@@ -14,11 +14,17 @@ export function freezeDeep<T extends object>(obj: T): T {
  * @param obj
  */
 export function freezeDescendants<T extends object>(obj: T): T {
-  for (const descendant of Object.values(obj)) {
-    if (isPlainObject(descendant) || Array.isArray(descendant)) {
-      freezeDeep(descendant);
-    }
-  }
+  freezeDescendantsInternal(obj, new Set([obj]));
 
   return obj;
+}
+
+function freezeDescendantsInternal(obj: object, seen: Set<object>): void {
+  for (const descendant of Object.values(obj)) {
+    if ((isPlainObject(descendant) || Array.isArray(descendant)) && !seen.has(descendant)) {
+      seen.add(descendant);
+      Object.freeze(descendant);
+      freezeDescendantsInternal(descendant, seen);
+    }
+  }
 }

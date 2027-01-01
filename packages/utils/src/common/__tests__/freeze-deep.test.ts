@@ -19,6 +19,26 @@ describe('freezeDeep', () => {
     const result = freezeDeep(obj);
     expect(Object.isFrozen(result.b)).to.equal(false);
   });
+
+  it('should handle circular references', () => {
+    const obj: { a: number; self?: unknown; list?: unknown[] } = { a: 1 };
+    obj.self = obj;
+    obj.list = [obj];
+
+    const result = freezeDeep(obj);
+
+    expect(Object.isFrozen(result)).to.equal(true);
+    expect(Object.isFrozen(result.list)).to.equal(true);
+  });
+
+  it('should handle shared references', () => {
+    const shared = { c: 3 };
+    const obj = { a: shared, b: shared };
+
+    const result = freezeDeep(obj);
+
+    expect(Object.isFrozen(result.a)).to.equal(true);
+  });
 });
 
 describe('freezeDescendants', () => {
@@ -33,5 +53,15 @@ describe('freezeDescendants', () => {
     const obj = { a: new Date() };
     const result = freezeDescendants(obj);
     expect(Object.isFrozen(result.a)).to.equal(false);
+  });
+
+  it('should handle circular references without freezing the root', () => {
+    const obj: { child: { parent?: unknown } } = { child: {} };
+    obj.child.parent = obj;
+
+    const result = freezeDescendants(obj);
+
+    expect(Object.isFrozen(result)).to.equal(false);
+    expect(Object.isFrozen(result.child)).to.equal(true);
   });
 });
