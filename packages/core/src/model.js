@@ -3781,13 +3781,21 @@ Instead of specifying a Model, either:
       } else {
         // Loop and call set
         if (options.attributes) {
+          const isDatabaseRow =
+            options.raw && options.comesFromDatabase && this.set === Model.prototype.set;
+          const includeNames = this._options.include && this._options.includeNames;
+
           const setKeys = data => {
             for (const k of data) {
               if (values[k] === undefined) {
                 continue;
               }
 
-              this.set(k, values[k], options);
+              if (isDatabaseRow && !includeNames?.includes(k)) {
+                this.dataValues[k] = values[k];
+              } else {
+                this.set(k, values[k], options);
+              }
             }
           };
 
