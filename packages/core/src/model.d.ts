@@ -358,7 +358,7 @@ export interface WhereOperators<AttributeType = any> {
    * { [Op.isDistinctFrom]: 5 }, // IS DISTINCT FROM 5
    * ```
    */
-  [Op.isDistinctFrom]?: WhereOperators<AttributeType>[typeof Op.eq];
+  [Op.isDistinctFrom]?: OperatorValues<AttributeType>;
 
   /**
    * Null-safe equality. Unlike `[Op.eq]: null` (`IS NULL`), NULL matches NULL.
@@ -369,7 +369,7 @@ export interface WhereOperators<AttributeType = any> {
    * { [Op.isNotDistinctFrom]: 5 }, // IS NOT DISTINCT FROM 5
    * ```
    */
-  [Op.isNotDistinctFrom]?: WhereOperators<AttributeType>[typeof Op.eq];
+  [Op.isNotDistinctFrom]?: OperatorValues<AttributeType>;
 
   /**
    * @example

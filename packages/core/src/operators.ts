@@ -234,6 +234,7 @@ export interface OpTypes {
    *
    * MySQL and MariaDB have no such operator; Sequelize emits `NOT (a <=> b)`.
    * Oracle emits `DECODE(a, b, 0, 1) = 1`, which treats NULL the same way.
+   * SQL Server emits `NOT EXISTS (SELECT a INTERSECT SELECT b)`, and SQLite `a IS NOT b`.
    */
   readonly isDistinctFrom: unique symbol;
   /**
@@ -248,6 +249,7 @@ export interface OpTypes {
    * ```
    *
    * MySQL and MariaDB emit `a <=> b`. Oracle emits `DECODE(a, b, 1, 0) = 1`.
+   * SQL Server emits `EXISTS (SELECT a INTERSECT SELECT b)`, and SQLite `a IS b`.
    */
   readonly isNotDistinctFrom: unique symbol;
   /**

@@ -7,6 +7,21 @@ const Support = require('../support');
 const { DataTypes, Op } = require('@sequelize/core');
 
 describe(Support.getTestDialectTeaser('Operators'), () => {
+  describe('null-safe comparison', () => {
+    it('compares NULL as a value', async function () {
+      const Item = this.sequelize.define('Item', { quantity: DataTypes.INTEGER });
+      await Item.sync({ force: true });
+      await Item.bulkCreate([{ quantity: 1 }, { quantity: 2 }, { quantity: null }]);
+
+      const count = (operator, value) => Item.count({ where: { quantity: { [operator]: value } } });
+
+      expect(await count(Op.isDistinctFrom, 1)).to.equal(2);
+      expect(await count(Op.isNotDistinctFrom, 1)).to.equal(1);
+      expect(await count(Op.isDistinctFrom, null)).to.equal(2);
+      expect(await count(Op.isNotDistinctFrom, null)).to.equal(1);
+    });
+  });
+
   describe('REGEXP', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define(

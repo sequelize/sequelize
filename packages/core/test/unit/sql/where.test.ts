@@ -1195,6 +1195,8 @@ Caused by: "undefined" cannot be escaped`),
         { intAttr1: { [Op.isDistinctFrom]: 1 } },
         {
           default: '[intAttr1] IS DISTINCT FROM 1',
+          sqlite3: '`intAttr1` IS NOT 1',
+          mssql: 'NOT EXISTS (SELECT [intAttr1] INTERSECT SELECT 1)',
           'mysql mariadb': 'NOT ([intAttr1] <=> 1)',
           oracle: 'DECODE("intAttr1", 1, 0, 1) = 1',
         },
@@ -1204,6 +1206,8 @@ Caused by: "undefined" cannot be escaped`),
         { nullableIntAttr: { [Op.isDistinctFrom]: null } },
         {
           default: '[nullableIntAttr] IS DISTINCT FROM NULL',
+          sqlite3: '`nullableIntAttr` IS NOT NULL',
+          mssql: 'NOT EXISTS (SELECT [nullableIntAttr] INTERSECT SELECT NULL)',
           'mysql mariadb': 'NOT ([nullableIntAttr] <=> NULL)',
           oracle: 'DECODE("nullableIntAttr", NULL, 0, 1) = 1',
         },
@@ -1215,6 +1219,8 @@ Caused by: "undefined" cannot be escaped`),
         { intAttr1: { [Op.isNotDistinctFrom]: 1 } },
         {
           default: '[intAttr1] IS NOT DISTINCT FROM 1',
+          sqlite3: '`intAttr1` IS 1',
+          mssql: 'EXISTS (SELECT [intAttr1] INTERSECT SELECT 1)',
           'mysql mariadb': '[intAttr1] <=> 1',
           oracle: 'DECODE("intAttr1", 1, 1, 0) = 1',
         },
@@ -1224,8 +1230,21 @@ Caused by: "undefined" cannot be escaped`),
         { nullableIntAttr: { [Op.isNotDistinctFrom]: null } },
         {
           default: '[nullableIntAttr] IS NOT DISTINCT FROM NULL',
+          sqlite3: '`nullableIntAttr` IS NULL',
+          mssql: 'EXISTS (SELECT [nullableIntAttr] INTERSECT SELECT NULL)',
           'mysql mariadb': '[nullableIntAttr] <=> NULL',
           oracle: 'DECODE("nullableIntAttr", NULL, 1, 0) = 1',
+        },
+      );
+
+      testSql(
+        { booleanAttr: { [Op.isNotDistinctFrom]: where(col('name'), Op.is, null) } },
+        {
+          default: '[booleanAttr] IS NOT DISTINCT FROM ([name] IS NULL)',
+          sqlite3: '`booleanAttr` IS (`name` IS NULL)',
+          mssql: 'EXISTS (SELECT [booleanAttr] INTERSECT SELECT ([name] IS NULL))',
+          'mysql mariadb': '[booleanAttr] <=> ([name] IS NULL)',
+          oracle: 'DECODE("booleanAttr", ("name" IS NULL), 1, 0) = 1',
         },
       );
     });
