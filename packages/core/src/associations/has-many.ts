@@ -313,14 +313,19 @@ export class HasManyAssociation<
       return results;
     }
 
+    const targetsByKey = new Map<unknown, T[]>();
     const result = new Map<any, T[]>();
     for (const instance of instances) {
-      result.set(instance.get(this.sourceKey, { raw: true }), []);
+      const value = instance.get(this.sourceKey, { raw: true });
+      const key = toMapKey(value);
+      const targets = targetsByKey.get(key) ?? [];
+      targetsByKey.set(key, targets);
+      result.set(value, targets);
     }
 
     for (const instance of results) {
       const value = instance.get(this.foreignKey, { raw: true });
-      result.get(value)!.push(instance);
+      targetsByKey.get(toMapKey(value))!.push(instance);
     }
 
     return result;
@@ -604,6 +609,15 @@ export class HasManyAssociation<
       options,
     );
   }
+}
+
+/**
+ * Maps compare objects by reference, but two buffers with the same content are the same key.
+ *
+ * @param value The value of a source key or foreign key
+ */
+function toMapKey(value: unknown): unknown {
+  return Buffer.isBuffer(value) ? value.toString('hex') : value;
 }
 
 // workaround https://github.com/evanw/esbuild/issues/1260
