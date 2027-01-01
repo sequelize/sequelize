@@ -39,6 +39,7 @@ MyModel.findAll({
   include: [
     {
       limit: 1,
+      offset: 1,
       association: 'relation',
       order: [['id', 'DESC'], 'id', [AssociatedModel, MyModel, 'id', 'ASC']],
       separate: true,

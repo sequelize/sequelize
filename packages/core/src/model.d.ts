@@ -817,6 +817,13 @@ export interface IncludeOptions extends Filterable<any>, Projectable<any>, Paran
   limit?: number | Literal | Nullish;
 
   /**
+   * Skip the first n items of the include, for each parent.
+   *
+   * Only available when setting {@link IncludeOptions.limit}.
+   */
+  offset?: number | Literal | Nullish;
+
+  /**
    * If true, runs a separate query to fetch the associated instances.
    *
    * @default false

@@ -202,6 +202,34 @@ if (current.dialect.supports.groupedLimit) {
         expect(sqlSpy).to.have.been.calledTwice;
       });
 
+      it('should apply the limit and offset of a separate include to each parent', async function () {
+        const User = this.sequelize.define('User', {});
+        const Task = this.sequelize.define('Task', {});
+
+        User.Tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.bulkCreate([{ id: 1 }, { id: 2 }]);
+        await Task.bulkCreate([
+          { id: 1, userId: 1 },
+          { id: 2, userId: 1 },
+          { id: 3, userId: 1 },
+          { id: 4, userId: 1 },
+          { id: 5, userId: 2 },
+          { id: 6, userId: 2 },
+          { id: 7, userId: 2 },
+        ]);
+
+        const users = await User.findAll({
+          include: [{ association: User.Tasks, limit: 2, offset: 1, order: [['id', 'ASC']] }],
+          order: [['id', 'ASC']],
+        });
+
+        expect(users[0].tasks.map((task: any) => task.id)).to.deep.equal([2, 3]);
+        expect(users[1].tasks.map((task: any) => task.id)).to.deep.equal([6, 7]);
+      });
+
       it('should run a nested (from a non-separate include) hasMany association in a separate query', async function () {
         const User = this.sequelize.define('User', {});
         const Company = this.sequelize.define('Company');
