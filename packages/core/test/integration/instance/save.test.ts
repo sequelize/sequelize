@@ -3,6 +3,7 @@ import type {
   HasManySetAssociationsMixin,
   InferAttributes,
   InferCreationAttributes,
+  ModelOptions,
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model, ValidationError, sql } from '@sequelize/core';
@@ -24,14 +25,15 @@ import {
   createSingleTransactionalTestSequelizeInstance,
   sequelize,
   setResetMode,
-} from '../support';
+  useFakeTimers,
+} from '../support.js';
 
 describe('Model#save', () => {
   context('test-shared models', () => {
     setResetMode('destroy');
 
     const vars = beforeAll2(async () => {
-      const clock = sinon.useFakeTimers();
+      const clock = useFakeTimers();
 
       class Book extends Model<InferAttributes<Book>, InferCreationAttributes<Book>> {
         declare id: CreationOptional<number>;
@@ -117,10 +119,11 @@ describe('Model#save', () => {
 
     it('only updates fields in passed array', async () => {
       const date = new Date(1990, 1, 1);
+      const originalPublishedAt = new Date(2000, 0, 1);
 
       const book = await vars.Book.create({
         title: 'foo',
-        publishedAt: new Date(),
+        publishedAt: originalPublishedAt,
       });
 
       book.title = 'fizz';
@@ -130,7 +133,7 @@ describe('Model#save', () => {
 
       const reloadedBook = await vars.Book.findByPk(book.id, { rejectOnEmpty: true });
       expect(reloadedBook.title).to.equal('fizz');
-      expect(reloadedBook.publishedAt).not.to.equal(date);
+      expect(reloadedBook.publishedAt).to.equalTime(originalPublishedAt);
     });
 
     it('sets the timestamps on insert', async () => {
@@ -174,6 +177,21 @@ describe('Model#save', () => {
       expect(newlySavedUser.updatedAt).to.equalTime(updatedAt);
     });
 
+    it('does not run a query when updating an empty list of fields', async () => {
+      const book = await vars.Book.create({ title: 'title' });
+      const updatedAt = book.updatedAt;
+
+      book.title = 'new title';
+      vars.clock.tick(2000);
+      const logging = sinon.spy();
+      await book.save({ fields: [], logging });
+
+      expect(logging).not.to.have.been.called;
+      const reloadedBook = await vars.Book.findByPk(book.id, { rejectOnEmpty: true });
+      expect(reloadedBook.title).to.equal('title');
+      expect(reloadedBook.updatedAt).to.equalTime(updatedAt);
+    });
+
     it('does not update timestamps when option "silent=true" is used', async () => {
       const book = await vars.Book.create({ title: 'title 1' });
       const updatedAt = book.updatedAt;
@@ -206,15 +224,14 @@ describe('Model#save', () => {
     });
 
     it('validates saved attributes', async () => {
-      try {
-        await vars.Book.build({ validateCustom: 'aaaaaaaaaaaaaaaaaaaaaaaaaa' }).save();
-      } catch (error) {
-        assert(error instanceof ValidationError);
-        expect(error.get('validateCustom')).to.exist;
-        expect(error.get('validateCustom')).to.be.instanceof(Array);
-        expect(error.get('validateCustom')[0]).to.exist;
-        expect(error.get('validateCustom')[0].message).to.equal('Length failed.');
-      }
+      const error = await expect(
+        vars.Book.build({ validateCustom: 'aaaaaaaaaaaaaaaaaaaaaaaaaa' }).save(),
+      ).to.be.rejectedWith(ValidationError);
+      assert(error instanceof ValidationError);
+      expect(error.get('validateCustom')).to.exist;
+      expect(error.get('validateCustom')).to.be.instanceof(Array);
+      expect(error.get('validateCustom')[0]).to.exist;
+      expect(error.get('validateCustom')[0].message).to.equal('Length failed.');
     });
 
     it('does not validate non-saved attributes', async () => {
@@ -295,7 +312,7 @@ describe('Model#save', () => {
         const { Book } = vars;
 
         const unhook = Book.hooks.addListener('beforeUpdate', instance => {
-          instance.set('email', 'C');
+          instance.set('title', 'C');
         });
 
         try {
@@ -312,7 +329,7 @@ describe('Model#save', () => {
             .save();
 
           const book = await Book.findOne({ rejectOnEmpty: true });
-          expect(book.get('title')).to.equal('B');
+          expect(book.get('title')).to.equal('C');
           expect(book.get('integer1')).to.equal(2);
         } finally {
           unhook();
@@ -378,6 +395,47 @@ describe('Model#save', () => {
         'You attempted to save an instance with no primary key',
       );
     });
+
+    const excludedPrimaryKeyCases: Array<{
+      title: string;
+      options: ModelOptions;
+      fields: string[];
+    }> = [
+      { title: 'the list of fields is empty', options: { timestamps: false }, fields: [] },
+      {
+        title: 'only the version is saved',
+        options: { timestamps: false, version: true },
+        fields: [],
+      },
+      { title: 'only the timestamps are saved', options: { timestamps: true }, fields: [] },
+      {
+        title: 'only another attribute is saved',
+        options: { timestamps: false },
+        fields: ['name'],
+      },
+    ];
+
+    for (const { title, options, fields } of excludedPrimaryKeyCases) {
+      it(`generates the primary key of a new record if ${title}`, async () => {
+        const User = sequelize.define('User', { name: DataTypes.STRING }, options);
+        await User.sync({ force: true });
+
+        const user = User.build({ id: 500, name: 'name' });
+        await user.save({ fields });
+
+        expect(user.get('id')).to.be.a('number').and.not.equal(500);
+        expect(user.changed('id')).to.equal(false);
+
+        const users = await User.findAll();
+        expect(users).to.have.length(1);
+        expect(users[0].get('id')).to.equal(user.get('id'));
+        expect(users[0].get('name')).to.equal(fields.includes('name') ? 'name' : null);
+        if (options.version) {
+          expect(user.get('version')).to.equal(0);
+          expect(users[0].get('version')).to.equal(0);
+        }
+      });
+    }
 
     it('should not throw ER_EMPTY_QUERY if changed only virtual fields', async () => {
       const User = sequelize.define(

@@ -12,15 +12,19 @@ import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-o
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { removeUndefined } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isError, splitObject } from '@sequelize/utils';
-import * as Tedious from 'tedious';
+import type * as Tedious from 'tedious';
 import { AsyncQueue } from './_internal/async-queue.js';
 import type { InlinedTediousOptions } from './_internal/connection-options.js';
 import { INLINED_OPTION_NAMES } from './_internal/connection-options.js';
+import { loadTedious } from './_internal/load-tedious.js';
 import { ASYNC_QUEUE } from './_internal/symbols.js';
 import type { MsSqlDialect } from './dialect.js';
 
 const debug = logger.debugContext('connection:mssql');
 const debugTedious = logger.debugContext('connection:mssql:tedious');
+
+// Attached by connect() until initializeConnection() replaces it with the real handler.
+function ignoreErrorUntilInitialized() {}
 
 export interface MsSqlConnection extends AbstractConnection, Tedious.Connection {
   // custom properties we attach to the connection
@@ -37,13 +41,6 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
   MsSqlDialect,
   MsSqlConnection
 > {
-  readonly #lib: TediousModule;
-
-  constructor(dialect: MsSqlDialect) {
-    super(dialect);
-    this.#lib = dialect.options.tediousModule ?? Tedious;
-  }
-
   async connect(connectionOptions: ConnectionOptions<MsSqlDialect>): Promise<MsSqlConnection> {
     const [inlinedOptions, regularOptions] = splitObject(connectionOptions, INLINED_OPTION_NAMES);
 
@@ -52,9 +49,11 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
       options: removeUndefined(inlinedOptions),
     };
 
+    const { Connection } = await loadTedious(this.dialect);
+
     try {
       return await new Promise((resolve, reject) => {
-        const connection: MsSqlConnection = new this.#lib.Connection(
+        const connection: MsSqlConnection = new Connection(
           tediousConfig as Tedious.ConnectionConfiguration,
         ) as MsSqlConnection;
         if (connection.state === connection.STATE.INITIALIZED) {
@@ -92,21 +91,14 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
         connection.once('connect', connectHandler);
 
         /*
-         * Permanently attach this event before connection is even acquired
+         * Temporarily attach this event before connection is even acquired,
          * tedious sometime emits error even after connect(with error).
          *
          * If we dont attach this even that unexpected error event will crash node process
          *
          * E.g. connectTimeout is set higher than requestTimeout
          */
-        connection.on('error', (error: unknown) => {
-          if (
-            isErrorWithStringCode(error) &&
-            (error.code === 'ESOCKET' || error.code === 'ECONNRESET')
-          ) {
-            void this.sequelize.pool.destroy(connection);
-          }
-        });
+        connection.on('error', ignoreErrorUntilInitialized);
 
         if (tediousConfig.options?.debug) {
           connection.on('debug', debugTedious.log.bind(debugTedious));
@@ -151,6 +143,15 @@ export class MsSqlConnectionManager extends AbstractConnectionManager<
           throw new ConnectionError(error);
       }
     }
+  }
+
+  async initializeConnection(connection: MsSqlConnection): Promise<void> {
+    // Replace default error handler with one that destroys the connection from the pool.
+    connection.off('error', ignoreErrorUntilInitialized).on('error', (error: unknown) => {
+      if (isErrorWithStringCode(error) && ['ESOCKET', 'ECONNRESET'].includes(error.code)) {
+        void this.sequelize.pool.destroy(connection);
+      }
+    });
   }
 
   async disconnect(connection: MsSqlConnection): Promise<void> {

@@ -1,7 +1,5 @@
 import type { AllowIterable } from '@sequelize/utils';
-import { isPlainObject } from '@sequelize/utils';
-import isObject from 'lodash/isObject';
-import upperFirst from 'lodash/upperFirst';
+import { isAnyObject, isPlainObject } from '@sequelize/utils';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
@@ -19,25 +17,26 @@ import type {
   ModelStatic,
   Transactionable,
   UpdateValues,
-} from '../model';
-import { Op } from '../operators';
+} from '../model.js';
+import { Op } from '../operators.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
+import { upperFirst } from '../utils/string.js';
 import type {
   Association,
   AssociationOptions,
   MultiAssociationAccessors,
   MultiAssociationOptions,
-} from './base';
-import { MultiAssociation } from './base';
+} from './base.js';
+import { MultiAssociation } from './base.js';
 import { BelongsToAssociation } from './belongs-to.js';
-import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers';
+import type { AssociationStatic, NormalizeBaseAssociationOptions } from './helpers.js';
 import {
   defineAssociation,
   mixinMethods,
   normalizeBaseAssociationOptions,
   normalizeInverseAssociation,
-} from './helpers';
+} from './helpers.js';
 
 /**
  * One-to-many association.
@@ -547,7 +546,7 @@ export class HasManyAssociation<
 
     if (options.destroy || !foreignKeyIsNullable) {
       await this.target.withoutScope().destroy({
-        ...(isObject(options.destroy) ? options.destroy : undefined),
+        ...(isAnyObject(options.destroy) ? options.destroy : undefined),
         logging: options.logging,
         benchmark: options.benchmark,
         transaction: options.transaction,
@@ -622,8 +621,10 @@ export type NormalizedHasManyOptions<
 /**
  * Options provided when associating models with hasMany relationship
  */
-export interface HasManyOptions<SourceKey extends string, TargetKey extends string>
-  extends MultiAssociationOptions<TargetKey> {
+export interface HasManyOptions<
+  SourceKey extends string,
+  TargetKey extends string,
+> extends MultiAssociationOptions<TargetKey> {
   /**
    * The name of the field to use as the key for the association in the source table. Defaults to the primary
    * key of the source table
@@ -666,8 +667,9 @@ function normalizeHasManyOptions<SourceKey extends string, TargetKey extends str
  *
  * @see HasManyGetAssociationsMixin
  */
-export interface HasManyGetAssociationsMixinOptions<T extends Model>
-  extends FindOptions<Attributes<T>> {
+export interface HasManyGetAssociationsMixinOptions<T extends Model> extends FindOptions<
+  Attributes<T>
+> {
   /**
    * Apply a scope on the related model, or remove its default scope by passing false.
    */
@@ -684,7 +686,7 @@ export interface HasManyGetAssociationsMixinOptions<T extends Model>
  * The getAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #get-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare getRoles: HasManyGetAssociationsMixin<Role>;
  * }
@@ -704,8 +706,7 @@ export type HasManyGetAssociationsMixin<T extends Model> = (
  * @see HasManySetAssociationsMixin
  */
 export interface HasManySetAssociationsMixinOptions<T extends Model>
-  extends FindOptions<Attributes<T>>,
-    InstanceUpdateOptions<Attributes<T>> {
+  extends FindOptions<Attributes<T>>, InstanceUpdateOptions<Attributes<T>> {
   /**
    * Delete the previous associated model. Default to false.
    *
@@ -722,7 +723,7 @@ export interface HasManySetAssociationsMixinOptions<T extends Model>
  * The setAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #set-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare setRoles: HasManySetAssociationsMixin<Role, Role['id']>;
  * }
@@ -742,14 +743,15 @@ export type HasManySetAssociationsMixin<T extends Model, TModelPrimaryKey> = (
  *
  * @see HasManyAddAssociationsMixin
  */
-export interface HasManyAddAssociationsMixinOptions<T extends Model>
-  extends InstanceUpdateOptions<Attributes<T>> {}
+export interface HasManyAddAssociationsMixinOptions<T extends Model> extends InstanceUpdateOptions<
+  Attributes<T>
+> {}
 
 /**
  * The addAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #add-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare addRoles: HasManyAddAssociationsMixin<Role, Role['id']>;
  * }
@@ -769,14 +771,15 @@ export type HasManyAddAssociationsMixin<T extends Model, TModelPrimaryKey> = (
  *
  * @see HasManyAddAssociationMixin
  */
-export interface HasManyAddAssociationMixinOptions<T extends Model>
-  extends HasManyAddAssociationsMixinOptions<T> {}
+export interface HasManyAddAssociationMixinOptions<
+  T extends Model,
+> extends HasManyAddAssociationsMixinOptions<T> {}
 
 /**
  * The addAssociation mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #add-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare addRole: HasManyAddAssociationMixin<Role, Role['id']>;
  * }
@@ -796,14 +799,15 @@ export type HasManyAddAssociationMixin<T extends Model, TModelPrimaryKey> = (
  *
  * @see HasManyCreateAssociationMixin
  */
-export interface HasManyCreateAssociationMixinOptions<T extends Model>
-  extends CreateOptions<Attributes<T>> {}
+export interface HasManyCreateAssociationMixinOptions<T extends Model> extends CreateOptions<
+  Attributes<T>
+> {}
 
 /**
  * The createAssociation mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #create-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare createRole: HasManyCreateAssociationMixin<Role>;
  * }
@@ -826,14 +830,15 @@ export type HasManyCreateAssociationMixin<
  *
  * @see HasManyRemoveAssociationMixin
  */
-export interface HasManyRemoveAssociationMixinOptions<T extends Model>
-  extends HasManyRemoveAssociationsMixinOptions<T> {}
+export interface HasManyRemoveAssociationMixinOptions<
+  T extends Model,
+> extends HasManyRemoveAssociationsMixinOptions<T> {}
 
 /**
  * The removeAssociation mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #remove-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare removeRole: HasManyRemoveAssociationMixin<Role, Role['id']>;
  * }
@@ -853,8 +858,10 @@ export type HasManyRemoveAssociationMixin<T extends Model, TModelPrimaryKey> = (
  *
  * @see HasManyRemoveAssociationsMixin
  */
-export interface HasManyRemoveAssociationsMixinOptions<T extends Model>
-  extends Omit<InstanceUpdateOptions<Attributes<T>>, 'where'> {
+export interface HasManyRemoveAssociationsMixinOptions<T extends Model> extends Omit<
+  InstanceUpdateOptions<Attributes<T>>,
+  'where'
+> {
   /**
    * Delete the associated model. Default to false.
    *
@@ -871,7 +878,7 @@ export interface HasManyRemoveAssociationsMixinOptions<T extends Model>
  * The removeAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #remove-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare removeRoles: HasManyRemoveAssociationsMixin<Role, Role['id']>;
  * }
@@ -891,14 +898,15 @@ export type HasManyRemoveAssociationsMixin<T extends Model, TModelPrimaryKey> = 
  *
  * @see HasManyHasAssociationMixin
  */
-export interface HasManyHasAssociationMixinOptions<T extends Model>
-  extends HasManyGetAssociationsMixinOptions<T> {}
+export interface HasManyHasAssociationMixinOptions<
+  T extends Model,
+> extends HasManyGetAssociationsMixinOptions<T> {}
 
 /**
  * The hasAssociation mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #has-association
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare hasRole: HasManyHasAssociationMixin<Role, Role['id']>;
  * }
@@ -918,14 +926,15 @@ export type HasManyHasAssociationMixin<TModel extends Model, TModelPrimaryKey> =
  *
  * @see HasManyHasAssociationsMixin
  */
-export interface HasManyHasAssociationsMixinOptions<T extends Model>
-  extends HasManyGetAssociationsMixinOptions<T> {}
+export interface HasManyHasAssociationsMixinOptions<
+  T extends Model,
+> extends HasManyGetAssociationsMixinOptions<T> {}
 
 /**
  * The removeAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #has-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare hasRoles: HasManyHasAssociationsMixin<Role, Role['id']>;
  * }
@@ -949,8 +958,7 @@ export type HasManyHasAssociationsMixin<TModel extends Model, TModelPrimaryKey> 
  * @see HasManyCountAssociationsMixin
  */
 export interface HasManyCountAssociationsMixinOptions<T extends Model>
-  extends Transactionable,
-    Filterable<Attributes<T>> {
+  extends Transactionable, Filterable<Attributes<T>> {
   /**
    * Apply a scope on the related model, or remove its default scope by passing false.
    */
@@ -961,7 +969,7 @@ export interface HasManyCountAssociationsMixinOptions<T extends Model>
  * The countAssociations mixin applied to models with hasMany.
  * An example of usage is as follows:
  *
- * ```typescript
+ * ```ts #count-associations
  * class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
  *   declare countRoles: HasManyCountAssociationsMixin<Role>;
  * }

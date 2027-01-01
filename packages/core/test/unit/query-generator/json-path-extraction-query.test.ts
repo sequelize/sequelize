@@ -1,4 +1,4 @@
-import { expectPerDialect, sequelize } from '../../support';
+import { expectPerDialect, sequelize } from '../../support.js';
 
 const dialect = sequelize.dialect;
 const dialectName = dialect.name;
@@ -24,7 +24,7 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
           mariadb: `json_compact(json_extract(\`profile\`,'$.id'))`,
           'mysql sqlite3': `json_extract(\`profile\`,'$.id')`,
           postgres: `"profile"->'id'`,
-          oracle: `json_value("profile",'$."id"')`,
+          oracle: `json_value("profile",'$.id')`,
         },
       );
     });
@@ -47,6 +47,24 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
       );
     });
 
+    it('supports negative indexes', () => {
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            [-1],
+            false,
+          ),
+        {
+          default: notSupportedError,
+          mariadb: `json_compact(json_extract(\`profile\`,'$[-1]'))`,
+          'mysql sqlite3': `json_extract(\`profile\`,'$[-1]')`,
+          postgres: `"profile"->-1`,
+          oracle: `json_value("profile",'$[-1]')`,
+        },
+      );
+    });
+
     it('creates a nested json extract operation', () => {
       expectPerDialect(
         () =>
@@ -60,7 +78,7 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
           mariadb: `json_compact(json_extract(\`profile\`,'$.id.username[0]."0".name'))`,
           'mysql sqlite3': `json_extract(\`profile\`,'$.id.username[0]."0".name')`,
           postgres: `"profile"#>ARRAY['id','username','0','0','name']::VARCHAR(255)[]`,
-          oracle: `json_value("profile",'$."id"."username"[0][0]."name"')`,
+          oracle: `json_value("profile",'$.id.username[0]."0".name')`,
         },
       );
     });
@@ -79,7 +97,44 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
           mariadb: `json_compact(json_extract(\`profile\`,'$."\\\\""."\\'"."$"'))`,
           sqlite3: `json_extract(\`profile\`,'$."\\""."''"."$"')`,
           postgres: `"profile"#>ARRAY['"','''','$']::VARCHAR(255)[]`,
-          oracle: `json_value("profile",'$.""."''"."$"')`,
+          oracle: `json_value("profile",'$."\\""."''"."$"')`,
+        },
+      );
+    });
+
+    it('escapes control characters (e.g. newlines) in keys', () => {
+      // mysql rejects a JSON path that contains a raw newline, and mariadb silently returns NULL for it.
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            ['a\nb', 'c\td'],
+            false,
+          ),
+        {
+          default: notSupportedError,
+          mysql: `json_extract(\`profile\`,'$."a\\\\nb"."c\\\\td"')`,
+          mariadb: `json_compact(json_extract(\`profile\`,'$."a\\\\nb"."c\\\\td"'))`,
+          postgres: `"profile"#>ARRAY['a\nb','c\td']::VARCHAR(255)[]`,
+          oracle: `json_value("profile",'$."a\\nb"."c\\td"')`,
+        },
+      );
+    });
+
+    it('supports the empty key', () => {
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            ['x', ''],
+            false,
+          ),
+        {
+          default: notSupportedError,
+          mysql: `json_extract(\`profile\`,'$.x.""')`,
+          mariadb: `json_compact(json_extract(\`profile\`,'$.x.""'))`,
+          postgres: `"profile"#>ARRAY['x','']::VARCHAR(255)[]`,
+          oracle: `json_value("profile",'$.x.""')`,
         },
       );
     });
@@ -135,6 +190,41 @@ describe('QueryGenerator#jsonPathExtractionQuery', () => {
           mssql: `JSON_VALUE([profile], N'$.id.username[0]."0".name')`,
           'mysql mariadb sqlite3': `json_unquote(json_extract(\`profile\`,'$.id.username[0]."0".name'))`,
           postgres: `"profile"#>>ARRAY['id','username','0','0','name']::VARCHAR(255)[]`,
+        },
+      );
+    });
+
+    it('escapes control characters (e.g. newlines) in keys (unquoted)', () => {
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            ['a\nb', 'c\td'],
+            true,
+          ),
+        {
+          default: notSupportedError,
+          mssql: `JSON_VALUE([profile], N'$."a\\nb"."c\\td"')`,
+          'mysql mariadb': `json_unquote(json_extract(\`profile\`,'$."a\\\\nb"."c\\\\td"'))`,
+          sqlite3: `json_unquote(json_extract(\`profile\`,'$."a\\nb"."c\\td"'))`,
+          postgres: `"profile"#>>ARRAY['a\nb','c\td']::VARCHAR(255)[]`,
+        },
+      );
+    });
+
+    it('supports the empty key (unquoted)', () => {
+      expectPerDialect(
+        () =>
+          queryGenerator.jsonPathExtractionQuery(
+            queryGenerator.quoteIdentifier('profile'),
+            ['x', ''],
+            true,
+          ),
+        {
+          default: notSupportedError,
+          mssql: `JSON_VALUE([profile], N'$.x.""')`,
+          'mysql mariadb sqlite3': `json_unquote(json_extract(\`profile\`,'$.x.""'))`,
+          postgres: `"profile"#>>ARRAY['x','']::VARCHAR(255)[]`,
         },
       );
     });

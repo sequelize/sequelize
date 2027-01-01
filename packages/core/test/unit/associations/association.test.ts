@@ -1,6 +1,6 @@
 import { AssociationError } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialectTeaser, sequelize } from '../../support';
+import { getTestDialectTeaser, sequelize } from '../../support.js';
 
 describe(getTestDialectTeaser('belongsTo'), () => {
   it('should throw an AssociationError when two associations have the same alias', () => {

@@ -3,11 +3,12 @@ set -Eeuxo pipefail # https://vaneyckt.io/posts/safer_bash_scripts_with_set_euxo
 cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" # https://stackoverflow.com/a/17744637
 
 docker compose -p sequelize-postgres-latest down --remove-orphans
+./../../pull-images.sh sequelize-postgres-latest
 docker compose -p sequelize-postgres-latest up -d
 
 ./../../wait-until-healthy.sh sequelize-postgres-latest
 
-DIALECT=postgres ts-node ../../check-connection.ts
+DIALECT=postgres node --import @oxc-node/core/register ../../check-connection.ts
 
 docker exec sequelize-postgres-latest \
    bash -c "export PGPASSWORD=sequelize_test && psql -h localhost -p 5432 -U sequelize_test sequelize_test -c 'CREATE EXTENSION IF NOT EXISTS btree_gist; CREATE EXTENSION IF NOT EXISTS hstore; CREATE EXTENSION IF NOT EXISTS citext;'"

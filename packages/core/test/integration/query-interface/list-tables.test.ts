@@ -3,9 +3,9 @@ import type { MsSqlDialect } from '@sequelize/mssql';
 import type { PostgresDialect } from '@sequelize/postgres';
 import type { SnowflakeDialect } from '@sequelize/snowflake';
 import { expect } from 'chai';
-import { createSequelizeInstance, sequelize } from '../support';
+import { createSequelizeInstance, getTestDialect, sequelize } from '../support.js';
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;
 
 describe('QueryInterface#listTables', () => {
@@ -50,15 +50,8 @@ describe('QueryInterface#listTables', () => {
         }
       }
 
-      const fromQuery = () => {
-        if (['db2', 'ibmi'].includes(dialectName)) {
-          return 'FROM SYSIBM.SYSDUMMY1';
-        } else if (dialectName === 'oracle') {
-          return 'FROM DUAL';
-        }
-
-        return '';
-      };
+      const { dummyTable } = sequelize.dialect.supports.select;
+      const fromQuery = () => (dummyTable ? `FROM ${dummyTable}` : '');
 
       await queryInterface.createTable('my_test_table', { name: DataTypes.STRING });
       await cleanup();

@@ -1,16 +1,9 @@
-'use strict';
-
 import { DataTypes } from '@sequelize/core';
 import { CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query-generator.js';
 import { rejectInvalidOptions } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
 import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/dialect.js';
-import { defaultValueSchemable } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import each from 'lodash/each';
-import isEmpty from 'lodash/isEmpty';
-import isPlainObject from 'lodash/isPlainObject';
-import map from 'lodash/map';
-import reduce from 'lodash/reduce';
+import { isPlainObject } from '@sequelize/utils';
 import { ENUM } from './_internal/data-types-overrides.js';
 import { PostgresQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 import { PostgresQueryGeneratorInternal } from './query-generator.internal.js';
@@ -28,6 +21,8 @@ const POSTGRES_RESERVED_WORDS =
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['comment', 'uniqueKeys']);
 
+const PLAIN_IDENTIFIER_REGEX = /^[\p{L}_][\p{L}\p{M}\p{N}_$]*$/u;
+
 export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   #internals;
 
@@ -42,15 +37,13 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   }
 
   createTableQuery(tableName, attributes, options) {
-    if (options) {
-      rejectInvalidOptions(
-        'createTableQuery',
-        this.dialect,
-        CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
-        CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
-        options,
-      );
-    }
+    rejectInvalidOptions(
+      'createTableQuery',
+      this.dialect,
+      CREATE_TABLE_QUERY_SUPPORTABLE_OPTIONS,
+      CREATE_TABLE_QUERY_SUPPORTED_OPTIONS,
+      options,
+    );
 
     options = { ...options };
 
@@ -81,28 +74,21 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     let attributesClause = attrStr.join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (index, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = generateIndexName(tableName, index);
-        }
+      for (const [key, index] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? generateIndexName(tableName, index)
+          : key;
 
         attributesClause += `, CONSTRAINT ${this.quoteIdentifier(indexName)} UNIQUE (${index.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
-    const pks = reduce(
-      attributes,
-      (acc, attribute, key) => {
-        if (attribute.includes('PRIMARY KEY')) {
-          acc.push(this.quoteIdentifier(key));
-        }
-
-        return acc;
-      },
-      [],
-    ).join(', ');
+    const pks = Object.keys(attributes)
+      .filter(key => attributes[key].includes('PRIMARY KEY'))
+      .map(key => this.quoteIdentifier(key))
+      .join(', ');
 
     if (pks.length > 0) {
       attributesClause += `, PRIMARY KEY (${pks})`;
@@ -114,8 +100,12 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   addColumnQuery(table, key, attribute, options) {
     options ||= {};
 
-    const dbDataType = this.attributeToSQL(attribute, { context: 'addColumn', table, key });
-    const dataType = attribute.type || attribute;
+    const column = isPlainObject(attribute) ? attribute : { type: attribute };
+    const dbDataType = this.attributeToSql(
+      { ...column, field: column.field || key },
+      { context: 'addColumn', tableOrModel: table },
+    );
+    const dataType = column.type;
     const definition = this.dataTypeMapping(table, key, dbDataType);
     const quotedKey = this.quoteIdentifier(key);
     const quotedTable = this.quoteTable(table);
@@ -223,131 +213,6 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     return `CREATE OR REPLACE FUNCTION pg_temp.${fnName}(${parameters}) ${returns} AS $func$ BEGIN ${body} END; $func$ LANGUAGE ${language}; SELECT * FROM pg_temp.${fnName}();`;
   }
 
-  attributeToSQL(attribute, options) {
-    if (!isPlainObject(attribute)) {
-      attribute = {
-        type: attribute,
-      };
-    }
-
-    let type;
-    const arraySubtype =
-      attribute.type instanceof DataTypes.ARRAY ? attribute.type.options.type : null;
-
-    if (
-      attribute.type instanceof DataTypes.ENUM ||
-      (attribute.type instanceof DataTypes.ARRAY && arraySubtype instanceof DataTypes.ENUM)
-    ) {
-      const enumType = arraySubtype || attribute.type;
-      const values = enumType.options.values;
-
-      if (Array.isArray(values) && values.length > 0) {
-        type = `ENUM(${values.map(value => this.escape(value)).join(', ')})`;
-
-        if (attribute.type instanceof DataTypes.ARRAY) {
-          type += '[]';
-        }
-      } else {
-        throw new Error("Values for ENUM haven't been defined.");
-      }
-    }
-
-    if (!type) {
-      type = attribute.type;
-    }
-
-    let sql = type.toString();
-
-    if (attribute.allowNull === false) {
-      sql += ' NOT NULL';
-    }
-
-    if (attribute.autoIncrement) {
-      if (attribute.autoIncrementIdentity) {
-        sql += ' GENERATED BY DEFAULT AS IDENTITY';
-      } else {
-        sql += ' SERIAL';
-      }
-    }
-
-    if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
-      sql += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
-    }
-
-    if (attribute.unique === true) {
-      sql += ' UNIQUE';
-    }
-
-    if (attribute.primaryKey) {
-      sql += ' PRIMARY KEY';
-    }
-
-    if (attribute.references) {
-      let schema;
-
-      if (options.schema) {
-        schema = options.schema;
-      } else if (
-        (!attribute.references.table || typeof attribute.references.table === 'string') &&
-        options.table &&
-        options.table.schema
-      ) {
-        schema = options.table.schema;
-      }
-
-      const referencesTable = this.extractTableDetails(attribute.references.table, { schema });
-
-      let referencesKey;
-
-      if (!options.withoutForeignKeyConstraints) {
-        if (attribute.references.key) {
-          referencesKey = this.quoteIdentifiers(attribute.references.key);
-        } else {
-          referencesKey = this.quoteIdentifier('id');
-        }
-
-        sql += ` REFERENCES ${this.quoteTable(referencesTable)} (${referencesKey})`;
-
-        if (attribute.onDelete) {
-          sql += ` ON DELETE ${attribute.onDelete.toUpperCase()}`;
-        }
-
-        if (attribute.onUpdate) {
-          sql += ` ON UPDATE ${attribute.onUpdate.toUpperCase()}`;
-        }
-
-        if (attribute.references.deferrable) {
-          sql += ` ${this.#internals.getDeferrableConstraintSnippet(attribute.references.deferrable)}`;
-        }
-      }
-    }
-
-    if (attribute.comment && typeof attribute.comment === 'string') {
-      if (options && ['addColumn', 'changeColumn'].includes(options.context)) {
-        const quotedAttr = this.quoteIdentifier(options.key);
-        const escapedCommentText = this.escape(attribute.comment);
-        sql += `; COMMENT ON COLUMN ${this.quoteTable(options.table)}.${quotedAttr} IS ${escapedCommentText}`;
-      } else {
-        // for createTable event which does it's own parsing
-        // TODO: centralize creation of comment statements here
-        sql += ` COMMENT ${attribute.comment}`;
-      }
-    }
-
-    return sql;
-  }
-
-  attributesToSQL(attributes, options) {
-    const result = {};
-
-    for (const key in attributes) {
-      const attribute = attributes[key];
-      result[attribute.field || key] = this.attributeToSQL(attribute, { key, ...options });
-    }
-
-    return result;
-  }
-
   createTrigger(
     tableName,
     triggerName,
@@ -387,7 +252,12 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
 
     const statement = options && options.force ? 'CREATE OR REPLACE FUNCTION' : 'CREATE FUNCTION';
 
-    return `${statement} ${functionName}(${paramList}) RETURNS ${returnType} AS $func$ ${variableList} BEGIN ${body} END; $func$ language '${language}'${expandedOptionsArray};`;
+    // a sql function body is a list of statements: it has no BEGIN ... END block, unlike plpgsql
+    const isSql = language.toLowerCase() === 'sql';
+    const block = isSql ? body : `BEGIN ${body} END;`;
+    const languageName = isSql ? 'sql' : language;
+
+    return `${statement} ${functionName}(${paramList}) RETURNS ${returnType} AS $func$ ${variableList} ${block} $func$ language '${languageName}'${expandedOptionsArray};`;
   }
 
   dropFunction(functionName, params) {
@@ -464,7 +334,7 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   }
 
   expandOptions(options) {
-    return options === undefined || isEmpty(options) ? '' : options.join(' ');
+    return options?.length > 0 ? options.join(' ') : '';
   }
 
   decodeTriggerEventType(eventSpecifier) {
@@ -487,29 +357,31 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
   }
 
   expandTriggerEventSpec(fireOnSpec) {
-    if (isEmpty(fireOnSpec)) {
+    if (!fireOnSpec || Object.keys(fireOnSpec).length === 0) {
       throw new Error('no table change events specified to trigger on');
     }
 
-    return map(fireOnSpec, (fireValue, fireKey) => {
-      const EVENT_MAP = {
-        insert: 'INSERT',
-        update: 'UPDATE',
-        delete: 'DELETE',
-        truncate: 'TRUNCATE',
-      };
+    return Object.entries(fireOnSpec)
+      .map(([fireKey, fireValue]) => {
+        const EVENT_MAP = {
+          insert: 'INSERT',
+          update: 'UPDATE',
+          delete: 'DELETE',
+          truncate: 'TRUNCATE',
+        };
 
-      if (!EVENT_MAP[fireValue]) {
-        throw new Error(`parseTriggerEventSpec: undefined trigger event ${fireKey}`);
-      }
+        if (!EVENT_MAP[fireValue]) {
+          throw new Error(`parseTriggerEventSpec: undefined trigger event ${fireKey}`);
+        }
 
-      let eventSpec = EVENT_MAP[fireValue];
-      if (eventSpec === 'UPDATE' && Array.isArray(fireValue) && fireValue.length > 0) {
-        eventSpec += ` OF ${fireValue.join(', ')}`;
-      }
+        let eventSpec = EVENT_MAP[fireValue];
+        if (eventSpec === 'UPDATE' && Array.isArray(fireValue) && fireValue.length > 0) {
+          eventSpec += ` OF ${fireValue.join(', ')}`;
+        }
 
-      return eventSpec;
-    }).join(' OR ');
+        return eventSpec;
+      })
+      .join(' OR ');
   }
 
   pgEnumName(tableName, columnName, options = {}) {
@@ -529,16 +401,16 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     return escapedEnumName;
   }
 
-  pgListEnums(tableName, attrName, options) {
+  pgListEnums(tableName, columnName, options) {
     let enumName = '';
     const tableDetails =
       tableName != null
         ? this.extractTableDetails(tableName, options)
         : { schema: this.options.schema || this.dialect.getDefaultSchema() };
 
-    if (tableDetails.tableName && attrName) {
+    if (tableDetails.tableName && columnName) {
       // pgEnumName escapes as an identifier, we want to escape it as a string
-      enumName = ` AND t.typname=${this.escape(this.pgEnumName(tableDetails.tableName, attrName, { noEscape: true }))}`;
+      enumName = ` AND t.typname=${this.escape(this.pgEnumName(tableDetails.tableName, columnName, { noEscape: true }))}`;
     }
 
     return (
@@ -551,8 +423,8 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     );
   }
 
-  pgEnum(tableName, attr, dataType, options) {
-    const enumName = this.pgEnumName(tableName, attr, options);
+  pgEnum(tableName, columnName, dataType, options) {
+    const enumName = this.pgEnumName(tableName, columnName, options);
     let values;
 
     if (dataType instanceof ENUM && dataType.options.values) {
@@ -563,14 +435,14 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
 
     let sql = `DO ${this.escape(`BEGIN CREATE TYPE ${enumName} AS ${values}; EXCEPTION WHEN duplicate_object THEN null; END`)};`;
     if (Boolean(options) && options.force === true) {
-      sql = this.pgEnumDrop(tableName, attr) + sql;
+      sql = this.pgEnumDrop(tableName, columnName) + sql;
     }
 
     return sql;
   }
 
-  pgEnumAdd(tableName, attr, value, options) {
-    const enumName = this.pgEnumName(tableName, attr);
+  pgEnumAdd(tableName, columnName, value, options) {
+    const enumName = this.pgEnumName(tableName, columnName);
     let sql = `ALTER TYPE ${enumName} ADD VALUE IF NOT EXISTS `;
 
     sql += this.escape(value);
@@ -584,8 +456,8 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     return sql;
   }
 
-  pgEnumDrop(tableName, attr, enumName) {
-    enumName ||= this.pgEnumName(tableName, attr);
+  pgEnumDrop(tableName, columnName, enumName) {
+    enumName ||= this.pgEnumName(tableName, columnName);
 
     return `DROP TYPE IF EXISTS ${enumName}; `;
   }
@@ -655,8 +527,7 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
       optForceQuote === true ||
       // TODO [>7]: drop this.options.quoteIdentifiers. Always quote identifiers based on these rules
       optQuoteIdentifiers !== false ||
-      identifier.includes('.') ||
-      identifier.includes('->') ||
+      !PLAIN_IDENTIFIER_REGEX.test(identifier) ||
       POSTGRES_RESERVED_WORDS.includes(identifier.toLowerCase())
     ) {
       // In Postgres if tables or attributes are created double-quoted,

@@ -1,7 +1,7 @@
 import { DataTypes, Op, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 describe('QueryInterface#bulkUpdate', () => {
   const vars = beforeAll2(() => {

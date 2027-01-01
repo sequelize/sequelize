@@ -1,9 +1,11 @@
+import { BetterSqlite3Dialect } from '@sequelize/better-sqlite3';
 import type { ConnectionOptions, Options } from '@sequelize/core';
 import { Db2Dialect } from '@sequelize/db2';
 import { IBMiDialect } from '@sequelize/db2-ibmi';
 import { MariaDbDialect } from '@sequelize/mariadb';
 import { MsSqlDialect } from '@sequelize/mssql';
 import { MySqlDialect } from '@sequelize/mysql';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { OracleDialect } from '@sequelize/oracle';
 import { PostgresDialect } from '@sequelize/postgres';
 import { SnowflakeDialect } from '@sequelize/snowflake';
@@ -11,13 +13,18 @@ import { SqliteDialect } from '@sequelize/sqlite3';
 import { parseSafeInteger } from '@sequelize/utils';
 import path from 'node:path';
 
-export const SQLITE_DATABASES_DIR = path.join(__dirname, '..', 'sqlite-databases');
+export const SQLITE_DATABASES_DIR = path.join(import.meta.dirname, '..', 'sqlite-databases');
 
 export function getSqliteDatabasePath(name: string): string {
   return path.join(SQLITE_DATABASES_DIR, name);
 }
 
 const { env } = process;
+
+const SQLITE_DIALECTS: Record<string, unknown> = {
+  'better-sqlite3': BetterSqlite3Dialect,
+  'node-sqlite': NodeSqliteDialect,
+};
 
 export interface DialectConfigs {
   mssql: Options<MsSqlDialect>;
@@ -75,6 +82,7 @@ export const CONFIG: DialectConfigs = {
     port: parseSafeInteger.orThrow(
       env.MYSQL_PORT_3306_TCP_PORT || env.SEQ_MYSQL_PORT || seqPort || 20_057,
     ),
+    allowPublicKeyRetrieval: true,
     pool: {
       max: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: parseSafeInteger.orThrow(env.SEQ_MYSQL_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),
@@ -108,7 +116,7 @@ export const CONFIG: DialectConfigs = {
   },
 
   sqlite3: {
-    dialect: SqliteDialect,
+    dialect: (SQLITE_DIALECTS[env.DIALECT || ''] ?? SqliteDialect) as typeof SqliteDialect,
     storage: getSqliteDatabasePath('default.sqlite'),
   },
 
@@ -125,7 +133,6 @@ export const CONFIG: DialectConfigs = {
       max: Number(env.SEQ_PG_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: Number(env.SEQ_PG_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),
     },
-    minifyAliases: Boolean(env.SEQ_PG_MINIFY_ALIASES),
   },
 
   db2: {
@@ -139,7 +146,7 @@ export const CONFIG: DialectConfigs = {
       env.SEQ_HOST ||
       env.IBM_DB_HOSTNAME ||
       '127.0.0.1',
-    port: env.DB2_PORT_50000_TCP_PORT || env.SEQ_DB2_PORT || seqPort || env.IBM_DB_PORT || 50_000,
+    port: env.DB2_PORT_50000_TCP_PORT || env.SEQ_DB2_PORT || seqPort || env.IBM_DB_PORT || 25_000,
     pool: {
       max: parseSafeInteger.orThrow(env.SEQ_DB2_POOL_MAX || env.SEQ_POOL_MAX || 5),
       idle: parseSafeInteger.orThrow(env.SEQ_DB2_POOL_IDLE || env.SEQ_POOL_IDLE || 3000),

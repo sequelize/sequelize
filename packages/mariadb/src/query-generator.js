@@ -1,16 +1,8 @@
-'use strict';
-
-import {
-  attributeTypeToSql,
-  normalizeDataType,
-} from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
+import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
-import { defaultValueSchemable } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
-import each from 'lodash/each';
-import isPlainObject from 'lodash/isPlainObject';
+import { isPlainObject } from '@sequelize/utils';
+import semver from 'semver';
 import { MariaDbQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
-
-const typeWithoutDefault = new Set(['BLOB', 'TEXT', 'GEOMETRY', 'JSON']);
 
 export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   createTableQuery(tableName, attributes, options) {
@@ -59,15 +51,15 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const pkString = primaryKeys.map(pk => this.quoteIdentifier(pk)).join(', ');
 
     if (options.uniqueKeys) {
-      each(options.uniqueKeys, (columns, indexName) => {
-        if (typeof indexName !== 'string') {
-          indexName = `uniq_${tableName}_${columns.fields.join('_')}`;
-        }
+      for (const [key, columns] of Object.entries(options.uniqueKeys)) {
+        const indexName = Array.isArray(options.uniqueKeys)
+          ? `uniq_${tableName}_${columns.fields.join('_')}`
+          : key;
 
         attributesClause += `, UNIQUE ${this.quoteIdentifier(indexName)} (${columns.fields
           .map(field => this.quoteIdentifier(field))
           .join(', ')})`;
-      });
+      }
     }
 
     if (pkString.length > 0) {
@@ -99,9 +91,12 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   addColumnQuery(table, key, dataType, options = {}) {
     const ifNotExists = options.ifNotExists ? 'IF NOT EXISTS' : '';
 
+    const column = isPlainObject(dataType) ? dataType : { type: dataType };
+
     dataType = {
-      ...dataType,
-      type: normalizeDataType(dataType.type, this.dialect),
+      ...column,
+      field: key,
+      type: normalizeDataType(column.type, this.dialect),
     };
 
     return joinSQLFragments([
@@ -110,10 +105,9 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
       'ADD',
       ifNotExists,
       this.quoteIdentifier(key),
-      this.attributeToSQL(dataType, {
+      this.attributeToSql(dataType, {
         context: 'addColumn',
-        tableName: table,
-        foreignKey: key,
+        tableOrModel: table,
       }),
       ';',
     ]);
@@ -124,13 +118,13 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const constraintString = [];
 
     for (const attributeName in attributes) {
+      const attrName = this.quoteIdentifier(attributeName);
       let definition = attributes[attributeName];
       if (definition.includes('REFERENCES')) {
-        const attrName = this.quoteIdentifier(attributeName);
         definition = definition.replace(/.+?(?=REFERENCES)/, '');
         constraintString.push(`FOREIGN KEY (${attrName}) ${definition}`);
       } else {
-        attrString.push(`\`${attributeName}\` \`${attributeName}\` ${definition}`);
+        attrString.push(`${attrName} ${attrName} ${definition}`);
       }
     }
 
@@ -144,109 +138,29 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
   }
 
   renameColumnQuery(tableName, attrBefore, attributes) {
+    // MariaDB < 10.5.2 does not have RENAME COLUMN
+    const databaseVersion = this.dialect.sequelize.getDatabaseVersionIfExist();
+    const supportsRenameColumn = databaseVersion == null || semver.gte(databaseVersion, '10.5.2');
+
     const attrString = [];
 
     for (const attrName in attributes) {
-      const definition = attributes[attrName];
-      attrString.push(`\`${attrBefore}\` \`${attrName}\` ${definition}`);
+      if (supportsRenameColumn) {
+        attrString.push(`${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(attrName)}`);
+      } else {
+        const definition = attributes[attrName];
+        attrString.push(
+          `${this.quoteIdentifier(attrBefore)} ${this.quoteIdentifier(attrName)} ${definition}`,
+        );
+      }
     }
 
     return joinSQLFragments([
       'ALTER TABLE',
       this.quoteTable(tableName),
-      'CHANGE',
+      supportsRenameColumn ? 'RENAME COLUMN' : 'CHANGE',
       attrString.join(', '),
       ';',
     ]);
-  }
-
-  attributeToSQL(attribute, options) {
-    if (!isPlainObject(attribute)) {
-      attribute = {
-        type: attribute,
-      };
-    }
-
-    const attributeString = attributeTypeToSql(attribute.type, {
-      escape: this.escape.bind(this),
-      dialect: this.dialect,
-    });
-    let template = attributeString;
-
-    if (attribute.allowNull === false) {
-      template += ' NOT NULL';
-    }
-
-    if (attribute.autoIncrement) {
-      template += ' auto_increment';
-    }
-
-    // BLOB/TEXT/GEOMETRY/JSON cannot have a default value
-    if (
-      !typeWithoutDefault.has(attributeString) &&
-      attribute.type._binary !== true &&
-      defaultValueSchemable(attribute.defaultValue, this.dialect)
-    ) {
-      template += ` DEFAULT ${this.escape(attribute.defaultValue)}`;
-    }
-
-    if (attribute.unique === true) {
-      template += ' UNIQUE';
-    }
-
-    if (attribute.primaryKey) {
-      template += ' PRIMARY KEY';
-    }
-
-    if (attribute.comment) {
-      template += ` COMMENT ${this.escape(attribute.comment)}`;
-    }
-
-    if (attribute.first) {
-      template += ' FIRST';
-    }
-
-    if (attribute.after) {
-      template += ` AFTER ${this.quoteIdentifier(attribute.after)}`;
-    }
-
-    if ((!options || !options.withoutForeignKeyConstraints) && attribute.references) {
-      if (options && options.context === 'addColumn' && options.foreignKey) {
-        const fkName = this.quoteIdentifier(
-          `${this.extractTableDetails(options.tableName).tableName}_${options.foreignKey}_foreign_idx`,
-        );
-
-        template += `, ADD CONSTRAINT ${fkName} FOREIGN KEY (${this.quoteIdentifier(options.foreignKey)})`;
-      }
-
-      template += ` REFERENCES ${this.quoteTable(attribute.references.table)}`;
-
-      if (attribute.references.key) {
-        template += ` (${this.quoteIdentifier(attribute.references.key)})`;
-      } else {
-        template += ` (${this.quoteIdentifier('id')})`;
-      }
-
-      if (attribute.onDelete) {
-        template += ` ON DELETE ${attribute.onDelete.toUpperCase()}`;
-      }
-
-      if (attribute.onUpdate) {
-        template += ` ON UPDATE ${attribute.onUpdate.toUpperCase()}`;
-      }
-    }
-
-    return template;
-  }
-
-  attributesToSQL(attributes, options) {
-    const result = {};
-
-    for (const key in attributes) {
-      const attribute = attributes[key];
-      result[attribute.field || key] = this.attributeToSQL(attribute, options);
-    }
-
-    return result;
   }
 }

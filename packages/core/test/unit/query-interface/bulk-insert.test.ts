@@ -1,8 +1,14 @@
 import { DataTypes, Transaction } from '@sequelize/core';
 import { expect } from 'chai';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import sinon from 'sinon';
-import { beforeAll2, expectPerDialect, sequelize, toMatchRegex, toMatchSql } from '../../support';
+import {
+  beforeAll2,
+  expectPerDialect,
+  sequelize,
+  toMatchRegex,
+  toMatchSql,
+} from '../../support.js';
 
 describe('QueryInterface#bulkInsert', () => {
   const vars = beforeAll2(() => {
@@ -19,6 +25,16 @@ describe('QueryInterface#bulkInsert', () => {
 
   afterEach(() => {
     sinon.restore();
+  });
+
+  it('does not execute a query and returns an empty array when there are no rows', async () => {
+    const { User } = vars;
+    const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+
+    const result = await sequelize.queryInterface.bulkInsert(User.table, []);
+
+    expect(result).to.deep.eq([]);
+    expect(stub.callCount).to.eq(0);
   });
 
   it('uses minimal insert queries when rows <=1000', async () => {

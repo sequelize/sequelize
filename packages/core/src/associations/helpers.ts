@@ -1,24 +1,22 @@
-import isEqual from 'lodash/isEqual';
-import isPlainObject from 'lodash/isPlainObject.js';
-import lowerFirst from 'lodash/lowerFirst';
-import omit from 'lodash/omit';
+import { isPlainObject } from '@sequelize/utils';
+import isEqual from 'lodash/isEqual.js';
 import assert from 'node:assert';
 import NodeUtils from 'node:util';
 import type { Class } from 'type-fest';
 import { AssociationError } from '../errors/index.js';
-import type { Model, ModelStatic } from '../model';
-import type { Sequelize } from '../sequelize';
+import type { Model, ModelStatic } from '../model.js';
+import type { Sequelize } from '../sequelize.js';
 import * as deprecations from '../utils/deprecations.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
-import { pluralize, singularize } from '../utils/string.js';
+import { lowerFirst, pluralize, singularize } from '../utils/string.js';
 import type { OmitConstructors } from '../utils/types.js';
 import type {
   Association,
   AssociationOptions,
   ForeignKeyOptions,
   NormalizedAssociationOptions,
-} from './base';
+} from './base.js';
 import type { ThroughOptions } from './belongs-to-many.js';
 
 export function checkNamingCollision(source: ModelStatic<any>, associationName: string): void {
@@ -124,10 +122,10 @@ That association would be re-used if compatible, but it is incompatible because 
           : `their options are not reconcilable:
 
 Options of the association to create:
-${NodeUtils.inspect(omit(options, 'inverse'), { sorted: true })}
+${NodeUtils.inspect(omitInverse(options), { sorted: true })}
 
 Options of the existing association:
-${NodeUtils.inspect(omit(existingAssociation.options as any, 'inverse'), { sorted: true })}
+${NodeUtils.inspect(omitInverse(existingAssociation.options), { sorted: true })}
 `
     }`.trim(),
   );
@@ -140,6 +138,12 @@ enum IncompatibilityStatus {
   DIFFERENT_TYPES = 0,
   DIFFERENT_TARGETS = 1,
   DIFFERENT_OPTIONS = 2,
+}
+
+function omitInverse(options: object): object {
+  const { inverse: ignoreInverse, ...rest } = options as { inverse?: unknown };
+
+  return rest;
 }
 
 function getAssociationsIncompatibilityStatus(
@@ -156,8 +160,8 @@ function getAssociationsIncompatibilityStatus(
     return IncompatibilityStatus.DIFFERENT_TARGETS;
   }
 
-  const opts1 = omit(existingAssociation.options as any, 'inverse');
-  const opts2 = omit(newOptions, 'inverse');
+  const opts1 = omitInverse(existingAssociation.options);
+  const opts2 = omitInverse(newOptions);
   if (!isEqual(opts1, opts2)) {
     return IncompatibilityStatus.DIFFERENT_OPTIONS;
   }
@@ -334,8 +338,7 @@ export function normalizeForeignKeyOptions<T extends string>(
 }
 
 export type MaybeForwardedModelStatic<M extends Model = Model> =
-  | ModelStatic<M>
-  | ((sequelize: Sequelize) => ModelStatic<M>);
+  ModelStatic<M> | ((sequelize: Sequelize) => ModelStatic<M>);
 
 export function getForwardedModel(
   model: MaybeForwardedModelStatic,

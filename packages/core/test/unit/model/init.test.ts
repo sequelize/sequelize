@@ -1,6 +1,6 @@
 import { Model } from '@sequelize/core';
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('Uninitialized model', () => {
   class Test extends Model {}
