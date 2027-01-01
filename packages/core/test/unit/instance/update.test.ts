@@ -79,36 +79,71 @@ describe('Model#update', () => {
     await expect(instance.update({ name: 'jane' })).to.be.rejectedWith('name must not be empty');
   });
 
+      if (sequelize.dialect.supports.dataTypes.JSON) {
     it('re-validates when a beforeUpdate hook mutates a JSON value in place', async () => {
-      const User = sequelize.define(
-        'User',
-        {
-          name: { type: DataTypes.STRING },
-          payload: { type: DataTypes.JSON },
-        },
-        {
-          hooks: {
-            beforeUpdate(instance) {
-              instance.getDataValue('payload').age = -1;
-              instance.changed('payload', true);
+        const User = sequelize.define(
+          'User',
+          {
+            name: { type: DataTypes.STRING },
+            payload: { type: DataTypes.JSON },
+          },
+          {
+            hooks: {
+              beforeUpdate(instance) {
+                instance.getDataValue('payload').age = -1;
+                instance.changed('payload', true);
+              },
+            },
+            validate: {
+              payloadAgeIsNotNegative() {
+                if (this.payload && this.payload.age < 0) {
+                  throw new Error('payload.age must not be negative');
+                }
+              },
             },
           },
-          validate: {
-            payloadAgeIsNotNegative() {
-              if (this.payload && this.payload.age < 0) {
-                throw new Error('payload.age must not be negative');
-              }
-            },
-          },
-        },
-      );
-      const instance = User.build(
-        { id: 1, name: 'john', payload: { age: 30 } },
-        { isNewRecord: false, raw: true },
-      );
-
-      await expect(instance.update({ payload: { age: 31 } })).to.be.rejectedWith(
+        );
+        const instance = User.build(
+          { id: 1, name: 'john', payload: { age: 30 } },
+          { isNewRecord: false, raw: true },
+        );
+  
+        await expect(instance.update({ payload: { age: 31 } })).to.be.rejectedWith(
         'payload.age must not be negative',
       );
     });
+  }
+
+  it('re-validates when a beforeUpdate hook mutates a DATE value in place', async () => {
+    const User = sequelize.define(
+      'User',
+      {
+        name: { type: DataTypes.STRING },
+        birthday: { type: DataTypes.DATE },
+      },
+      {
+        hooks: {
+          beforeUpdate(instance) {
+            instance.getDataValue('birthday').setUTCFullYear(1999);
+            instance.changed('birthday', true);
+          },
+        },
+        validate: {
+          birthdayIsNotBefore2020() {
+            if (this.birthday && this.birthday.getUTCFullYear() < 2020) {
+              throw new Error('birthday must not be before 2020');
+            }
+          },
+        },
+      },
+    );
+    const instance = User.build(
+      { id: 1, name: 'john', birthday: new Date('2024-01-01T00:00:00.000Z') },
+      { isNewRecord: false, raw: true },
+    );
+
+    await expect(
+      instance.update({ birthday: new Date('2025-01-01T00:00:00.000Z') }),
+    ).to.be.rejectedWith('birthday must not be before 2020');
   });
+});
