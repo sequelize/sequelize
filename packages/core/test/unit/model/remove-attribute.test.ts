@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import size from 'lodash/size';
-import { getTestDialectTeaser, sequelize } from '../../support';
+import size from 'lodash/size.js';
+import { sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('removeAttribute', () => {
     it('should support removing the primary key', () => {
       const Model = sequelize.define('m', {

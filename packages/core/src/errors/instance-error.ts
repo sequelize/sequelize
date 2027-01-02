@@ -1,4 +1,4 @@
-import { BaseError } from './base-error';
+import { BaseError } from './base-error.js';
 
 /**
  * Thrown when a some problem occurred with Instance methods (see message for details)

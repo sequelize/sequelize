@@ -11,7 +11,8 @@ import {
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { nameIndex } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
 import { isPlainObject, pojo } from '@sequelize/utils';
-import oracledb from 'oracledb';
+import { toDriverBindDefinition } from './_internal/bind-definition.js';
+import { loadOracledb } from './_internal/load-oracledb.js';
 
 const debug = logger.debugContext('sql:oracle');
 
@@ -27,14 +28,14 @@ export class OracleQuery extends AbstractQuery {
     };
 
     this.checkLoggingOption();
-    this.outFormat = options.outFormat || oracledb.OBJECT;
+    this.outFormat = options.outFormat;
   }
 
   getInsertIdField() {
     return 'id';
   }
 
-  getExecOptions() {
+  getExecOptions(oracledb) {
     const execOpts = { outFormat: this.outFormat, autoCommit: this.autoCommit };
 
     if (this.model && this.isSelectQuery()) {
@@ -76,7 +77,7 @@ export class OracleQuery extends AbstractQuery {
         if (binding && (typeId === 'BIGINT' || (typeId === 'DECIMAL' && this.isUpsertQuery()))) {
           bindings[attribute.columnName] = {
             ...binding,
-            type: oracledb.STRING,
+            type: 'STRING',
             // PL/SQL can't assign a number to an out bind of more than 32,767 bytes, because that is a CLOB.
             maxSize: bindingDictionary === 'outBindAttributes' ? 40 : 10_000_000,
           };
@@ -86,8 +87,11 @@ export class OracleQuery extends AbstractQuery {
   }
 
   async run(sql, parameters) {
-    // We set the oracledb
     const complete = this._logQuery(sql, debug, parameters);
+    const oracledb = await loadOracledb();
+    this.outFormat ||= oracledb.OBJECT;
+    const toDriverBindDefinitions = definitions =>
+      Object.values(definitions).map(definition => toDriverBindDefinition(oracledb, definition));
     const outParameters = [];
     const bindParameters = [];
     const bindDef = [];
@@ -104,7 +108,7 @@ export class OracleQuery extends AbstractQuery {
     if (Array.isArray(parameters) || isPlainObject(parameters)) {
       if (this.options.outBindAttributes) {
         this._convertBindAttributes('outBindAttributes');
-        outParameters.push(...Object.values(this.options.outBindAttributes));
+        outParameters.push(...toDriverBindDefinitions(this.options.outBindAttributes));
       }
 
       // For upsertQuery we need to push the bindDef for isUpdate
@@ -121,12 +125,14 @@ export class OracleQuery extends AbstractQuery {
         // Constructing BindDefs for ExecuteMany call
         // Building the bindDef for in and out binds
         this._convertBindAttributes('inbindAttributes');
-        bindDef.push(...Object.values(this.options.inbindAttributes));
+        bindDef.push(...toDriverBindDefinitions(this.options.inbindAttributes));
         bindDef.push(...outParameters);
         this.bindParameters = parameters;
       } else {
         Object.values(parameters).forEach(value => {
-          bindParameters.push(value);
+          bindParameters.push(
+            isPlainObject(value) ? toDriverBindDefinition(oracledb, value) : value,
+          );
         });
         bindParameters.push(...outParameters);
         Object.assign(this.bindParameters, bindParameters);
@@ -194,7 +200,7 @@ export class OracleQuery extends AbstractQuery {
           autoCommit: this.autoCommit,
         });
 
-        await this._readUpsertLobs(result);
+        await this._readUpsertLobs(result, oracledb);
 
         return this.formatResults(result);
       } catch (error) {
@@ -255,7 +261,7 @@ export class OracleQuery extends AbstractQuery {
       Object.assign(this.bindParameters, this.options.inputParameters);
     }
 
-    const execOpts = this.getExecOptions();
+    const execOpts = this.getExecOptions(oracledb);
     if (this.options.executeMany && bindDef.length > 0) {
       execOpts.bindDefs = bindDef;
     }
@@ -265,7 +271,7 @@ export class OracleQuery extends AbstractQuery {
       : this.connection.execute(this.sql, this.bindParameters, execOpts);
     try {
       const result = await executePromise;
-      await this._readUpsertLobs(result);
+      await this._readUpsertLobs(result, oracledb);
 
       return this.formatResults(result);
     } catch (error) {
@@ -275,7 +281,7 @@ export class OracleQuery extends AbstractQuery {
     }
   }
 
-  async _readUpsertLobs(result) {
+  async _readUpsertLobs(result, oracledb) {
     if (!this.isUpsertQuery()) {
       return;
     }

@@ -21,7 +21,7 @@ export function getExample(source, name, { imports = false } = {}) {
     .join('\n')
     .trim();
 
-  const usedImports = imports ? getUsedImports(source, code) : '';
+  const usedImports = imports && name ? getUsedImports(source, code) : '';
 
   return usedImports ? `${usedImports}\n\n${code}` : code;
 }

@@ -7,7 +7,7 @@ import {
   createSequelizeInstance,
   getTestDialectClass,
   sequelize,
-} from '../support';
+} from '../support.js';
 
 const dialect = getTestDialectClass();
 const dialectName = sequelize.dialect.name;
@@ -169,7 +169,7 @@ describe('Sequelize constructor', () => {
   });
 
   describe('retry option', () => {
-    const defaultMatch = ['SQLITE_BUSY: database is locked'];
+    const defaultMatch = ['SQLITE_BUSY: database is locked', 'database is locked'];
 
     it('uses the default retry policy when no retry option is supplied', () => {
       const localSequelize = createSequelizeInstance();

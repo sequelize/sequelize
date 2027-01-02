@@ -2,9 +2,9 @@ import type { AbstractDialect, ConnectionOptions, Options } from '@sequelize/cor
 import { DataTypes } from '@sequelize/core';
 import type { SqliteDialect } from '@sequelize/sqlite3';
 import { expect } from 'chai';
-import pick from 'lodash/pick';
+import pick from 'lodash/pick.js';
 import sinon from 'sinon';
-import { CONFIG } from '../config/config';
+import { CONFIG } from '../config/config.js';
 import {
   sequelize as baseSequelize,
   beforeEach2,
@@ -12,12 +12,11 @@ import {
   destroySequelizeAfterTest,
   getSqliteDatabasePath,
   getTestDialect,
-  getTestDialectTeaser,
   setResetMode,
-} from './support';
+} from './support.js';
 
 const dialectName = getTestDialect();
-describe(getTestDialectTeaser('Replication'), () => {
+describe('Replication', () => {
   if (dialectName === 'ibmi') {
     return;
   }

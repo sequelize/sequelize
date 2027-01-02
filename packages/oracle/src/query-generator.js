@@ -1,9 +1,6 @@
 // Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved
 
-'use strict';
-
 import { inspect } from 'node:util';
-import oracledb from 'oracledb';
 
 import { Col } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
@@ -16,14 +13,14 @@ import { quoteIdentifier } from '@sequelize/core/_non-semver-use-at-your-own-ris
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { buildJsonPath } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/json.js';
 import {
-  EMPTY_OBJECT,
   EMPTY_SET,
   getObjectFromMap,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { isWhereEmpty } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/query-builder-utils.js';
 import { generateIndexName } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/string.js';
-import { isPlainObject, pojo } from '@sequelize/utils';
-import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal';
+import { EMPTY_OBJECT, isPlainObject, pojo } from '@sequelize/utils';
+import { ORACLEDB_CONSTANTS } from './_internal/bind-definition.js';
+import { OracleQueryGeneratorTypeScript } from './query-generator-typescript.internal.js';
 
 const CREATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set(['uniqueKeys']);
 
@@ -654,9 +651,12 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         element = element.slice(1, -1);
       }
 
-      outBindAttributes[element] = Object.assign(returnTypes[index]._getBindDef(oracledb), {
-        dir: oracledb.BIND_OUT,
-      });
+      outBindAttributes[element] = Object.assign(
+        returnTypes[index]._getBindDef(ORACLEDB_CONSTANTS),
+        {
+          dir: ORACLEDB_CONSTANTS.BIND_OUT,
+        },
+      );
       const returnAttribute = `${outbindParam(undefined)}`;
       returnAttributes.push(returnAttribute);
     });
@@ -700,6 +700,9 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
             updateQuery.query,
             returnedValues.updateReturning,
             '; ',
+            options.conflictFields?.length
+              ? ' IF ( SQL%ROWCOUNT > 1 ) THEN RAISE TOO_MANY_ROWS; END IF; '
+              : '',
             ' IF ( SQL%ROWCOUNT = 0 ) THEN ',
             insertQuery.query,
             ' :isUpdate := 0; ',
@@ -771,6 +774,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
     const allColumns = {};
     const inBindBindDefMap = {};
     const outBindBindDefMap = {};
+    const typedBindDefs = pojo();
 
     // Generating the allColumns map
     // The data is provided as an array of objects.
@@ -824,10 +828,26 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
 
         // Sanitizes the values given by the user and pushes it to the tuple list using inBindParam function and
         // also generates the inbind position for the sql string for example (:1, :2, :3.....) which is a by product of the push
-        return this.escape(fieldValueHash[key] ?? null, {
+        const value = fieldValueHash[key] ?? null;
+        const type = fieldMappedAttributes[key] ? fieldMappedAttributes[key].type : null;
+
+        // The SQL of the first row is used for all rows, so null needs the same SQL as other values
+        if (value === null && type?._wrapBindParam) {
+          return type._wrapBindParam(inbindParam(null));
+        }
+
+        return this.escape(value, {
           model: options.model,
-          type: fieldMappedAttributes[key] ? fieldMappedAttributes[key].type : null,
-          bindParam: inbindParam,
+          type,
+          bindParam:
+            inbindParam &&
+            (bind => {
+              if (!inBindPosition && isTypedBind(bind)) {
+                typedBindDefs[key] ??= { type: bind.type };
+              }
+
+              return inbindParam(bind);
+            }),
         });
       });
 
@@ -837,7 +857,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
         inBindPosition = tempBindPositions;
       }
 
-      tuple = Object.values(bindMap);
+      tuple = Object.values(bindMap).map(value => (isTypedBind(value) ? value.val : value));
       // Adding the row to the array of rows that will be supplied to executeMany()
       tuples.push(tuple);
     }
@@ -855,10 +875,15 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       // and return clause else we can skip it
       if (fieldMappedAttributes[key]) {
         // BindDef for the specific column
-        const bindDef = fieldMappedAttributes[key].type._getBindDef(oracledb);
+        const { type } = fieldMappedAttributes[key];
+        const bindDef =
+          typedBindDefs[key] ??
+          (!allColumns[key] && type._getInBindDef
+            ? type._getInBindDef(ORACLEDB_CONSTANTS)
+            : type._getBindDef(ORACLEDB_CONSTANTS));
         if (allColumns[key]) {
           // Binddef for outbinds
-          bindDef.dir = oracledb.BIND_OUT;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_OUT;
           outBindBindDefMap[key] = bindDef;
 
           // Building the outbind parameter list
@@ -870,7 +895,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
           returnColumnBindPositions.push(`:${tuples[0].length + returnColumn.length}`);
         } else {
           // Binddef for inbinds
-          bindDef.dir = oracledb.BIND_IN;
+          bindDef.dir = ORACLEDB_CONSTANTS.BIND_IN;
           inBindBindDefMap[key] = bindDef;
         }
       }
@@ -1120,6 +1145,10 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
       return `:${Object.keys(bind).length + posOffset}`;
     };
   }
+}
+
+function isTypedBind(value) {
+  return isPlainObject(value) && 'type' in value && 'val' in value;
 }
 
 /* istanbul ignore next */

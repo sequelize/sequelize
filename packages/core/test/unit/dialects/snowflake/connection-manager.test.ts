@@ -2,7 +2,7 @@ import { ConnectionError, Sequelize } from '@sequelize/core';
 import { SnowflakeDialect } from '@sequelize/snowflake';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { getTestDialect } from '../../../support';
+import { getTestDialect } from '../../../support.js';
 
 const dialect = getTestDialect();
 

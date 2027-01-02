@@ -7,7 +7,7 @@ import {
   expectPerDialect,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryGenerator#insertQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -22,7 +22,15 @@ describe('QueryGenerator#insertQuery', () => {
       { timestamps: false },
     );
 
-    return { User };
+    const AutoIncrementModel = sequelize.define(
+      'AutoIncrementModel',
+      {
+        day: DataTypes.DATEONLY,
+      },
+      { timestamps: false },
+    );
+
+    return { User, AutoIncrementModel };
   });
 
   it('binds string, number and null values', () => {
@@ -332,6 +340,24 @@ describe('QueryGenerator#insertQuery', () => {
     );
   });
 
+  it('inserts the default value of auto-increment attributes set to null', () => {
+    const { AutoIncrementModel } = vars;
+
+    const { query } = queryGenerator.insertQuery(
+      AutoIncrementModel.table,
+      { id: null },
+      AutoIncrementModel.getAttributes(),
+    );
+
+    expectsql(query, {
+      default: 'INSERT INTO [AutoIncrementModels] ([id]) VALUES (DEFAULT);',
+      'mysql mariadb sqlite3': 'INSERT INTO `AutoIncrementModels` (`id`) VALUES (NULL);',
+      mssql: 'INSERT INTO [AutoIncrementModels] DEFAULT VALUES;',
+      db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT));',
+      ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT))',
+    });
+  });
+
   // This test was added due to a regression where these values were being converted to strings
   it('binds number values', () => {
     if (!sequelize.dialect.supports.dataTypes.ARRAY) {
@@ -537,7 +563,7 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000',
           },
           snowflake: {
-            sequelize_1: '2011-03-27 10:01:55.000',
+            sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           sqlite3: {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
@@ -549,10 +575,32 @@ describe('QueryGenerator#insertQuery', () => {
             sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           },
           oracle: {
-            sequelize_1: new Date('2011-03-27T10:01:55Z'),
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date('2011-03-27T10:01:55Z'),
+            },
           },
         },
       });
+    });
+
+    it('binds date-only values', () => {
+      const Event = sequelize.define('Event', { day: DataTypes.DATEONLY }, { timestamps: false });
+
+      for (const day of ['2011-03-27', new Date('2011-03-27T22:01:55Z')]) {
+        const result = queryGenerator.insertQuery(Event.table, { day }, Event.getAttributes());
+        expectsql(result, {
+          query: {
+            default: 'INSERT INTO [Events] ([day]) VALUES ($sequelize_1);',
+            'db2 ibmi':
+              'SELECT * FROM FINAL TABLE (INSERT INTO "Events" ("day") VALUES ($sequelize_1));',
+            oracle: `INSERT INTO "Events" ("day") VALUES (TO_DATE($sequelize_1, 'YYYY-MM-DD'));`,
+          },
+          bind: {
+            default: { sequelize_1: '2011-03-27' },
+          },
+        });
+      }
     });
 
     it('binds boolean values', () => {

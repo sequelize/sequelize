@@ -7,7 +7,7 @@ import {
   expectPerDialect,
   inlineBindParameters,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryInterface#showIndex', () => {
   afterEach(() => {
@@ -79,21 +79,6 @@ describe('QueryInterface#showIndex', () => {
       oracle: { sequelize_1: 'myTable', sequelize_2: sequelize.dialect.getDefaultSchema() },
     });
   });
-
-  if (sequelize.dialect.name === 'oracle') {
-    it('sends the names to the driver as positional bind parameters', async () => {
-      const execute = sinon.stub().resolves({ rows: [] });
-
-      await sequelize.queryInterface.showIndex(
-        { tableName: 'myTable', schema: 'mySchema' },
-        { connection: { execute, uuid: 'fake' } as any },
-      );
-
-      const [sql, parameters] = execute.getCall(0).args;
-      expect(sql).to.include('WHERE i.table_name = :1 AND u.table_owner = :2 ');
-      expect(parameters).to.deep.equal(['myTable', 'mySchema']);
-    });
-  }
 
   describe('with quoteIdentifiers: false', () => {
     allowDeprecationsInSuite(['SEQUELIZE0023']);

@@ -56,10 +56,20 @@ export class OracleQueryInterface extends AbstractQueryInterface {
       options.upsertKeys = primaryKeys;
     }
 
-    options.upsertKeys = [...new Set(options.upsertKeys)];
+    const hasConflictFields = Boolean(options.conflictFields?.length);
+    options.upsertKeys = [
+      ...new Set(hasConflictFields ? options.conflictFields : options.upsertKeys),
+    ];
 
-    if (isWhereEmpty(where) || primaryKeys.some(columnName => where[columnName] === null)) {
-      const matchedKey = [options.upsertKeys, ...uniqueKeys, ...indexKeys].find(
+    if (
+      hasConflictFields ||
+      isWhereEmpty(where) ||
+      primaryKeys.some(columnName => where[columnName] === null)
+    ) {
+      const candidateKeys = hasConflictFields
+        ? [options.upsertKeys]
+        : [options.upsertKeys, ...uniqueKeys, ...indexKeys];
+      const matchedKey = candidateKeys.find(
         columnNames =>
           columnNames.length > 0 &&
           columnNames.every(columnName => insertValues[columnName] != null),

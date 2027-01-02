@@ -3,7 +3,7 @@ import { expect } from 'chai';
 import { runInNewContext } from 'node:vm';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('Model.destroy', () => {
   const User = sequelize.define('User', {

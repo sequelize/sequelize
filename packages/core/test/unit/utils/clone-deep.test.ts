@@ -2,7 +2,7 @@ import { DataTypes, Op, sql } from '@sequelize/core';
 import { cloneDeep } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/object.js';
 import { expect } from 'chai';
 import { runInNewContext } from 'node:vm';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('cloneDeep', () => {
   // defined per run, not at file load: other unit test files reset the shared instance's models

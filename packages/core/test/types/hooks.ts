@@ -18,7 +18,7 @@ import type { ValidationOptions } from '@sequelize/core/_non-semver-use-at-your-
 import type { ModelHooks } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-hooks.js';
 import { MySqlDialect } from '@sequelize/mysql';
 import { expectTypeOf } from 'expect-type';
-import type { SemiDeepWritable } from './type-helpers/deep-writable';
+import type { SemiDeepWritable } from './type-helpers/deep-writable.js';
 
 {
   class TestModel extends Model {}

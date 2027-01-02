@@ -1,7 +1,7 @@
 import { DataTypes, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 const dialectName = sequelize.dialect.name;
 
@@ -495,6 +495,43 @@ describe('QueryInterface#upsert', () => {
       `,
     });
   });
+
+  if (sequelize.dialect.supports.inserts.conflictFields) {
+    it('uses conflictFields as the upsert condition', async () => {
+      const Membership = sequelize.define(
+        'Membership',
+        {
+          userId: DataTypes.INTEGER,
+          groupId: DataTypes.INTEGER,
+          role: DataTypes.STRING,
+        },
+        { timestamps: false },
+      );
+      const stub = sinon.stub(sequelize, 'queryRaw');
+      const options = { model: Membership, conflictFields: ['userId', 'groupId'] };
+
+      await sequelize.queryInterface.upsert(
+        Membership.tableName,
+        { userId: 1, groupId: 2, role: 'admin' },
+        { userId: 1, groupId: 2, role: 'admin' },
+        {},
+        options,
+      );
+
+      expect(stub.callCount).to.eq(1);
+      expectsql(stub.getCall(0).args[0], {
+        'postgres sqlite3':
+          'INSERT INTO [Memberships] ([userId],[groupId],[role]) VALUES ($sequelize_1,$sequelize_2,$sequelize_3) ON CONFLICT ([userId],[groupId]) DO UPDATE SET [userId]=EXCLUDED.[userId],[groupId]=EXCLUDED.[groupId],[role]=EXCLUDED.[role];',
+        oracle: `
+          DECLARE BEGIN UPDATE "Memberships" SET "userId"=$sequelize_1,"groupId"=$sequelize_2,"role"=$sequelize_3
+          WHERE "userId" = $sequelize_4 AND "groupId" = $sequelize_5;
+          IF (SQL%ROWCOUNT > 1) THEN RAISE TOO_MANY_ROWS; END IF;
+          IF (SQL%ROWCOUNT = 0) THEN INSERT INTO "Memberships" ("userId","groupId","role") VALUES ($sequelize_6,$sequelize_7,$sequelize_8);
+          :isUpdate := 0; ELSE :isUpdate := 1; END IF; END;
+        `,
+      });
+    });
+  }
 
   if (sequelize.dialect.supports.returnValues || sequelize.dialect.supports.returnIntoValues) {
     it('returns the upserted row when returning is set', async () => {
