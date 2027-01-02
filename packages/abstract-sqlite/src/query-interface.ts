@@ -183,7 +183,7 @@ export class SqliteQueryInterface<
 
     const fields = await this.describeTable(tableName, options);
     const sql = this.queryGenerator._replaceTableQuery(tableName, fields, createTableSql);
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    await this.#replaceTable(tableName, sql, options);
   }
 
   async removeConstraint(
@@ -246,7 +246,37 @@ export class SqliteQueryInterface<
       fields,
       createTableSql.replaceAll('"', '`').replace(constraintSnippet, ''),
     );
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    await this.#replaceTable(tableName, sql, options);
+  }
+
+  async #replaceTable(
+    tableName: TableOrModel,
+    sql: string[],
+    options?: QueryRawOptions,
+  ): Promise<void> {
+    const rawQueryOptions = { ...options, raw: true };
+
+    if (
+      !options?.connection &&
+      !options?.transaction &&
+      (options?.transaction === null || !this.sequelize.getCurrentClsTransaction())
+    ) {
+      await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
+
+      return;
+    }
+
+    const savepoint = this.queryGenerator.quoteIdentifier('sequelize_replace_table');
+    await this.sequelize.queryRaw(`SAVEPOINT ${savepoint}`, rawQueryOptions);
+    try {
+      await this.#internalQueryInterface.replaceTable(tableName, sql, rawQueryOptions);
+    } catch (error) {
+      await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+      throw error;
+    } finally {
+      await this.sequelize.queryRaw(`RELEASE ${savepoint}`, rawQueryOptions);
+    }
   }
 
   async showConstraints(
@@ -575,7 +605,7 @@ export class SqliteQueryInterface<
           sql.push(...partialIndexSql.values());
         }
 
-        await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
+        await this.#internalQueryInterface.replaceTable(tableName, sql, rawQueryOptions);
       } catch (error) {
         await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
 

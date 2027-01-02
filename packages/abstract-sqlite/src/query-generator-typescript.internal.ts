@@ -248,6 +248,26 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     return `PRAGMA foreign_key_check(${this.quoteTable(tableName)});`;
   }
 
+  /**
+   * Generates an SQL query to list the foreign keys of other tables that delete or change rows when the table is dropped,
+   * with the condition that matches these rows ("child") to the rows of the table ("parent").
+   * The list is empty if foreign keys are not enforced.
+   *
+   * @param tableName
+   */
+  _onDeleteActionsQuery(tableName: TableOrModel): string {
+    const table = this.escapeTable(tableName);
+
+    return joinSQLFragments([
+      `SELECT tables.name, group_concat(printf('parent."%w" = child."%w"', columns.name, keys."from"), ' AND ') AS condition`,
+      `FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name, 'main') AS keys, pragma_table_xinfo(${table}) AS columns, pragma_foreign_keys AS enforced`,
+      `WHERE tables.type = 'table' AND tables.name <> ${table} COLLATE NOCASE AND keys."table" = ${table} COLLATE NOCASE`,
+      `AND (columns.name = keys."to" COLLATE NOCASE OR (keys."to" IS NULL AND columns.pk = keys.seq + 1))`,
+      `AND keys.on_delete IN ('CASCADE', 'SET NULL', 'SET DEFAULT') AND enforced.foreign_keys = 1`,
+      'GROUP BY tables.name, keys.id',
+    ]);
+  }
+
   setIsolationLevelQuery(isolationLevel: IsolationLevel): string {
     switch (isolationLevel) {
       case IsolationLevel.REPEATABLE_READ:
