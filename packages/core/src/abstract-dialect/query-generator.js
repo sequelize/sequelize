@@ -260,8 +260,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         // postgres / sqlite
         // If no conflict target columns were specified, use the primary key names from options.upsertKeys
         const conflictKeys = options.upsertKeys.map(attr => this.quoteIdentifier(attr));
-        const updateKeys = options.updateOnDuplicate.map(
-          attr => `${this.quoteIdentifier(attr)}=EXCLUDED.${this.quoteIdentifier(attr)}`,
+        const updateKeys = this.#getUpdateOnDuplicateAssignments(
+          table,
+          options.updateOnDuplicate,
+          [valueHash],
+          modelAttributeMap,
+          column => `EXCLUDED.${column}`,
         );
 
         const fragments = ['ON CONFLICT', '(', conflictKeys.join(','), ')'];
@@ -280,8 +284,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         onDuplicateKeyUpdate = ` ${joinSQLFragments(fragments)}`;
       } else {
-        const valueKeys = options.updateOnDuplicate.map(
-          attr => `${this.quoteIdentifier(attr)}=${values[attr]}`,
+        const valueKeys = this.#getUpdateOnDuplicateAssignments(
+          table,
+          options.updateOnDuplicate,
+          [valueHash],
+          modelAttributeMap,
+          (column, attr) => values[attr],
         );
 
         if (
@@ -445,8 +453,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         // postgres / sqlite
         // If no conflict target columns were specified, use the primary key names from options.upsertKeys
         const conflictKeys = options.upsertKeys.map(attr => this.quoteIdentifier(attr));
-        const updateKeys = options.updateOnDuplicate.map(
-          attr => `${this.quoteIdentifier(attr)}=EXCLUDED.${this.quoteIdentifier(attr)}`,
+        const updateKeys = this.#getUpdateOnDuplicateAssignments(
+          tableName,
+          options.updateOnDuplicate,
+          fieldValueHashes,
+          fieldMappedAttributes,
+          column => `EXCLUDED.${column}`,
         );
 
         let whereClause = false;
@@ -474,8 +486,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           throw new Error(`conflictWhere not supported for dialect ${this.dialect.name}`);
         }
 
-        const valueKeys = options.updateOnDuplicate.map(
-          attr => `${this.quoteIdentifier(attr)}=VALUES(${this.quoteIdentifier(attr)})`,
+        const valueKeys = this.#getUpdateOnDuplicateAssignments(
+          tableName,
+          options.updateOnDuplicate,
+          fieldValueHashes,
+          fieldMappedAttributes,
+          column => `VALUES(${column})`,
         );
         onDuplicateKeyUpdate = `${this.dialect.supports.inserts.updateOnDuplicate} ${valueKeys.join(',')}`;
       }
@@ -509,6 +525,28 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       returning,
       ';',
     ]);
+  }
+
+  /**
+   * Returns the assignments that update the existing row if an insert hits a duplicate key.
+   * The row keeps its auto-increment value if any record has none, because the database then provides a generated value.
+   *
+   * @param {string} table
+   * @param {string[]} columnNames
+   * @param {object[]} records
+   * @param {object} attributes
+   * @param {Function} getNewValue
+   * @returns {string[]}
+   */
+  #getUpdateOnDuplicateAssignments(table, columnNames, records, attributes, getNewValue) {
+    return columnNames.map(columnName => {
+      const column = this.quoteIdentifier(columnName);
+      const isGenerated =
+        attributes[columnName]?.autoIncrement === true &&
+        records.some(record => record[columnName] == null);
+
+      return `${column}=${isGenerated ? `${this.quoteTable(table)}.${column}` : getNewValue(column, columnName)}`;
+    });
   }
 
   /**

@@ -358,6 +358,28 @@ describe('QueryGenerator#insertQuery', () => {
     });
   });
 
+  if (sequelize.dialect.supports.inserts.updateOnDuplicate) {
+    it('does not update auto-increment attributes set to null', () => {
+      const { User } = vars;
+
+      const { query } = queryGenerator.insertQuery(
+        User.table,
+        { id: null, firstName: 'a' },
+        User.getAttributes(),
+        { updateOnDuplicate: ['id', 'firstName'], upsertKeys: ['firstName'] },
+      );
+
+      expectsql(query, {
+        default:
+          'INSERT INTO [Users] ([id],[firstName]) VALUES (NULL,$sequelize_1) ON DUPLICATE KEY UPDATE [id]=[Users].[id],[firstName]=$sequelize_1;',
+        postgres:
+          'INSERT INTO "Users" ("id","firstName") VALUES (DEFAULT,$sequelize_1) ON CONFLICT ("firstName") DO UPDATE SET "id"="Users"."id","firstName"=EXCLUDED."firstName";',
+        sqlite3:
+          'INSERT INTO `Users` (`id`,`firstName`) VALUES (NULL,$sequelize_1) ON CONFLICT (`firstName`) DO UPDATE SET `id`=`Users`.`id`,`firstName`=EXCLUDED.`firstName`;',
+      });
+    });
+  }
+
   // This test was added due to a regression where these values were being converted to strings
   it('binds number values', () => {
     if (!sequelize.dialect.supports.dataTypes.ARRAY) {

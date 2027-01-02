@@ -142,4 +142,43 @@ describe('QueryGenerator#bulkInsertQuery', () => {
       ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT),(DEFAULT))',
     });
   });
+
+  if (sequelize.dialect.supports.inserts.updateOnDuplicate) {
+    it('does not update auto-increment attributes if a record has no value for them', () => {
+      const { User } = vars;
+
+      const sql = queryGenerator.bulkInsertQuery(
+        User.table,
+        [{ id: 5, firstName: 'a' }, { firstName: 'b' }],
+        { updateOnDuplicate: ['id', 'firstName'], upsertKeys: ['firstName'] },
+        User.getAttributes(),
+      );
+
+      expectsql(sql, {
+        default: `INSERT INTO [Users] ([id],[firstName]) VALUES (5,'a'),(NULL,'b') ON DUPLICATE KEY UPDATE [id]=[Users].[id],[firstName]=VALUES([firstName]);`,
+        postgres: `INSERT INTO "Users" ("id","firstName") VALUES (5,'a'),(DEFAULT,'b') ON CONFLICT ("firstName") DO UPDATE SET "id"="Users"."id","firstName"=EXCLUDED."firstName";`,
+        sqlite3:
+          "INSERT INTO `Users` (`id`,`firstName`) VALUES (5,'a'),(NULL,'b') ON CONFLICT (`firstName`) DO UPDATE SET `id`=`Users`.`id`,`firstName`=EXCLUDED.`firstName`;",
+      });
+    });
+
+    it('updates auto-increment attributes if every record has a value for them', () => {
+      const { User } = vars;
+
+      const sql = queryGenerator.bulkInsertQuery(
+        User.table,
+        [
+          { id: 5, firstName: 'a' },
+          { id: 0, firstName: 'b' },
+        ],
+        { updateOnDuplicate: ['id'], upsertKeys: ['firstName'] },
+        User.getAttributes(),
+      );
+
+      expectsql(sql, {
+        default: `INSERT INTO [Users] ([id],[firstName]) VALUES (5,'a'),(0,'b') ON DUPLICATE KEY UPDATE [id]=VALUES([id]);`,
+        'postgres sqlite3': `INSERT INTO [Users] ([id],[firstName]) VALUES (5,'a'),(0,'b') ON CONFLICT ([firstName]) DO UPDATE SET [id]=EXCLUDED.[id];`,
+      });
+    });
+  }
 });
