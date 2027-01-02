@@ -95,7 +95,7 @@ describe('Saving included instances without the key of their association', () =>
       ] as const) {
         it(`throws if the source key of "${as}" is not known`, async () => {
           await expect(
-            save(vars.User, { name: 'Alice', [as]: value }, { include: [as] }),
+            save(vars.User, { name: 'Alice', code: null, [as]: value }, { include: [as] }),
           ).to.be.rejectedWith(
             InstanceError,
             `Cannot save the association "User.${as}", because the "code" of a saved "User" is not known.`,
@@ -107,7 +107,7 @@ describe('Saving included instances without the key of their association', () =>
 
       it('throws if the target key of a BelongsTo association is not known', async () => {
         await expect(
-          save(vars.Post, { author: { name: 'Alice' } }, { include: ['author'] }),
+          save(vars.Post, { author: { name: 'Alice', code: null } }, { include: ['author'] }),
         ).to.be.rejectedWith(
           InstanceError,
           'Cannot save the association "Post.author", because the "code" of a saved "User" is not known.',
