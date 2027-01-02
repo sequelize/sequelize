@@ -389,7 +389,7 @@ describe('QueryGenerator#attributeToSql', () => {
       postgres: "BYTEA DEFAULT '\\x616263'",
       mssql: 'VARBINARY(MAX) DEFAULT 0x616263',
       snowflake: 'BLOB',
-      db2: "BLOB(1M) DEFAULT BLOB('abc')",
+      db2: "BLOB(1M) DEFAULT BLOB(X'616263')",
       ibmi: "BLOB(1M) DEFAULT BLOB(X'616263')",
       oracle: "BLOB DEFAULT '616263'",
     },

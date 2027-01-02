@@ -82,7 +82,7 @@ describe('DataTypes.BLOB', () => {
           default: `X'666f6f'`,
           postgres: `'\\x666f6f'`,
           mssql: '0x666f6f',
-          db2: `BLOB('foo')`,
+          db2: `BLOB(X'666f6f')`,
           ibmi: `BLOB(X'666f6f')`,
           oracle: `'666f6f'`,
         });
