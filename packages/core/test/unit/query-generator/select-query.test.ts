@@ -1455,7 +1455,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             WHERE EXISTS (
               SELECT [projects].[userId]
               FROM [mySchema].[Projects] AS [projects]
-              INNER JOIN [mySchema].[Users] AS [owner] ON [projects].[ownerId] = [owner].[id]
+              INNER JOIN [mySchema].[Users] AS [projects->owner] ON [projects].[ownerId] = [projects->owner].[id]
               WHERE [projects].[userId] = [User].[id]
             )
             ORDER BY [User].[id] LIMIT 5
@@ -1474,7 +1474,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             WHERE EXISTS (
               SELECT \`projects\`.\`userId\`
               FROM \`mySchema.Projects\` AS \`projects\`
-              INNER JOIN \`mySchema.Users\` AS \`owner\` ON \`projects\`.\`ownerId\` = \`owner\`.\`id\`
+              INNER JOIN \`mySchema.Users\` AS \`projects->owner\` ON \`projects\`.\`ownerId\` = \`projects->owner\`.\`id\`
               WHERE \`projects\`.\`userId\` = \`User\`.\`id\`
             )
             ORDER BY \`User\`.\`id\` LIMIT 5
@@ -1493,7 +1493,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             WHERE EXISTS (
               SELECT [projects].[userId]
               FROM [mySchema].[Projects] AS [projects]
-              INNER JOIN [mySchema].[Users] AS [owner] ON [projects].[ownerId] = [owner].[id]
+              INNER JOIN [mySchema].[Users] AS [projects->owner] ON [projects].[ownerId] = [projects->owner].[id]
               WHERE [projects].[userId] = [User].[id]
             )
             ORDER BY [User].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
@@ -1512,7 +1512,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             WHERE EXISTS (
               SELECT [projects].[userId]
               FROM [mySchema].[Projects] AS [projects]
-              INNER JOIN [mySchema].[Users] AS [owner] ON [projects].[ownerId] = [owner].[id]
+              INNER JOIN [mySchema].[Users] AS [projects->owner] ON [projects].[ownerId] = [projects->owner].[id]
               WHERE [projects].[userId] = [User].[id]
             )
             ORDER BY [User].[id] FETCH NEXT 5 ROWS ONLY
@@ -1531,7 +1531,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             WHERE EXISTS (
               SELECT "projects"."userId"
               FROM "mySchema"."Projects" "projects"
-              INNER JOIN "mySchema"."Users" "owner" ON "projects"."ownerId" = "owner"."id"
+              INNER JOIN "mySchema"."Users" "projects->owner" ON "projects"."ownerId" = "projects->owner"."id"
               WHERE "projects"."userId" = "User"."id"
             )
             ORDER BY "User"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
@@ -1584,10 +1584,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[id] = [tags->UserTags].[userId]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] LIMIT 5
           ) AS [User];
@@ -1608,10 +1608,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON \`User\`.\`id\` = \`tags->UserTags\`.\`userId\`
             WHERE EXISTS (
-              SELECT \`UserTags\`.\`tagId\`
-              FROM \`mySchema.UserTags\` AS \`UserTags\`
-              INNER JOIN \`mySchema.Tags\` AS \`tag\` ON \`UserTags\`.\`tagId\` = \`tag\`.\`id\`
-              WHERE \`User\`.\`id\` = \`UserTags\`.\`userId\`
+              SELECT \`tags->UserTags\`.\`tagId\`
+              FROM \`mySchema.UserTags\` AS \`tags->UserTags\`
+              INNER JOIN \`mySchema.Tags\` AS \`tags\` ON \`tags->UserTags\`.\`tagId\` = \`tags\`.\`id\`
+              WHERE \`User\`.\`id\` = \`tags->UserTags\`.\`userId\`
             )
             ORDER BY \`User\`.\`id\` LIMIT 5
           ) AS \`User\`;
@@ -1632,10 +1632,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[id] = [tags->UserTags].[userId]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) AS [User];
@@ -1656,10 +1656,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[id] = [tags->UserTags].[userId]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] FETCH NEXT 5 ROWS ONLY
           ) AS [User];
@@ -1680,10 +1680,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON "User"."id" = "tags->UserTags"."userId"
             WHERE EXISTS (
-              SELECT "UserTags"."tagId"
-              FROM "mySchema"."UserTags" "UserTags"
-              INNER JOIN "mySchema"."Tags" "tag" ON "UserTags"."tagId" = "tag"."id"
-              WHERE "User"."id" = "UserTags"."userId"
+              SELECT "tags->UserTags"."tagId"
+              FROM "mySchema"."UserTags" "tags->UserTags"
+              INNER JOIN "mySchema"."Tags" "tags" ON "tags->UserTags"."tagId" = "tags"."id"
+              WHERE "User"."id" = "tags->UserTags"."userId"
             )
             ORDER BY "User"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) "User";
@@ -1735,10 +1735,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             WHERE EXISTS (
-              SELECT [UserUuidTags].[tagId]
-              FROM [mySchema].[UserUuidTags] AS [UserUuidTags]
-              INNER JOIN [mySchema].[Tags] AS [uuidTag] ON [UserUuidTags].[tagId] = [uuidTag].[id]
-              WHERE [User].[uuid] = [UserUuidTags].[userUuid]
+              SELECT [uuidTags->UserUuidTags].[tagId]
+              FROM [mySchema].[UserUuidTags] AS [uuidTags->UserUuidTags]
+              INNER JOIN [mySchema].[Tags] AS [uuidTags] ON [uuidTags->UserUuidTags].[tagId] = [uuidTags].[id]
+              WHERE [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             )
             ORDER BY [User].[id] LIMIT 5
           ) AS [User];
@@ -1759,10 +1759,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON \`User\`.\`uuid\` = \`uuidTags->UserUuidTags\`.\`userUuid\`
             WHERE EXISTS (
-              SELECT \`UserUuidTags\`.\`tagId\`
-              FROM \`mySchema.UserUuidTags\` AS \`UserUuidTags\`
-              INNER JOIN \`mySchema.Tags\` AS \`uuidTag\` ON \`UserUuidTags\`.\`tagId\` = \`uuidTag\`.\`id\`
-              WHERE \`User\`.\`uuid\` = \`UserUuidTags\`.\`userUuid\`
+              SELECT \`uuidTags->UserUuidTags\`.\`tagId\`
+              FROM \`mySchema.UserUuidTags\` AS \`uuidTags->UserUuidTags\`
+              INNER JOIN \`mySchema.Tags\` AS \`uuidTags\` ON \`uuidTags->UserUuidTags\`.\`tagId\` = \`uuidTags\`.\`id\`
+              WHERE \`User\`.\`uuid\` = \`uuidTags->UserUuidTags\`.\`userUuid\`
             )
             ORDER BY \`User\`.\`id\` LIMIT 5
           ) AS \`User\`;
@@ -1783,10 +1783,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             WHERE EXISTS (
-              SELECT [UserUuidTags].[tagId]
-              FROM [mySchema].[UserUuidTags] AS [UserUuidTags]
-              INNER JOIN [mySchema].[Tags] AS [uuidTag] ON [UserUuidTags].[tagId] = [uuidTag].[id]
-              WHERE [User].[uuid] = [UserUuidTags].[userUuid]
+              SELECT [uuidTags->UserUuidTags].[tagId]
+              FROM [mySchema].[UserUuidTags] AS [uuidTags->UserUuidTags]
+              INNER JOIN [mySchema].[Tags] AS [uuidTags] ON [uuidTags->UserUuidTags].[tagId] = [uuidTags].[id]
+              WHERE [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             )
             ORDER BY [User].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) AS [User];
@@ -1807,10 +1807,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             WHERE EXISTS (
-              SELECT [UserUuidTags].[tagId]
-              FROM [mySchema].[UserUuidTags] AS [UserUuidTags]
-              INNER JOIN [mySchema].[Tags] AS [uuidTag] ON [UserUuidTags].[tagId] = [uuidTag].[id]
-              WHERE [User].[uuid] = [UserUuidTags].[userUuid]
+              SELECT [uuidTags->UserUuidTags].[tagId]
+              FROM [mySchema].[UserUuidTags] AS [uuidTags->UserUuidTags]
+              INNER JOIN [mySchema].[Tags] AS [uuidTags] ON [uuidTags->UserUuidTags].[tagId] = [uuidTags].[id]
+              WHERE [User].[uuid] = [uuidTags->UserUuidTags].[userUuid]
             )
             ORDER BY [User].[id] FETCH NEXT 5 ROWS ONLY
           ) AS [User];
@@ -1831,10 +1831,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             )
               ON "User"."uuid" = "uuidTags->UserUuidTags"."userUuid"
             WHERE EXISTS (
-              SELECT "UserUuidTags"."tagId"
-              FROM "mySchema"."UserUuidTags" "UserUuidTags"
-              INNER JOIN "mySchema"."Tags" "uuidTag" ON "UserUuidTags"."tagId" = "uuidTag"."id"
-              WHERE "User"."uuid" = "UserUuidTags"."userUuid"
+              SELECT "uuidTags->UserUuidTags"."tagId"
+              FROM "mySchema"."UserUuidTags" "uuidTags->UserUuidTags"
+              INNER JOIN "mySchema"."Tags" "uuidTags" ON "uuidTags->UserUuidTags"."tagId" = "uuidTags"."id"
+              WHERE "User"."uuid" = "uuidTags->UserUuidTags"."userUuid"
             )
             ORDER BY "User"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) "User";
@@ -1876,10 +1876,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             SELECT [User].[id]
             FROM [mySchema].[Users] AS [User]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] LIMIT 5
           ) AS [User]
@@ -1901,10 +1901,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             SELECT \`User\`.\`id\`
             FROM \`mySchema.Users\` AS \`User\`
             WHERE EXISTS (
-              SELECT \`UserTags\`.\`tagId\`
-              FROM \`mySchema.UserTags\` AS \`UserTags\`
-              INNER JOIN \`mySchema.Tags\` AS \`tag\` ON \`UserTags\`.\`tagId\` = \`tag\`.\`id\`
-              WHERE \`User\`.\`id\` = \`UserTags\`.\`userId\`
+              SELECT \`tags->UserTags\`.\`tagId\`
+              FROM \`mySchema.UserTags\` AS \`tags->UserTags\`
+              INNER JOIN \`mySchema.Tags\` AS \`tags\` ON \`tags->UserTags\`.\`tagId\` = \`tags\`.\`id\`
+              WHERE \`User\`.\`id\` = \`tags->UserTags\`.\`userId\`
             )
             ORDER BY \`User\`.\`id\` LIMIT 5
           ) AS \`User\`
@@ -1926,10 +1926,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             SELECT [User].[id]
             FROM [mySchema].[Users] AS [User]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) AS [User]
@@ -1951,10 +1951,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             SELECT [User].[id]
             FROM [mySchema].[Users] AS [User]
             WHERE EXISTS (
-              SELECT [UserTags].[tagId]
-              FROM [mySchema].[UserTags] AS [UserTags]
-              INNER JOIN [mySchema].[Tags] AS [tag] ON [UserTags].[tagId] = [tag].[id]
-              WHERE [User].[id] = [UserTags].[userId]
+              SELECT [tags->UserTags].[tagId]
+              FROM [mySchema].[UserTags] AS [tags->UserTags]
+              INNER JOIN [mySchema].[Tags] AS [tags] ON [tags->UserTags].[tagId] = [tags].[id]
+              WHERE [User].[id] = [tags->UserTags].[userId]
             )
             ORDER BY [User].[id] FETCH NEXT 5 ROWS ONLY
           ) AS [User]
@@ -1976,10 +1976,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             SELECT "User"."id"
             FROM "mySchema"."Users" "User"
             WHERE EXISTS (
-              SELECT "UserTags"."tagId"
-              FROM "mySchema"."UserTags" "UserTags"
-              INNER JOIN "mySchema"."Tags" "tag" ON "UserTags"."tagId" = "tag"."id"
-              WHERE "User"."id" = "UserTags"."userId"
+              SELECT "tags->UserTags"."tagId"
+              FROM "mySchema"."UserTags" "tags->UserTags"
+              INNER JOIN "mySchema"."Tags" "tags" ON "tags->UserTags"."tagId" = "tags"."id"
+              WHERE "User"."id" = "tags->UserTags"."userId"
             )
             ORDER BY "User"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
           ) "User"
@@ -2044,10 +2044,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
               SELECT [mainProject].[id]
               FROM [mySchema].[Projects] AS [mainProject]
               INNER JOIN (
-                [mySchema].[ProjectTags] AS [tags->ProjectTags]
-                INNER JOIN [mySchema].[Tags] AS [tags] ON [tags].[id] = [tags->ProjectTags].[tagId]
+                [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
+                INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
               )
-                ON [mainProject].[id] = [tags->ProjectTags].[projectId]
+                ON [mainProject].[id] = [mainProject->tags->ProjectTags].[projectId]
               WHERE [mainProject].[id] = [User].[mainProjectId]
             )
             ORDER BY [User].[id] LIMIT 5
@@ -2075,10 +2075,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
               SELECT \`mainProject\`.\`id\`
               FROM \`mySchema.Projects\` AS \`mainProject\`
               INNER JOIN (
-                \`mySchema.ProjectTags\` AS \`tags->ProjectTags\`
-                INNER JOIN \`mySchema.Tags\` AS \`tags\` ON \`tags\`.\`id\` = \`tags->ProjectTags\`.\`tagId\`
+                \`mySchema.ProjectTags\` AS \`mainProject->tags->ProjectTags\`
+                INNER JOIN \`mySchema.Tags\` AS \`mainProject->tags\` ON \`mainProject->tags\`.\`id\` = \`mainProject->tags->ProjectTags\`.\`tagId\`
               )
-                ON \`mainProject\`.\`id\` = \`tags->ProjectTags\`.\`projectId\`
+                ON \`mainProject\`.\`id\` = \`mainProject->tags->ProjectTags\`.\`projectId\`
               WHERE \`mainProject\`.\`id\` = \`User\`.\`mainProjectId\`
             )
             ORDER BY \`User\`.\`id\` LIMIT 5
@@ -2106,10 +2106,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
               SELECT [mainProject].[id]
               FROM [mySchema].[Projects] AS [mainProject]
               INNER JOIN (
-                [mySchema].[ProjectTags] AS [tags->ProjectTags]
-                INNER JOIN [mySchema].[Tags] AS [tags] ON [tags].[id] = [tags->ProjectTags].[tagId]
+                [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
+                INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
               )
-                ON [mainProject].[id] = [tags->ProjectTags].[projectId]
+                ON [mainProject].[id] = [mainProject->tags->ProjectTags].[projectId]
               WHERE [mainProject].[id] = [User].[mainProjectId]
             )
             ORDER BY [User].[id] OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
@@ -2137,10 +2137,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
               SELECT [mainProject].[id]
               FROM [mySchema].[Projects] AS [mainProject]
               INNER JOIN (
-                [mySchema].[ProjectTags] AS [tags->ProjectTags]
-                INNER JOIN [mySchema].[Tags] AS [tags] ON [tags].[id] = [tags->ProjectTags].[tagId]
+                [mySchema].[ProjectTags] AS [mainProject->tags->ProjectTags]
+                INNER JOIN [mySchema].[Tags] AS [mainProject->tags] ON [mainProject->tags].[id] = [mainProject->tags->ProjectTags].[tagId]
               )
-                ON [mainProject].[id] = [tags->ProjectTags].[projectId]
+                ON [mainProject].[id] = [mainProject->tags->ProjectTags].[projectId]
               WHERE [mainProject].[id] = [User].[mainProjectId]
             )
             ORDER BY [User].[id] FETCH NEXT 5 ROWS ONLY
@@ -2168,10 +2168,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
               SELECT "mainProject"."id"
               FROM "mySchema"."Projects" "mainProject"
               INNER JOIN (
-                "mySchema"."ProjectTags" "tags->ProjectTags"
-                INNER JOIN "mySchema"."Tags" "tags" ON "tags"."id" = "tags->ProjectTags"."tagId"
+                "mySchema"."ProjectTags" "mainProject->tags->ProjectTags"
+                INNER JOIN "mySchema"."Tags" "mainProject->tags" ON "mainProject->tags"."id" = "mainProject->tags->ProjectTags"."tagId"
               )
-                ON "mainProject"."id" = "tags->ProjectTags"."projectId"
+                ON "mainProject"."id" = "mainProject->tags->ProjectTags"."projectId"
               WHERE "mainProject"."id" = "User"."mainProjectId"
             )
             ORDER BY "User"."id" OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY
