@@ -3,6 +3,7 @@ import {
   DataTypes,
   DatabaseError,
   ForeignKeyConstraintError,
+  QueryTypes,
   UniqueConstraintError,
   UnknownConstraintError,
   ValidationErrorItem,
@@ -63,7 +64,29 @@ export class MariaDbQuery extends AbstractQuery {
       await this.logWarnings(results);
     }
 
-    return this.formatResults(results);
+    return this.formatResults(results, await this.#getAutoIncrementIncrement(results));
+  }
+
+  async #getAutoIncrementIncrement({ affectedRows }) {
+    const key = this.model?.modelDefinition.autoIncrementAttributeName;
+    if (
+      !(affectedRows > 1) ||
+      this.instance ||
+      !this.isInsertQuery() ||
+      !key ||
+      key !== this.model.primaryKeyAttribute
+    ) {
+      return 1n;
+    }
+
+    // Not cached: Galera changes it in open sessions when the size of the cluster changes
+    const [{ increment }] = await new MariaDbQuery(this.connection, this.sequelize, {
+      type: QueryTypes.SELECT,
+      raw: true,
+      logging: this.options.logging,
+    }).run('SELECT @@auto_increment_increment AS increment');
+
+    return BigInt(increment);
   }
 
   /**
@@ -81,9 +104,10 @@ export class MariaDbQuery extends AbstractQuery {
    *  ])
    *
    * @param {Array} data - The result of the query execution.
+   * @param {bigint} increment - The difference between two generated keys.
    * @private
    */
-  formatResults(data) {
+  formatResults(data, increment = 1n) {
     let result = this.instance;
 
     if (this.isBulkUpdateQuery() || this.isDeleteQuery()) {
@@ -119,15 +143,13 @@ export class MariaDbQuery extends AbstractQuery {
           modelDefinition?.autoIncrementAttributeName &&
           modelDefinition?.autoIncrementAttributeName === this.model.primaryKeyAttribute
         ) {
-          // ONLY TRUE IF @auto_increment_increment is set to 1 !!
-          // Doesn't work with GALERA => each node will reserve increment (x for first server, x+1 for next node...)
           const startId = data[this.getInsertIdField()];
           result = Array.from({ length: data.affectedRows });
           const pkColumnName = modelDefinition.attributes.get(
             this.model.primaryKeyAttribute,
           ).columnName;
           for (let i = 0n; i < data.affectedRows; i++) {
-            result[i] = { [pkColumnName]: startId + i };
+            result[i] = { [pkColumnName]: startId + i * increment };
           }
 
           return [result, data.affectedRows];

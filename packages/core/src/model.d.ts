@@ -2813,6 +2813,10 @@ export abstract class Model<
    * and other default values in a way that can be mapped to multiple records.
    * To obtain the correct data for the newly created instance, you will need to query for them again.
    *
+   * On MySQL and MariaDB, if only some records have an auto-increment primary key, they can be inserted first,
+   * and the other records with a second statement. Without a transaction, the first ones stay in the database
+   * if the second statement fails.
+   *
    * If validation fails, the promise is rejected with {@link AggregateError}
    *
    * @param records List of objects (key/value pairs) to create instances from
