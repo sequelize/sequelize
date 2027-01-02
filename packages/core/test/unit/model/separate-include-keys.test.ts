@@ -23,7 +23,7 @@ describe('keys of separate includes', () => {
           columnName: 'user_code',
         },
         otherCode: DataTypes.STRING,
-        sourceKey2_code: DataTypes.STRING,
+        sourceKey2: DataTypes.STRING,
       },
       { timestamps: false },
     );
@@ -56,11 +56,11 @@ describe('keys of separate includes', () => {
   it('are selected under an alias if another value has their name', async () => {
     expectsql(await getSql(['id', ['otherCode', 'code']]), {
       default: `
-        SELECT [User].[id], [User].[otherCode] AS [code], [User].[user_code] AS [sourceKey_code]
+        SELECT [User].[id], [User].[otherCode] AS [code], [User].[user_code] AS [sourceKey]
         FROM [Users] AS [User];
       `,
       oracle: `
-        SELECT "User"."id", "User"."otherCode" AS "code", "User"."user_code" AS "sourceKey_code"
+        SELECT "User"."id", "User"."otherCode" AS "code", "User"."user_code" AS "sourceKey"
         FROM "Users" "User";
       `,
     });
@@ -70,20 +70,23 @@ describe('keys of separate includes', () => {
     expect(
       await getSql([
         ['otherCode', 'code'],
-        ['otherCode', 'sourceKey_CODE'],
+        ['otherCode', 'SOURCEKEY'],
       ]),
-    ).to.include(`${quote('User', 'user_code')} AS ${quote('sourceKey3_code')}`);
+    ).to.include(`${quote('User', 'user_code')} AS ${quote('sourceKey3')}`);
   });
 
   it('are selected under an alias if a literal has their name', async () => {
     const attribute = literal(`${quote('otherCode')} AS ${quote('code')}`);
-    const key = `${quote('User', 'user_code')} AS ${quote('sourceKey_code')}`;
+    const key = `${quote('User', 'user_code')} AS ${quote('sourceKey')}`;
 
     expect(await getSql(['code', attribute])).to.include(key);
     // the last column is used, which is the key
     expect(await getSql([attribute, 'code'])).not.to.include(key);
     // the result of a subquery cannot have two columns with the same name
     expect(await getSql([attribute, 'code'], { limit: 1, subQuery: true })).to.include(key);
+
+    const otherName = literal(`${quote('otherCode')} AS ${quote('other code')}`);
+    expect(await getSql(['code', otherName])).not.to.include(key);
   });
 
   it('are not selected a second time if the query already selects them', async () => {

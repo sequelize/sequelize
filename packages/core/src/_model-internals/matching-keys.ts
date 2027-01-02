@@ -56,8 +56,9 @@ function selectMatchingKey(
     if (attribute instanceof Literal) {
       // The SQL can end with an alias or a column
       const sql = queryGenerator.formatSqlExpression(attribute, formatOptions);
+      const match = /["`[]([^"`[\]]+)["`\]]\s*$|(\w+)\s*$/.exec(sql);
 
-      return /(\w+)["`\]]?\s*$/.exec(sql)?.[1] ?? '';
+      return match?.[1] ?? match?.[2] ?? '';
     }
 
     return String(Array.isArray(attribute) ? attribute[1] : attribute);
@@ -99,9 +100,9 @@ function selectMatchingKey(
   const usedNames = new Set(
     [...names, ...modelDefinition.attributes.keys()].map(name => name.toLowerCase()),
   );
-  let alias = `sourceKey_${attributeName}`;
+  let alias = 'sourceKey';
   for (let count = 2; usedNames.has(alias.toLowerCase()); count++) {
-    alias = `sourceKey${count}_${attributeName}`;
+    alias = `sourceKey${count}`;
   }
 
   options.attributes = [...attributes, [columnName, alias]];
