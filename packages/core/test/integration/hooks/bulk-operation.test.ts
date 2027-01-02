@@ -1,11 +1,31 @@
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import '../support.js';
+import { sequelize } from '../support.js';
+
+interface CustomUserModel extends Model<
+  InferAttributes<CustomUserModel>,
+  InferCreationAttributes<CustomUserModel>
+> {
+  id: CreationOptional<number>;
+  username: CreationOptional<string | null>;
+  beforeHookTest: CreationOptional<boolean | null>;
+  aNumber: CreationOptional<number | null>;
+}
 
 describe('Hooks', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
+  let User: ModelStatic;
+  let ParanoidUser: ModelStatic;
+
+  beforeEach(async () => {
+    User = sequelize.define('User', {
       username: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -15,7 +35,7 @@ describe('Hooks', () => {
       },
     });
 
-    this.ParanoidUser = this.sequelize.define(
+    ParanoidUser = sequelize.define(
       'ParanoidUser',
       {
         username: DataTypes.STRING,
@@ -28,20 +48,20 @@ describe('Hooks', () => {
       },
     );
 
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
   });
 
   describe('#bulkCreate', () => {
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.User.beforeBulkCreate(beforeBulk);
+        User.beforeBulkCreate(beforeBulk);
 
-        this.User.afterBulkCreate(afterBulk);
+        User.afterBulkCreate(afterBulk);
 
-        await this.User.bulkCreate([
+        await User.bulkCreate([
           { username: 'Cheech', mood: 'sad' },
           { username: 'Chong', mood: 'sad' },
         ]);
@@ -52,26 +72,26 @@ describe('Hooks', () => {
     });
 
     describe('on error', () => {
-      it('should return an error from before', async function () {
-        this.User.beforeBulkCreate(() => {
+      it('should return an error from before', async () => {
+        User.beforeBulkCreate(() => {
           throw new Error('Whoops!');
         });
 
         await expect(
-          this.User.bulkCreate([
+          User.bulkCreate([
             { username: 'Cheech', mood: 'sad' },
             { username: 'Chong', mood: 'sad' },
           ]),
         ).to.be.rejected;
       });
 
-      it('should return an error from after', async function () {
-        this.User.afterBulkCreate(() => {
+      it('should return an error from after', async () => {
+        User.afterBulkCreate(() => {
           throw new Error('Whoops!');
         });
 
         await expect(
-          this.User.bulkCreate([
+          User.bulkCreate([
             { username: 'Cheech', mood: 'sad' },
             { username: 'Chong', mood: 'sad' },
           ]),
@@ -80,8 +100,13 @@ describe('Hooks', () => {
     });
 
     describe('with the {individualHooks: true} option', () => {
-      beforeEach(async function () {
-        this.User = this.sequelize.define('User', {
+      let CustomUser: ModelStatic<CustomUserModel>;
+
+      beforeEach(async () => {
+        CustomUser = sequelize.define<
+          CustomUserModel,
+          InferAttributes<CustomUserModel, { omit: 'id' }>
+        >('User', {
           username: {
             type: DataTypes.STRING,
             defaultValue: '',
@@ -96,30 +121,30 @@ describe('Hooks', () => {
           },
         });
 
-        await this.User.sync({ force: true });
+        await CustomUser.sync({ force: true });
       });
 
-      it('should run the afterCreate/beforeCreate functions for each item created successfully', async function () {
+      it('should run the afterCreate/beforeCreate functions for each item created successfully', async () => {
         let beforeBulkCreate = false;
         let afterBulkCreate = false;
 
-        this.User.beforeBulkCreate(async () => {
+        CustomUser.beforeBulkCreate(async () => {
           beforeBulkCreate = true;
         });
 
-        this.User.afterBulkCreate(async () => {
+        CustomUser.afterBulkCreate(async () => {
           afterBulkCreate = true;
         });
 
-        this.User.beforeCreate(async (user: any) => {
+        CustomUser.beforeCreate(async user => {
           user.beforeHookTest = true;
         });
 
-        this.User.afterCreate(async (user: any) => {
+        CustomUser.afterCreate(async user => {
           user.username = `User${user.id}`;
         });
 
-        const records = await this.User.bulkCreate(
+        const records = await CustomUser.bulkCreate(
           [{ aNumber: 5 }, { aNumber: 7 }, { aNumber: 3 }],
           { fields: ['aNumber'], individualHooks: true },
         );
@@ -132,28 +157,28 @@ describe('Hooks', () => {
         expect(afterBulkCreate).to.be.true;
       });
 
-      it('should run the afterCreate/beforeCreate functions for each item created with an error', async function () {
+      it('should run the afterCreate/beforeCreate functions for each item created with an error', async () => {
         let beforeBulkCreate = false;
         let afterBulkCreate = false;
 
-        this.User.beforeBulkCreate(async () => {
+        CustomUser.beforeBulkCreate(async () => {
           beforeBulkCreate = true;
         });
 
-        this.User.afterBulkCreate(async () => {
+        CustomUser.afterBulkCreate(async () => {
           afterBulkCreate = true;
         });
 
-        this.User.beforeCreate(async () => {
+        CustomUser.beforeCreate(async () => {
           throw new Error('You shall not pass!');
         });
 
-        this.User.afterCreate(async (user: any) => {
+        CustomUser.afterCreate(async user => {
           user.username = `User${user.id}`;
         });
 
         await expect(
-          this.User.bulkCreate([{ aNumber: 5 }, { aNumber: 7 }, { aNumber: 3 }], {
+          CustomUser.bulkCreate([{ aNumber: 5 }, { aNumber: 7 }, { aNumber: 3 }], {
             fields: ['aNumber'],
             individualHooks: true,
           }),
@@ -166,57 +191,60 @@ describe('Hooks', () => {
 
   describe('#bulkUpdate', () => {
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.User.beforeBulkUpdate(beforeBulk);
-        this.User.afterBulkUpdate(afterBulk);
+        User.beforeBulkUpdate(beforeBulk);
+        User.afterBulkUpdate(afterBulk);
 
-        await this.User.bulkCreate([
+        await User.bulkCreate([
           { username: 'Cheech', mood: 'sad' },
           { username: 'Chong', mood: 'sad' },
         ]);
 
-        await this.User.update({ mood: 'happy' }, { where: { mood: 'sad' } });
+        await User.update({ mood: 'happy' }, { where: { mood: 'sad' } });
         expect(beforeBulk).to.have.been.calledOnce;
         expect(afterBulk).to.have.been.calledOnce;
       });
     });
 
     describe('on error', () => {
-      it('should return an error from before', async function () {
-        this.User.beforeBulkUpdate(() => {
+      it('should return an error from before', async () => {
+        User.beforeBulkUpdate(() => {
           throw new Error('Whoops!');
         });
 
-        await this.User.bulkCreate([
+        await User.bulkCreate([
           { username: 'Cheech', mood: 'sad' },
           { username: 'Chong', mood: 'sad' },
         ]);
 
-        await expect(this.User.update({ mood: 'happy' }, { where: { mood: 'sad' } })).to.be
-          .rejected;
+        await expect(User.update({ mood: 'happy' }, { where: { mood: 'sad' } })).to.be.rejected;
       });
 
-      it('should return an error from after', async function () {
-        this.User.afterBulkUpdate(() => {
+      it('should return an error from after', async () => {
+        User.afterBulkUpdate(() => {
           throw new Error('Whoops!');
         });
 
-        await this.User.bulkCreate([
+        await User.bulkCreate([
           { username: 'Cheech', mood: 'sad' },
           { username: 'Chong', mood: 'sad' },
         ]);
 
-        await expect(this.User.update({ mood: 'happy' }, { where: { mood: 'sad' } })).to.be
-          .rejected;
+        await expect(User.update({ mood: 'happy' }, { where: { mood: 'sad' } })).to.be.rejected;
       });
     });
 
     describe('with the {individualHooks: true} option', () => {
-      beforeEach(async function () {
-        this.User = this.sequelize.define('User', {
+      let CustomUser: ModelStatic<CustomUserModel>;
+
+      beforeEach(async () => {
+        CustomUser = sequelize.define<
+          CustomUserModel,
+          InferAttributes<CustomUserModel, { omit: 'id' }>
+        >('User', {
           username: {
             type: DataTypes.STRING,
             defaultValue: '',
@@ -231,32 +259,39 @@ describe('Hooks', () => {
           },
         });
 
-        await this.User.sync({ force: true });
+        await CustomUser.sync({ force: true });
       });
 
-      it('should run the after/before functions for each item created successfully', async function () {
+      async function updateWithHooks(): Promise<CustomUserModel[]> {
+        const result: unknown[] = await CustomUser.update(
+          { aNumber: 10 },
+          { where: { aNumber: 1 }, individualHooks: true },
+        );
+
+        // The types only include the instances if "returning" is set
+        return result[1] as CustomUserModel[];
+      }
+
+      it('should run the after/before functions for each item created successfully', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.User.beforeBulkUpdate(beforeBulk);
+        CustomUser.beforeBulkUpdate(beforeBulk);
 
-        this.User.afterBulkUpdate(afterBulk);
+        CustomUser.afterBulkUpdate(afterBulk);
 
-        this.User.beforeUpdate((user: any) => {
+        CustomUser.beforeUpdate(user => {
           expect(user.changed()).to.not.be.empty;
           user.beforeHookTest = true;
         });
 
-        this.User.afterUpdate((user: any) => {
+        CustomUser.afterUpdate((user: CustomUserModel) => {
           user.username = `User${user.id}`;
         });
 
-        await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+        await CustomUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
 
-        const [, records] = await this.User.update(
-          { aNumber: 10 },
-          { where: { aNumber: 1 }, individualHooks: true },
-        );
+        const records = await updateWithHooks();
         expect(records).to.have.length(3);
         for (const record of records) {
           expect(record.username).to.equal(`User${record.id}`);
@@ -267,48 +302,45 @@ describe('Hooks', () => {
         expect(afterBulk).to.have.been.calledOnce;
       });
 
-      it('should run the after/before functions for each item created successfully changing some data before updating', async function () {
-        this.User.beforeUpdate((user: any) => {
+      it('should run the after/before functions for each item created successfully changing some data before updating', async () => {
+        CustomUser.beforeUpdate(user => {
           expect(user.changed()).to.not.be.empty;
-          if (user.get('id') === 1) {
-            user.set('aNumber', user.get('aNumber') + 3);
+          if (user.id === 1) {
+            user.aNumber! += 3;
           }
         });
 
-        await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+        await CustomUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
 
-        const [, records] = await this.User.update(
-          { aNumber: 10 },
-          { where: { aNumber: 1 }, individualHooks: true },
-        );
+        const records = await updateWithHooks();
         expect(records).to.have.length(3);
         for (const record of records) {
           expect(record.aNumber).to.equal(10 + (record.id === 1 ? 3 : 0));
         }
       });
 
-      it('should run the after/before functions for each item created with an error', async function () {
+      it('should run the after/before functions for each item created with an error', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.User.beforeBulkUpdate(beforeBulk);
+        CustomUser.beforeBulkUpdate(beforeBulk);
 
-        this.User.afterBulkUpdate(afterBulk);
+        CustomUser.afterBulkUpdate(afterBulk);
 
-        this.User.beforeUpdate(() => {
+        CustomUser.beforeUpdate(() => {
           throw new Error('You shall not pass!');
         });
 
-        this.User.afterUpdate((user: any) => {
+        CustomUser.afterUpdate(user => {
           user.username = `User${user.id}`;
         });
 
-        await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
+        await CustomUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
           fields: ['aNumber'],
         });
 
         await expect(
-          this.User.update({ aNumber: 10 }, { where: { aNumber: 1 }, individualHooks: true }),
+          CustomUser.update({ aNumber: 10 }, { where: { aNumber: 1 }, individualHooks: true }),
         ).to.be.rejectedWith(Error, 'You shall not pass!');
         expect(beforeBulk).to.have.been.calledOnce;
         expect(afterBulk).not.to.have.been.called;
@@ -318,42 +350,42 @@ describe('Hooks', () => {
 
   describe('#bulkDestroy', () => {
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.User.beforeBulkDestroy(beforeBulk);
-        this.User.afterBulkDestroy(afterBulk);
+        User.beforeBulkDestroy(beforeBulk);
+        User.afterBulkDestroy(afterBulk);
 
-        await this.User.destroy({ where: { username: 'Cheech', mood: 'sad' } });
+        await User.destroy({ where: { username: 'Cheech', mood: 'sad' } });
         expect(beforeBulk).to.have.been.calledOnce;
         expect(afterBulk).to.have.been.calledOnce;
       });
     });
 
     describe('on error', () => {
-      it('should return an error from before', async function () {
-        this.User.beforeBulkDestroy(() => {
+      it('should return an error from before', async () => {
+        User.beforeBulkDestroy(() => {
           throw new Error('Whoops!');
         });
 
-        await expect(this.User.destroy({ where: { username: 'Cheech', mood: 'sad' } })).to.be
-          .rejected;
+        await expect(User.destroy({ where: { username: 'Cheech', mood: 'sad' } })).to.be.rejected;
       });
 
-      it('should return an error from after', async function () {
-        this.User.afterBulkDestroy(() => {
+      it('should return an error from after', async () => {
+        User.afterBulkDestroy(() => {
           throw new Error('Whoops!');
         });
 
-        await expect(this.User.destroy({ where: { username: 'Cheech', mood: 'sad' } })).to.be
-          .rejected;
+        await expect(User.destroy({ where: { username: 'Cheech', mood: 'sad' } })).to.be.rejected;
       });
     });
 
     describe('with the {individualHooks: true} option', () => {
-      beforeEach(async function () {
-        this.User = this.sequelize.define('User', {
+      let CustomUser: ModelStatic;
+
+      beforeEach(async () => {
+        CustomUser = sequelize.define('User', {
           username: {
             type: DataTypes.STRING,
             defaultValue: '',
@@ -368,69 +400,69 @@ describe('Hooks', () => {
           },
         });
 
-        await this.User.sync({ force: true });
+        await CustomUser.sync({ force: true });
       });
 
-      it('should run the after/before functions for each item created successfully', async function () {
+      it('should run the after/before functions for each item created successfully', async () => {
         let beforeBulk = false;
         let afterBulk = false;
         let beforeHook = false;
         let afterHook = false;
 
-        this.User.beforeBulkDestroy(async () => {
+        CustomUser.beforeBulkDestroy(async () => {
           beforeBulk = true;
         });
 
-        this.User.afterBulkDestroy(async () => {
+        CustomUser.afterBulkDestroy(async () => {
           afterBulk = true;
         });
 
-        this.User.beforeDestroy(async () => {
+        CustomUser.beforeDestroy(async () => {
           beforeHook = true;
         });
 
-        this.User.afterDestroy(async () => {
+        CustomUser.afterDestroy(async () => {
           afterHook = true;
         });
 
-        await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+        await CustomUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
 
-        await this.User.destroy({ where: { aNumber: 1 }, individualHooks: true });
+        await CustomUser.destroy({ where: { aNumber: 1 }, individualHooks: true });
         expect(beforeBulk).to.be.true;
         expect(afterBulk).to.be.true;
         expect(beforeHook).to.be.true;
         expect(afterHook).to.be.true;
       });
 
-      it('should run the after/before functions for each item created with an error', async function () {
+      it('should run the after/before functions for each item created with an error', async () => {
         let beforeBulk = false;
         let afterBulk = false;
         let beforeHook = false;
         let afterHook = false;
 
-        this.User.beforeBulkDestroy(async () => {
+        CustomUser.beforeBulkDestroy(async () => {
           beforeBulk = true;
         });
 
-        this.User.afterBulkDestroy(async () => {
+        CustomUser.afterBulkDestroy(async () => {
           afterBulk = true;
         });
 
-        this.User.beforeDestroy(async () => {
+        CustomUser.beforeDestroy(async () => {
           beforeHook = true;
           throw new Error('You shall not pass!');
         });
 
-        this.User.afterDestroy(async () => {
+        CustomUser.afterDestroy(async () => {
           afterHook = true;
         });
 
-        await this.User.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
+        await CustomUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
           fields: ['aNumber'],
         });
 
         await expect(
-          this.User.destroy({ where: { aNumber: 1 }, individualHooks: true }),
+          CustomUser.destroy({ where: { aNumber: 1 }, individualHooks: true }),
         ).to.be.rejectedWith(Error, 'You shall not pass!');
         expect(beforeBulk).to.be.true;
         expect(beforeHook).to.be.true;
@@ -441,52 +473,54 @@ describe('Hooks', () => {
   });
 
   describe('#bulkRestore', () => {
-    beforeEach(async function () {
-      await this.ParanoidUser.bulkCreate([
+    beforeEach(async () => {
+      await ParanoidUser.bulkCreate([
         { username: 'adam', mood: 'happy' },
         { username: 'joe', mood: 'sad' },
       ]);
 
-      await this.ParanoidUser.truncate();
+      await ParanoidUser.truncate();
     });
 
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
 
-        this.ParanoidUser.beforeBulkRestore(beforeBulk);
-        this.ParanoidUser.afterBulkRestore(afterBulk);
+        ParanoidUser.beforeBulkRestore(beforeBulk);
+        ParanoidUser.afterBulkRestore(afterBulk);
 
-        await this.ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } });
+        await ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } });
         expect(beforeBulk).to.have.been.calledOnce;
         expect(afterBulk).to.have.been.calledOnce;
       });
     });
 
     describe('on error', () => {
-      it('should return an error from before', async function () {
-        this.ParanoidUser.beforeBulkRestore(() => {
+      it('should return an error from before', async () => {
+        ParanoidUser.beforeBulkRestore(() => {
           throw new Error('Whoops!');
         });
 
-        await expect(this.ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } })).to
-          .be.rejected;
+        await expect(ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } })).to.be
+          .rejected;
       });
 
-      it('should return an error from after', async function () {
-        this.ParanoidUser.afterBulkRestore(() => {
+      it('should return an error from after', async () => {
+        ParanoidUser.afterBulkRestore(() => {
           throw new Error('Whoops!');
         });
 
-        await expect(this.ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } })).to
-          .be.rejected;
+        await expect(ParanoidUser.restore({ where: { username: 'adam', mood: 'happy' } })).to.be
+          .rejected;
       });
     });
 
     describe('with the {individualHooks: true} option', () => {
-      beforeEach(async function () {
-        this.ParanoidUser = this.sequelize.define(
+      let CustomParanoidUser: ModelStatic;
+
+      beforeEach(async () => {
+        CustomParanoidUser = sequelize.define(
           'ParanoidUser',
           {
             aNumber: {
@@ -499,51 +533,51 @@ describe('Hooks', () => {
           },
         );
 
-        await this.ParanoidUser.sync({ force: true });
+        await CustomParanoidUser.sync({ force: true });
       });
 
-      it('should run the after/before functions for each item restored successfully', async function () {
+      it('should run the after/before functions for each item restored successfully', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.ParanoidUser.beforeBulkRestore(beforeBulk);
-        this.ParanoidUser.afterBulkRestore(afterBulk);
-        this.ParanoidUser.beforeRestore(beforeHook);
-        this.ParanoidUser.afterRestore(afterHook);
+        CustomParanoidUser.beforeBulkRestore(beforeBulk);
+        CustomParanoidUser.afterBulkRestore(afterBulk);
+        CustomParanoidUser.beforeRestore(beforeHook);
+        CustomParanoidUser.afterRestore(afterHook);
 
-        await this.ParanoidUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
+        await CustomParanoidUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }]);
 
-        await this.ParanoidUser.destroy({ where: { aNumber: 1 } });
-        await this.ParanoidUser.restore({ where: { aNumber: 1 }, individualHooks: true });
+        await CustomParanoidUser.destroy({ where: { aNumber: 1 } });
+        await CustomParanoidUser.restore({ where: { aNumber: 1 }, individualHooks: true });
         expect(beforeBulk).to.have.been.calledOnce;
         expect(afterBulk).to.have.been.calledOnce;
         expect(beforeHook).to.have.been.calledThrice;
         expect(afterHook).to.have.been.calledThrice;
       });
 
-      it('should run the after/before functions for each item restored with an error', async function () {
+      it('should run the after/before functions for each item restored with an error', async () => {
         const beforeBulk = sinon.spy();
         const afterBulk = sinon.spy();
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.ParanoidUser.beforeBulkRestore(beforeBulk);
-        this.ParanoidUser.afterBulkRestore(afterBulk);
-        this.ParanoidUser.beforeRestore(async () => {
+        CustomParanoidUser.beforeBulkRestore(beforeBulk);
+        CustomParanoidUser.afterBulkRestore(afterBulk);
+        CustomParanoidUser.beforeRestore(async () => {
           beforeHook();
           throw new Error('You shall not pass!');
         });
 
-        this.ParanoidUser.afterRestore(afterHook);
+        CustomParanoidUser.afterRestore(afterHook);
 
-        await this.ParanoidUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
+        await CustomParanoidUser.bulkCreate([{ aNumber: 1 }, { aNumber: 1 }, { aNumber: 1 }], {
           fields: ['aNumber'],
         });
-        await this.ParanoidUser.destroy({ where: { aNumber: 1 } });
+        await CustomParanoidUser.destroy({ where: { aNumber: 1 } });
         await expect(
-          this.ParanoidUser.restore({ where: { aNumber: 1 }, individualHooks: true }),
+          CustomParanoidUser.restore({ where: { aNumber: 1 }, individualHooks: true }),
         ).to.be.rejectedWith(Error, 'You shall not pass!');
         expect(beforeBulk).to.have.been.calledOnce;
         expect(beforeHook).to.have.been.calledThrice;

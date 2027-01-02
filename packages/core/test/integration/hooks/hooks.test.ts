@@ -1,11 +1,14 @@
+import type { InferAttributes, InferCreationAttributes, Model, ModelStatic } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { createSingleTestSequelizeInstance } from '../support.js';
+import { createSingleTestSequelizeInstance, sequelize } from '../support.js';
 
 describe('Hooks', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
+  let User: ModelStatic;
+
+  beforeEach(async () => {
+    User = sequelize.define('User', {
       username: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -15,108 +18,98 @@ describe('Hooks', () => {
       },
     });
 
-    this.ParanoidUser = this.sequelize.define(
-      'ParanoidUser',
-      {
-        username: DataTypes.STRING,
-        mood: {
-          type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
-        },
-      },
-      {
-        paranoid: true,
-      },
-    );
-
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
   });
 
   describe('passing DAO instances', () => {
     describe('beforeValidate / afterValidate', () => {
-      it('should pass a DAO instance to the hook', async function () {
+      it('should pass a DAO instance to the hook', async () => {
         let beforeHooked = false;
         let afterHooked = false;
-        const User = this.sequelize.define(
+
+        const CustomUser = sequelize.define(
           'User',
           {
             username: DataTypes.STRING,
           },
           {
             hooks: {
-              async beforeValidate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async beforeValidate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 beforeHooked = true;
               },
-              async afterValidate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async afterValidate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 afterHooked = true;
               },
             },
           },
         );
 
-        await User.sync({ force: true });
-        await User.create({ username: 'bob' });
+        await CustomUser.sync({ force: true });
+        await CustomUser.create({ username: 'bob' });
         expect(beforeHooked).to.be.true;
         expect(afterHooked).to.be.true;
       });
     });
 
     describe('beforeCreate / afterCreate', () => {
-      it('should pass a DAO instance to the hook', async function () {
+      it('should pass a DAO instance to the hook', async () => {
         let beforeHooked = false;
         let afterHooked = false;
-        const User = this.sequelize.define(
+
+        const CustomUser = sequelize.define(
           'User',
           {
             username: DataTypes.STRING,
           },
           {
             hooks: {
-              async beforeCreate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async beforeCreate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 beforeHooked = true;
               },
-              async afterCreate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async afterCreate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 afterHooked = true;
               },
             },
           },
         );
 
-        await User.sync({ force: true });
-        await User.create({ username: 'bob' });
+        await CustomUser.sync({ force: true });
+        await CustomUser.create({ username: 'bob' });
         expect(beforeHooked).to.be.true;
         expect(afterHooked).to.be.true;
       });
     });
 
     describe('beforeDestroy / afterDestroy', () => {
-      it('should pass a DAO instance to the hook', async function () {
+      it('should pass a DAO instance to the hook', async () => {
         let beforeHooked = false;
         let afterHooked = false;
-        const User = this.sequelize.define(
+
+        const CustomUser = sequelize.define(
           'User',
           {
             username: DataTypes.STRING,
           },
           {
             hooks: {
-              async beforeDestroy(user: any) {
-                expect(user).to.be.instanceof(User);
+              async beforeDestroy(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 beforeHooked = true;
               },
-              async afterDestroy(user: any) {
-                expect(user).to.be.instanceof(User);
+              async afterDestroy(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 afterHooked = true;
               },
             },
           },
         );
 
-        await User.sync({ force: true });
-        const user = await User.create({ username: 'bob' });
+        await CustomUser.sync({ force: true });
+        const user = await CustomUser.create({ username: 'bob' });
         await user.destroy();
         expect(beforeHooked).to.be.true;
         expect(afterHooked).to.be.true;
@@ -124,30 +117,37 @@ describe('Hooks', () => {
     });
 
     describe('beforeUpdate / afterUpdate', () => {
-      it('should pass a DAO instance to the hook', async function () {
+      it('should pass a DAO instance to the hook', async () => {
         let beforeHooked = false;
         let afterHooked = false;
-        const User = this.sequelize.define(
+        interface CustomUserModel extends Model<
+          InferAttributes<CustomUserModel>,
+          InferCreationAttributes<CustomUserModel>
+        > {
+          username: string | null;
+        }
+
+        const CustomUser = sequelize.define<CustomUserModel>(
           'User',
           {
             username: DataTypes.STRING,
           },
           {
             hooks: {
-              async beforeUpdate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async beforeUpdate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 beforeHooked = true;
               },
-              async afterUpdate(user: any) {
-                expect(user).to.be.instanceof(User);
+              async afterUpdate(user) {
+                expect(user).to.be.instanceof(CustomUser);
                 afterHooked = true;
               },
             },
           },
         );
 
-        await User.sync({ force: true });
-        const user = await User.create({ username: 'bob' });
+        await CustomUser.sync({ force: true });
+        const user = await CustomUser.create({ username: 'bob' });
         user.username = 'bawb';
         await user.save({ fields: ['username'] });
         expect(beforeHooked).to.be.true;
@@ -158,58 +158,58 @@ describe('Hooks', () => {
 
   describe('Model#sync', () => {
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.User.beforeSync(beforeHook);
-        this.User.afterSync(afterHook);
+        User.beforeSync(beforeHook);
+        User.afterSync(afterHook);
 
-        await this.User.sync();
+        await User.sync();
         expect(beforeHook).to.have.been.calledOnce;
         expect(afterHook).to.have.been.calledOnce;
       });
 
-      it('should not run hooks when "hooks = false" option passed', async function () {
+      it('should not run hooks when "hooks = false" option passed', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.User.beforeSync(beforeHook);
-        this.User.afterSync(afterHook);
+        User.beforeSync(beforeHook);
+        User.afterSync(afterHook);
 
-        await this.User.sync({ hooks: false });
+        await User.sync({ hooks: false });
         expect(beforeHook).to.not.have.been.called;
         expect(afterHook).to.not.have.been.called;
       });
     });
 
     describe('on error', () => {
-      it('should return an error from before', async function () {
+      it('should return an error from before', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.User.beforeSync(() => {
+        User.beforeSync(() => {
           beforeHook();
           throw new Error('Whoops!');
         });
-        this.User.afterSync(afterHook);
+        User.afterSync(afterHook);
 
-        await expect(this.User.sync()).to.be.rejected;
+        await expect(User.sync()).to.be.rejected;
         expect(beforeHook).to.have.been.calledOnce;
         expect(afterHook).not.to.have.been.called;
       });
 
-      it('should return an error from after', async function () {
+      it('should return an error from after', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
 
-        this.User.beforeSync(beforeHook);
-        this.User.afterSync(() => {
+        User.beforeSync(beforeHook);
+        User.afterSync(() => {
           afterHook();
           throw new Error('Whoops!');
         });
 
-        await expect(this.User.sync()).to.be.rejected;
+        await expect(User.sync()).to.be.rejected;
         expect(beforeHook).to.have.been.calledOnce;
         expect(afterHook).to.have.been.calledOnce;
       });
@@ -218,44 +218,44 @@ describe('Hooks', () => {
 
   describe('sequelize#sync', () => {
     describe('on success', () => {
-      it('should run hooks', async function () {
+      it('should run hooks', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
         const modelBeforeHook = sinon.spy();
         const modelAfterHook = sinon.spy();
 
-        this.sequelize.beforeBulkSync(beforeHook);
-        this.User.beforeSync(modelBeforeHook);
-        this.User.afterSync(modelAfterHook);
-        this.sequelize.afterBulkSync(afterHook);
+        sequelize.beforeBulkSync(beforeHook);
+        User.beforeSync(modelBeforeHook);
+        User.afterSync(modelAfterHook);
+        sequelize.afterBulkSync(afterHook);
 
-        await this.sequelize.sync();
+        await sequelize.sync();
         expect(beforeHook).to.have.been.calledOnce;
         expect(modelBeforeHook).to.have.been.calledOnce;
         expect(modelAfterHook).to.have.been.calledOnce;
         expect(afterHook).to.have.been.calledOnce;
       });
 
-      it('should not run hooks if "hooks = false" option passed', async function () {
+      it('should not run hooks if "hooks = false" option passed', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
         const modelBeforeHook = sinon.spy();
         const modelAfterHook = sinon.spy();
 
-        this.sequelize.beforeBulkSync(beforeHook);
-        this.User.beforeSync(modelBeforeHook);
-        this.User.afterSync(modelAfterHook);
-        this.sequelize.afterBulkSync(afterHook);
+        sequelize.beforeBulkSync(beforeHook);
+        User.beforeSync(modelBeforeHook);
+        User.afterSync(modelAfterHook);
+        sequelize.afterBulkSync(afterHook);
 
-        await this.sequelize.sync({ hooks: false });
+        await sequelize.sync({ hooks: false });
         expect(beforeHook).to.not.have.been.called;
         expect(modelBeforeHook).to.not.have.been.called;
         expect(modelAfterHook).to.not.have.been.called;
         expect(afterHook).to.not.have.been.called;
       });
 
-      afterEach(function () {
-        this.sequelize.hooks.removeAllListeners();
+      afterEach(() => {
+        sequelize.hooks.removeAllListeners();
       });
     });
 
@@ -293,21 +293,21 @@ describe('Hooks', () => {
         expect(afterHook).to.have.been.calledOnce;
       });
 
-      afterEach(function () {
-        this.sequelize.hooks.removeAllListeners();
+      afterEach(() => {
+        sequelize.hooks.removeAllListeners();
       });
     });
   });
 
   describe('Sequelize hooks', () => {
-    it('should run before/afterPoolAcquire hooks', async function () {
+    it('should run before/afterPoolAcquire hooks', async () => {
       const beforeHook = sinon.spy();
       const afterHook = sinon.spy();
 
-      this.sequelize.addHook('beforePoolAcquire', beforeHook);
-      this.sequelize.addHook('afterPoolAcquire', afterHook);
+      sequelize.addHook('beforePoolAcquire', beforeHook);
+      sequelize.addHook('afterPoolAcquire', afterHook);
 
-      await this.sequelize.authenticate();
+      await sequelize.authenticate();
 
       expect(beforeHook).to.have.been.calledOnce;
       expect(afterHook).to.have.been.calledOnce;
