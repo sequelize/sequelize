@@ -506,9 +506,10 @@ export class SqliteQueryInterface<
 
       if (options?.transaction ?? this.sequelize.getCurrentClsTransaction()) {
         // foreign keys cannot be turned off in a transaction, so dropping the old table would delete or block these rows
-        const { tableName } = this.queryGenerator.extractTableDetails(table);
+        const { schema, delimiter, tableName } = this.queryGenerator.extractTableDetails(table);
+        const sqliteTableName = schema ? `${schema}${delimiter}${tableName}` : tableName;
         const referencingTables = await this.sequelize.queryRaw<{ name: string }>(
-          `SELECT DISTINCT tables.name FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS keys, pragma_foreign_keys AS enforced WHERE tables.type = 'table' AND keys."table" = ${this.queryGenerator.escape(tableName)} COLLATE NOCASE AND enforced.foreign_keys = 1`,
+          `SELECT DISTINCT tables.name FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS keys, pragma_foreign_keys AS enforced WHERE tables.type = 'table' AND keys."table" = ${this.queryGenerator.escape(sqliteTableName)} COLLATE NOCASE AND enforced.foreign_keys = 1`,
           { ...options, type: QueryTypes.SELECT },
         );
         if (referencingTables.length > 0) {
