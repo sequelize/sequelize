@@ -800,10 +800,22 @@ describe('QueryInterface#changeColumn', () => {
         },
       });
 
+      const expectCascadingForeignKey = async () => {
+        const foreignKeys = await queryInterface.showConstraints('users', {
+          constraintType: 'FOREIGN KEY',
+        });
+        expect(foreignKeys).to.not.be.empty;
+        for (const foreignKey of foreignKeys) {
+          expect(foreignKey).to.include({ deleteAction: 'CASCADE', updateAction: 'CASCADE' });
+        }
+      };
+
       await queryInterface.changeColumn('users', 'name', {
         type: DataTypes.STRING,
         allowNull: false,
       });
+
+      await expectCascadingForeignKey();
 
       await queryInterface.changeColumn('users', 'level_id', {
         type: DataTypes.INTEGER,
@@ -816,13 +828,7 @@ describe('QueryInterface#changeColumn', () => {
         onUpdate: 'CASCADE',
       });
 
-      const constraints = await queryInterface.showConstraints('users');
-      const foreignKey = constraints.find(
-        constraint => constraint.constraintType === 'FOREIGN KEY',
-      );
-      expect(foreignKey).to.not.be.undefined;
-      expect(foreignKey).to.have.property('deleteAction', 'CASCADE');
-      expect(foreignKey).to.have.property('updateAction', 'CASCADE');
+      await expectCascadingForeignKey();
     });
   }
 
