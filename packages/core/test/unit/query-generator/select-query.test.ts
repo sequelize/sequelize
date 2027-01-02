@@ -338,6 +338,34 @@ describe('QueryGenerator#selectQuery', () => {
     );
   });
 
+  it('does not add the table alias to a selected alias in the ORDER BY of the subquery', () => {
+    const { User } = vars;
+
+    const sql = queryGenerator.selectQuery(
+      User.table,
+      {
+        model: User,
+        attributes: ['id', [fn('UPPER', col('username')), 'upperName'], ['username', 'createdAt']],
+        order: [['upperName', 'DESC'], 'username', 'createdAt'],
+        subQuery: true,
+      },
+      User,
+    );
+
+    expectsql(sql, {
+      default: `
+        SELECT [User].* FROM (
+          SELECT [id], UPPER([username]) AS [upperName], [username] AS [createdAt]
+          FROM [Users] AS [User] ORDER BY [upperName] DESC, [User].[username], [User].[createdAt]
+        ) AS [User] ORDER BY [upperName] DESC, [createdAt], [createdAt];`,
+      oracle: `
+        SELECT "User".* FROM (
+          SELECT "id", UPPER("username") AS "upperName", "username" AS "createdAt"
+          FROM "Users" "User" ORDER BY "upperName" DESC, "User"."username", "User"."createdAt"
+        ) "User" ORDER BY "upperName" DESC, "createdAt", "createdAt";`,
+    });
+  });
+
   if (sequelize.dialect.supports.dataTypes.ARRAY) {
     it('escapes strings in array values of attributes without a known type', () => {
       expectsql(
