@@ -85,16 +85,22 @@ describe('Model', () => {
             ['col()', col('upperName')],
             ['sql.identifier()', sql.identifier('upperName')],
           ]) {
-            it(`supports ${description} with minifyAliases: ${minifyAliases}`, async function () {
-              const users = await this.User.findAll({
-                attributes: ['id', [fn('UPPER', col('name')), 'upperName']],
-                order: [[reference, 'DESC']],
-                limit: 2,
-                minifyAliases,
-              });
+            for (const subQuery of [false, true]) {
+              it(`supports ${description} with minifyAliases: ${minifyAliases} and subQuery: ${subQuery}`, async function () {
+                const users = await this.User.findAll({
+                  attributes: ['id', [fn('UPPER', col('name')), 'upperName']],
+                  order: [[reference, 'DESC']],
+                  limit: 2,
+                  minifyAliases,
+                  subQuery,
+                });
 
-              expect(users.map((user: any) => user.get('upperName'))).to.deep.equal(['EVE', 'BOB']);
-            });
+                expect(users.map((user: any) => user.get('upperName'))).to.deep.equal([
+                  'EVE',
+                  'BOB',
+                ]);
+              });
+            }
           }
         }
       });

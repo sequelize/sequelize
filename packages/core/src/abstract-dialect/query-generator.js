@@ -2651,7 +2651,12 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           ) {
             // TODO - refactor this.quote() to not change the first argument
             const columnName = model.modelDefinition.getColumnNameLoose(order[0]);
-            const subQueryAlias = options.minifiedAliases?.findColumn(model.name, columnName);
+            const isSelectedAlias =
+              !model.modelDefinition.columns.has(columnName) &&
+              options.attributes?.some(attr => Array.isArray(attr) && attr[1] === order[0]);
+            const subQueryAlias =
+              options.minifiedAliases?.findColumn(model.name, columnName) ??
+              (isSelectedAlias ? order[0] : undefined);
 
             let parent = null;
             let orderToQuote = [];
