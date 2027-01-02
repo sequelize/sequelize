@@ -1,5 +1,5 @@
 import type { FindOptions, Includeable, Model, ModelStatic } from '@sequelize/core';
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, col, fn } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeEach2, sequelize } from '../support.js';
 
@@ -39,6 +39,10 @@ describe('Include', () => {
       as: 'parent',
       foreignKey: 'parentId',
     });
+    const manager = User.belongsTo(User, {
+      as: 'manager',
+      foreignKey: 'managerId',
+    });
     const tags = User.belongsToMany(Tag, {
       through: 'UserTags',
       sourceKey: 'uuid',
@@ -48,8 +52,10 @@ describe('Include', () => {
 
     const user = await User.create({ uuid: 'user-1' });
     const child = await User.create({ uuid: 'user-2' });
+    const employee = await User.create({ uuid: 'user-3' });
     const tag = await Tag.create();
     await parent.set(child, user);
+    await manager.set(employee, child);
     await tags.add(user, tag);
 
     const include: Includeable[] = [
@@ -68,12 +74,23 @@ describe('Include', () => {
       include,
     };
 
+    const deeplyNestedInclude = {
+      association: manager,
+      attributes: [],
+      required: true,
+      include: [nestedInclude],
+    };
+
     return {
       User,
       include,
+      optionalInclude: { association: tags, through: { attributes: [] } },
       nestedInclude,
+      deeplyNestedInclude,
       expectedIds: [user.get('id')],
       expectedNestedIds: [child.get('id')],
+      expectedDeeplyNestedIds: [employee.get('id')],
+      allIds: [user.get('id'), child.get('id'), employee.get('id')],
     };
   });
 
@@ -116,5 +133,36 @@ describe('Include', () => {
     const ids = await findUserIds(vars.User, [vars.nestedInclude], { subQuery: true });
 
     expect(ids).to.deep.equal(vars.expectedNestedIds);
+  });
+
+  it('keeps the sourceKey of a nested include available when aliases are minified', async () => {
+    const ids = await findUserIds(vars.User, [vars.nestedInclude], {
+      subQuery: true,
+      minifyAliases: true,
+    });
+
+    expect(ids).to.deep.equal(vars.expectedNestedIds);
+  });
+
+  it('keeps the sourceKey of a deeply nested include available', async () => {
+    const ids = await findUserIds(vars.User, [vars.deeplyNestedInclude], { subQuery: true });
+
+    expect(ids).to.deep.equal(vars.expectedDeeplyNestedIds);
+  });
+
+  it('keeps the sourceKey available for an optional include', async () => {
+    const ids = await findUserIds(vars.User, [vars.optionalInclude]);
+
+    expect(ids).to.deep.equal(vars.allIds);
+  });
+
+  it('joins on the sourceKey when another value is selected under its name', async () => {
+    const users = await vars.User.findAll({
+      attributes: ['id', [fn('UPPER', col('User.user_uuid')), 'uuid']],
+      include: vars.include,
+      limit: 10,
+    });
+
+    expect(users.map(user => user.get('uuid'))).to.deep.equal(['USER-1']);
   });
 });

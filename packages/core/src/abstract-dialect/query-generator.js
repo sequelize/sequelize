@@ -2380,9 +2380,20 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Build source side of the JOIN predicate for the through association.
     if (topLevelInfo.subQuery && !include.subQuery && (isRootParent || include.parent.subQuery)) {
       // The parent is inside the subquery and this join is not, so the subquery must select the source key.
+      const parentAttributes = isRootParent
+        ? topLevelInfo.options.attributes
+        : include.parent.attributes;
+      const selection = parentAttributes?.find(
+        attribute => Array.isArray(attribute) && attribute[1] === association.sourceKey,
+      );
+      // If the query selects another value under the name of the source key, the key needs its own alias.
+      const sourceKeyName =
+        selection && selection[0] !== association.sourceKeyField
+          ? `sourceKey_${association.sourceKey}`
+          : association.sourceKey;
       const sourceKeyPath = isRootParent
-        ? association.sourceKey
-        : `${tableSource.replaceAll('->', '.')}.${association.sourceKey}`;
+        ? sourceKeyName
+        : `${tableSource.replaceAll('->', '.')}.${sourceKeyName}`;
       let minifiedSourceKey = minifiedAliases?.findColumn(tableSource, sourceKeyPath);
 
       if (!minifiedSourceKey) {
@@ -2392,7 +2403,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
         const sourceKeyAlias = minifiedSourceKey ?? sourceKeyPath;
         attributes.subQuery.push(
-          sourceKeyAlias === association.sourceKeyField
+          !selection && sourceKeyAlias === association.sourceKeyField
             ? sourceKeyColumn
             : `${sourceKeyColumn} AS ${this.quoteIdentifier(sourceKeyAlias)}`,
         );
