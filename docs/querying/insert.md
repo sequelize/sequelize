@@ -75,7 +75,7 @@ You may want to use [`findCreateFind`](pathname:///api/v7/classes/_sequelize_cor
 
 ## Inserting in bulk
 
-Sequelize provides the `Model.bulkCreate` method to allow creating multiple records at once, with only one query.
+Sequelize provides the `Model.bulkCreate` method to allow creating multiple records at once, usually with only one query.
 
 The usage of `Model.bulkCreate` is very similar to `Model.create`, by receiving an array of objects instead of a single object.
 
