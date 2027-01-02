@@ -538,7 +538,7 @@ describe('Model', () => {
         const User = this.sequelize.define(
           'user',
           {
-            username: DataTypes.STRING,
+        username: DataTypes.STRING,
             email: {
               type: DataTypes.STRING,
               field: 'email_address',
