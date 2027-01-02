@@ -1,17 +1,26 @@
+import type {
+  HasManyAddAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+  NonAttribute,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { useFakeTimers } from '../support.js';
+import type { SinonFakeTimers } from 'sinon';
+import { sequelize, useFakeTimers } from '../support.js';
 
 describe('Paranoid', () => {
-  beforeEach(async function () {
-    const S = this.sequelize;
-    const DT = DataTypes;
+  let clock: SinonFakeTimers;
+  let A: ModelStatic;
+  let B: ModelStatic;
 
-    const A = S.define('A', { name: DT.STRING }, { paranoid: true });
-    const B = S.define('B', { name: DT.STRING }, { paranoid: true });
-    const C = S.define('C', { name: DT.STRING }, { paranoid: true });
-    const D = S.define('D', { name: DT.STRING }, { paranoid: true });
-    Object.assign(this, { A, B, C, D });
+  beforeEach(async () => {
+    A = sequelize.define('A', { name: DataTypes.STRING }, { paranoid: true });
+    B = sequelize.define('B', { name: DataTypes.STRING }, { paranoid: true });
+    const C = sequelize.define('C', { name: DataTypes.STRING }, { paranoid: true });
+    const D = sequelize.define('D', { name: DataTypes.STRING }, { paranoid: true });
 
     A.belongsTo(B);
     A.belongsToMany(D, { through: 'a_d' });
@@ -25,20 +34,19 @@ describe('Paranoid', () => {
 
     D.belongsToMany(A, { through: 'a_d' });
 
-    await S.sync({ force: true });
+    await sequelize.sync({ force: true });
   });
 
-  before(function () {
-    this.clock = useFakeTimers();
+  before(() => {
+    clock = useFakeTimers();
   });
 
-  after(function () {
-    this.clock.restore();
+  after(() => {
+    clock.restore();
   });
 
-  it('paranoid with timestamps: false should be ignored / not crash', async function () {
-    const S = this.sequelize;
-    const Test = S.define(
+  it('paranoid with timestamps: false should be ignored / not crash', async () => {
+    const Test = sequelize.define(
       'Test',
       {
         name: DataTypes.STRING,
@@ -49,14 +57,12 @@ describe('Paranoid', () => {
       },
     );
 
-    await S.sync({ force: true });
+    await sequelize.sync({ force: true });
 
     await Test.findByPk(1);
   });
 
-  it('test if non required is marked as false', async function () {
-    const A = this.A;
-    const B = this.B;
+  it('test if non required is marked as false', async () => {
     const options = {
       include: [
         {
@@ -70,9 +76,7 @@ describe('Paranoid', () => {
     expect(options.include[0].required).to.equal(false);
   });
 
-  it('test if required is marked as true', async function () {
-    const A = this.A;
-    const B = this.B;
+  it('test if required is marked as true', async () => {
     const options = {
       include: [
         {
@@ -86,8 +90,14 @@ describe('Paranoid', () => {
     expect(options.include[0].required).to.equal(true);
   });
 
-  it('should not load paranoid, destroyed instances, with a non-paranoid parent', async function () {
-    const X = this.sequelize.define(
+  it('should not load paranoid, destroyed instances, with a non-paranoid parent', async () => {
+    interface XModel extends Model<InferAttributes<XModel>, InferCreationAttributes<XModel>> {
+      name: string | null;
+      addY: HasManyAddAssociationMixin<Model, number>;
+      ys?: NonAttribute<Model[]>;
+    }
+
+    const X = sequelize.define<XModel>(
       'x',
       {
         name: DataTypes.STRING,
@@ -97,7 +107,7 @@ describe('Paranoid', () => {
       },
     );
 
-    const Y = this.sequelize.define(
+    const Y = sequelize.define(
       'y',
       {
         name: DataTypes.STRING,
@@ -110,23 +120,19 @@ describe('Paranoid', () => {
 
     X.hasMany(Y);
 
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
 
     const [x0, y] = await Promise.all([X.create(), Y.create()]);
 
-    this.x = x0;
-    this.y = y;
-
     await x0.addY(y);
-    await this.y.destroy();
+    await y.destroy();
     // prevent CURRENT_TIMESTAMP to be same
-    this.clock.tick(1000);
+    clock.tick(1000);
 
-    const obj = await X.findAll({
+    const [x] = await X.findAll({
       include: [Y],
     });
 
-    const x = await obj[0];
     expect(x.ys).to.have.length(0);
   });
 });

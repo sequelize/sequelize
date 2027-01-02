@@ -1,3 +1,22 @@
+import type {
+  BelongsToManyAddAssociationMixin,
+  BelongsToManyCreateAssociationMixin,
+  BelongsToManyGetAssociationsMixin,
+  BelongsToManySetAssociationsMixin,
+  BelongsToSetAssociationMixin,
+  CreationOptional,
+  HasManyAddAssociationsMixin,
+  HasManyCreateAssociationMixin,
+  HasManyGetAssociationsMixin,
+  HasManySetAssociationsMixin,
+  HasOneSetAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+  NonAttribute,
+  Order,
+} from '@sequelize/core';
 import { and, DataTypes, or, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
 import omit from 'lodash/omit.js';
@@ -6,19 +25,20 @@ import { getTestDialect, sequelize } from './support.js';
 
 const dialect = getTestDialect();
 
-function sortById(a: any, b: any) {
+function sortById(a: { id: number }, b: { id: number }) {
   return a.id < b.id ? -1 : 1;
 }
 
 describe('Include', () => {
   describe('find', () => {
-    it('supports a model+alias includeable', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const User = this.sequelize.define('User', {});
+    it('supports a model+alias includeable', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const User = sequelize.define('User', {});
 
       User.belongsTo(Company, { as: 'Employer' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await User.create();
 
       const user = await User.findOne({
@@ -28,13 +48,14 @@ describe('Include', () => {
       expect(user).to.be.ok;
     });
 
-    it('supports an alias includeable', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const User = this.sequelize.define('User', {});
+    it('supports an alias includeable', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const User = sequelize.define('User', {});
 
       User.belongsTo(Company, { as: 'Employer' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await User.create();
 
       const user = await User.findOne({
@@ -44,13 +65,14 @@ describe('Include', () => {
       expect(user).to.be.ok;
     });
 
-    it('supports a model includeable if only one association has the model as its target', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const User = this.sequelize.define('User', {});
+    it('supports a model includeable if only one association has the model as its target', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const User = sequelize.define('User', {});
 
       User.belongsTo(Company, { as: 'Employer' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await User.create();
 
       const user = await User.findOne({
@@ -60,9 +82,10 @@ describe('Include', () => {
       expect(user).to.be.ok;
     });
 
-    it('rejects a model includeable if more than one association has the model as its target', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const User = this.sequelize.define('User', {});
+    it('rejects a model includeable if more than one association has the model as its target', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const User = sequelize.define('User', {});
 
       User.belongsTo(Company, { as: 'Employer' });
       User.belongsTo(Company, { as: 'SecondaryEmployer' });
@@ -86,12 +109,13 @@ Instead of specifying a Model, either:
       );
     });
 
-    it('supports a belongsTo association reference includeable', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const User = this.sequelize.define('User', {});
+    it('supports a belongsTo association reference includeable', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const User = sequelize.define('User', {});
       const Employer = User.belongsTo(Company, { as: 'Employer' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await User.create();
 
       const user = await User.findOne({
@@ -101,14 +125,16 @@ Instead of specifying a Model, either:
       expect(user).to.be.ok;
     });
 
-    it('should support to use associations with Sequelize.col', async function () {
-      const Table1 = this.sequelize.define('Table1');
-      const Table2 = this.sequelize.define('Table2');
-      const Table3 = this.sequelize.define('Table3', { value: DataTypes.INTEGER });
+    it('should support to use associations with Sequelize.col', async () => {
+      const Table1 = sequelize.define('Table1');
+
+      const Table2 = sequelize.define('Table2');
+
+      const Table3 = sequelize.define('Table3', { value: DataTypes.INTEGER });
       Table1.hasOne(Table2, { foreignKey: 'Table1Id' });
       Table2.hasMany(Table3, { as: 'Tables3', foreignKey: 'Table2Id' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const table1 = await Table1.create();
 
       const table2 = await Table2.create({
@@ -153,12 +179,13 @@ Instead of specifying a Model, either:
       expect(Number.parseInt(result[0].sum, 10)).to.eq(12);
     });
 
-    it('should support a belongsTo association reference with a where', async function () {
-      const Company = this.sequelize.define('Company', { name: DataTypes.STRING });
-      const User = this.sequelize.define('User', {});
+    it('should support a belongsTo association reference with a where', async () => {
+      const Company = sequelize.define('Company', { name: DataTypes.STRING });
+
+      const User = sequelize.define('User', {});
       const Employer = User.belongsTo(Company, { as: 'Employer', foreignKey: 'employerId' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const company = await Company.create({
         name: 'CyberCorp',
@@ -175,29 +202,39 @@ Instead of specifying a Model, either:
       expect(user).to.be.ok;
     });
 
-    it('should support a empty hasOne include', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const Person = this.sequelize.define('Person', {});
+    it('should support a empty hasOne include', async () => {
+      interface CompanyModel extends Model<
+        InferAttributes<CompanyModel>,
+        InferCreationAttributes<CompanyModel>
+      > {
+        CEO?: NonAttribute<Model>;
+      }
+
+      const Company = sequelize.define<CompanyModel>('Company', {});
+
+      const Person = sequelize.define('Person', {});
 
       Company.hasOne(Person, { as: 'CEO' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await Company.create();
 
       const company = await Company.findOne({
         include: [{ model: Person, as: 'CEO' }],
+        rejectOnEmpty: true,
       });
 
       expect(company).to.be.ok;
       expect(company.CEO).to.be.null;
     });
 
-    it('should support a hasOne association reference', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const Person = this.sequelize.define('Person', {});
+    it('should support a hasOne association reference', async () => {
+      const Company = sequelize.define('Company', {});
+
+      const Person = sequelize.define('Person', {});
       const CEO = Company.hasOne(Person, { as: 'CEO' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await Company.create();
 
       const user = await Company.findOne({
@@ -207,53 +244,80 @@ Instead of specifying a Model, either:
       expect(user).to.be.ok;
     });
 
-    it('should support including a belongsTo association rather than a model/as pair', async function () {
-      const Company = this.sequelize.define('Company', {});
-      const Person = this.sequelize.define('Person', {});
+    it('should support including a belongsTo association rather than a model/as pair', async () => {
+      const Company = sequelize.define('Company', {});
 
-      Person.relation = {
-        Employer: Person.belongsTo(Company, { as: 'employer' }),
-      };
+      interface PersonModel extends Model<
+        InferAttributes<PersonModel>,
+        InferCreationAttributes<PersonModel>
+      > {
+        setEmployer: BelongsToSetAssociationMixin<Model, number>;
+        employer?: NonAttribute<Model>;
+      }
 
-      await this.sequelize.sync({ force: true });
+      const Person = sequelize.define<PersonModel>('Person', {});
+
+      const Employer = Person.belongsTo(Company, { as: 'employer' });
+
+      await sequelize.sync({ force: true });
       const [person0, company] = await Promise.all([Person.create(), Company.create()]);
       await person0.setEmployer(company);
 
       const person = await Person.findOne({
-        include: [Person.relation.Employer],
+        include: [Employer],
+        rejectOnEmpty: true,
       });
 
       expect(person).to.be.ok;
       expect(person.employer).to.be.ok;
     });
 
-    it('should support a hasMany association reference', async function () {
-      const User = this.sequelize.define('user', {});
-      const Task = this.sequelize.define('task', {});
+    it('should support a hasMany association reference', async () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        createTask: HasManyCreateAssociationMixin<Model>;
+        tasks?: NonAttribute<Model[]>;
+      }
+
+      const User = sequelize.define<UserModel>('user', {});
+
+      const Task = sequelize.define('task', {});
       const Tasks = User.hasMany(Task);
 
       Task.belongsTo(User);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const user0 = await User.create();
       await user0.createTask();
 
       const user = await User.findOne({
         include: [Tasks],
+        rejectOnEmpty: true,
       });
 
       expect(user).to.be.ok;
       expect(user.tasks).to.be.ok;
     });
 
-    it('should support a hasMany association reference with a where condition', async function () {
-      const User = this.sequelize.define('user', {});
-      const Task = this.sequelize.define('task', { title: DataTypes.STRING });
+    it('should support a hasMany association reference with a where condition', async () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        createTask: HasManyCreateAssociationMixin<Model>;
+        tasks?: NonAttribute<Model[]>;
+      }
+
+      const User = sequelize.define<UserModel>('user', {});
+
+      const Task = sequelize.define('task', { title: DataTypes.STRING });
       const Tasks = User.hasMany(Task);
 
       Task.belongsTo(User);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const user0 = await User.create();
 
       await Promise.all([
@@ -267,41 +331,75 @@ Instead of specifying a Model, either:
 
       const user = await User.findOne({
         include: [{ association: Tasks, where: { title: 'trivial' } }],
+        rejectOnEmpty: true,
       });
 
       expect(user).to.be.ok;
       expect(user.tasks).to.be.ok;
-      expect(user.tasks.length).to.equal(1);
+      expect(user.tasks!.length).to.equal(1);
     });
 
-    it('should support a belongsToMany association reference', async function () {
-      const User = this.sequelize.define('user', {});
-      const Group = this.sequelize.define('group', {});
+    it('should support a belongsToMany association reference', async () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        createGroup: BelongsToManyCreateAssociationMixin<Model>;
+        groups?: NonAttribute<Model[]>;
+      }
+
+      const User = sequelize.define<UserModel>('user', {});
+
+      const Group = sequelize.define('group', {});
       const Groups = User.belongsToMany(Group, { through: 'UserGroup' });
 
       Group.belongsToMany(User, { through: 'UserGroup' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const user0 = await User.create();
       await user0.createGroup();
 
       const user = await User.findOne({
         include: [Groups],
+        rejectOnEmpty: true,
       });
 
       expect(user).to.be.ok;
       expect(user.groups).to.be.ok;
     });
 
-    it('should support a simple nested belongsTo -> belongsTo include', async function () {
-      const Task = this.sequelize.define('Task', {});
-      const User = this.sequelize.define('User', {});
-      const Group = this.sequelize.define('Group', {});
+    it('should support a simple nested belongsTo -> belongsTo include', async () => {
+      interface TaskModel extends Model<
+        InferAttributes<TaskModel>,
+        InferCreationAttributes<TaskModel>
+      > {
+        id: CreationOptional<number>;
+
+        setUser: BelongsToSetAssociationMixin<UserModel, number>;
+        user?: NonAttribute<UserModel>;
+      }
+
+      const Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'id' }>>(
+        'Task',
+        {},
+      );
+
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        setGroup: BelongsToSetAssociationMixin<Model, number>;
+        group?: NonAttribute<Model>;
+      }
+
+      const User = sequelize.define<UserModel>('User', {});
+
+      const Group = sequelize.define('Group', {});
 
       Task.belongsTo(User);
       User.belongsTo(Group);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const props0 = await promiseProps({
         task: Task.create(),
@@ -322,21 +420,31 @@ Instead of specifying a Model, either:
             include: [{ model: Group }],
           },
         ],
+        rejectOnEmpty: true,
       });
 
       expect(task.user).to.be.ok;
-      expect(task.user.group).to.be.ok;
+      expect(task.user!.group).to.be.ok;
     });
 
-    it('should support a simple sibling set of belongsTo include', async function () {
-      const Task = this.sequelize.define('Task', {});
-      const User = this.sequelize.define('User', {});
-      const Group = this.sequelize.define('Group', {});
+    it('should support a simple sibling set of belongsTo include', async () => {
+      interface TaskModel extends Model {
+        id: number;
+
+        user?: Model;
+        group?: Model;
+      }
+
+      const Task = sequelize.define<TaskModel>('Task', {});
+
+      const User = sequelize.define('User', {});
+
+      const Group = sequelize.define('Group', {});
 
       Task.belongsTo(User);
       Task.belongsTo(Group);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const task0 = await Task.create(
         {
@@ -353,22 +461,45 @@ Instead of specifying a Model, either:
           id: task0.id,
         },
         include: [{ model: User }, { model: Group }],
+        rejectOnEmpty: true,
       });
 
       expect(task.user).to.be.ok;
       expect(task.group).to.be.ok;
     });
 
-    it('should support a simple nested hasOne -> hasOne include', async function () {
-      const Task = this.sequelize.define('Task', {});
-      const User = this.sequelize.define('User', {});
-      const Group = this.sequelize.define('Group', {});
+    it('should support a simple nested hasOne -> hasOne include', async () => {
+      const Task = sequelize.define('Task', {});
+
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        group?: NonAttribute<GroupModel>;
+        task?: NonAttribute<Model>;
+      }
+
+      const User = sequelize.define<UserModel>('User', {});
+
+      interface GroupModel extends Model<
+        InferAttributes<GroupModel>,
+        InferCreationAttributes<GroupModel>
+      > {
+        id: CreationOptional<number>;
+
+        user?: NonAttribute<UserModel>;
+      }
+
+      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
+        'Group',
+        {},
+      );
 
       User.hasOne(Task);
       Group.hasOne(User);
       User.belongsTo(Group);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const user = await User.create(
         {
@@ -382,7 +513,7 @@ Instead of specifying a Model, either:
 
       const group = await Group.findOne({
         where: {
-          id: user.group.id,
+          id: user.group!.id,
         },
         include: [
           {
@@ -390,21 +521,37 @@ Instead of specifying a Model, either:
             include: [{ model: Task }],
           },
         ],
+        rejectOnEmpty: true,
       });
 
       expect(group.user).to.be.ok;
-      expect(group.user.task).to.be.ok;
+      expect(group.user!.task).to.be.ok;
     });
 
-    it('should support a simple nested hasMany -> belongsTo include', async function () {
-      const Task = this.sequelize.define('Task', {});
-      const User = this.sequelize.define('User', {});
-      const Project = this.sequelize.define('Project', {});
+    it('should support a simple nested hasMany -> belongsTo include', async () => {
+      interface TaskModel extends Model<
+        InferAttributes<TaskModel>,
+        InferCreationAttributes<TaskModel>
+      > {
+        project?: NonAttribute<Model>;
+      }
+
+      const Task = sequelize.define<TaskModel>('Task', {});
+
+      interface UserModel extends Model {
+        id: number;
+
+        tasks?: TaskModel[];
+      }
+
+      const User = sequelize.define<UserModel>('User', {});
+
+      const Project = sequelize.define('Project', {});
 
       User.hasMany(Task);
       Task.belongsTo(Project);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       await Project.bulkCreate([{ id: 1 }, { id: 2 }]);
 
       const user0 = await User.create(
@@ -426,26 +573,49 @@ Instead of specifying a Model, either:
             include: [{ model: Project }],
           },
         ],
+        rejectOnEmpty: true,
       });
 
       expect(user.tasks).to.be.ok;
-      expect(user.tasks.length).to.equal(4);
+      expect(user.tasks!.length).to.equal(4);
 
-      for (const task of user.tasks) {
+      for (const task of user.tasks!) {
         expect(task.project).to.be.ok;
       }
     });
 
-    it('should support a simple nested belongsTo -> hasMany include', async function () {
-      const Task = this.sequelize.define('Task', {});
-      const Worker = this.sequelize.define('Worker', {});
-      const Project = this.sequelize.define('Project', {});
+    it('should support a simple nested belongsTo -> hasMany include', async () => {
+      const Task = sequelize.define('Task', {});
+
+      interface WorkerModel extends Model<
+        InferAttributes<WorkerModel>,
+        InferCreationAttributes<WorkerModel>
+      > {
+        id: CreationOptional<number>;
+
+        project?: NonAttribute<ProjectModel>;
+      }
+
+      const Worker = sequelize.define<WorkerModel, InferAttributes<WorkerModel, { omit: 'id' }>>(
+        'Worker',
+        {},
+      );
+
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        workers?: NonAttribute<WorkerModel[]>;
+        tasks?: NonAttribute<Model[]>;
+      }
+
+      const Project = sequelize.define<ProjectModel>('Project', {});
 
       Worker.belongsTo(Project);
       Project.hasMany(Worker);
       Project.hasMany(Task);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const project = await Project.create(
         {
@@ -459,7 +629,7 @@ Instead of specifying a Model, either:
 
       const worker = await Worker.findOne({
         where: {
-          id: project.workers[0].id,
+          id: project.workers![0].id,
         },
         include: [
           {
@@ -467,19 +637,36 @@ Instead of specifying a Model, either:
             include: [{ model: Task }],
           },
         ],
+        rejectOnEmpty: true,
       });
 
       expect(worker.project).to.be.ok;
-      expect(worker.project.tasks).to.be.ok;
-      expect(worker.project.tasks.length).to.equal(4);
+      expect(worker.project!.tasks).to.be.ok;
+      expect(worker.project!.tasks!.length).to.equal(4);
     });
 
-    it('should support a simple nested hasMany to hasMany include', async function () {
-      const User = this.sequelize.define('User', {});
-      const Product = this.sequelize.define('Product', {
+    it('should support a simple nested hasMany to hasMany include', async () => {
+      interface UserModel extends Model {
+        id: number;
+        products?: ProductModel[];
+      }
+
+      const User = sequelize.define<UserModel>('User', {});
+
+      interface ProductModel extends Model<
+        InferAttributes<ProductModel>,
+        InferCreationAttributes<ProductModel>
+      > {
+        title: string | null;
+        setTags: BelongsToManySetAssociationsMixin<Model, number>;
+        tags?: NonAttribute<Model[]>;
+      }
+
+      const Product = sequelize.define<ProductModel>('Product', {
         title: DataTypes.STRING,
       });
-      const Tag = this.sequelize.define('Tag', {
+
+      const Tag = sequelize.define('Tag', {
         name: DataTypes.STRING,
       });
 
@@ -487,7 +674,7 @@ Instead of specifying a Model, either:
       Product.belongsToMany(Tag, { through: 'product_tag' });
       Tag.belongsToMany(Product, { through: 'product_tag' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const [products, tags] = await Promise.all([
         User.create(
@@ -498,10 +685,10 @@ Instead of specifying a Model, either:
           {
             include: [Product],
           },
-        ).then(() => {
+        ).then(async () => {
           return Product.findAll({ order: [['id']] });
         }),
-        Tag.bulkCreate([{ name: 'A' }, { name: 'B' }, { name: 'C' }]).then(() => {
+        Tag.bulkCreate([{ name: 'A' }, { name: 'B' }, { name: 'C' }]).then(async () => {
           return Tag.findAll({ order: [['id']] });
         }),
       ]);
@@ -512,6 +699,8 @@ Instead of specifying a Model, either:
         products[2].setTags([tags[0], tags[1], tags[2]]),
       ]);
 
+      // @ts-expect-error -- TODO: attributes are missing in the types
+      const order: Order = [User.getAttributes().id, [Product, 'id']];
       const user = await User.findOne({
         where: {
           id: 1,
@@ -522,32 +711,70 @@ Instead of specifying a Model, either:
             include: [{ model: Tag }],
           },
         ],
-        order: [User.getAttributes().id, [Product, 'id']],
+        order,
+        rejectOnEmpty: true,
       });
 
-      expect(user.products.length).to.equal(4);
-      expect(user.products[0].tags.length).to.equal(2);
-      expect(user.products[1].tags.length).to.equal(1);
-      expect(user.products[2].tags.length).to.equal(3);
-      expect(user.products[3].tags.length).to.equal(0);
+      expect(user.products!.length).to.equal(4);
+      expect(user.products![0].tags!.length).to.equal(2);
+      expect(user.products![1].tags!.length).to.equal(1);
+      expect(user.products![2].tags!.length).to.equal(3);
+      expect(user.products![3].tags!.length).to.equal(0);
     });
 
-    it('should support an include with multiple different association types', async function () {
-      const User = this.sequelize.define('User', {});
-      const Product = this.sequelize.define('Product', {
+    it('should support an include with multiple different association types', async () => {
+      interface UserModel extends Model {
+        id: number;
+        setProducts: HasManySetAssociationsMixin<ProductModel, number>;
+        Memberships?: GroupMemberModel[];
+        products?: ProductModel[];
+      }
+
+      const User = sequelize.define<UserModel>('User', {});
+
+      interface ProductModel extends Model {
+        id: number;
+        title: string | null;
+        setTags: BelongsToManySetAssociationsMixin<Model, number>;
+        setCategory: BelongsToSetAssociationMixin<Model, number>;
+        tags?: Model[];
+        Category?: Model;
+        prices?: Model[];
+      }
+
+      const Product = sequelize.define<ProductModel>('Product', {
         title: DataTypes.STRING,
       });
-      const Tag = this.sequelize.define('Tag', {
+
+      const Tag = sequelize.define('Tag', {
         name: DataTypes.STRING,
       });
-      const Price = this.sequelize.define('Price', {
+
+      const Price = sequelize.define('Price', {
         value: DataTypes.FLOAT,
       });
-      const Group = this.sequelize.define('Group', {
+
+      interface GroupModel extends Model {
+        name: string | null;
+      }
+
+      const Group = sequelize.define<GroupModel>('Group', {
         name: DataTypes.STRING,
       });
-      const GroupMember = this.sequelize.define('GroupMember', {});
-      const Rank = this.sequelize.define('Rank', {
+
+      interface GroupMemberModel extends Model {
+        id: number;
+        group?: GroupModel;
+        rank?: RankModel;
+      }
+
+      const GroupMember = sequelize.define<GroupMemberModel>('GroupMember', {});
+
+      interface RankModel extends Model {
+        canRemove: number | null;
+      }
+
+      const Rank = sequelize.define<RankModel>('Rank', {
         name: DataTypes.STRING,
         canInvite: {
           type: DataTypes.INTEGER,
@@ -575,7 +802,7 @@ Instead of specifying a Model, either:
       GroupMember.belongsTo(Group);
       Group.hasMany(GroupMember, { as: 'Memberships' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const [product1, product2, user0, tags] = await Promise.all([
         Product.create(
@@ -614,7 +841,7 @@ Instead of specifying a Model, either:
             include: { model: GroupMember, as: 'Memberships', include: [Group, Rank] },
           },
         ),
-        Tag.bulkCreate([{ name: 'A' }, { name: 'B' }, { name: 'C' }]).then(() => {
+        Tag.bulkCreate([{ name: 'A' }, { name: 'B' }, { name: 'C' }]).then(async () => {
           return Tag.findAll();
         }),
       ]);
@@ -639,32 +866,46 @@ Instead of specifying a Model, either:
             include: [{ model: Tag, as: 'tags' }, { model: Tag, as: 'Category' }, Price],
           },
         ],
+        rejectOnEmpty: true,
       });
 
-      user.Memberships.sort(sortById);
-      expect(user.Memberships.length).to.equal(2);
-      expect(user.Memberships[0].group.name).to.equal('Developers');
-      expect(user.Memberships[0].rank.canRemove).to.equal(1);
-      expect(user.Memberships[1].group.name).to.equal('Designers');
-      expect(user.Memberships[1].rank.canRemove).to.equal(0);
+      user.Memberships!.sort(sortById);
+      expect(user.Memberships!.length).to.equal(2);
+      expect(user.Memberships![0].group!.name).to.equal('Developers');
+      expect(user.Memberships![0].rank!.canRemove).to.equal(1);
+      expect(user.Memberships![1].group!.name).to.equal('Designers');
+      expect(user.Memberships![1].rank!.canRemove).to.equal(0);
 
-      user.products.sort(sortById);
-      expect(user.products.length).to.equal(2);
-      expect(user.products[0].tags.length).to.equal(2);
-      expect(user.products[1].tags.length).to.equal(1);
-      expect(user.products[0].Category).to.be.ok;
-      expect(user.products[1].Category).not.to.be.ok;
+      user.products!.sort(sortById);
+      expect(user.products!.length).to.equal(2);
+      expect(user.products![0].tags!.length).to.equal(2);
+      expect(user.products![1].tags!.length).to.equal(1);
+      expect(user.products![0].Category).to.be.ok;
+      expect(user.products![1].Category).not.to.be.ok;
 
-      expect(user.products[0].prices.length).to.equal(2);
-      expect(user.products[1].prices.length).to.equal(4);
+      expect(user.products![0].prices!.length).to.equal(2);
+      expect(user.products![1].prices!.length).to.equal(4);
     });
 
-    it('should support specifying attributes', async function () {
-      const Project = this.sequelize.define('Project', {
+    it('should support specifying attributes', async () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        title: string | null;
+      }
+
+      const Project = sequelize.define<ProjectModel>('Project', {
         title: DataTypes.STRING,
       });
 
-      const Task = this.sequelize.define('Task', {
+      interface TaskModel extends Model {
+        title: string | null;
+        description: string | null;
+        project?: ProjectModel;
+      }
+
+      const Task = sequelize.define<TaskModel>('Task', {
         title: DataTypes.STRING,
         description: DataTypes.TEXT,
       });
@@ -672,7 +913,7 @@ Instead of specifying a Model, either:
       Project.hasMany(Task);
       Task.belongsTo(Project);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       await Task.create(
         {
@@ -690,106 +931,80 @@ Instead of specifying a Model, either:
       });
 
       expect(tasks[0].title).to.equal('FooBar');
-      expect(tasks[0].project.title).to.equal('BarFoo');
+      expect(tasks[0].project!.title).to.equal('BarFoo');
 
       expect(omit(tasks[0].get(), 'project')).to.deep.equal({ title: 'FooBar' });
-      expect(tasks[0].project.get()).to.deep.equal({ title: 'BarFoo' });
+      expect(tasks[0].project!.get()).to.deep.equal({ title: 'BarFoo' });
     });
 
-    it('should support Sequelize.literal and renaming of attributes in included model attributes', async function () {
-      const Post = this.sequelize.define('Post', {});
-      const PostComment = this.sequelize.define('PostComment', {
+    it('should support Sequelize.literal and renaming of attributes in included model attributes', async () => {
+      interface PostModel extends Model<
+        InferAttributes<PostModel>,
+        InferCreationAttributes<PostModel>
+      > {
+        createPostComment: HasManyCreateAssociationMixin<Model>;
+        postComments?: NonAttribute<Model[]>;
+      }
+
+      const Post = sequelize.define<PostModel>('Post', {});
+
+      const PostComment = sequelize.define('PostComment', {
         someProperty: DataTypes.VIRTUAL, // Since we specify the AS part as a part of the literal string, not with sequelize syntax, we have to tell sequelize about the field
         comment_title: DataTypes.STRING,
       });
 
       Post.hasMany(PostComment);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const post = await Post.create({});
 
       await post.createPostComment({
         comment_title: 'WAT',
       });
 
-      let findAttributes;
-      switch (dialect) {
-        case 'mssql': {
-          findAttributes = [
-            Sequelize.literal(
-              'CAST(CASE WHEN EXISTS(SELECT 1) THEN 1 ELSE 0 END AS BIT) AS "postComments.someProperty"',
-            ),
-            [
-              Sequelize.literal('CAST(CASE WHEN EXISTS(SELECT 1) THEN 1 ELSE 0 END AS BIT)'),
-              'someProperty2',
-            ],
-          ];
-
-          break;
-        }
-
-        case 'ibmi': {
-          findAttributes = [
-            Sequelize.literal('1 AS "postComments.someProperty"'),
-            [Sequelize.literal('1'), 'someProperty2'],
-          ];
-
-          break;
-        }
-
-        case 'db2': {
-          findAttributes = [
-            Sequelize.literal(
-              'EXISTS(SELECT 1 FROM SYSIBM.SYSDUMMY1) AS "postComments.someProperty"',
-            ),
-            [Sequelize.literal('EXISTS(SELECT 1 FROM SYSIBM.SYSDUMMY1)'), 'someProperty2'],
-          ];
-
-          break;
-        }
-
-        case 'oracle': {
-          findAttributes = [
-            Sequelize.literal(
-              '(CASE WHEN EXISTS(SELECT 1 FROM DUAL) THEN 1 ELSE 0 END) AS "postComments.someProperty"',
-            ),
-            [
-              Sequelize.literal('(CASE WHEN EXISTS(SELECT 1 FROM DUAL) THEN 1 ELSE 0 END)'),
-              'someProperty2',
-            ],
-          ];
-
-          break;
-        }
-
-        default: {
-          findAttributes = [
-            Sequelize.literal('EXISTS(SELECT 1) AS "postComments.someProperty"'),
-            [Sequelize.literal('EXISTS(SELECT 1)'), 'someProperty2'],
-          ];
-        }
-      }
-
-      findAttributes.push(['comment_title', 'commentTitle']);
+      const existsByDialect: Record<string, string> = {
+        db2: 'EXISTS(SELECT 1 FROM SYSIBM.SYSDUMMY1)',
+        ibmi: '1',
+        mssql: 'CAST(CASE WHEN EXISTS(SELECT 1) THEN 1 ELSE 0 END AS BIT)',
+        oracle: '(CASE WHEN EXISTS(SELECT 1 FROM DUAL) THEN 1 ELSE 0 END)',
+      };
+      const exists = existsByDialect[dialect] ?? 'EXISTS(SELECT 1)';
 
       const posts = await Post.findAll({
         include: [
           {
             model: PostComment,
-            attributes: findAttributes,
+            attributes: [
+              Sequelize.literal(`${exists} AS "postComments.someProperty"`),
+              [Sequelize.literal(exists), 'someProperty2'],
+              ['comment_title', 'commentTitle'],
+            ],
           },
         ],
       });
 
-      expect(posts[0].postComments[0].get('someProperty')).to.be.ok;
-      expect(posts[0].postComments[0].get('someProperty2')).to.be.ok;
-      expect(posts[0].postComments[0].get('commentTitle')).to.equal('WAT');
+      expect(posts[0].postComments![0].get('someProperty')).to.be.ok;
+      expect(posts[0].postComments![0].get('someProperty2')).to.be.ok;
+      expect(posts[0].postComments![0].get('commentTitle')).to.equal('WAT');
     });
 
-    it('should support self associated hasMany (with through) include', async function () {
-      const Group = this.sequelize.define('Group', {
-        name: DataTypes.STRING,
-      });
+    it('should support self associated hasMany (with through) include', async () => {
+      interface GroupModel extends Model<
+        InferAttributes<GroupModel>,
+        InferCreationAttributes<GroupModel>
+      > {
+        id: CreationOptional<number>;
+        name: string | null;
+        setOutsourcingCompanies: BelongsToManySetAssociationsMixin<GroupModel, number>;
+        OutsourcingCompanies?: NonAttribute<GroupModel[]>;
+      }
+
+      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
+        'Group',
+        {
+          name: DataTypes.STRING,
+        },
+      );
 
       Group.belongsToMany(Group, {
         through: 'groups_outsourcing_companies',
@@ -797,7 +1012,7 @@ Instead of specifying a Model, either:
         inverse: { as: 'OutsourcedCompanies' },
       });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       await Group.bulkCreate([
         { name: 'SoccerMoms' },
@@ -814,20 +1029,39 @@ Instead of specifying a Model, either:
           id: groups[0].id,
         },
         include: [{ model: Group, as: 'OutsourcingCompanies' }],
+        rejectOnEmpty: true,
       });
 
       expect(group.OutsourcingCompanies).to.have.length(3);
     });
 
-    it('should support including date fields, with the correct timeszone', async function () {
-      const User = this.sequelize.define(
+    it('should support including date fields, with the correct timeszone', async () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        id: CreationOptional<number>;
+        dateField: Date | null;
+        addGroup: BelongsToManyAddAssociationMixin<GroupModel, number>;
+        groups?: NonAttribute<GroupModel[]>;
+      }
+
+      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
         'user',
         {
           dateField: DataTypes.DATE,
         },
         { timestamps: false },
       );
-      const Group = this.sequelize.define(
+
+      interface GroupModel extends Model<
+        InferAttributes<GroupModel>,
+        InferCreationAttributes<GroupModel>
+      > {
+        dateField: Date | null;
+      }
+
+      const Group = sequelize.define<GroupModel>(
         'group',
         {
           dateField: DataTypes.DATE,
@@ -838,11 +1072,11 @@ Instead of specifying a Model, either:
       User.belongsToMany(Group, { through: 'group_user' });
       Group.belongsToMany(User, { through: 'group_user' });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const [user0, group] = await Promise.all([
-        User.create({ dateField: Date.UTC(2014, 1, 20) }),
-        Group.create({ dateField: Date.UTC(2014, 1, 20) }),
+        User.create({ dateField: new Date(Date.UTC(2014, 1, 20)) }),
+        Group.create({ dateField: new Date(Date.UTC(2014, 1, 20)) }),
       ]);
 
       await user0.addGroup(group);
@@ -852,20 +1086,41 @@ Instead of specifying a Model, either:
           id: user0.id,
         },
         include: [Group],
+        rejectOnEmpty: true,
       });
 
-      expect(user.dateField.getTime()).to.equal(Date.UTC(2014, 1, 20));
-      expect(user.groups[0].dateField.getTime()).to.equal(Date.UTC(2014, 1, 20));
+      expect(user.dateField!.getTime()).to.equal(Date.UTC(2014, 1, 20));
+      expect(user.groups![0].dateField!.getTime()).to.equal(Date.UTC(2014, 1, 20));
     });
 
-    it('should support include when retrieving associated objects', async function () {
-      const User = this.sequelize.define('user', {
+    it('should support include when retrieving associated objects', async () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        name: string | null;
+        addGroup: BelongsToManyAddAssociationMixin<GroupModel, number>;
+        getGroups: BelongsToManyGetAssociationsMixin<GroupModel>;
+      }
+
+      const User = sequelize.define<UserModel>('user', {
         name: DataTypes.STRING,
       });
-      const Group = this.sequelize.define('group', {
+
+      interface GroupModel extends Model<
+        InferAttributes<GroupModel>,
+        InferCreationAttributes<GroupModel>
+      > {
+        name: string | null;
+        addMember: BelongsToManyAddAssociationMixin<UserModel, number>;
+        Members?: NonAttribute<UserModel[]>;
+      }
+
+      const Group = sequelize.define<GroupModel>('group', {
         name: DataTypes.STRING,
       });
-      const UserGroup = this.sequelize.define('user_group', {
+
+      const UserGroup = sequelize.define('user_group', {
         vip: DataTypes.INTEGER,
       });
 
@@ -879,7 +1134,7 @@ Instead of specifying a Model, either:
         },
       });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const [owner, member, group] = await Promise.all([
         User.create({ name: 'Owner' }),
@@ -900,58 +1155,73 @@ Instead of specifying a Model, either:
       });
 
       expect(groups.length).to.equal(1);
-      expect(groups[0].Members[0].name).to.equal('Member');
+      expect(groups[0].Members![0].name).to.equal('Member');
     });
   });
 
-  const createUsersAndItems = async function (this: any) {
-    const User = this.sequelize.define('User', {});
-    const Item = this.sequelize.define('Item', { test: DataTypes.STRING });
+  async function createUsersAndItems() {
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      setItem: HasOneSetAssociationMixin<ItemModel, number>;
+      item?: NonAttribute<ItemModel>;
+    }
+
+    const User = sequelize.define<UserModel>('User', {});
+
+    interface ItemModel extends Model<
+      InferAttributes<ItemModel>,
+      InferCreationAttributes<ItemModel>
+    > {
+      test: string | null;
+    }
+
+    const Item = sequelize.define<ItemModel>('Item', { test: DataTypes.STRING });
 
     User.hasOne(Item);
     Item.belongsTo(User);
 
-    this.User = User;
-    this.Item = Item;
-
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
 
     const [users, items] = await Promise.all([
-      User.bulkCreate([{}, {}, {}]).then(() => {
+      User.bulkCreate([{}, {}, {}]).then(async () => {
         return User.findAll();
       }),
-      Item.bulkCreate([{ test: 'abc' }, { test: 'def' }, { test: 'ghi' }]).then(() => {
+      Item.bulkCreate([{ test: 'abc' }, { test: 'def' }, { test: 'ghi' }]).then(async () => {
         return Item.findAll();
       }),
     ]);
 
-    return Promise.all([
+    await Promise.all([
       users[0].setItem(items[0]),
       users[1].setItem(items[1]),
       users[2].setItem(items[2]),
     ]);
-  };
+
+    return { User, Item };
+  }
 
   describe('where', () => {
-    beforeEach(async function () {
-      await createUsersAndItems.bind(this)();
-    });
+    it('should support and()', async () => {
+      const { Item, User } = await createUsersAndItems();
 
-    it('should support and()', async function () {
-      const result = await this.User.findAll({
-        include: [{ model: this.Item, where: and({ test: 'def' }) }],
+      const result = await User.findAll({
+        include: [{ model: Item, where: and({ test: 'def' }) }],
       });
 
       expect(result.length).to.eql(1);
-      expect(result[0].item.test).to.eql('def');
+      expect(result[0].item!.test).to.eql('def');
     });
 
-    it('should support or()', async function () {
+    it('should support or()', async () => {
+      const { Item, User } = await createUsersAndItems();
+
       await expect(
-        this.User.findAll({
+        User.findAll({
           include: [
             {
-              model: this.Item,
+              model: Item,
               where: or(
                 {
                   test: 'def',
@@ -968,13 +1238,13 @@ Instead of specifying a Model, either:
   });
 
   describe('findAndCountAll', () => {
-    it('should include associations to findAndCountAll', async function () {
-      await createUsersAndItems.bind(this)();
+    it('should include associations to findAndCountAll', async () => {
+      const { Item, User } = await createUsersAndItems();
 
-      const result = await this.User.findAndCountAll({
+      const result = await User.findAndCountAll({
         include: [
           {
-            model: this.Item,
+            model: Item,
             where: {
               test: 'def',
             },
@@ -985,15 +1255,24 @@ Instead of specifying a Model, either:
       expect(result.count).to.eql(1);
 
       expect(result.rows.length).to.eql(1);
-      expect(result.rows[0].item.test).to.eql('def');
+      expect(result.rows[0].item!.test).to.eql('def');
     });
   });
 
   describe('association getter', () => {
-    it('should support getting an include on a N:M association getter', async function () {
-      const Question = this.sequelize.define('Question', {});
-      const Answer = this.sequelize.define('Answer', {});
-      const Questionnaire = this.sequelize.define('Questionnaire', {});
+    it('should support getting an include on a N:M association getter', async () => {
+      const Question = sequelize.define('Question', {});
+
+      const Answer = sequelize.define('Answer', {});
+
+      interface QuestionnaireModel extends Model<
+        InferAttributes<QuestionnaireModel>,
+        InferCreationAttributes<QuestionnaireModel>
+      > {
+        getQuestions: HasManyGetAssociationsMixin<Model>;
+      }
+
+      const Questionnaire = sequelize.define<QuestionnaireModel>('Questionnaire', {});
 
       Question.belongsToMany(Answer, { through: 'question_answer' });
       Answer.belongsToMany(Question, { through: 'question_answer' });
@@ -1001,7 +1280,7 @@ Instead of specifying a Model, either:
       Questionnaire.hasMany(Question);
       Question.belongsTo(Questionnaire);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
       const questionnaire = await Questionnaire.create();
 
       await questionnaire.getQuestions({
@@ -1011,18 +1290,19 @@ Instead of specifying a Model, either:
   });
 
   describe('right join', () => {
-    it('should support getting an include with a right join', async function () {
-      const User = this.sequelize.define('user', {
+    it('should support getting an include with a right join', async () => {
+      const User = sequelize.define('user', {
         name: DataTypes.STRING,
       });
-      const Group = this.sequelize.define('group', {
+
+      const Group = sequelize.define('group', {
         name: DataTypes.STRING,
       });
 
       User.hasMany(Group);
       Group.belongsTo(User);
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       await Promise.all([
         User.create({ name: 'User 1' }),
@@ -1047,14 +1327,24 @@ Instead of specifying a Model, either:
       }
     });
 
-    it('should support getting an include through with a right join', async function () {
-      const User = this.sequelize.define('user', {
+    it('should support getting an include through with a right join', async () => {
+      const User = sequelize.define('user', {
         name: DataTypes.STRING,
       });
-      const Group = this.sequelize.define('group', {
+
+      interface GroupModel extends Model<
+        InferAttributes<GroupModel>,
+        InferCreationAttributes<GroupModel>
+      > {
+        name: string | null;
+        addMember: BelongsToManyAddAssociationMixin<Model, number>;
+      }
+
+      const Group = sequelize.define<GroupModel>('group', {
         name: DataTypes.STRING,
       });
-      const UserGroup = this.sequelize.define('user_group', {
+
+      const UserGroup = sequelize.define('user_group', {
         vip: DataTypes.INTEGER,
       });
 
@@ -1070,7 +1360,7 @@ Instead of specifying a Model, either:
         },
       });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const [member1, member2, group1, group2] = await Promise.all([
         User.create({ name: 'Member 1' }),
@@ -1106,26 +1396,44 @@ Instead of specifying a Model, either:
   });
 
   describe('nested includes', () => {
-    beforeEach(async function () {
-      const Employee = this.sequelize.define('Employee', { name: DataTypes.STRING });
-      const Team = this.sequelize.define('Team', { name: DataTypes.STRING });
-      const Clearence = this.sequelize.define('Clearence', { level: DataTypes.INTEGER });
+    interface EmployeeModel extends Model<
+      InferAttributes<EmployeeModel>,
+      InferCreationAttributes<EmployeeModel>
+    > {
+      name: string | null;
+      setClearence: HasOneSetAssociationMixin<Model, number>;
+    }
 
-      Team.Members = Team.hasMany(Employee, { as: 'members' });
-      Employee.Clearence = Employee.hasOne(Clearence, {
+    let Employee: ModelStatic<EmployeeModel>;
+
+    interface TeamModel extends Model<
+      InferAttributes<TeamModel>,
+      InferCreationAttributes<TeamModel>
+    > {
+      name: string | null;
+      addMembers: HasManyAddAssociationsMixin<EmployeeModel, number>;
+      members?: NonAttribute<EmployeeModel[]>;
+    }
+
+    let Team: ModelStatic<TeamModel>;
+    let Clearence: ModelStatic;
+
+    beforeEach(async () => {
+      Employee = sequelize.define<EmployeeModel>('Employee', { name: DataTypes.STRING });
+      Team = sequelize.define<TeamModel>('Team', { name: DataTypes.STRING });
+      Clearence = sequelize.define('Clearence', { level: DataTypes.INTEGER });
+
+      Team.hasMany(Employee, { as: 'members' });
+      Employee.hasOne(Clearence, {
         as: 'clearence',
         foreignKey: 'employeeId',
       });
-      Clearence.Employee = Clearence.belongsTo(Employee, {
+      Clearence.belongsTo(Employee, {
         as: 'employee',
         foreignKey: 'employeeId',
       });
 
-      this.Employee = Employee;
-      this.Team = Team;
-      this.Clearence = Clearence;
-
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const instances = await Promise.all([
         Team.create({ name: 'TeamA' }),
@@ -1146,15 +1454,15 @@ Instead of specifying a Model, either:
       ]);
     });
 
-    it('should not ripple grandchild required to top level find when required of child is set to false', async function () {
-      const teams = await this.Team.findAll({
+    it('should not ripple grandchild required to top level find when required of child is set to false', async () => {
+      const teams = await Team.findAll({
         include: [
           {
-            association: this.Team.Members,
+            association: Team.associations.members,
             required: false,
             include: [
               {
-                association: this.Employee.Clearence,
+                association: Employee.associations.clearence,
                 required: true,
               },
             ],
@@ -1165,8 +1473,8 @@ Instead of specifying a Model, either:
       expect(teams).to.have.length(2);
     });
 
-    it('should support eager loading associations using the name of the relation (string)', async function () {
-      const team = await this.Team.findOne({
+    it('should support eager loading associations using the name of the relation (string)', async () => {
+      const team = await Team.findOne({
         where: {
           name: 'TeamA',
         },
@@ -1176,19 +1484,20 @@ Instead of specifying a Model, either:
             required: true,
           },
         ],
+        rejectOnEmpty: true,
       });
 
       expect(team.members).to.have.length(2);
     });
 
-    it('should not ripple grandchild required to top level find when required of child is not given (implicitly false)', async function () {
-      const teams = await this.Team.findAll({
+    it('should not ripple grandchild required to top level find when required of child is not given (implicitly false)', async () => {
+      const teams = await Team.findAll({
         include: [
           {
-            association: this.Team.Members,
+            association: Team.associations.members,
             include: [
               {
-                association: this.Employee.Clearence,
+                association: Employee.associations.clearence,
                 required: true,
               },
             ],
@@ -1199,15 +1508,15 @@ Instead of specifying a Model, either:
       expect(teams).to.have.length(2);
     });
 
-    it('should ripple grandchild required to top level find when required of child is set to true as well', async function () {
-      const teams = await this.Team.findAll({
+    it('should ripple grandchild required to top level find when required of child is set to true as well', async () => {
+      const teams = await Team.findAll({
         include: [
           {
-            association: this.Team.Members,
+            association: Team.associations.members,
             required: true,
             include: [
               {
-                association: this.Employee.Clearence,
+                association: Employee.associations.clearence,
                 required: true,
               },
             ],
