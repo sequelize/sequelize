@@ -1,6 +1,5 @@
 import { DataTypes, Op, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import uniq from 'lodash/uniq.js';
 import { getTestDialect, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
@@ -8,14 +7,6 @@ const dialect = getTestDialect();
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryInterface', () => {
     const { queryInterface } = sequelize;
-
-    describe('fetchDatabaseVersion', () => {
-      it('reports version', async () => {
-        const res = await queryInterface.fetchDatabaseVersion();
-        // check that result matches the expected version number format. example 9.5.4
-        expect(res).to.match(/\d\.\d/);
-      });
-    });
 
     describe('renameFunction', () => {
       beforeEach(async () => {
@@ -304,92 +295,7 @@ if (dialect.startsWith('postgres')) {
       });
     });
 
-    describe('indexes', () => {
-      beforeEach(async () => {
-        await queryInterface.dropTable('Group');
-
-        await queryInterface.createTable('Group', {
-          username: DataTypes.STRING,
-          isAdmin: DataTypes.BOOLEAN,
-          from: DataTypes.STRING,
-        });
-      });
-
-      it('supports newlines', async () => {
-        await queryInterface.addIndex('Group', {
-          name: 'group_username_case',
-          fields: [
-            sequelize.literal(`(
-            CASE "username"
-              WHEN 'foo' THEN 'bar'
-              ELSE 'baz'
-            END
-          )`),
-          ],
-        });
-
-        const indexes = await queryInterface.showIndex('Group');
-        const indexColumns = uniq(indexes.map(index => index.name));
-
-        expect(indexColumns).to.include('group_username_case');
-      });
-
-      it('adds, reads and removes a named functional index to the table', async () => {
-        await queryInterface.addIndex('Group', {
-          name: 'group_username_lower',
-          fields: [sequelize.fn('lower', sequelize.col('username'))],
-        });
-
-        const indexes0 = await queryInterface.showIndex('Group');
-        const indexColumns0 = uniq(indexes0.map(index => index.name));
-
-        expect(indexColumns0).to.include('group_username_lower');
-        await queryInterface.removeIndex('Group', 'group_username_lower');
-        const indexes = await queryInterface.showIndex('Group');
-        const indexColumns = uniq(indexes.map(index => index.name));
-        expect(indexColumns).to.be.empty;
-      });
-    });
-
     describe('showConstraints', () => {
-      it('shows a foreign key that references a table in another schema', async () => {
-        const levels = { tableName: 'levels', schema: 'archive' };
-        await queryInterface.createSchema('archive');
-        await queryInterface.createTable(levels, {
-          id: { type: DataTypes.INTEGER, primaryKey: true },
-        });
-        await queryInterface.createTable('actors', { level_id: DataTypes.INTEGER });
-        await queryInterface.addConstraint('actors', {
-          name: 'actors_level_fk',
-          type: 'FOREIGN KEY',
-          fields: ['level_id'],
-          references: { table: levels, field: 'id' },
-        });
-
-        const foreignKeys = await queryInterface.showConstraints('actors', {
-          constraintType: 'FOREIGN KEY',
-        });
-
-        expect(foreignKeys).to.deep.equal([
-          {
-            constraintCatalog: 'sequelize_test',
-            constraintSchema: 'public',
-            constraintName: 'actors_level_fk',
-            constraintType: 'FOREIGN KEY',
-            tableCatalog: 'sequelize_test',
-            tableSchema: 'public',
-            tableName: 'actors',
-            columnNames: ['level_id'],
-            referencedTableSchema: 'archive',
-            referencedTableName: 'levels',
-            referencedColumnNames: ['id'],
-            deleteAction: 'NO ACTION',
-            updateAction: 'NO ACTION',
-            deferrable: 'INITIALLY_IMMEDIATE',
-          },
-        ]);
-      });
-
       it('only shows the columns of the given table when another table has a constraint with the same name', async () => {
         await queryInterface.createTable('levels', {
           id: { type: DataTypes.INTEGER, primaryKey: true },

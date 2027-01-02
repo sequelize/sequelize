@@ -1,7 +1,10 @@
 import type { Transaction } from '@sequelize/core';
 import {
+  col,
   DatabaseError,
   DataTypes,
+  fn,
+  literal,
   QueryTypes,
   TransactionType,
   UniqueConstraintError,
@@ -145,6 +148,29 @@ describe('QueryInterface#{add,show,remove}Index', () => {
   it('does not fail on reserved keywords', async () => {
     await queryInterface.addIndex('Group', ['from']);
   });
+
+  if (dialect.supports.index.functionBased) {
+    const expressions = {
+      'a function': fn('lower', col('username')),
+      'a literal with newlines': literal(`(
+        CASE ${dialect.queryGenerator.quoteIdentifier('username')}
+          WHEN 'foo' THEN 'bar'
+          ELSE 'baz'
+        END
+      )`),
+    };
+
+    for (const [name, expression] of Object.entries(expressions)) {
+      it(`adds, reads and removes an index on ${name}`, async () => {
+        await queryInterface.addIndex('Group', { name: 'group_expression', fields: [expression] });
+        const indexes = await queryInterface.showIndex('Group');
+        expect(indexes.map(index => index.name)).to.deep.equal(['group_expression']);
+
+        await queryInterface.removeIndex('Group', 'group_expression');
+        expect(await queryInterface.showIndex('Group')).to.be.empty;
+      });
+    }
+  }
 });
 
 describe('QueryInterface#renameColumn', () => {

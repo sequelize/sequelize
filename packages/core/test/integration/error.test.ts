@@ -280,6 +280,17 @@ describe('Sequelize Errors', () => {
       }
     });
 
+    it('should throw a unique constraint error for duplicate primary keys', async () => {
+      const Payment = sequelize.define('Payment', {
+        id: { type: DataTypes.INTEGER, primaryKey: true },
+      });
+      await Payment.sync({ force: true });
+
+      await expect(Payment.bulkCreate([{ id: 1 }, { id: 1 }])).to.be.rejectedWith(
+        UniqueConstraintError,
+      );
+    });
+
     it('should throw a unique constraint error for unique indexes', async () => {
       await queryInterface.createTable('Users', {
         username: DataTypes.STRING,
@@ -431,6 +442,7 @@ describe('Sequelize Errors', () => {
 
         default:
           expect(error.table).to.equal('Users');
+          expect(error.reltype).to.equal('parent');
           expect(error.fields).to.deep.equal(['userId']);
           expect(error.cause.message).to.contain(
             'Cannot delete or update a parent row: a foreign key constraint fails (`sequelize_test`.`Tasks`, CONSTRAINT `Tasks_userId_Users_fk` FOREIGN KEY (`userId`) REFERENCES `Users` (`id`))',
@@ -510,12 +522,27 @@ describe('Sequelize Errors', () => {
 
         default:
           expect(error.table).to.equal('Users');
+          expect(error.reltype).to.equal('child');
           expect(error.fields).to.deep.equal(['userId']);
           expect(error.cause.message).to.contain(
             'Cannot add or update a child row: a foreign key constraint fails (`sequelize_test`.`Tasks`, CONSTRAINT `Tasks_userId_Users_fk` FOREIGN KEY (`userId`) REFERENCES `Users` (`id`))',
           );
       }
     });
+
+    if (dialect === 'mysql' || dialect === 'mariadb') {
+      it('should have the value of the instance in a foreign key constraint error', async () => {
+        const User = sequelize.define('User', {});
+        const Task = sequelize.define('Task', {});
+        Task.belongsTo(User, { foreignKey: 'userId' });
+        await sequelize.sync({ force: true });
+
+        const error = await expect(Task.create({ userId: 5 })).to.be.rejectedWith(
+          ForeignKeyConstraintError,
+        );
+        expect(error).to.deep.include({ fields: ['userId'], value: 5 });
+      });
+    }
 
     if (dialect === 'sqlite3') {
       it('accepts duplicate constraint names', async () => {
