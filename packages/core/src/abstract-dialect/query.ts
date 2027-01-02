@@ -628,6 +628,24 @@ function stringify(obj: unknown) {
 }
 
 /**
+ * Combines the key values of a row into a single string.
+ * Each value is preceded by its length to keep the boundaries between the values, and between a row and its includes.
+ * Otherwise, (1, 11) and (11, 1) would both become "111" and be treated as the same row.
+ *
+ * @param keyValues - The values of the attributes that identify the row.
+ * @returns A string that identifies the row.
+ */
+function combineKeyValues(keyValues: readonly unknown[]): string {
+  let result = '';
+  for (const keyValue of keyValues) {
+    const value = stringify(keyValue);
+    result += `${value.length}:${value}`;
+  }
+
+  return result;
+}
+
+/**
  * Generates a deterministic hash for a single raw row for the provided model.
  * Priority of attributes used:
  * 1) Primary keys
@@ -636,25 +654,25 @@ function stringify(obj: unknown) {
  *
  * @param model - The model whose identity should be represented by the hash.
  * @param row - The row object to read values from.
- * @returns A stable string hash composed by concatenating selected attribute values.
+ * @returns A stable string hash composed by combining the selected attribute values.
  */
 function getHash(model: ModelStatic, row: Record<string, unknown>): string {
-  const strings: string[] = [];
+  const keyValues: unknown[] = [];
   const primaryKeyAttributes = model.modelDefinition.primaryKeysAttributeNames;
 
   if (primaryKeyAttributes.size > 0) {
     for (const attributeName of primaryKeyAttributes) {
-      strings.push(stringify(row[attributeName]));
+      keyValues.push(row[attributeName]);
     }
   } else {
     const uniqueKeyAttributes = getUniqueKeyAttributes(model);
     for (let i = 0; i < uniqueKeyAttributes.length; i++) {
       const attributeName = uniqueKeyAttributes[i];
-      strings.push(stringify(row[attributeName]));
+      keyValues.push(row[attributeName]);
     }
   }
 
-  if (isEmpty(strings) && !isEmpty(model.getIndexes())) {
+  if (isEmpty(keyValues) && !isEmpty(model.getIndexes())) {
     for (let i = 0; i < model.getIndexes().length; i++) {
       const index = model.getIndexes()[i];
       if (!index.unique || !index.fields) {
@@ -669,14 +687,15 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
         }
 
         const attributeName = getAttributeNameFromColumn(model, field);
-        strings.push(stringify(row[attributeName]));
+        keyValues.push(row[attributeName]);
       }
 
       break; // Only use the first unique index, matching getUniqueKeyAttributes logic
     }
   }
 
-  return strings.join('');
+  // Rows without any key value have no identity, so that the includes of one are not added to another
+  return keyValues.some(value => value != null) ? combineKeyValues(keyValues) : '';
 }
 
 /**
@@ -723,7 +742,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: string[] = [prefix];
+  const keyValues: unknown[] = [prefix];
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -755,7 +774,7 @@ function getHashesForPrefix(
   if (hashAttributeRowKeys.length > 0) {
     for (let k = 0; k < hashAttributeRowKeys.length; k++) {
       const attributeKey = hashAttributeRowKeys[k];
-      hashParts.push(stringify(currentRow[attributeKey]));
+      keyValues.push(currentRow[attributeKey]);
     }
   }
 
@@ -772,7 +791,7 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = hashParts.join('');
+  const hash = combineKeyValues(keyValues);
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,
