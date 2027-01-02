@@ -874,7 +874,11 @@ ${associationOwner._getAssociationDebugList()}`);
 
     const modelDefinition = this.modelDefinition;
     const physicalAttributes = getObjectFromMap(modelDefinition.physicalAttributes);
-    const columnDefs = getObjectFromMap(modelDefinition.columns);
+    const columnDefs = getObjectFromMap(
+      new Map(
+        Object.values(physicalAttributes).map(attribute => [attribute.columnName, attribute]),
+      ),
+    );
 
     if (options.hooks) {
       await this.hooks.runAsync('beforeSync', options);
@@ -923,6 +927,20 @@ ${associationOwner._getAssociationDebugList()}`);
       // Use for alter foreign keys
       const foreignKeyReferences = tableInfos[1];
       const removedConstraints = {};
+      const dropColumns =
+        options.alter === true ||
+        (typeof options.alter === 'object' && options.alter.drop !== false);
+
+      if (dropColumns) {
+        for (const columnName of Object.keys(columns)) {
+          const virtualAttribute = modelDefinition.columns.get(columnName);
+          if (!columnDefs[columnName] && virtualAttribute) {
+            throw new Error(
+              `Cannot alter the table of model ${this.name}: the column "${columnName}" still exists, but the attribute "${virtualAttribute.attributeName}" is now virtual. Remove or rename the column in a migration, or use the "alter: { drop: false }" option to keep it.`,
+            );
+          }
+        }
+      }
 
       for (const columnName in physicalAttributes) {
         if (!Object.hasOwn(physicalAttributes, columnName)) {
@@ -939,10 +957,7 @@ ${associationOwner._getAssociationDebugList()}`);
         }
       }
 
-      if (
-        options.alter === true ||
-        (typeof options.alter === 'object' && options.alter.drop !== false)
-      ) {
+      if (dropColumns) {
         for (const columnName in columns) {
           if (!Object.hasOwn(columns, columnName)) {
             continue;
