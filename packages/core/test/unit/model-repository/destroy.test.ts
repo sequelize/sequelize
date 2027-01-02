@@ -1,5 +1,10 @@
-import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model } from '@sequelize/core';
+import type {
+  DataType,
+  InferAttributes,
+  InferCreationAttributes,
+  ModelStatic,
+} from '@sequelize/core';
+import { DataTypes, ManualOnDelete, Model, ModelRepository, Transaction } from '@sequelize/core';
 import { Attribute, PrimaryKey, Table, Version } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -238,5 +243,176 @@ describe('ModelRepository#destroy', () => {
     await repository._UNSTABLE_destroy([instance1]);
 
     expect(stub.callCount).to.eq(0);
+  });
+
+  describe('when cascading to a row that looks like the row that is being deleted', () => {
+    const primaryKey = { type: DataTypes.INTEGER, primaryKey: true };
+
+    async function getDeletedModels(...chain: Model[]): Promise<unknown[]> {
+      for (const [i, { modelDefinition }] of chain.entries()) {
+        sinon.stub(modelDefinition.model, 'findAll').resolves([chain[i]]);
+        if (i > 0) {
+          modelDefinition.model.belongsTo(chain[i - 1].modelDefinition.model, {
+            foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
+            foreignKeyConstraints: false,
+            targetKey: 'x',
+          } as any);
+        }
+      }
+
+      sinon
+        .stub(sequelize, 'transaction')
+        .callsFake(async (callback: any) => callback(new Transaction(sequelize, {})));
+      const stub = sinon.stub(sequelize.queryInterface, 'bulkDelete').resolves(1);
+
+      await chain[0].modelDefinition.model.modelRepository._UNSTABLE_destroy(chain[0], {
+        manualOnDelete: ManualOnDelete.all,
+      });
+
+      return stub.getCalls().map(call => (call.args[0] as any).modelName);
+    }
+
+    it('deletes the row if only the order of the primary key columns is different', async () => {
+      const options = { tableName: 'nodes', timestamps: false };
+      const Parent = sequelize.define('XyNode', { x: primaryKey, y: primaryKey }, options);
+      const Child = sequelize.define('YxNode', { y: primaryKey, x: primaryKey }, options);
+
+      const deleted = await getDeletedModels(
+        Parent.build({ x: 1, y: 2 }),
+        Child.build({ x: 2, y: 1 }),
+      );
+
+      expect(deleted).to.deep.equal(['YxNode', 'XyNode']);
+    });
+
+    it('follows the cascades of another model that uses the same row', async () => {
+      const options = { tableName: 'nodes', timestamps: false };
+      const Parent = sequelize.define('OriginalNode', { x: primaryKey }, options);
+      const Alias = sequelize.define('AliasNode', { x: primaryKey }, options);
+      const Leaf = sequelize.define('LeafNode', { x: primaryKey }, { timestamps: false });
+
+      const deleted = await getDeletedModels(
+        Parent.build({ x: 1 }),
+        Alias.build({ x: 1 }),
+        Leaf.build({ x: 1 }),
+      );
+
+      expect(deleted).to.deep.equal(['LeafNode', 'AliasNode', 'OriginalNode']);
+    });
+
+    if (!sequelize.dialect.supports.schemas) {
+      it('deletes the row if only the schema delimiter is different', async () => {
+        const options = { tableName: 'nodes', schema: 'tenant', timestamps: false };
+        const Parent = sequelize.define(
+          'DotNode',
+          { x: primaryKey },
+          { ...options, schemaDelimiter: '.' },
+        );
+        const Child = sequelize.define(
+          'UnderscoreNode',
+          { x: primaryKey },
+          { ...options, schemaDelimiter: '_' },
+        );
+
+        const deleted = await getDeletedModels(Parent.build({ x: 1 }), Child.build({ x: 1 }));
+
+        expect(deleted).to.deep.equal(['UnderscoreNode', 'DotNode']);
+      });
+    }
+  });
+
+  describe('when cascading to rows of the same model', () => {
+    function stubQueries(model: ModelStatic, ...foundInstances: Model[]) {
+      const findAll = sinon.stub(model, 'findAll').resolves([]);
+      for (const [i, instance] of foundInstances.entries()) {
+        findAll.onCall(i).resolves([instance]);
+      }
+
+      sinon
+        .stub(sequelize, 'transaction')
+        .callsFake(async (callback: any) => callback(new Transaction(sequelize, {})));
+
+      return sinon.stub(sequelize.queryInterface, 'bulkDelete').resolves(1);
+    }
+
+    const cascadeToParent = {
+      foreignKey: { name: 'parentId', onDelete: 'CASCADE' },
+      foreignKeyConstraints: false,
+    } as const;
+
+    it('uses the custom repository of the model, and does not expose internal options to hooks', async () => {
+      const calls: unknown[] = [];
+
+      class CustomRepository extends ModelRepository {
+        async _UNSTABLE_destroy(instances: any, options: any) {
+          calls.push([instances].flat().map((instance: Model) => instance.get('id')));
+
+          return super._UNSTABLE_destroy(instances, { ...options });
+        }
+      }
+
+      class Node extends Model<any, any> {
+        static get modelRepository(): ModelRepository {
+          return repository;
+        }
+      }
+
+      Node.init({ parentId: DataTypes.INTEGER }, { sequelize });
+      Node.belongsTo(Node, cascadeToParent);
+      const repository = new CustomRepository(Node.modelDefinition);
+
+      const first = Node.build({ id: 1, parentId: 2 });
+      const second = Node.build({ id: 2, parentId: 1 });
+      const bulkDelete = stubQueries(Node, second, first);
+      const hookSymbols: symbol[] = [];
+      Node.hooks.addListener('beforeDestroyMany', (_instances, options) => {
+        hookSymbols.push(...Object.getOwnPropertySymbols(options));
+      });
+
+      await Node.modelRepository._UNSTABLE_destroy(first, { manualOnDelete: ManualOnDelete.all });
+
+      expect(calls).to.deep.equal([[1], [2]]);
+      expect(bulkDelete.callCount).to.equal(2);
+      expect(hookSymbols).to.deep.equal([]);
+      for (const call of bulkDelete.getCalls()) {
+        expect(Object.getOwnPropertySymbols(call.args[1])).to.deep.equal([]);
+      }
+    });
+
+    function itDistinguishesNumbersFromStrings(
+      name: string,
+      type: DataType,
+      number: unknown,
+      string: unknown,
+    ) {
+      it(`distinguishes numbers from strings in ${name} primary keys`, async () => {
+        const Node = sequelize.define(
+          'JsonNode',
+          { id: { type, primaryKey: true }, parentId: type },
+          { timestamps: false },
+        );
+        Node.belongsTo(Node, cascadeToParent);
+        const bulkDelete = stubQueries(Node, Node.build({ id: string, parentId: number }));
+
+        await Node.modelRepository._UNSTABLE_destroy(Node.build({ id: number }), {
+          manualOnDelete: ManualOnDelete.all,
+        });
+
+        expect(bulkDelete.callCount).to.equal(2);
+      });
+    }
+
+    if (sequelize.dialect.supports.dataTypes.JSONB) {
+      itDistinguishesNumbersFromStrings('JSONB', DataTypes.JSONB, 1, '1');
+
+      if (sequelize.dialect.supports.dataTypes.ARRAY) {
+        itDistinguishesNumbersFromStrings(
+          'ARRAY(JSONB)',
+          DataTypes.ARRAY(DataTypes.JSONB),
+          [1],
+          ['1'],
+        );
+      }
+    }
   });
 });

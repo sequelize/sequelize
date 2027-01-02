@@ -1,26 +1,24 @@
 import { DataTypes, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import { sequelize } from '../../support.js';
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('findAll', () => {
     describe('group', () => {
       it('should correctly group with attributes, #3009', async () => {
-        const Post = current.define<any>('Post', {
+        const Post = sequelize.define<any>('Post', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           name: { type: DataTypes.STRING, allowNull: false },
         });
 
-        const Comment = current.define<any>('Comment', {
+        const Comment = sequelize.define<any>('Comment', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           text: { type: DataTypes.STRING, allowNull: false },
         });
 
         Post.hasMany(Comment);
 
-        await current.sync({ force: true });
+        await sequelize.sync({ force: true });
 
         // Create an enviroment
         await Post.bulkCreate([{ name: 'post-1' }, { name: 'post-2' }]);
@@ -45,12 +43,12 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
 
       it('should not add primary key when grouping using a belongsTo association', async () => {
-        const Post = current.define<any>('Post', {
+        const Post = sequelize.define<any>('Post', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           name: { type: DataTypes.STRING, allowNull: false },
         });
 
-        const Comment = current.define<any>('Comment', {
+        const Comment = sequelize.define<any>('Comment', {
           id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
           text: { type: DataTypes.STRING, allowNull: false },
         });
@@ -58,7 +56,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         Post.hasMany(Comment);
         Comment.belongsTo(Post);
 
-        await current.sync({ force: true });
+        await sequelize.sync({ force: true });
 
         await Post.bulkCreate([{ name: 'post-1' }, { name: 'post-2' }]);
 

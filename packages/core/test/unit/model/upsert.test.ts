@@ -182,6 +182,15 @@ describe('Model.upsert', () => {
     expect(Object.keys(stub.getCall(0).args[2])).to.deep.equal(['name']);
   });
 
+  it('does not update the auto-increment key if it is null', async () => {
+    await vars.UserNoTime.upsert({
+      id: null,
+      name: 'Old Cat',
+    });
+
+    expect(Object.keys(stub.getCall(0).args[2])).to.deep.equal(['name']);
+  });
+
   it('uses beforeUpsert changes in insert and update values', async () => {
     const unhook = vars.User.hooks.addListener('beforeUpsert', attributes => {
       const values = attributes as unknown as Record<string, unknown>;

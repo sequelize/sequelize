@@ -267,11 +267,16 @@ export class HasManyAssociation<
       Object.assign(where, this.scope);
     }
 
-    let values;
-    if (instances.length > 1) {
-      values = instances.map(instance => instance.get(this.sourceKey, { raw: true }));
+    // Several instances can share the same source key, which must then be queried only once.
+    const result = new Map<any, T[]>();
+    for (const instance of instances) {
+      result.set(instance.get(this.sourceKey, { raw: true }), []);
+    }
 
-      if (findOptions.limit && instances.length > 1) {
+    if (instances.length > 1) {
+      const values = [...result.keys()];
+
+      if (findOptions.limit) {
         findOptions.groupedLimit = {
           limit: findOptions.limit,
           on: this, // association
@@ -311,11 +316,6 @@ export class HasManyAssociation<
     const results = await Model.findAll(findOptions);
     if (!isManyMode) {
       return results;
-    }
-
-    const result = new Map<any, T[]>();
-    for (const instance of instances) {
-      result.set(instance.get(this.sourceKey, { raw: true }), []);
     }
 
     for (const instance of results) {

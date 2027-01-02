@@ -19,6 +19,32 @@ describe('freezeDeep', () => {
     const result = freezeDeep(obj);
     expect(Object.isFrozen(result.b)).to.equal(false);
   });
+
+  it('freezes every object of a cycle', () => {
+    const a: { b?: object } = {};
+    const b = { list: [a] };
+    a.b = b;
+
+    freezeDeep(a);
+
+    expect([a, b, b.list].every(value => Object.isFrozen(value))).to.equal(true);
+  });
+
+  it('visits a value that is referenced more than once only once', () => {
+    let reads = 0;
+    const shared = {
+      get value() {
+        reads++;
+
+        return 1;
+      },
+    };
+
+    freezeDeep({ a: shared, b: [shared, shared] });
+
+    expect(reads).to.equal(1);
+    expect(Object.isFrozen(shared)).to.equal(true);
+  });
 });
 
 describe('freezeDescendants', () => {
@@ -33,5 +59,16 @@ describe('freezeDescendants', () => {
     const obj = { a: new Date() };
     const result = freezeDescendants(obj);
     expect(Object.isFrozen(result.a)).to.equal(false);
+  });
+
+  it('does not freeze the object itself if a descendant references it', () => {
+    const parent: { child?: { parent: object } } = {};
+    const child = { parent };
+    parent.child = child;
+
+    freezeDescendants(parent);
+
+    expect(Object.isFrozen(child)).to.equal(true);
+    expect(Object.isFrozen(parent)).to.equal(false);
   });
 });

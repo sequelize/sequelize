@@ -1,34 +1,29 @@
 import { DataTypes } from '@sequelize/core';
+import type { PostgresQueryInterface } from '@sequelize/postgres';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { sequelize } from '../support.js';
 
-const dialect = Support.getTestDialect();
+const queryInterface = sequelize.queryInterface as PostgresQueryInterface;
 
-describe(Support.getTestDialectTeaser('QueryInterface'), () => {
-  beforeEach(function () {
-    this.queryInterface = this.sequelize.queryInterface;
-  });
+describe('QueryInterface#dropEnum', () => {
+  if (!sequelize.dialect.supports.dataTypes.ENUM.namedType) {
+    return;
+  }
 
-  describe('dropEnum', () => {
-    beforeEach(async function () {
-      await this.queryInterface.createTable('menus', {
-        structuretype: DataTypes.ENUM('menus', 'submenu', 'routine'),
-        sequence: DataTypes.INTEGER,
-        name: DataTypes.STRING,
-      });
+  it('should be able to drop the specified enum', async () => {
+    await queryInterface.createTable('menus', {
+      structuretype: DataTypes.ENUM('menus', 'submenu', 'routine'),
+      sequence: DataTypes.INTEGER,
+      name: DataTypes.STRING,
     });
 
-    if (dialect === 'postgres') {
-      it('should be able to drop the specified enum', async function () {
-        await this.queryInterface.removeColumn('menus', 'structuretype');
-        const enumList0 = await this.queryInterface.pgListEnums('menus');
-        expect(enumList0).to.have.lengthOf(1);
-        expect(enumList0[0]).to.have.property('enum_name').and.to.equal('enum_menus_structuretype');
-        await this.queryInterface.dropEnum('enum_menus_structuretype');
-        const enumList = await this.queryInterface.pgListEnums('menus');
-        expect(enumList).to.be.an('array');
-        expect(enumList).to.have.lengthOf(0);
-      });
-    }
+    await queryInterface.removeColumn('menus', 'structuretype');
+    const enumList0 = await queryInterface.pgListEnums('menus');
+    expect(enumList0).to.have.lengthOf(1);
+    expect(enumList0[0]).to.have.property('enum_name').and.to.equal('enum_menus_structuretype');
+    await queryInterface.dropEnum('enum_menus_structuretype');
+    const enumList = await queryInterface.pgListEnums('menus');
+    expect(enumList).to.be.an('array');
+    expect(enumList).to.have.lengthOf(0);
   });
 });

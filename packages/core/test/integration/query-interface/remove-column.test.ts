@@ -1,11 +1,11 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect, getTestDialectTeaser, sequelize } from '../support.js';
+import { getTestDialect, sequelize } from '../support.js';
 
 const dialectName = getTestDialect();
 const queryInterface = sequelize.queryInterface;
 
-describe(getTestDialectTeaser('QueryInterface#removeColumn'), () => {
+describe('QueryInterface#removeColumn', () => {
   describe('Without schema', () => {
     beforeEach(async () => {
       await queryInterface.createTable('users', {

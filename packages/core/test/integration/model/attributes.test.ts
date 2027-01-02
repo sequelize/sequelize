@@ -1,9 +1,9 @@
 import type { Model } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('attributes', () => {
     describe('set', () => {
       it('should only be called once when used on a join model called with an association getter', async function () {

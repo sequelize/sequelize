@@ -224,6 +224,24 @@ describe('OracleQuery#run', () => {
     expect(parameters).to.deep.equal(['myTable', 'mySchema']);
   });
 
+  it('sends the type of the driver with dates', async () => {
+    const sequelize = new Sequelize({ dialect: OracleDialect, databaseVersion: '18.0.0' });
+    const Event = sequelize.define(
+      'Event',
+      { id: { type: DataTypes.INTEGER, primaryKey: true }, at: DataTypes.DATE },
+      { timestamps: false },
+    );
+    const at = new Date('2022-07-01T12:00:00Z');
+    const execute = sinon.stub().resolves({ rowsAffected: 1, outBinds: [[1], [at]] });
+
+    await Event.create({ id: 1, at }, { connection: { execute, uuid: 'fake' } as any });
+
+    expect(execute.getCall(0).args[1]).to.deep.include({
+      type: oracledb.DB_TYPE_TIMESTAMP_LTZ,
+      val: at,
+    });
+  });
+
   it('sends the bind definitions of the driver with bulk inserts', async () => {
     const sequelize = new Sequelize({ dialect: OracleDialect, databaseVersion: '18.0.0' });
     const User = sequelize.define(

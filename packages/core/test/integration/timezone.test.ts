@@ -1,22 +1,35 @@
-import { ConnectionError } from '@sequelize/core';
+import type { DataType, Model, Sequelize } from '@sequelize/core';
+import { ConnectionError, DataTypes, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from './support.js';
+import {
+  createSequelizeInstance,
+  createSingleTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+  useProcessTimezone,
+} from './support.js';
 
-const dialectName = Support.getTestDialect();
-const dialect = Support.sequelize.dialect;
-const queryGenerator = Support.sequelize.queryGenerator;
+const dialectName = getTestDialect();
+const dialect = sequelize.dialect;
+const queryGenerator = sequelize.queryGenerator;
 
-describe(Support.getTestDialectTeaser('Timezone'), () => {
+interface EventAttributes {
+  at: Date;
+}
+
+interface EventModel extends Model<EventAttributes>, EventAttributes {}
+
+describe('Timezone', () => {
   if (!dialect.supports.globalTimeZoneConfig) {
     return;
   }
 
   before(function () {
-    this.sequelizeWithTimezone = Support.createSequelizeInstance({
+    this.sequelizeWithTimezone = createSequelizeInstance({
       timezone: '+07:00',
     });
-    this.sequelizeWithNamedTimezone = Support.createSequelizeInstance({
+    this.sequelizeWithNamedTimezone = createSequelizeInstance({
       timezone: 'America/New_York',
     });
   });
@@ -67,6 +80,73 @@ describe(Support.getTestDialectTeaser('Timezone'), () => {
       );
     });
 
+    it('does not change the session time zone if keepDefaultTimezone is true', async () => {
+      const customSequelize = createSingleTestSequelizeInstance({
+        timezone: 'Europe/Amsterdam',
+        keepDefaultTimezone: true,
+      });
+
+      const [result] = await customSequelize.query<{ session: string; global: string }>(
+        'SELECT @@session.time_zone AS session, @@global.time_zone AS global',
+        { type: QueryTypes.SELECT },
+      );
+
+      expect(result.session).to.equal(result.global);
+    });
+
+    it('reads back TIMESTAMP values if keepDefaultTimezone is true', async () => {
+      const customSequelize = createSingleTestSequelizeInstance({
+        timezone: 'Asia/Tokyo',
+        keepDefaultTimezone: true,
+      });
+      const Event = customSequelize.define<EventModel>(
+        'Event',
+        { at: 'TIMESTAMP NULL' },
+        { timestamps: false },
+      );
+      await Event.sync({ force: true });
+
+      const at = new Date('2024-07-15T12:00:00.000Z');
+      await Event.create({ at });
+
+      const event = await Event.findOne({ rejectOnEmpty: true });
+      expect(new Date(event.at)).to.deep.equal(at);
+    });
+
+    for (const timezone of ['+00:00', '+02:00', 'Europe/Amsterdam']) {
+      it(`does not return a valid date for zero dates with timezone ${timezone}`, async () => {
+        const customSequelize = createSingleTestSequelizeInstance({ timezone });
+        const Event = customSequelize.define(
+          'Event',
+          { timestamp: 'TIMESTAMP NULL', datetime: 'DATETIME NULL' },
+          { timestamps: false },
+        );
+        await Event.sync({ force: true });
+
+        await customSequelize.withConnection(async connection => {
+          await customSequelize.query("SET SESSION sql_mode = ''", { connection });
+          await customSequelize.query(
+            "INSERT INTO `Events` (`timestamp`, `datetime`) VALUES ('0000-00-00 00:00:00', '0000-00-00 00:00:00')",
+            { connection },
+          );
+          await customSequelize.query('SET SESSION sql_mode = DEFAULT', { connection });
+        });
+
+        const [row] = await customSequelize.query<{
+          timestamp: Date | string | null;
+          datetime: Date | string | null;
+        }>('SELECT `timestamp`, `datetime` FROM `Events`', { type: QueryTypes.SELECT });
+
+        for (const value of [row.timestamp, row.datetime]) {
+          if (dialectName === 'mariadb') {
+            expect(value).to.equal(null);
+          } else {
+            expect(new Date(value!).getTime()).to.be.NaN;
+          }
+        }
+      });
+    }
+
     it('handles named timezones', async function () {
       const NormalUser = this.sequelize.define('user', {});
       const TimezonedUser = this.sequelizeWithNamedTimezone.define('user', {});
@@ -92,12 +172,12 @@ describe(Support.getTestDialectTeaser('Timezone'), () => {
     ['an invalid timezone offset', '+01:70'],
   ]) {
     it(`throws a ConnectionError and closes the connection when passing ${title}`, async () => {
-      const sequelize = Support.createSequelizeInstance({ timezone });
-      const { connectionManager } = sequelize.dialect;
+      const customSequelize = createSequelizeInstance({ timezone });
+      const { connectionManager } = customSequelize.dialect;
       const connectSpy = sinon.spy(connectionManager, 'connect');
 
       try {
-        await expect(sequelize.authenticate()).to.be.rejectedWith(ConnectionError);
+        await expect(customSequelize.authenticate()).to.be.rejectedWith(ConnectionError);
         expect(connectSpy).to.have.been.calledOnce;
 
         // Some dialects check or set the time zone while connecting, in which case connect() rejects
@@ -114,8 +194,104 @@ describe(Support.getTestDialectTeaser('Timezone'), () => {
         }
       } finally {
         connectSpy.restore();
-        await sequelize.close();
+        await customSequelize.close();
       }
     });
   }
+
+  describe('named timezone in both DST periods', () => {
+    useProcessTimezone('Asia/Tokyo');
+
+    const january = new Date('2024-01-15T12:00:00.000Z');
+    const july = new Date('2024-07-15T12:00:00.000Z');
+
+    const sessionTimeZoneDateType: DataType =
+      (
+        {
+          mariadb: 'TIMESTAMP NULL',
+          mysql: 'TIMESTAMP NULL',
+          snowflake: 'TIMESTAMP_LTZ',
+        } as Partial<Record<string, string>>
+      )[dialectName] ?? DataTypes.DATE;
+
+    async function setup(type: DataType) {
+      const customSequelize = createSingleTestSequelizeInstance({
+        timezone: 'Europe/Amsterdam',
+      });
+      const Event = customSequelize.define<EventModel>(
+        'Event',
+        { at: type },
+        { timestamps: false },
+      );
+      await Event.sync({ force: true });
+
+      const table = customSequelize.queryGenerator.quoteTable(Event);
+      const column = customSequelize.queryGenerator.quoteIdentifier('at');
+
+      return { sequelize: customSequelize, Event, table, column };
+    }
+
+    async function getInstants(customSequelize: Sequelize, table: string, column: string) {
+      const rows = await customSequelize.query<{ at: Date | string }>(
+        `SELECT ${column} FROM ${table} ORDER BY ${column} ASC`,
+        { type: QueryTypes.SELECT },
+      );
+
+      return rows.map(row => new Date(row.at).toISOString());
+    }
+
+    it('writes wall-clock times using the offset of their own DST period', async () => {
+      const { column, sequelize: customSequelize, table } = await setup(sessionTimeZoneDateType);
+
+      await customSequelize.query(
+        `INSERT INTO ${table} (${column}) VALUES ('2024-01-15 13:00:00'), ('2024-07-15 14:00:00')`,
+      );
+
+      expect(await getInstants(sequelize, table, column)).to.deep.equal([
+        january.toISOString(),
+        july.toISOString(),
+      ]);
+    });
+
+    it('reads wall-clock times using the offset of their own DST period', async () => {
+      const { column, sequelize: customSequelize, table } = await setup(sessionTimeZoneDateType);
+
+      await sequelize.query(
+        `INSERT INTO ${table} (${column}) VALUES ('2024-01-15 12:00:00'), ('2024-07-15 12:00:00')`,
+      );
+
+      expect(await getInstants(customSequelize, table, column)).to.deep.equal([
+        january.toISOString(),
+        july.toISOString(),
+      ]);
+    });
+
+    it('stores Date bind parameters of raw queries as the right instant', async () => {
+      const { column, sequelize: customSequelize, table } = await setup(sessionTimeZoneDateType);
+
+      await customSequelize.query(`INSERT INTO ${table} (${column}) VALUES ($1), ($2)`, {
+        bind: [january, july],
+      });
+
+      expect(await getInstants(sequelize, table, column)).to.deep.equal([
+        january.toISOString(),
+        july.toISOString(),
+      ]);
+    });
+
+    it('stores Date bind parameters of raw queries as the right wall-clock time', async () => {
+      const { column, Event, sequelize: customSequelize, table } = await setup(DataTypes.DATE(3));
+
+      await customSequelize.query(`INSERT INTO ${table} (${column}) VALUES ($1), ($2)`, {
+        bind: [january, july],
+      });
+
+      const events = await Event.findAll({ order: [['at', 'ASC']] });
+
+      expect(events.map(event => event.at.toISOString())).to.deep.equal([
+        january.toISOString(),
+        july.toISOString(),
+      ]);
+    });
+  });
 });

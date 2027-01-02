@@ -1,8 +1,8 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Include'), () => {
+describe('Include', () => {
   describe('LIMIT', () => {
     /*
      * shortcut for building simple {name: 'foo'} seed data
@@ -764,6 +764,86 @@ describe(Support.getTestDialectTeaser('Include'), () => {
 
       expect(result.length).to.equal(1);
       expect(result[0].name).to.equal('post3');
+    });
+
+    it('supports 2 levels of required many-to-one associations with nested many-to-many association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [comments, posts, users, hobbies] = await Promise.all([
+        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+        this.Post.bulkCreate(build('post0', 'post1', 'post2')),
+        this.User.bulkCreate(build('Alice', 'Bob')),
+        this.Hobby.bulkCreate(build('archery', 'badminton')),
+      ]);
+
+      await Promise.all([
+        comments[0].setPost(posts[0]),
+        comments[1].setPost(posts[1]),
+        comments[2].setPost(posts[2]),
+        posts[0].setUser(users[0]),
+        posts[2].setUser(users[1]),
+        users[0].addHobby(hobbies[0]),
+        users[1].addHobbies(hobbies),
+      ]);
+
+      const result = await this.Comment.findAll({
+        include: [
+          {
+            model: this.Post,
+            required: true,
+            include: [
+              {
+                model: this.User,
+                required: true,
+                include: [this.Hobby],
+              },
+            ],
+          },
+        ],
+        order: ['name'],
+        limit: 1,
+        offset: 1,
+      });
+
+      expect(result.length).to.equal(1);
+      expect(result[0].name).to.equal('comment2');
+      expect(result[0].post.user.hobbies.map((hobby: any) => hobby.name)).to.have.members([
+        'archery',
+        'badminton',
+      ]);
+    });
+
+    it('supports nested many-to-many associations below an association with "->" in its name', async function () {
+      this.Comment.belongsTo(this.Post, { as: 'main->post', foreignKey: 'mainPostName' });
+      await this.sequelize.sync({ force: true });
+
+      const [post, user, hobby, tag] = await Promise.all([
+        this.Post.create({ name: 'post' }),
+        this.User.create({ name: 'Alice' }),
+        this.Hobby.create({ name: 'archery' }),
+        this.Tag.create({ name: 'news' }),
+      ]);
+
+      await Promise.all([
+        this.Comment.create({ name: 'comment', mainPostName: 'post' }),
+        post.setUser(user),
+        post.addTag(tag),
+        user.addHobby(hobby),
+      ]);
+
+      const [comment] = await this.Comment.findAll({
+        include: [
+          {
+            association: 'main->post',
+            required: true,
+            include: [this.Tag, { model: this.User, required: true, include: [this.Hobby] }],
+          },
+        ],
+        limit: 1,
+      });
+
+      expect(comment['main->post'].tags[0].name).to.equal('news');
+      expect(comment['main->post'].user.hobbies[0].name).to.equal('archery');
     });
 
     it('supports required many-to-one association with multiple nested associations with where clause', async function () {

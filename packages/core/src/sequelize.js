@@ -2,6 +2,7 @@ import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
 import defaults from 'lodash/defaults.js';
 import isPlainObject from 'lodash/isPlainObject.js';
 import map from 'lodash/map.js';
+import mapValues from 'lodash/mapValues.js';
 import { retryAsPromised as retry } from 'retry-as-promised';
 import packageJson from '../package.json' with { type: 'json' };
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
@@ -43,12 +44,14 @@ import { Op } from './operators.js';
 import { SequelizeTypeScript } from './sequelize-typescript.js';
 import {
   COMPLETES_TRANSACTION,
+  findEndedTransaction,
   IsolationLevel,
   Lock,
   Transaction,
   TransactionNestMode,
   TransactionType,
 } from './transaction.js';
+import { enqueueOnConnection } from './utils/connection-queue.js';
 import * as Deprecations from './utils/deprecations.js';
 import {
   noGetDialect,
@@ -356,6 +359,14 @@ Use Sequelize#query if you wish to use replacements.`);
       options.searchPath = 'DEFAULT';
     }
 
+    const toBindableRawValue = value => {
+      if (value instanceof Date && Number.isNaN(value.getTime())) {
+        this.normalizeDataType(DataTypes.DATE).validate(value);
+      }
+
+      return this.dialect.toBindableRawValue(value);
+    };
+
     const checkTransaction = () => {
       if (options.transaction && options.transaction.finished && !options[COMPLETES_TRANSACTION]) {
         const error = new Error(
@@ -391,7 +402,29 @@ Use Sequelize#query if you wish to use replacements.`);
         await this.hooks.runAsync('beforeQuery', options, query);
         checkTransaction();
 
-        return await query.run(sql, bindParameters);
+        const convertedBindParameters = Array.isArray(bindParameters)
+          ? bindParameters.map(toBindableRawValue)
+          : bindParameters && mapValues(bindParameters, toBindableRawValue);
+
+        // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
+        const run = () => {
+          // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
+          // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
+          const ended = options.transaction && findEndedTransaction(options.transaction);
+          if (ended) {
+            const error = new Error(
+              `Transaction ${ended.id} ended (${ended.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+            );
+            error.sql = sql;
+            throw error;
+          }
+
+          return query.run(sql, convertedBindParameters);
+        };
+
+        return await (this.dialect.canRunConcurrentQueries(connection)
+          ? run()
+          : enqueueOnConnection(connection, run));
       } finally {
         try {
           await this.hooks.runAsync('afterQuery', options, query);

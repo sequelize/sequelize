@@ -4,7 +4,6 @@ import cloneDeepLodash from 'lodash/cloneDeep.js';
 import defaultsLodash from 'lodash/defaults.js';
 import difference from 'lodash/difference.js';
 import each from 'lodash/each.js';
-import flattenDepth from 'lodash/flattenDepth.js';
 import forEach from 'lodash/forEach.js';
 import forIn from 'lodash/forIn.js';
 import get from 'lodash/get.js';
@@ -230,6 +229,12 @@ function editedDuringSave(instance, save, key) {
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 
+function isAttributeSelected(attributes, attributeName) {
+  return attributes.some(
+    attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
+  );
+}
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -282,7 +287,7 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    if (options.attributes) {
+    if (options.attributes?.some(Array.isArray)) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
@@ -810,18 +815,18 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      // "attributes" is used for the query, and "originalAttributes" to build the instances
+      for (const listName of ['attributes', 'originalAttributes']) {
+        const attributes = options[listName];
+        if (attributes?.length > 0 && !isAttributeSelected(attributes, association.sourceKey)) {
+          options[listName] = [...attributes, association.sourceKey];
+        }
       }
 
       if (
         include.attributes &&
         include.attributes.length > 0 &&
-        !flattenDepth(include.attributes, 2).includes(association.foreignKey)
+        !isAttributeSelected(include.attributes, association.foreignKey)
       ) {
         include.attributes.push(association.foreignKey);
       }
@@ -2017,20 +2022,21 @@ ${associationOwner._getAssociationDebugList()}`);
    * @param {object}  [options] Instance build options
    */
   static bulkBuild(valueSets, options) {
-    options = { isNewRecord: true, ...options };
+    options = { isNewRecord: true, ...options, model: this };
+
+    if (options.attributes?.some(Array.isArray)) {
+      options.attributes = options.attributes.map(attribute => {
+        return Array.isArray(attribute) ? attribute[1] : attribute;
+      });
+    }
 
     if (!options.includeValidated) {
       this._conformIncludes(options, this);
       if (options.include) {
         this._expandIncludeAll(options);
         _validateIncludedElements(options);
+        options.includeValidated = true;
       }
-    }
-
-    if (options.attributes) {
-      options.attributes = options.attributes.map(attribute => {
-        return Array.isArray(attribute) ? attribute[1] : attribute;
-      });
     }
 
     return valueSets.map(values => this.build(values, options));
@@ -2455,6 +2461,14 @@ ${associationOwner._getAssociationDebugList()}`);
       delete updateValues[this.primaryKeyField];
     }
 
+    if (modelDefinition.autoIncrementAttributeName) {
+      const field = modelDefinition.getColumnName(modelDefinition.autoIncrementAttributeName);
+      if (updateValues[field] == null) {
+        // Setting it to null changes the key of the existing row, to 0 in MySQL
+        delete updateValues[field];
+      }
+    }
+
     const result = await this.queryInterface.upsert(
       this.table,
       insertValues,
@@ -2487,6 +2501,10 @@ ${associationOwner._getAssociationDebugList()}`);
    * This is because MySQL and SQLite do not make it easy to obtain back automatically generated IDs
    * and other default values in a way that can be mapped to multiple records.
    * To obtain the correct data for the newly created instance, you will need to query for them again.
+   *
+   * On MySQL and MariaDB, if only some records have an auto-increment primary key, they can be inserted first,
+   * and the other records with a second statement. Without a transaction, the first ones stay in the database
+   * if the second statement fails.
    *
    * If validation fails, the promise is rejected with {@link AggregateError}
    *
@@ -2723,15 +2741,66 @@ ${associationOwner._getAssociationDebugList()}`);
           );
         }
 
-        const results = await model.queryInterface.bulkInsert(
-          model.table,
-          records,
-          options,
-          fieldMappedAttributes,
-        );
+        const insertRecords = async recordsToInsert =>
+          model.queryInterface.bulkInsert(
+            model.table,
+            recordsToInsert,
+            options,
+            fieldMappedAttributes,
+          );
+
+        // MySQL and MariaDB only report the first generated key, the next ones are consecutive if no key is given
+        const keys =
+          ['mysql', 'mariadb'].includes(dialect) &&
+          modelDefinition.autoIncrementAttributeName &&
+          modelDefinition.autoIncrementAttributeName === model.primaryKeyAttribute
+            ? records.map(
+                record => record[modelDefinition.getColumnName(model.primaryKeyAttribute)] ?? null,
+              )
+            : [];
+        const hasGivenKey = keys.some(key => key !== null && Number(key) !== 0);
+        const isSplit =
+          hasGivenKey &&
+          keys.includes(null) &&
+          // 0 and SQL expressions can generate a key too
+          keys.every(key => key === null || Number(key)) &&
+          !options.ignoreDuplicates &&
+          !options.updateOnDuplicate &&
+          // A record can reference a previous record by another unique column
+          ![...modelDefinition.attributes.values()].some(
+            ({ references }) =>
+              references?.key &&
+              references.key !== modelDefinition.getColumnName(model.primaryKeyAttribute) &&
+              model.queryGenerator.isSameTable(references.table, model),
+          );
+
+        let results;
+        if (isSplit) {
+          // A column that only some records have must be null in the others, as in a single statement
+          const emptyRecord = Object.fromEntries(
+            records.flatMap(record => Object.keys(record)).map(columnName => [columnName, null]),
+          );
+          const completeRecords = records.map(record => ({ ...emptyRecord, ...record }));
+
+          await insertRecords(completeRecords.filter((_, i) => keys[i] !== null));
+          const generated = await insertRecords(completeRecords.filter((_, i) => keys[i] === null));
+          let generatedIndex = 0;
+          results = keys.map(key => (key === null ? generated[generatedIndex++] : undefined));
+        } else {
+          results = await insertRecords(records);
+        }
+
         if (Array.isArray(results)) {
           const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
-          const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+          let rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
+
+          if (hasGivenKey && !isSplit) {
+            rows = [];
+            const i = keys.findIndex(key => !Number(key));
+            if (keys[i] === null && !isRecordSkipped && !options.updateOnDuplicate) {
+              rows[i] = results[0];
+            }
+          }
 
           if (isRecordSkipped) {
             // A primary key that was not sent can be the one of a different row
@@ -3871,6 +3940,27 @@ Instead of specifying a Model, either:
         // If raw, .changed() shouldn't be true
         this._previousDataValues = { ...this.dataValues };
       } else {
+        // For a row that comes straight from the database (raw + comesFromDatabase), calling `set` per key
+        // would only end up assigning the value: custom setters, primary key and read-only checks,
+        // sanitizing and change tracking are all skipped for it. So assign directly, and only send
+        // includes through `_setInclude`, like `set` does. A model that overrides `set` keeps getting called.
+        const setOne =
+          options.raw && options.comesFromDatabase && this.set === originalSet
+            ? (k, v) => {
+                if (
+                  this._options &&
+                  this._options.include &&
+                  this._options.includeNames.includes(k)
+                ) {
+                  this._setInclude(k, v, options);
+                } else {
+                  this.dataValues[k] = v;
+                }
+              }
+            : (k, v) => {
+                this.set(k, v, options);
+              };
+
         // Loop and call set
         if (options.attributes) {
           const setKeys = data => {
@@ -3879,7 +3969,7 @@ Instead of specifying a Model, either:
                 continue;
               }
 
-              this.set(k, values[k], options);
+              setOne(k, values[k]);
             }
           };
 
@@ -3895,7 +3985,7 @@ Instead of specifying a Model, either:
           }
         } else {
           for (const key in values) {
-            this.set(key, values[key], options);
+            setOne(key, values[key]);
           }
         }
 
@@ -4300,9 +4390,22 @@ Instead of specifying a Model, either:
       );
     }
 
+    // Hooks that run after the validators can write invalid data, including by mutating a value in place,
+    // which we cannot detect. Validate again only if there is such a hook.
+    const hasHookAfterValidators = () =>
+      ['afterValidate', `before${hook}`, 'beforeSave'].some(
+        hookName =>
+          this.constructor.hooks.hasListeners(hookName) ||
+          this.sequelize.hooks.hasListeners(hookName),
+      );
+    let mustValidateAfterHooks = hasHookAfterValidators();
+
     // Validate
     if (options.validate) {
+      // This is checked both before and after validating, because a listener can remove itself,
+      // and the validation hooks can add a listener.
       await this.validate(options);
+      mustValidateAfterHooks ||= hasHookAfterValidators();
     }
 
     // Run before hook
@@ -4331,9 +4434,7 @@ Instead of specifying a Model, either:
         options.fields = uniq(options.fields.concat(hookChanged));
       }
 
-      if (hookChanged && options.validate) {
-        // Validate again
-
+      if (hookChanged && options.validate && mustValidateAfterHooks) {
         options.skip = difference(Array.from(modelDefinition.attributes.keys()), hookChanged);
         await this.validate(options);
         delete options.skip;
@@ -5009,6 +5110,10 @@ Instead of specifying a Model, either:
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
 }
+
+// Captured once: if something replaces Model.prototype.set later (a plugin, an APM shim, a spy),
+// rows built from the database keep going through the replacement instead of being assigned directly.
+const originalSet = Model.prototype.set;
 
 setModelClass(Model);
 

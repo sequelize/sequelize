@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { createSingleTransactionalTestSequelizeInstance, sequelize } from '../support.js';
 
 describe('Model#findOrBuild', () => {
   context('test-shared models', () => {
@@ -98,18 +98,18 @@ describe('Model#findOrBuild', () => {
   });
 
   context('test-specific models', () => {
-    if (Support.sequelize.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', {
+        const User = customSequelize.define('User', {
           username: DataTypes.STRING,
           foo: DataTypes.STRING,
         });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
         const [user1] = await User.findOrBuild({
           where: { username: 'foo' },

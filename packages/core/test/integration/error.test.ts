@@ -11,17 +11,12 @@ import {
 } from '@sequelize/core';
 import { assert, expect } from 'chai';
 import { spy } from 'sinon';
-import {
-  allowDeprecationsInSuite,
-  getTestDialect,
-  getTestDialectTeaser,
-  sequelize,
-} from './support.js';
+import { allowDeprecationsInSuite, getTestDialect, sequelize } from './support.js';
 
 const dialect = getTestDialect();
 const queryInterface = sequelize.queryInterface;
 
-describe(getTestDialectTeaser('Sequelize Errors'), () => {
+describe('Sequelize Errors', () => {
   describe('OptimisticLockError', () => {
     it('got correct error type and message', async () => {
       class User extends Model {

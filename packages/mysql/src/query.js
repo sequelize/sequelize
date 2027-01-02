@@ -2,13 +2,16 @@ import {
   AbstractQuery,
   DatabaseError,
   ForeignKeyConstraintError,
+  QueryTypes,
   UniqueConstraintError,
   UnknownConstraintError,
   ValidationErrorItem,
 } from '@sequelize/core';
+import { runInsideQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/connection-queue.js';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
 
+const ER_BAD_NULL_ERROR = 1048;
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
 const ER_ROW_IS_REFERENCED = 1451;
@@ -55,7 +58,7 @@ export class MySqlQuery extends AbstractQuery {
         // MySQL automatically rolls-back transactions in the event of a deadlock.
         // However, we still initiate a manual rollback to ensure the connection gets released - see #13102.
         try {
-          await options.transaction.rollback();
+          await runInsideQuery(connection, async () => options.transaction.rollback());
         } catch {
           // Ignore errors - since MySQL automatically rolled back, we're
           // not that worried about this redundant rollback failing.
@@ -73,7 +76,29 @@ export class MySqlQuery extends AbstractQuery {
       await this.logWarnings(results);
     }
 
-    return this.formatResults(results);
+    return this.formatResults(results, await this.#getAutoIncrementIncrement(results));
+  }
+
+  async #getAutoIncrementIncrement({ affectedRows }) {
+    const key = this.model?.modelDefinition.autoIncrementAttributeName;
+    if (
+      !(affectedRows > 1) ||
+      this.instance ||
+      !this.isInsertQuery() ||
+      !key ||
+      key !== this.model.primaryKeyAttribute
+    ) {
+      return 1n;
+    }
+
+    // Not cached: Galera changes it in open sessions when the size of the cluster changes
+    const [{ increment }] = await new MySqlQuery(this.connection, this.sequelize, {
+      type: QueryTypes.SELECT,
+      raw: true,
+      logging: this.options.logging,
+    }).run('SELECT @@auto_increment_increment AS increment');
+
+    return BigInt(increment);
   }
 
   /**
@@ -91,9 +116,10 @@ export class MySqlQuery extends AbstractQuery {
    *  ])
    *
    * @param {Array} data - The result of the query execution.
+   * @param {bigint} increment - The difference between two generated keys.
    * @private
    */
-  formatResults(data) {
+  formatResults(data, increment = 1n) {
     let result = this.instance;
 
     if (this.isInsertQuery(data)) {
@@ -112,8 +138,8 @@ export class MySqlQuery extends AbstractQuery {
           result = [];
           for (
             let i = BigInt(startId);
-            i < BigInt(startId) + BigInt(data.affectedRows);
-            i = i + 1n
+            i < BigInt(startId) + BigInt(data.affectedRows) * increment;
+            i = i + increment
           ) {
             result.push({
               [modelDefinition.getColumnName(this.model.primaryKeyAttribute)]:
@@ -230,6 +256,21 @@ export class MySqlQuery extends AbstractQuery {
         }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
+      }
+
+      case ER_BAD_NULL_ERROR: {
+        const error = new DatabaseError(err);
+
+        const modelDefinition = this.model?.modelDefinition;
+        const attributeName = modelDefinition?.autoIncrementAttributeName;
+        if (attributeName && this.isInsertQuery()) {
+          const columnName = modelDefinition.getColumnName(attributeName);
+          if (err.sqlMessage === `Column '${columnName}' cannot be null`) {
+            error.message = `Attribute "${attributeName}" of model "${this.model.name}" is declared with autoIncrement: true, but its column "${columnName}" is not AUTO_INCREMENT in the database. Add AUTO_INCREMENT to the column, or replace autoIncrement with a defaultValue that matches the default of the column.`;
+          }
+        }
+
+        return error;
       }
 
       case ER_ROW_IS_REFERENCED:

@@ -35,7 +35,7 @@ yarn sscce-postgres
 
 - Docker containers in `dev/{dialect}/{latest|oldest}/` with start/stop/reset scripts
 - Test config in `packages/core/test/config/config.ts` with environment-based settings
-- Integration tests use `Support.createMultiTransactionalTestSequelizeInstance()` for isolation
+- Integration tests use `createMultiTransactionalTestSequelizeInstance()` for isolation
 
 ## Code Patterns
 
@@ -61,7 +61,8 @@ this.User = sequelize.define('User', {
 
 ### Testing Conventions
 
-- Use `Support.getTestDialectTeaser()` for dialect-specific test descriptions
+- Name each suite after what it tests, without the dialect name
+- Import what you need from the support file by name, not with `import * as Support`
 - `beforeEach`/`afterEach` with `customSequelize.sync({ force: true })` and `.close()`
 - Test files: `.test.ts`
 - Chai assertions with custom extensions in `packages/core/test/chai-extensions.d.ts`
@@ -140,7 +141,7 @@ describe('Model#newFeature', () => {
 
 - Use `dialect.supports.featureName` checks to skip unsupported tests
 - Test against both oldest and latest database versions via Docker containers
-- Integration tests should use `Support.createMultiTransactionalTestSequelizeInstance()` for proper isolation
+- Integration tests should use `createMultiTransactionalTestSequelizeInstance()` for proper isolation
 - Unit tests for pure logic, integration tests for database interactions
 
 ## File Structure Conventions
