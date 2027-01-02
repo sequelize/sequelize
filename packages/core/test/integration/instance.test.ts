@@ -1,13 +1,13 @@
 import { DataTypes, sql, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
 import validator from 'validator';
-import * as Support from './support.js';
+import { getTestDialect, sequelize, useFakeTimers } from './support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Instance'), () => {
+describe('Instance', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   afterEach(function () {
@@ -84,7 +84,7 @@ describe(Support.getTestDialectTeaser('Instance'), () => {
     });
 
     it('returns false for upserted objects', async function () {
-      if (!Support.sequelize.dialect.supports.upserts) {
+      if (!sequelize.dialect.supports.upserts) {
         return;
       }
 

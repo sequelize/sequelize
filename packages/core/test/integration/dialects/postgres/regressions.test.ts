@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support.js';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 async function getEnumNames(sequelize: any, table: string) {
   const enums = await sequelize.queryInterface.pgListEnums(table);
@@ -45,7 +45,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('does not overlap enum lookups on a transaction connection', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance();
+      const sequelize = createSingleTestSequelizeInstance();
       const { Query } = sequelize.dialect;
       let running = 0;
       let maxRunning = 0;

@@ -3,15 +3,15 @@ import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import upperFirst from 'lodash/upperFirst.js';
 import promiseProps from 'p-props';
-import * as Support from '../support.js';
+import { sequelize } from '../support.js';
 
-const dialect = Support.sequelize.dialect;
+const dialect = sequelize.dialect;
 
 const sortById = function (a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 };
 
-describe(Support.getTestDialectTeaser('Includes with schemas'), () => {
+describe('Includes with schemas', () => {
   if (!dialect.supports.schemas) {
     return;
   }

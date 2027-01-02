@@ -3,11 +3,11 @@ import { DataTypes, ValidationError as SequelizeValidationError } from '@sequeli
 import { InstanceValidator } from '@sequelize/core/_non-semver-use-at-your-own-risk_/instance-validator.js';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support.js';
+import { sequelize } from '../support.js';
 
-describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
+describe('InstanceValidator', () => {
   beforeEach(function () {
-    this.User = Support.sequelize.define('user', {
+    this.User = sequelize.define('user', {
       fails: {
         type: DataTypes.BOOLEAN,
         validate: {
@@ -64,7 +64,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
     });
 
     it('has a useful default error message for not null validation failures', async () => {
-      const User = Support.sequelize.define('user', {
+      const User = sequelize.define('user', {
         name: {
           type: DataTypes.STRING,
           allowNull: false,
@@ -83,7 +83,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
   describe('notNull violation message', () => {
     async function getNotNullMessage(validate: any) {
-      const User = Support.sequelize.define('user', {
+      const User = sequelize.define('user', {
         name: {
           type: DataTypes.STRING,
           allowNull: false,
@@ -121,7 +121,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
   describe('fields option', () => {
     beforeEach(function () {
-      this.Account = Support.sequelize.define('account', {
+      this.Account = sequelize.define('account', {
         name: { type: DataTypes.STRING, allowNull: false },
         email: { type: DataTypes.STRING, allowNull: false },
         nickname: { type: DataTypes.STRING, allowNull: false },
@@ -161,7 +161,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
   describe('attribute validators', () => {
     it('validates attributes that have no validate option', async () => {
-      const User = Support.sequelize.define('user', {
+      const User = sequelize.define('user', {
         name: { type: DataTypes.STRING },
       });
 
@@ -169,7 +169,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
     });
 
     it('runs every custom validator, in declaration order', async () => {
-      const User = Support.sequelize.define('user', {
+      const User = sequelize.define('user', {
         name: {
           type: DataTypes.STRING,
           validate: {
@@ -198,7 +198,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
     });
 
     it('still runs custom validators after a skipped built-in one when the value is null', async () => {
-      const User = Support.sequelize.define('user', {
+      const User = sequelize.define('user', {
         name: {
           type: DataTypes.STRING,
           allowNull: true,

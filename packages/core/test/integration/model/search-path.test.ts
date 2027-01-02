@@ -1,6 +1,6 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { beforeAll2, createSequelizeInstance, sequelize } from '../support.js';
 
 const SEARCH_PATH_ONE = 'schema_one,public';
 const SEARCH_PATH_TWO = 'schema_two,public';
@@ -8,16 +8,16 @@ const SEARCH_PATH_TWO = 'schema_two,public';
 let locationId: any;
 
 describe('SearchPath in Model Methods', () => {
-  if (!Support.sequelize.dialect.supports.searchPath) {
+  if (!sequelize.dialect.supports.searchPath) {
     return;
   }
 
-  const vars = Support.beforeAll2(() => {
-    const sequelize = Support.createSequelizeInstance({
+  const vars = beforeAll2(() => {
+    const customSequelize = createSequelizeInstance({
       prependSearchPath: true,
     });
 
-    return { sequelize };
+    return { sequelize: customSequelize };
   });
 
   after(async () => {
@@ -25,9 +25,9 @@ describe('SearchPath in Model Methods', () => {
   });
 
   beforeEach('build restaurant tables', async function () {
-    const { sequelize } = vars;
+    const { sequelize: customSequelize } = vars;
 
-    this.Restaurant = sequelize.define(
+    this.Restaurant = customSequelize.define(
       'restaurant',
       {
         foo: DataTypes.STRING,
@@ -35,7 +35,7 @@ describe('SearchPath in Model Methods', () => {
       },
       { tableName: 'restaurants' },
     );
-    this.Location = sequelize.define(
+    this.Location = customSequelize.define(
       'location',
       {
         name: DataTypes.STRING,
@@ -43,7 +43,7 @@ describe('SearchPath in Model Methods', () => {
       },
       { tableName: 'locations' },
     );
-    this.Employee = sequelize.define(
+    this.Employee = customSequelize.define(
       'employee',
       {
         first_name: DataTypes.STRING,
@@ -66,8 +66,8 @@ describe('SearchPath in Model Methods', () => {
 
     const Restaurant = this.Restaurant;
 
-    await sequelize.createSchema('schema_one');
-    await sequelize.createSchema('schema_two');
+    await customSequelize.createSchema('schema_one');
+    await customSequelize.createSchema('schema_two');
     await Restaurant.sync({ force: true, searchPath: SEARCH_PATH_ONE });
     await Restaurant.sync({ force: true, searchPath: SEARCH_PATH_TWO });
   });

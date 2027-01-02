@@ -1,12 +1,9 @@
 import { DataTypes, Op, Sequelize } from '@sequelize/core';
 import { MsSqlDialect, MsSqlQueryGenerator as QueryGenerator } from '@sequelize/mssql';
 import { expect } from 'chai';
-import * as Support from '../../../support.js';
+import { expectsql, sequelize } from '../../../support.js';
 
-const expectsql = Support.expectsql;
-const current = Support.sequelize;
-
-if (current.dialect.name === 'mssql') {
+if (sequelize.dialect.name === 'mssql') {
   describe('[MSSQL Specific] QueryGenerator', () => {
     before(function () {
       this.queryGenerator = new QueryGenerator(this.sequelize.dialect);
@@ -129,31 +126,31 @@ if (current.dialect.name === 'mssql') {
 
     describe('useUnicodeStrings', () => {
       it('defaults to true', () => {
-        expect(current.dialect).to.have.property('useUnicodeStrings', true);
+        expect(sequelize.dialect).to.have.property('useUnicodeStrings', true);
       });
 
       it('can be disabled through the dialect options', () => {
-        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
+        const customSequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
 
-        expect(sequelize.dialect.useUnicodeStrings).to.equal(false);
+        expect(customSequelize.dialect.useUnicodeStrings).to.equal(false);
       });
 
       it('can be enabled through the dialect options', () => {
-        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: true });
+        const customSequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: true });
 
-        expect(sequelize.dialect.useUnicodeStrings).to.equal(true);
+        expect(customSequelize.dialect.useUnicodeStrings).to.equal(true);
       });
     });
 
     describe('escapeString', () => {
       it('escapes strings as Unicode literals by default', () => {
-        expect(current.dialect.escapeString("O'Reilly")).to.equal("N'O''Reilly'");
+        expect(sequelize.dialect.escapeString("O'Reilly")).to.equal("N'O''Reilly'");
       });
 
       it('escapes strings as non-Unicode literals when useUnicodeStrings is disabled', () => {
-        const sequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
+        const customSequelize = new Sequelize({ dialect: MsSqlDialect, useUnicodeStrings: false });
 
-        expect(sequelize.dialect.escapeString("O'Reilly")).to.equal("'O''Reilly'");
+        expect(customSequelize.dialect.escapeString("O'Reilly")).to.equal("'O''Reilly'");
       });
     });
   });

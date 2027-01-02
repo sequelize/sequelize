@@ -1,13 +1,16 @@
 import { expect } from 'chai';
 import each from 'lodash/each.js';
-import * as Support from '../../../support.js';
-import { createSequelizeInstance } from '../../../support.js';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  getTestDialect,
+} from '../../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] QueryGenerator', () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
 
     const suites: Record<string, any[]> = {
       bulkInsertQuery: [

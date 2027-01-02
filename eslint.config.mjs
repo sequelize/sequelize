@@ -383,6 +383,23 @@ export default [
   },
   {
     files: ['packages/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '/support\\.js$',
+              importNamePattern: '^\\*$',
+              message: 'Import what you need by name.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/**/*.test.ts'],
     ignores: legacyThisTests,
     rules: {
       'no-restricted-syntax': [

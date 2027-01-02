@@ -1,12 +1,16 @@
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
-import * as Support from '../../../support.js';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  getTestDialect,
+} from '../../../support.js';
 
-if (Support.getTestDialect() === 'oracle') {
+if (getTestDialect() === 'oracle') {
   describe('[Oracle Specific] QueryGenerator', () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
-    const sequelize = Support.createSequelizeInstance();
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
+    const sequelize = createSequelizeInstance();
     const dialect = sequelize.dialect;
     const integerDialect = new DataTypes.INTEGER().toDialectDataType(dialect);
     const dateDialect = new DataTypes.DATE().toDialectDataType(dialect);
@@ -131,7 +135,7 @@ if (Support.getTestDialect() === 'oracle') {
           const query = test.expectation.query || test.expectation;
           const title = `oracle correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
           it(title, () => {
-            const newSequelize = Support.createSequelizeInstance({
+            const newSequelize = createSequelizeInstance({
               ...test.context?.options,
             });
 

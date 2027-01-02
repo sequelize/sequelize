@@ -4,9 +4,9 @@ import { BelongsTo } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
 import sinon from 'sinon';
-import { getTestDialectTeaser, sequelize } from '../../support.js';
+import { sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('belongsTo'), () => {
+describe('belongsTo', () => {
   it('throws when invalid model is passed', () => {
     const User = sequelize.define('User');
 

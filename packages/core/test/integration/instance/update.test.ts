@@ -2,9 +2,12 @@ import type { Model } from '@sequelize/core';
 import { DataTypes, sql, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support.js';
-
-const current = Support.sequelize;
+import {
+  createSingleTransactionalTestSequelizeInstance,
+  rand,
+  sequelize,
+  useFakeTimers,
+} from '../support.js';
 
 describe('Model#update', () => {
   beforeEach(async function () {
@@ -53,7 +56,7 @@ describe('Model#update', () => {
 
   context('Fake Timers Suite', () => {
     before(function () {
-      this.clock = Support.useFakeTimers();
+      this.clock = useFakeTimers();
     });
 
     after(function () {
@@ -62,7 +65,7 @@ describe('Model#update', () => {
 
     it('should update timestamps with milliseconds', async function () {
       const User = this.sequelize.define(
-        `User${Support.rand()}`,
+        `User${rand()}`,
         {
           name: DataTypes.STRING,
           bio: DataTypes.TEXT,
@@ -109,7 +112,7 @@ describe('Model#update', () => {
     });
 
     it(`doesn't update primary keys or timestamps`, async function () {
-      const User = this.sequelize.define(`User${Support.rand()}`, {
+      const User = this.sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         identifier: { type: DataTypes.STRING, primaryKey: true },
@@ -140,16 +143,14 @@ describe('Model#update', () => {
     });
   });
 
-  if (current.dialect.supports.transactions) {
+  if (sequelize.dialect.supports.transactions) {
     it('supports transactions', async function () {
-      const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
-        this.sequelize,
-      );
-      const User = sequelize.define<any>('User', { username: DataTypes.STRING });
+      const customSequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
+      const User = customSequelize.define<any>('User', { username: DataTypes.STRING });
 
       await User.sync({ force: true });
       const user = await User.create({ username: 'foo' });
-      const t = await sequelize.startUnmanagedTransaction();
+      const t = await customSequelize.startUnmanagedTransaction();
       await user.update({ username: 'bar' }, { transaction: t });
       const users1 = await User.findAll();
       const users2 = await User.findAll({ transaction: t });
@@ -160,7 +161,7 @@ describe('Model#update', () => {
   }
 
   it('should update fields that are not specified on create', async function () {
-    const User = this.sequelize.define(`User${Support.rand()}`, {
+    const User = this.sequelize.define(`User${rand()}`, {
       name: DataTypes.STRING,
       bio: DataTypes.TEXT,
       email: DataTypes.STRING,
@@ -187,7 +188,7 @@ describe('Model#update', () => {
 
   it('should succeed in updating when values are unchanged (without timestamps)', async function () {
     const User = this.sequelize.define(
-      `User${Support.rand()}`,
+      `User${rand()}`,
       {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
@@ -263,7 +264,7 @@ describe('Model#update', () => {
 
   describe('hooks', () => {
     it('should update attributes added in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${Support.rand()}`, {
+      const User = this.sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: DataTypes.STRING,
@@ -293,7 +294,7 @@ describe('Model#update', () => {
     });
 
     it('should update attributes changed in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${Support.rand()}`, {
+      const User = this.sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: DataTypes.STRING,
@@ -368,7 +369,7 @@ describe('Model#update', () => {
     });
 
     it('should validate attributes added in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${Support.rand()}`, {
+      const User = this.sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: {
@@ -402,7 +403,7 @@ describe('Model#update', () => {
     });
 
     it('should validate attributes changed in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${Support.rand()}`, {
+      const User = this.sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: {
@@ -438,7 +439,7 @@ describe('Model#update', () => {
   });
 
   it('should not set attributes that are not specified by fields', async function () {
-    const User = this.sequelize.define(`User${Support.rand()}`, {
+    const User = this.sequelize.define(`User${rand()}`, {
       name: DataTypes.STRING,
       bio: DataTypes.TEXT,
       email: DataTypes.STRING,
@@ -552,7 +553,7 @@ describe('Model#update', () => {
   });
 
   it('supports falsy primary keys', async () => {
-    const Book = current.define<any>('Book', {
+    const Book = sequelize.define<any>('Book', {
       id: {
         type: DataTypes.INTEGER,
         // must have autoIncrement disabled, as mysql treats 0 as "generate next value"
