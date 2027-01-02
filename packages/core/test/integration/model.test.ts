@@ -1086,7 +1086,8 @@ describe('Model', () => {
         await ItemPub.sync({
           force: true,
           logging: afterLodash(
-            2,
+            // postgres looks for generated column triggers before it drops the table
+            dialectName === 'postgres' ? 3 : 2,
             once(query => {
               test = true;
               switch (dialectName) {

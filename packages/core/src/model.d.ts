@@ -1998,10 +1998,12 @@ export interface GeneratedColumnOptions {
    * one recomputes the column when its row is written, and others refresh the rows affected by a change to the tables of these associations.
    * `sync` creates the triggers. Migrations create them with {@link AbstractQueryInterface#syncGeneratedColumnTriggers}.
    * `TRUNCATE` does not run them, so truncating a table it reads leaves the column as it was.
+   * Tables that the expression reads without an association in this list do not refresh the column either.
    *
    * In the expression, use `sql.attribute()` for the columns of this model: they are qualified with the table name,
    * so they do not resolve to the columns of a subquery.
    *
+   * @experimental
    * @example
    * ```ts #generated-as-depends-on
    * const Customer = sequelize.define('Customer', {

@@ -946,6 +946,7 @@ ${associationOwner._getAssociationDebugList()}`);
           );
         } else if (
           physicalAttributes[columnName].generatedAs != null &&
+          !getGeneratedAttributeDependsOn(physicalAttributes[columnName]) &&
           !existingColumn.generatedAs
         ) {
           // nothing would compute the column, as sync does not alter it and Sequelize does not write it
@@ -1076,14 +1077,31 @@ ${associationOwner._getAssociationDebugList()}`);
       // the triggers of a generated column can only be created once all the tables it reads exist,
       // so syncing a table also syncs the triggers of the models that read it
       const quotedTable = this.queryGenerator.quoteTable(this);
-      for (const model of this.sequelize.models) {
+      const modelsByTable = new Map();
+      for (const registeredModel of this.sequelize.models) {
+        // only the last variant of a model (withSchema, withScope) is registered, but each schema has its own table
+        for (const variantRef of registeredModel.getInitialModel()._modelVariantRefs ?? []) {
+          const variant = variantRef.deref();
+          if (variant) {
+            modelsByTable.set(this.queryGenerator.quoteTable(variant), variant);
+          }
+        }
+
+        modelsByTable.set(this.queryGenerator.quoteTable(registeredModel), registeredModel);
+      }
+
+      modelsByTable.set(quotedTable, this);
+      for (const model of modelsByTable.values()) {
         if (
           model === this ||
           getGeneratedColumnDependencies(model).some(
             dependency => this.queryGenerator.quoteTable(dependency.table) === quotedTable,
           )
         ) {
-          await this.queryInterface.syncGeneratedColumnTriggers(model, options);
+          await this.queryInterface.syncGeneratedColumnTriggers(model, {
+            ...options,
+            onlyIfChanged: true,
+          });
         }
       }
     }

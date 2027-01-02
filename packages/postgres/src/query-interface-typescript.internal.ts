@@ -5,6 +5,8 @@ import type {
   QiDropTableOptions,
   QueryRawOptions,
   RemoveColumnOptions,
+  RenameTableOptions,
+  SyncGeneratedColumnTriggersOptions,
   TableOrModel,
 } from '@sequelize/core';
 import {
@@ -18,10 +20,15 @@ import {
   getGeneratedAttributeDependsOn,
   getGeneratedColumnDependencies,
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/generated-columns.js';
+import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { createHash } from 'node:crypto';
 import semver from 'semver';
 import type { PostgresDialect } from './dialect.js';
 import { PostgresQueryInterfaceInternal } from './query-interface.internal.js';
+
+function md5(text: string): string {
+  return createHash('md5').update(text).digest('hex');
+}
 
 export class PostgresQueryInterfaceTypescript<
   Dialect extends PostgresDialect = PostgresDialect,
@@ -45,9 +52,7 @@ export class PostgresQueryInterfaceTypescript<
 
   async dropTable(tableName: TableOrModel, options?: QiDropTableOptions): Promise<void> {
     // the triggers that maintain its generated columns also live on the tables they read
-    const functions = this.#anyModelUsesDependsOn()
-      ? await this.#generatedColumnFunctions(tableName, options)
-      : [];
+    const functions = await this.#generatedColumnFunctions(tableName, options);
 
     // first, as Postgres can refuse to drop the table, which then still needs its triggers
     await super.dropTable(tableName, options);
@@ -60,9 +65,7 @@ export class PostgresQueryInterfaceTypescript<
     options?: RemoveColumnOptions,
   ): Promise<void> {
     // Postgres refuses to drop a column that a trigger names
-    const functions = this.#anyModelUsesDependsOn()
-      ? await this.#generatedColumnFunctions(tableName, options, columnName)
-      : [];
+    const functions = await this.#generatedColumnFunctions(tableName, options, columnName);
     if (functions.length === 0) {
       await super.removeColumn(tableName, columnName, options);
 
@@ -79,14 +82,34 @@ export class PostgresQueryInterfaceTypescript<
     );
   }
 
-  /**
-   * Whether any model uses `dependsOn`, not only the one of the table being changed, which a migration may not load.
-   */
-  #anyModelUsesDependsOn(): boolean {
-    return [...this.sequelize.models].some(model =>
-      [...model.modelDefinition.attributes.values()].some(attribute =>
-        getGeneratedAttributeDependsOn(attribute),
-      ),
+  async renameTable(
+    beforeTableName: TableOrModel,
+    afterTableName: TableOrModel,
+    options?: RenameTableOptions,
+  ): Promise<void> {
+    const functions = await this.#generatedColumnFunctions(beforeTableName, options);
+    if (functions.length === 0) {
+      await super.renameTable(beforeTableName, afterTableName, options);
+
+      return;
+    }
+
+    await this.sequelize.transaction(
+      { nestMode: TransactionNestMode.savepoint, transaction: options?.transaction },
+      async transaction => {
+        const queryOptions = { ...options, transaction };
+        // the functions name the table, so every write that runs them would fail
+        await this.#dropFunctions(functions, queryOptions);
+        await super.renameTable(beforeTableName, afterTableName, queryOptions);
+
+        const renamedTable = this.queryGenerator.quoteTable(afterTableName);
+        const renamedModel = [...this.sequelize.models].find(
+          model => this.queryGenerator.quoteTable(model) === renamedTable,
+        );
+        if (renamedModel) {
+          await this.syncGeneratedColumnTriggers(renamedModel, queryOptions);
+        }
+      },
     );
   }
 
@@ -145,13 +168,16 @@ export class PostgresQueryInterfaceTypescript<
                    AND attribute.attname = ${queryGenerator.escape(triggerColumn)} AND obj_description(trigger.tgfoid, 'pg_proc') = ${owner}
               )`
         }`,
-      { ...options, type: QueryTypes.SELECT },
+      { ...options, plain: false, type: QueryTypes.SELECT },
     );
 
     return functions.map(({ name }) => name);
   }
 
-  async syncGeneratedColumnTriggers(model: ModelStatic, options?: QueryRawOptions): Promise<void> {
+  async syncGeneratedColumnTriggers(
+    model: ModelStatic,
+    options?: SyncGeneratedColumnTriggersOptions,
+  ): Promise<void> {
     const { queryGenerator, sequelize } = this;
     const quotedTable = queryGenerator.quoteTable(model.table);
     const owner = this.#generatedColumnsOwner(model);
@@ -165,24 +191,30 @@ export class PostgresQueryInterfaceTypescript<
     await sequelize.transaction(
       { nestMode: TransactionNestMode.savepoint, transaction: options?.transaction },
       async transaction => {
-        const queryOptions = { ...options, transaction };
+        const queryOptions = { ...options, plain: false, transaction };
         // processes that sync the same table at once, such as app replicas starting together, take turns
         await sequelize.queryRaw(`SELECT pg_advisory_xact_lock(hashtext(${owner}));`, {
           ...queryOptions,
           type: QueryTypes.SELECT,
         });
 
-        // dropping the functions drops their triggers too
-        const statements = (await this.#generatedColumnFunctions(model, queryOptions)).map(
-          name => `DROP FUNCTION ${name} CASCADE;`,
-        );
-
-        if (usesDependsOn && (await this.tableExists(model.table, queryOptions))) {
-          statements.push(
-            ...(await this.#generatedColumnTriggers(model, quotedTable, owner, queryOptions)),
-          );
+        const functions = await this.#generatedColumnFunctions(model, queryOptions);
+        const statements =
+          usesDependsOn && (await this.tableExists(model.table, queryOptions))
+            ? await this.#generatedColumnTriggers(
+                model,
+                quotedTable,
+                owner,
+                functions,
+                queryOptions,
+              )
+            : [];
+        if (!statements) {
+          return;
         }
 
+        // dropping the functions drops their triggers too
+        await this.#dropFunctions(functions, queryOptions);
         for (const sql of statements) {
           // eslint-disable-next-line no-await-in-loop -- DDL statements run in order
           await sequelize.queryRaw(sql, { ...queryOptions, type: QueryTypes.RAW });
@@ -195,6 +227,8 @@ export class PostgresQueryInterfaceTypescript<
    * Returns the columns that a query reads from each of the given tables, as Postgres records them for a view of the query.
    * A table is left out when Postgres cannot tell, such as when the query reads its rows whole or through a function.
    *
+   * Also returns the other tables that it reads.
+   *
    * @param view the name of the view, dropped before returning
    * @param query
    * @param tables quoted table names
@@ -205,7 +239,10 @@ export class PostgresQueryInterfaceTypescript<
     query: string,
     tables: string[],
     options: QueryRawOptions,
-  ): Promise<Map<string, { columns: string[]; comparedAsText: string[] | null }>> {
+  ): Promise<{
+    reads: Map<string, { columns: string[]; comparedAsText: string[] | null }>;
+    otherTables: string[];
+  }> {
     const { queryGenerator, sequelize } = this;
     await sequelize.queryRaw(`CREATE VIEW ${view} AS ${query};`, {
       ...options,
@@ -230,17 +267,39 @@ export class PostgresQueryInterfaceTypescript<
        HAVING bool_and(attribute.attname IS NOT NULL)`,
       { ...options, type: QueryTypes.SELECT },
     );
+    const otherTables = await sequelize.queryRaw<{ name: string }>(
+      `SELECT DISTINCT dependency.refobjid::regclass::text AS name FROM pg_depend AS dependency
+        INNER JOIN pg_rewrite AS rule ON dependency.classid = 'pg_rewrite'::regclass AND dependency.objid = rule.oid
+        WHERE rule.ev_class = to_regclass(${queryGenerator.escape(view)}) AND dependency.refclassid = 'pg_class'::regclass
+          AND dependency.refobjid NOT IN (rule.ev_class, ${tables.map(table => `to_regclass(${queryGenerator.escape(table)})`).join(', ')})
+        ORDER BY name`,
+      { ...options, type: QueryTypes.SELECT },
+    );
     await sequelize.queryRaw(`DROP VIEW ${view};`, { ...options, type: QueryTypes.RAW });
 
-    return new Map(reads.map(read => [read.table, read]));
+    return {
+      reads: new Map(reads.map(read => [read.table, read])),
+      otherTables: otherTables.map(({ name }) => name),
+    };
   }
 
+  /**
+   * Returns the statements that create the functions and triggers of a model, and recompute its existing rows,
+   * or undefined if `onlyIfChanged` is set and the existing functions come from the same statements.
+   *
+   * @param model
+   * @param quotedTable
+   * @param owner
+   * @param existingFunctions
+   * @param options
+   */
   async #generatedColumnTriggers(
     model: ModelStatic,
     quotedTable: string,
     owner: string,
-    options: QueryRawOptions,
-  ): Promise<string[]> {
+    existingFunctions: string[],
+    options: SyncGeneratedColumnTriggersOptions,
+  ): Promise<string[] | undefined> {
     const { queryGenerator } = this;
     const { modelDefinition, table } = model;
 
@@ -275,21 +334,20 @@ export class PostgresQueryInterfaceTypescript<
     const alias = q(table.tableName);
     // unique per schema-qualified table, and short enough that the suffixes are not truncated:
     // only ASCII word characters of the name are kept, as identifiers are limited to 63 bytes
-    const prefix = `${table.tableName.replaceAll(/\W/g, '').slice(0, 20)}_${createHash('md5').update(quotedTable).digest('hex').slice(0, 8)}_generated`;
+    const tableHash = md5(quotedTable).slice(0, 8);
+    const prefix = `${table.tableName.replaceAll(/\W/g, '').slice(0, 20)}_${tableHash}_generated`;
     const functionName = (suffix: string) =>
       queryGenerator.quoteTable({ ...table, tableName: `${prefix}${suffix}` });
     const columnNames = attributes.map(attribute => q(attribute.columnName));
-    // json has no equality operator, so its values are compared as jsonb, and citext ignores the case
-    const compared = (relation: string) =>
+    // the names of the computed values, apart from those of the primary key, which can be one of the columns
+    const valueNames = columnNames.map((_, i) => q(`sequelize_${i}`));
+    // json has no equality operator and citext ignores the case, so their values are compared as text
+    const compared = (relation: string, names = columnNames) =>
       attributes
-        .map((attribute, i) => {
-          const column = `${relation}.${columnNames[i]}`;
-          if (attribute.type instanceof DataTypes.JSON) {
-            return `${column}::jsonb`;
-          }
-
-          return attribute.type instanceof DataTypes.CITEXT ? `${column}::text` : column;
-        })
+        .map(
+          ({ type }, i) =>
+            `${relation}.${names[i]}${type instanceof DataTypes.JSON || type instanceof DataTypes.CITEXT ? '::text' : ''}`,
+        )
         .join(', ');
     // sql.attribute() resolves to columns of this table, not of the subqueries of the expression
     const expressions = attributes.map(
@@ -299,17 +357,17 @@ export class PostgresQueryInterfaceTypescript<
 
     // only writes the rows whose values change, so the other triggers of the table do not run for nothing
     const refresh = (where: string) =>
-      `UPDATE ${quotedTable} SET ${columnNames.map(column => `${column} = refreshed.${column}`).join(', ')}
-         FROM (SELECT ${primaryKeys.map(key => `${alias}.${q(key)}`).join(', ')}, ${expressions.map((expression, i) => `${expression} AS ${columnNames[i]}`).join(', ')}
+      `UPDATE ${quotedTable} SET ${columnNames.map((column, i) => `${column} = refreshed.${valueNames[i]}`).join(', ')}
+         FROM (SELECT ${primaryKeys.map(key => `${alias}.${q(key)}`).join(', ')}, ${expressions.map((expression, i) => `${expression} AS ${valueNames[i]}`).join(', ')}
                FROM ${quotedTable}${where}) AS refreshed
         WHERE ${primaryKeys.map(key => `${alias}.${q(key)} = refreshed.${q(key)}`).join(' AND ')}
-          AND ROW(${compared(alias)}) IS DISTINCT FROM ROW(${compared('refreshed')});`;
+          AND ROW(${compared(alias)}) IS DISTINCT FROM ROW(${compared('refreshed', valueNames)});`;
 
     // locking the rows first gives the refresh a snapshot taken after concurrent changes to them commit
     const lockAndRefresh = (where: string) =>
       `PERFORM FROM ${quotedTable}${where} ORDER BY ${primaryKeys.map(key => `${alias}.${q(key)}`).join(', ')} FOR UPDATE; ${refresh(where)}`;
 
-    const reads = await this.#readColumns(
+    const { reads, otherTables } = await this.#readColumns(
       functionName('_reads'),
       `SELECT ${expressions.map((expression, i) => `${expression} AS ${columnNames[i]}`).join(', ')} FROM ${quotedTable}`,
       [quotedTable, ...dependencies.map(dependency => queryGenerator.quoteTable(dependency.table))],
@@ -330,7 +388,7 @@ export class PostgresQueryInterfaceTypescript<
     // Generic plans (Postgres 12+) keep the array of keys from making the queries plan again on every call.
     const settings = `SET search_path FROM CURRENT${semver.gte(this.sequelize.getDatabaseVersion(), '12.0.0') ? ' SET plan_cache_mode = force_generic_plan' : ''}`;
     const createFunction = (name: string, body: string, declarations = '') => [
-      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql ${settings} AS $sequelize$ ${declarations}BEGIN ${body} END $sequelize$;`,
+      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql ${settings} AS $sequelize_${tableHash}$ ${declarations}BEGIN ${body} END $sequelize_${tableHash}$;`,
       `COMMENT ON FUNCTION ${name}() IS ${owner};`,
     ];
 
@@ -391,12 +449,12 @@ export class PostgresQueryInterfaceTypescript<
         ...createFunction(
           name,
           `IF TG_OP = 'INSERT' THEN
-             IF EXISTS (SELECT FROM new_rows${withKey}) THEN ${lockAndRefresh(keys('new_rows'))} END IF;
+             IF EXISTS (SELECT FROM new_rows${withKey}) THEN ${dependency.lockAssociatedRows?.('new_rows') ?? ''} ${lockAndRefresh(keys('new_rows'))} END IF;
            ELSIF TG_OP = 'DELETE' THEN
              IF EXISTS (SELECT FROM old_rows${withKey}) THEN ${lockAndRefresh(keys('old_rows'))} END IF;
            ELSE
              ${collectKeys}
-             IF sequelize_keys IS NOT NULL THEN ${lockAndRefresh(` WHERE ${alias}.${q(dependency.key)} = ANY(sequelize_keys)`)} END IF;
+             IF sequelize_keys IS NOT NULL THEN ${dependency.lockAssociatedRows?.(newRows) ?? ''} ${lockAndRefresh(` WHERE ${alias}.${q(dependency.key)} = ANY(sequelize_keys)`)} END IF;
            END IF;
            RETURN NULL;`,
           `DECLARE sequelize_keys ${columnTypes.get(dependency.key)}[]; `,
@@ -413,10 +471,19 @@ export class PostgresQueryInterfaceTypescript<
 
     const rowTrigger = (name: string, events: string, condition = '') =>
       `CREATE TRIGGER ${q(`${prefix}${name}`)} BEFORE ${events} ON ${quotedTable} FOR EACH ROW${condition} EXECUTE FUNCTION ${functionName('')}();`;
+    // A change to an associated row only refreshes the rows it can see. Locking the associated rows makes one that runs
+    // at the same time wait until this row is visible, or this row wait for the change.
+    const lockOwnAssociatedRows = dependencies
+      .filter(dependency => dependency.ownRowCondition)
+      .map(
+        dependency =>
+          `PERFORM FROM ${queryGenerator.quoteTable(dependency.table)} WHERE ${dependency.ownRowCondition} FOR SHARE; `,
+      )
+      .join('');
     statements.push(
       ...createFunction(
         functionName(''),
-        `SELECT ${expressions.join(', ')} INTO ${columnNames.map(column => `NEW.${column}`).join(', ')} FROM (SELECT NEW.*) AS ${alias}; RETURN NEW;`,
+        `${lockOwnAssociatedRows}SELECT ${expressions.join(', ')} INTO ${columnNames.map(column => `NEW.${column}`).join(', ')} FROM (SELECT NEW.*) AS ${alias}; RETURN NEW;`,
       ),
     );
 
@@ -438,6 +505,31 @@ export class PostgresQueryInterfaceTypescript<
         : [rowTrigger('', 'INSERT OR UPDATE')]),
     );
 
-    return statements;
+    const [{ searchPath, triggerCount, definition }] = await this.sequelize.queryRaw<{
+      searchPath: string;
+      triggerCount: number;
+      definition: string | null;
+    }>(
+      `SELECT current_setting('search_path') AS "searchPath", count(trigger.oid)::integer AS "triggerCount",
+              max(obj_description(trigger.oid, 'pg_trigger')) AS definition
+         FROM pg_trigger AS trigger WHERE trigger.tgfoid::regprocedure::text = ANY(ARRAY[${existingFunctions.map(name => queryGenerator.escape(name)).join(', ')}]::text[])`,
+      { ...options, type: QueryTypes.SELECT },
+    );
+    const newDefinition = md5([searchPath, ...statements].join('\n'));
+    const newTriggerCount = statements.filter(sql => sql.startsWith('CREATE TRIGGER')).length;
+    if (options.onlyIfChanged && definition === newDefinition && triggerCount === newTriggerCount) {
+      return undefined;
+    }
+
+    if (otherTables.length > 0) {
+      logger.warn(
+        `The generated attributes of ${model.name} that use "dependsOn" read ${otherTables.join(', ')}, which their associations do not cover. Changes to these tables do not refresh them.`,
+      );
+    }
+
+    return [
+      ...statements,
+      `COMMENT ON TRIGGER ${q(prefix)} ON ${quotedTable} IS ${queryGenerator.escape(newDefinition)};`,
+    ];
   }
 }

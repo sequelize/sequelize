@@ -125,6 +125,15 @@ export interface QiDropAllTablesOptions extends ListTablesQueryOptions, QiDropTa
 /** Options accepted by {@link AbstractQueryInterface#renameTable} */
 export interface RenameTableOptions extends RenameTableQueryOptions, QueryRawOptions {}
 
+/** Options accepted by {@link AbstractQueryInterface#syncGeneratedColumnTriggers} */
+export interface SyncGeneratedColumnTriggersOptions extends QueryRawOptions {
+  /**
+   * Does nothing if the triggers already match the model. `Model.sync` uses it.
+   * By default, the triggers are always replaced and the existing rows recomputed.
+   */
+  onlyIfChanged?: boolean | undefined;
+}
+
 /** Options accepted by {@link AbstractQueryInterface#truncate} */
 export interface QiTruncateTableOptions extends TruncateTableQueryOptions, QueryRawOptions {}
 

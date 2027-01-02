@@ -112,9 +112,57 @@ with [`@ColumnName`] or a [naming strategy](./naming-strategies.mdx).
 
 The rest of the rules come from your database, and are roughly the same in every dialect:
 
-- The expression can only read columns of the same row, so subqueries are not allowed.
+- The expression can only read columns of the same row, so subqueries are not allowed. In PostgreSQL, [`dependsOn`](#reading-other-tables) lifts this limit.
 - It can only call deterministic functions, such as `lower()` or `abs()`, but not `now()` or `random()`.
 - A generated column cannot have a default value, and cannot be auto-incremented.
+
+## Reading other tables
+
+:::caution Experimental
+
+`dependsOn` is experimental. Its API and its triggers can change in any release.
+
+:::
+
+Databases only compute a generated column from its own row. In PostgreSQL, Sequelize also supports expressions
+that read other tables, such as the last order of a customer.
+List the associations whose tables the expression reads in `dependsOn`:
+
+```ts model#generated-as-depends-on
+const Customer = sequelize.define('Customer', {
+  // the most recent order of a customer
+  lastOrderId: {
+    type: DataTypes.INTEGER,
+    generatedAs: {
+      expression: sql`(SELECT max(id) FROM "Orders" WHERE "customerId" = ${sql.attribute('id')})`,
+      dependsOn: ['orders'],
+    },
+  },
+});
+const Order = sequelize.define('Order', {});
+Customer.hasMany(Order, { as: 'orders', foreignKey: 'customerId' });
+```
+
+The column is a regular column. `sync()` creates triggers that compute it when its row is written,
+and refresh it when a row of the associated tables changes. In the expression, use `sql.attribute()` for the columns of this model:
+they are qualified with the table name, so they do not resolve to the columns of a subquery.
+
+These columns are always stored, and have a few limits:
+
+- Only the tables of the associations in `dependsOn` refresh the column. Sequelize logs a warning if the expression reads other ones.
+- `TRUNCATE` does not run triggers, so truncating a table the expression reads leaves the column as it was.
+- Writing a row, or a row of a through table, locks the associated rows it points to (`FOR SHARE`) until the transaction ends.
+  Updates of those rows wait for it, and can deadlock, for instance if two transactions create an order for the same customer, and then update that customer.
+- With the `READ COMMITTED` isolation level, the default, transactions that run at the same time leave the right value.
+  With `REPEATABLE READ`, they can leave an old one. `SERIALIZABLE` transactions fail instead, and can be retried.
+
+In a migration, call `syncGeneratedColumnTriggers` after you add, change or remove such a column, or a column its expression reads.
+It replaces the triggers and computes the existing rows again. `renameTable` calls it if the model of the new table is loaded:
+
+```ts
+await queryInterface.addColumn('Customers', 'lastOrderId', { type: DataTypes.INTEGER });
+await queryInterface.syncGeneratedColumnTriggers(Customer);
+```
 
 ## Stored and virtual columns
 

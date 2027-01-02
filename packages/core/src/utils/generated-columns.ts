@@ -24,6 +24,18 @@ export interface GeneratedColumnDependency {
    * @param changedRows the relation that holds the changed rows of `table`
    */
   selectKeys(changedRows: string): string;
+  /**
+   * Set if a row of the model points to rows of `table` itself: the condition that selects the ones of `NEW`.
+   * They are locked while the row is computed, see {@link lockAssociatedRows}.
+   */
+  ownRowCondition?: string;
+  /**
+   * Set if the rows of `table` point to rows of another table that the expression reads, as those of a through table do.
+   * Returns the SQL that locks the ones of the changed rows.
+   *
+   * @param changedRows the relation that holds the changed rows of `table`
+   */
+  lockAssociatedRows?(changedRows: string): string;
 }
 
 /**
@@ -88,6 +100,8 @@ export function getGeneratedColumnDependencies(
           primaryKeys: primaryKeys(association.throughModel),
           keyColumn: association.identifierField,
           selectKeys: rows => `SELECT ${sourceKey} FROM ${rows}`,
+          lockAssociatedRows: rows =>
+            `PERFORM FROM ${queryGenerator.quoteTable(association.target.table)} AS target WHERE target.${q(association.targetKeyField)} = ANY(ARRAY(SELECT changed.${q(association.foreignIdentifierField)} FROM ${rows} AS changed)) ORDER BY target.${q(association.targetKeyField)} FOR SHARE;`,
         });
         add({
           table: association.target.table,
@@ -114,6 +128,7 @@ export function getGeneratedColumnDependencies(
           primaryKeys: primaryKeys(association.target),
           keyColumn: association.targetKeyField,
           selectKeys: rows => `SELECT ${q(association.targetKeyField)} FROM ${rows}`,
+          ownRowCondition: `${q(association.targetKeyField)} = NEW.${q(association.identifierField)}`,
         });
       }
     }

@@ -6,6 +6,7 @@ import type {
   NonAttribute,
 } from '@sequelize/core';
 import { DataTypes, Model, QueryTypes, sql } from '@sequelize/core';
+import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import {
   Attribute,
   AutoIncrement,
@@ -17,6 +18,8 @@ import {
   Table,
 } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
+import { setTimeout as delay } from 'node:timers/promises';
+import sinon from 'sinon';
 import { sequelize } from '../support.js';
 
 const dialect = sequelize.dialect;
@@ -502,12 +505,203 @@ async function countTriggers(table = 'dep_projects'): Promise<number> {
       await Link.sync({ force: true });
       await Customer.create({ name: 'fallback' });
 
-      // a migration drops the table while its model is not loaded, and other models use dependsOn
+      // a migration drops the table without loading any model
       sequelize.removeAllModels();
-      await defineModels({ projectTable: 'dep_other_projects' });
       await sequelize.queryInterface.dropTable('dep_projects', { cascade: true });
       expect(await countTriggers()).to.equal(0);
       await sequelize.query(`UPDATE dep_customers SET name = 'renamed'`);
+    });
+
+    it('moves the triggers when the table is renamed', async () => {
+      const { Customer } = await defineModels();
+      await Customer.sync({ force: true });
+      await defineNote(Customer).sync({ force: true });
+      const customer = await Customer.create({ name: 'fallback' });
+
+      // without a model of the new table, writes to the other table must still work
+      await sequelize.queryInterface.renameTable('dep_notes', 'dep_renamed_notes');
+      expect(await countTriggers('dep_notes')).to.equal(0);
+      await customer.update({ name: 'renamed' });
+
+      const Note = defineNote(Customer);
+      const RenamedNote = defineNote(Customer, 'dep_renamed_notes');
+      await sequelize.queryInterface.renameTable('dep_renamed_notes', 'dep_notes');
+      await Note.sync();
+      await sequelize.queryInterface.renameTable('dep_notes', 'dep_renamed_notes');
+      expect(await countTriggers('dep_renamed_notes')).to.equal(5);
+      const note = await RenamedNote.create({ customerId: customer.id });
+      await customer.update({ name: 'renamed again' });
+      await note.reload();
+      expect(note.customerName).to.equal('renamed again');
+      await RenamedNote.drop();
+    });
+
+    it('does nothing on sync when the definition has not changed', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+      await Note.sync({ force: true });
+
+      const queries: string[] = [];
+      const logging = (query: string) => void queries.push(query);
+      await Customer.sync({ logging });
+      await Note.sync({ logging });
+      expect(queries.filter(query => /CREATE TRIGGER|LOCK TABLE|UPDATE "/.test(query))).to.be.empty;
+
+      // the triggers on a table it reads go with that table
+      await Customer.sync({ force: true });
+      expect(await countTriggers('dep_notes')).to.equal(5);
+
+      // an explicit call always computes the rows again
+      await sequelize.queryInterface.syncGeneratedColumnTriggers(Note, { logging });
+      expect(queries.some(query => query.includes('CREATE TRIGGER'))).to.equal(true);
+      await Note.drop();
+    });
+
+    it('creates the triggers of each schema the model is synced in', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+      await sequelize.query('CREATE SCHEMA dep_one; CREATE SCHEMA dep_two');
+
+      try {
+        const notes = ['dep_one', 'dep_two'].map(schema => Note.withSchema(schema));
+        for (const model of [...notes, Note]) {
+          // eslint-disable-next-line no-await-in-loop -- DDL statements run in order
+          await model.sync({ force: true });
+        }
+
+        // recreating the table they read restores the triggers of every schema
+        await Customer.sync({ force: true });
+        const customer = await Customer.create({ name: 'first' });
+        const rows = await Promise.all(
+          [...notes, Note].map(async model => model.create({ customerId: customer.id })),
+        );
+        await customer.update({ name: 'second' });
+        await Promise.all(rows.map(async row => row.reload()));
+        expect(rows.map(row => row.customerName)).to.deep.equal(['second', 'second', 'second']);
+      } finally {
+        await sequelize.query('DROP SCHEMA dep_one CASCADE; DROP SCHEMA dep_two CASCADE');
+        await Note.drop();
+      }
+    });
+
+    it('warns about tables that the expression reads and dependsOn does not cover', async () => {
+      const { Customer, Link, Project } = await defineModels();
+      await Customer.sync({ force: true });
+      await Project.sync({ force: true });
+      await Link.sync({ force: true });
+      const Note = sequelize.define(
+        `DepNote${modelCount++}`,
+        {
+          customerId: DataTypes.INTEGER,
+          linkCount: {
+            type: DataTypes.INTEGER,
+            generatedAs: {
+              expression: sql`(SELECT count(link.id)::integer FROM dep_customers AS customer, dep_links AS link WHERE customer.id = ${sql.attribute('customerId')} AND link."customerId" = customer.id)`,
+              dependsOn: ['customer'],
+            },
+          },
+        },
+        { tableName: 'dep_notes', timestamps: false },
+      );
+      Note.belongsTo(Customer, {
+        as: 'customer',
+        foreignKey: 'customerId',
+        foreignKeyConstraints: false,
+      });
+
+      const warn = sinon.stub(logger, 'warn');
+      try {
+        await Note.sync({ force: true });
+        expect(warn.args.flat().join('')).to.include('read dep_links, which');
+      } finally {
+        warn.restore();
+        await Note.drop();
+      }
+    });
+
+    // starts `second` while the transaction of `first` is open
+    async function overlap(first: string, second: string) {
+      const transaction = await sequelize.startUnmanagedTransaction();
+      let secondQuery;
+      try {
+        await sequelize.query(first, { transaction });
+        secondQuery = sequelize.query(second);
+        await delay(100);
+        await transaction.commit();
+      } catch (error) {
+        await transaction.rollback();
+        throw error;
+      }
+
+      await secondQuery;
+    }
+
+    it('keeps the column right when its row and the row it reads change at the same time', async () => {
+      const { Customer } = await defineModels();
+      const Note = defineNote(Customer);
+      await Customer.sync({ force: true });
+      await Note.sync({ force: true });
+      const customer = await Customer.create({ name: 'old' });
+
+      const insert = `INSERT INTO dep_notes ("customerId") VALUES (${customer.id})`;
+      await overlap(insert, `UPDATE dep_customers SET name = 'new'`);
+      await overlap(`UPDATE dep_customers SET name = 'newer'`, insert);
+
+      const notes = await Note.findAll();
+      expect(notes.map(note => note.customerName)).to.deep.equal(['newer', 'newer']);
+      await Note.drop();
+    });
+
+    it('keeps the column right when a link and the row it links change at the same time', async () => {
+      const { Customer, Link, Project } = await defineModels();
+      await Customer.sync({ force: true });
+      await Project.sync({ force: true });
+      await Link.sync({ force: true });
+      const customer = await Customer.create({ name: 'fallback' });
+      const project = await Project.create({ title: 'a' });
+
+      const link = `INSERT INTO dep_links ("customerId", "projectId", type) VALUES (${customer.id}, ${project.id}, 'primary')`;
+      await overlap(link, 'UPDATE dep_customers SET "deletedAt" = now()');
+      await project.reload();
+      expect(project.primaryCustomerId).to.equal(null);
+
+      await sequelize.query('DELETE FROM dep_links; UPDATE dep_customers SET "deletedAt" = NULL');
+      await overlap('UPDATE dep_customers SET "deletedAt" = now()', link);
+      await project.reload();
+      expect(project.primaryCustomerId).to.equal(null);
+    });
+
+    it('supports a generated primary key, and any text in the expression', async () => {
+      const { Customer } = await defineModels();
+      await Customer.sync({ force: true });
+      const Account = sequelize.define<any>(
+        `DepAccount${modelCount++}`,
+        {
+          customerId: DataTypes.INTEGER,
+          id: {
+            type: DataTypes.STRING,
+            primaryKey: true,
+            generatedAs: {
+              expression: sql`(SELECT '$sequelize$' || customer.id FROM dep_customers AS customer WHERE customer.id = ${sql.attribute('customerId')})`,
+              dependsOn: ['customer'],
+            },
+          },
+        },
+        { tableName: 'dep_accounts', timestamps: false },
+      );
+      Account.belongsTo(Customer, {
+        as: 'customer',
+        foreignKey: 'customerId',
+        foreignKeyConstraints: false,
+      });
+      await Account.sync({ force: true });
+
+      const customer = await Customer.create({ name: 'fallback' });
+      const account = await Account.create({ customerId: customer.id });
+      expect(account.id).to.equal(`$sequelize$${customer.id}`);
+      await Account.drop();
     });
 
     it('keeps the triggers of a table that Postgres refuses to drop', async () => {
