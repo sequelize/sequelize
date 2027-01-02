@@ -1,11 +1,22 @@
+import type { InferAttributes, InferCreationAttributes, Model, ModelStatic } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import '../support.js';
+import { sequelize } from '../support.js';
 
-describe('Hooks', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
+describe('Hooks#update', () => {
+  interface UserModel extends Model<
+    InferAttributes<UserModel>,
+    InferCreationAttributes<UserModel>
+  > {
+    username: string;
+    mood: 'happy' | 'sad' | 'neutral' | null;
+  }
+
+  let User: ModelStatic<UserModel>;
+
+  beforeEach(async () => {
+    User = sequelize.define<UserModel>('User', {
       username: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -14,135 +25,134 @@ describe('Hooks', () => {
         type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
       },
     });
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
   });
 
-  describe('#update', () => {
-    describe('on success', () => {
-      it('should run hooks', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
-        const beforeSave = sinon.spy();
-        const afterSave = sinon.spy();
+  describe('on success', () => {
+    it('should run hooks', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
+      const beforeSave = sinon.spy();
+      const afterSave = sinon.spy();
 
-        this.User.beforeUpdate(beforeHook);
-        this.User.afterUpdate(afterHook);
-        this.User.beforeSave(beforeSave);
-        this.User.afterSave(afterSave);
+      User.beforeUpdate(beforeHook);
+      User.afterUpdate(afterHook);
+      User.beforeSave(beforeSave);
+      User.afterSave(afterSave);
 
-        const user = await this.User.create({ username: 'Toni', mood: 'happy' });
-        const user0 = await user.update({ username: 'Chong' });
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(afterHook).to.have.been.calledOnce;
-        expect(beforeSave).to.have.been.calledTwice;
-        expect(afterSave).to.have.been.calledTwice;
-        expect(user0.username).to.equal('Chong');
+      const user = await User.create({ username: 'Toni', mood: 'happy' });
+      const user0 = await user.update({ username: 'Chong' });
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(afterHook).to.have.been.calledOnce;
+      expect(beforeSave).to.have.been.calledTwice;
+      expect(afterSave).to.have.been.calledTwice;
+      expect(user0.username).to.equal('Chong');
+    });
+  });
+
+  describe('on error', () => {
+    it('should return an error from before', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
+      const beforeSave = sinon.spy();
+      const afterSave = sinon.spy();
+
+      User.beforeUpdate(() => {
+        beforeHook();
+        throw new Error('Whoops!');
       });
+      User.afterUpdate(afterHook);
+      User.beforeSave(beforeSave);
+      User.afterSave(afterSave);
+
+      const user = await User.create({ username: 'Toni', mood: 'happy' });
+      await expect(user.update({ username: 'Chong' })).to.be.rejected;
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(beforeSave).to.have.been.calledOnce;
+      expect(afterHook).not.to.have.been.called;
+      expect(afterSave).to.have.been.calledOnce;
     });
 
-    describe('on error', () => {
-      it('should return an error from before', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
-        const beforeSave = sinon.spy();
-        const afterSave = sinon.spy();
+    it('should return an error from after', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
+      const beforeSave = sinon.spy();
+      const afterSave = sinon.spy();
 
-        this.User.beforeUpdate(() => {
-          beforeHook();
-          throw new Error('Whoops!');
-        });
-        this.User.afterUpdate(afterHook);
-        this.User.beforeSave(beforeSave);
-        this.User.afterSave(afterSave);
+      User.beforeUpdate(beforeHook);
+      User.afterUpdate(() => {
+        afterHook();
+        throw new Error('Whoops!');
+      });
+      User.beforeSave(beforeSave);
+      User.afterSave(afterSave);
 
-        const user = await this.User.create({ username: 'Toni', mood: 'happy' });
-        await expect(user.update({ username: 'Chong' })).to.be.rejected;
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(beforeSave).to.have.been.calledOnce;
-        expect(afterHook).not.to.have.been.called;
-        expect(afterSave).to.have.been.calledOnce;
+      const user = await User.create({ username: 'Toni', mood: 'happy' });
+      await expect(user.update({ username: 'Chong' })).to.be.rejected;
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(afterHook).to.have.been.calledOnce;
+      expect(beforeSave).to.have.been.calledTwice;
+      expect(afterSave).to.have.been.calledOnce;
+    });
+  });
+
+  describe('preserves changes to instance', () => {
+    it('beforeValidate', async () => {
+      User.beforeValidate(user => {
+        user.mood = 'happy';
       });
 
-      it('should return an error from after', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
-        const beforeSave = sinon.spy();
-        const afterSave = sinon.spy();
-
-        this.User.beforeUpdate(beforeHook);
-        this.User.afterUpdate(() => {
-          afterHook();
-          throw new Error('Whoops!');
-        });
-        this.User.beforeSave(beforeSave);
-        this.User.afterSave(afterSave);
-
-        const user = await this.User.create({ username: 'Toni', mood: 'happy' });
-        await expect(user.update({ username: 'Chong' })).to.be.rejected;
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(afterHook).to.have.been.calledOnce;
-        expect(beforeSave).to.have.been.calledTwice;
-        expect(afterSave).to.have.been.calledOnce;
-      });
+      // @ts-expect-error -- the hook replaces the invalid value
+      const user0 = await User.create({ username: 'fireninja', mood: 'invalid' });
+      const user = await user0.update({ username: 'hero' });
+      expect(user.username).to.equal('hero');
+      expect(user.mood).to.equal('happy');
     });
 
-    describe('preserves changes to instance', () => {
-      it('beforeValidate', async function () {
-        this.User.beforeValidate((user: any) => {
-          user.mood = 'happy';
-        });
-
-        const user0 = await this.User.create({ username: 'fireninja', mood: 'invalid' });
-        const user = await user0.update({ username: 'hero' });
-        expect(user.username).to.equal('hero');
-        expect(user.mood).to.equal('happy');
+    it('afterValidate', async () => {
+      User.afterValidate(user => {
+        user.mood = 'sad';
       });
 
-      it('afterValidate', async function () {
-        this.User.afterValidate((user: any) => {
-          user.mood = 'sad';
-        });
+      const user0 = await User.create({ username: 'fireninja', mood: 'neutral' });
+      const user = await user0.update({ username: 'spider' });
+      expect(user.username).to.equal('spider');
+      expect(user.mood).to.equal('sad');
+    });
 
-        const user0 = await this.User.create({ username: 'fireninja', mood: 'neutral' });
-        const user = await user0.update({ username: 'spider' });
-        expect(user.username).to.equal('spider');
-        expect(user.mood).to.equal('sad');
+    it('beforeSave', async () => {
+      let hookCalled = 0;
+
+      User.beforeSave(user => {
+        user.mood = 'happy';
+        hookCalled++;
       });
 
-      it('beforeSave', async function () {
-        let hookCalled = 0;
+      const user0 = await User.create({ username: 'fireninja', mood: 'neutral' });
+      const user = await user0.update({ username: 'spider', mood: 'sad' });
+      expect(user.username).to.equal('spider');
+      expect(user.mood).to.equal('happy');
+      expect(hookCalled).to.equal(2);
+    });
 
-        this.User.beforeSave((user: any) => {
-          user.mood = 'happy';
-          hookCalled++;
-        });
+    it('beforeSave with beforeUpdate', async () => {
+      let hookCalled = 0;
 
-        const user0 = await this.User.create({ username: 'fireninja', mood: 'neutral' });
-        const user = await user0.update({ username: 'spider', mood: 'sad' });
-        expect(user.username).to.equal('spider');
-        expect(user.mood).to.equal('happy');
-        expect(hookCalled).to.equal(2);
+      User.beforeUpdate(user => {
+        user.mood = 'sad';
+        hookCalled++;
       });
 
-      it('beforeSave with beforeUpdate', async function () {
-        let hookCalled = 0;
-
-        this.User.beforeUpdate((user: any) => {
-          user.mood = 'sad';
-          hookCalled++;
-        });
-
-        this.User.beforeSave((user: any) => {
-          user.mood = 'happy';
-          hookCalled++;
-        });
-
-        const user0 = await this.User.create({ username: 'akira' });
-        const user = await user0.update({ username: 'spider', mood: 'sad' });
-        expect(user.mood).to.equal('happy');
-        expect(user.username).to.equal('spider');
-        expect(hookCalled).to.equal(3);
+      User.beforeSave(user => {
+        user.mood = 'happy';
+        hookCalled++;
       });
+
+      const user0 = await User.create({ username: 'akira' });
+      const user = await user0.update({ username: 'spider', mood: 'sad' });
+      expect(user.mood).to.equal('happy');
+      expect(user.username).to.equal('spider');
+      expect(hookCalled).to.equal(3);
     });
   });
 });

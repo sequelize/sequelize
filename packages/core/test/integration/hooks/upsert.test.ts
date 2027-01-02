@@ -1,12 +1,29 @@
+import type {
+  CreationAttributes,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { sequelize } from '../support.js';
 
 if (sequelize.dialect.supports.upserts) {
-  describe('Hooks', () => {
-    beforeEach(async function () {
-      this.User = this.sequelize.define('User', {
+  describe('Hooks#upsert', () => {
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      username: string;
+      mood: 'happy' | 'sad' | 'neutral' | null;
+    }
+
+    let User: ModelStatic<UserModel>;
+
+    beforeEach(async () => {
+      User = sequelize.define<UserModel>('User', {
         username: {
           type: DataTypes.STRING,
           allowNull: false,
@@ -16,108 +33,115 @@ if (sequelize.dialect.supports.upserts) {
           type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
         },
       });
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
     });
 
-    describe('#upsert', () => {
-      describe('on success', () => {
-        it('should run hooks', async function () {
-          const beforeHook = sinon.spy();
-          const afterHook = sinon.spy();
+    describe('on success', () => {
+      it('should run hooks', async () => {
+        const beforeHook = sinon.spy();
+        const afterHook = sinon.spy();
 
-          this.User.beforeUpsert(beforeHook);
-          this.User.afterUpsert(afterHook);
+        User.beforeUpsert(beforeHook);
+        User.afterUpsert(afterHook);
 
-          await this.User.upsert({ username: 'Toni', mood: 'happy' });
-          expect(beforeHook).to.have.been.calledOnce;
-          expect(afterHook).to.have.been.calledOnce;
+        await User.upsert({ username: 'Toni', mood: 'happy' });
+        expect(beforeHook).to.have.been.calledOnce;
+        expect(afterHook).to.have.been.calledOnce;
+      });
+    });
+
+    describe('on error', () => {
+      it('should return an error from before', async () => {
+        const beforeHook = sinon.spy();
+        const afterHook = sinon.spy();
+
+        User.beforeUpsert(() => {
+          beforeHook();
+          throw new Error('Whoops!');
         });
+        User.afterUpsert(afterHook);
+
+        await expect(User.upsert({ username: 'Toni', mood: 'happy' })).to.be.rejected;
+        expect(beforeHook).to.have.been.calledOnce;
+        expect(afterHook).not.to.have.been.called;
       });
 
-      describe('on error', () => {
-        it('should return an error from before', async function () {
-          const beforeHook = sinon.spy();
-          const afterHook = sinon.spy();
+      it('should return an error from after', async () => {
+        const beforeHook = sinon.spy();
+        const afterHook = sinon.spy();
 
-          this.User.beforeUpsert(() => {
-            beforeHook();
-            throw new Error('Whoops!');
-          });
-          this.User.afterUpsert(afterHook);
-
-          await expect(this.User.upsert({ username: 'Toni', mood: 'happy' })).to.be.rejected;
-          expect(beforeHook).to.have.been.calledOnce;
-          expect(afterHook).not.to.have.been.called;
+        User.beforeUpsert(beforeHook);
+        User.afterUpsert(() => {
+          afterHook();
+          throw new Error('Whoops!');
         });
 
-        it('should return an error from after', async function () {
-          const beforeHook = sinon.spy();
-          const afterHook = sinon.spy();
+        await expect(User.upsert({ username: 'Toni', mood: 'happy' })).to.be.rejected;
+        expect(beforeHook).to.have.been.calledOnce;
+        expect(afterHook).to.have.been.calledOnce;
+      });
+    });
 
-          this.User.beforeUpsert(beforeHook);
-          this.User.afterUpsert(() => {
-            afterHook();
-            throw new Error('Whoops!');
-          });
+    describe('preserves changes to values', () => {
+      it('beforeUpsert', async () => {
+        let hookCalled = 0;
+        const valuesOriginal: CreationAttributes<UserModel> = {
+          mood: 'sad',
+          username: 'leafninja',
+        };
 
-          await expect(this.User.upsert({ username: 'Toni', mood: 'happy' })).to.be.rejected;
-          expect(beforeHook).to.have.been.calledOnce;
-          expect(afterHook).to.have.been.calledOnce;
+        User.beforeUpsert(values => {
+          values.mood = 'happy';
+          hookCalled++;
         });
+
+        await User.upsert(valuesOriginal);
+        const persistedUser = await User.findOne({
+          where: { username: 'leafninja' },
+          rejectOnEmpty: true,
+        });
+
+        expect(valuesOriginal.mood).to.equal('happy');
+        expect(persistedUser.mood).to.equal('happy');
+        expect(hookCalled).to.equal(1);
       });
 
-      describe('preserves changes to values', () => {
-        it('beforeUpsert', async function () {
-          let hookCalled = 0;
-          const valuesOriginal = { mood: 'sad', username: 'leafninja' };
+      it('beforeUpsert on update', async () => {
+        let hookCalled = 0;
 
-          this.User.beforeUpsert((values: any) => {
-            values.mood = 'happy';
-            hookCalled++;
-          });
-
-          await this.User.upsert(valuesOriginal);
-          const persistedUser = await this.User.findOne({ where: { username: 'leafninja' } });
-
-          expect(valuesOriginal.mood).to.equal('happy');
-          expect(persistedUser.mood).to.equal('happy');
-          expect(hookCalled).to.equal(1);
+        User.beforeUpsert(values => {
+          values.mood = 'happy';
+          hookCalled++;
         });
 
-        it('beforeUpsert on update', async function () {
-          let hookCalled = 0;
-
-          this.User.beforeUpsert((values: any) => {
-            values.mood = 'happy';
-            hookCalled++;
-          });
-
-          await this.User.create({ mood: 'sad', username: 'leafninja' });
-          await this.User.upsert({ mood: 'neutral', username: 'leafninja' });
-          const persistedUser = await this.User.findOne({ where: { username: 'leafninja' } });
-
-          expect(persistedUser.mood).to.equal('happy');
-          expect(hookCalled).to.equal(1);
+        await User.create({ mood: 'sad', username: 'leafninja' });
+        await User.upsert({ mood: 'neutral', username: 'leafninja' });
+        const persistedUser = await User.findOne({
+          where: { username: 'leafninja' },
+          rejectOnEmpty: true,
         });
 
-        it('beforeUpsert keeps explicit fields limited on update', async function () {
-          let hookCalled = 0;
+        expect(persistedUser.mood).to.equal('happy');
+        expect(hookCalled).to.equal(1);
+      });
 
-          this.User.beforeUpsert((values: any) => {
-            values.mood = 'happy';
-            hookCalled++;
-          });
+      it('beforeUpsert keeps explicit fields limited on update', async () => {
+        let hookCalled = 0;
 
-          await this.User.create({ mood: 'sad', username: 'leafninja' });
-          await this.User.upsert(
-            { mood: 'neutral', username: 'leafninja' },
-            { fields: ['username'] },
-          );
-          const persistedUser = await this.User.findOne({ where: { username: 'leafninja' } });
-
-          expect(persistedUser.mood).to.equal('sad');
-          expect(hookCalled).to.equal(1);
+        User.beforeUpsert(values => {
+          values.mood = 'happy';
+          hookCalled++;
         });
+
+        await User.create({ mood: 'sad', username: 'leafninja' });
+        await User.upsert({ mood: 'neutral', username: 'leafninja' }, { fields: ['username'] });
+        const persistedUser = await User.findOne({
+          where: { username: 'leafninja' },
+          rejectOnEmpty: true,
+        });
+
+        expect(persistedUser.mood).to.equal('sad');
+        expect(hookCalled).to.equal(1);
       });
     });
   });

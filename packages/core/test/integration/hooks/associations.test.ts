@@ -1,575 +1,471 @@
+import type {
+  CreationOptional,
+  HasManyAddAssociationMixin,
+  HasManyRemoveAssociationMixin,
+  HasOneSetAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import '../support.js';
+import { sequelize } from '../support.js';
 
-describe('Hooks', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
-      username: {
-        type: DataTypes.STRING,
-        allowNull: false,
-      },
-      mood: {
-        type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
-      },
+describe('Hooks associations', () => {
+  describe('1:1', () => {
+    describe('cascade onUpdate', () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        id: CreationOptional<number>;
+        title: string | null;
+        setTask: HasOneSetAssociationMixin<Model, number>;
+      }
+
+      let Projects: ModelStatic<ProjectModel>;
+      let Tasks: ModelStatic;
+
+      beforeEach(async () => {
+        Projects = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
+          'Project',
+          {
+            title: DataTypes.STRING,
+          },
+        );
+
+        Tasks = sequelize.define('Task', {
+          title: DataTypes.STRING,
+        });
+
+        Projects.hasOne(Tasks, { foreignKey: { onUpdate: 'CASCADE' }, hooks: true });
+
+        await Projects.sync({ force: true });
+
+        await Tasks.sync({ force: true });
+      });
+
+      it('on success', async () => {
+        let beforeHook = false;
+        let afterHook = false;
+
+        Tasks.beforeUpdate(async () => {
+          beforeHook = true;
+        });
+
+        Tasks.afterUpdate(async () => {
+          afterHook = true;
+        });
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.setTask(task);
+        await project.update({ id: 2 });
+        expect(beforeHook).to.be.true;
+        expect(afterHook).to.be.true;
+      });
+
+      it('on error', async () => {
+        Tasks.afterUpdate(async () => {
+          throw new Error('Whoops!');
+        });
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+
+        await expect(project.setTask(task)).to.be.rejectedWith(Error, 'Whoops!');
+      });
     });
 
-    this.ParanoidUser = this.sequelize.define(
-      'ParanoidUser',
-      {
-        username: DataTypes.STRING,
-        mood: {
-          type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
-        },
-      },
-      {
-        paranoid: true,
-      },
-    );
+    describe('no cascade update', () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        id: CreationOptional<number>;
+        title: string | null;
+        setTask: HasOneSetAssociationMixin<Model, number>;
+      }
 
-    await this.sequelize.sync({ force: true });
+      let Projects: ModelStatic<ProjectModel>;
+      let Tasks: ModelStatic;
+
+      beforeEach(async () => {
+        Projects = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
+          'Project',
+          {
+            title: DataTypes.STRING,
+          },
+        );
+
+        Tasks = sequelize.define('Task', {
+          title: DataTypes.STRING,
+        });
+
+        Projects.hasOne(Tasks);
+        Tasks.belongsTo(Projects);
+
+        await Projects.sync({ force: true });
+
+        await Tasks.sync({ force: true });
+      });
+
+      it('on success', async () => {
+        const beforeHook = sinon.spy();
+        const afterHook = sinon.spy();
+
+        Tasks.beforeUpdate(beforeHook);
+        Tasks.afterUpdate(afterHook);
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.setTask(task);
+        await project.update({ id: 2 });
+        expect(beforeHook).to.have.been.calledOnce;
+        expect(afterHook).to.have.been.calledOnce;
+      });
+
+      it('on error', async () => {
+        Tasks.afterUpdate(() => {
+          throw new Error('Whoops!');
+        });
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+
+        await expect(project.setTask(task)).to.be.rejectedWith(Error, 'Whoops!');
+      });
+    });
+
+    describe('no cascade delete #remove', () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        title: string | null;
+        addTask: HasManyAddAssociationMixin<Model, number>;
+        removeTask: HasManyRemoveAssociationMixin<Model, number>;
+      }
+
+      let Projects: ModelStatic<ProjectModel>;
+      let Tasks: ModelStatic;
+
+      beforeEach(async () => {
+        Projects = sequelize.define<ProjectModel>('Project', {
+          title: DataTypes.STRING,
+        });
+
+        Tasks = sequelize.define('Task', {
+          title: DataTypes.STRING,
+        });
+
+        Projects.hasMany(Tasks);
+        Tasks.belongsTo(Projects);
+
+        await Projects.sync({ force: true });
+
+        await Tasks.sync({ force: true });
+      });
+
+      it('with no errors', async () => {
+        const beforeProject = sinon.spy();
+        const afterProject = sinon.spy();
+        const beforeTask = sinon.spy();
+        const afterTask = sinon.spy();
+
+        Projects.beforeCreate(beforeProject);
+        Projects.afterCreate(afterProject);
+        Tasks.beforeUpdate(beforeTask);
+        Tasks.afterUpdate(afterTask);
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.addTask(task);
+        await project.removeTask(task);
+        expect(beforeProject).to.have.been.called;
+        expect(afterProject).to.have.been.called;
+        expect(beforeTask).not.to.have.been.called;
+        expect(afterTask).not.to.have.been.called;
+      });
+
+      it('with errors', async () => {
+        const beforeProject = sinon.spy();
+        const afterProject = sinon.spy();
+        const beforeTask = sinon.spy();
+        const afterTask = sinon.spy();
+
+        Projects.beforeCreate(beforeProject);
+        Projects.afterCreate(afterProject);
+        Tasks.beforeBulkUpdate(() => {
+          beforeTask();
+          throw new Error('Whoops!');
+        });
+        Tasks.afterBulkUpdate(afterTask);
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+
+        await expect(project.addTask(task)).to.be.rejectedWith(Error, 'Whoops!');
+        expect(beforeProject).to.have.been.calledOnce;
+        expect(afterProject).to.have.been.calledOnce;
+        expect(beforeTask).to.have.been.calledOnce;
+        expect(afterTask).not.to.have.been.called;
+      });
+    });
   });
 
-  describe('associations', () => {
-    describe('1:1', () => {
-      describe('cascade onUpdate', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
+  describe('1:M no cascade #remove', () => {
+    interface ProjectModel extends Model<
+      InferAttributes<ProjectModel>,
+      InferCreationAttributes<ProjectModel>
+    > {
+      title: string | null;
+      addTask: HasManyAddAssociationMixin<Model, number>;
+      removeTask: HasManyRemoveAssociationMixin<Model, number>;
+    }
 
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
+    let Projects: ModelStatic<ProjectModel>;
+    let Tasks: ModelStatic;
 
-          this.Projects.hasOne(this.Tasks, { foreignKey: { onUpdate: 'cascade' }, hooks: true });
-
-          await this.Projects.sync({ force: true });
-
-          await this.Tasks.sync({ force: true });
-        });
-
-        it('on success', async function () {
-          let beforeHook = false;
-          let afterHook = false;
-
-          this.Tasks.beforeUpdate(async () => {
-            beforeHook = true;
-          });
-
-          this.Tasks.afterUpdate(async () => {
-            afterHook = true;
-          });
-
-          const project = await this.Projects.create({ title: 'New Project' });
-          const task = await this.Tasks.create({ title: 'New Task' });
-          await project.setTask(task);
-          await project.update({ id: 2 });
-          expect(beforeHook).to.be.true;
-          expect(afterHook).to.be.true;
-        });
-
-        it('on error', async function () {
-          this.Tasks.afterUpdate(async () => {
-            throw new Error('Whoops!');
-          });
-
-          const project = await this.Projects.create({ title: 'New Project' });
-          const task = await this.Tasks.create({ title: 'New Task' });
-
-          await expect(project.setTask(task)).to.be.rejectedWith(Error, 'Whoops!');
-        });
+    beforeEach(async () => {
+      Projects = sequelize.define<ProjectModel>('Project', {
+        title: DataTypes.STRING,
       });
 
-      // this test makes no sense: task was destroyed by the database through CASCADE.
-      //  there is no way for Sequelize to call its beforeDestroy/afterDestroy
-      // describe('destroy() with cascade onDelete', () => {
-      //   beforeEach(async function () {
-      //     this.Projects = this.sequelize.define('Project', {
-      //       title: DataTypes.STRING,
-      //     });
-      //
-      //     this.Tasks = this.sequelize.define('Task', {
-      //       title: DataTypes.STRING,
-      //     });
-      //
-      //     this.Projects.hasOne(this.Tasks, { foreignKey: { onDelete: 'CASCADE' }, hooks: true });
-      //
-      //     await this.sequelize.sync({ force: true });
-      //   });
-      //
-      //   it('with no errors', async function () {
-      //     const beforeProject = sinon.spy();
-      //     const afterProject = sinon.spy();
-      //     const beforeTask = sinon.spy();
-      //     const afterTask = sinon.spy();
-      //
-      //     this.Projects.beforeCreate(beforeProject);
-      //     this.Projects.afterCreate(afterProject);
-      //     this.Tasks.beforeDestroy(beforeTask);
-      //     this.Tasks.afterDestroy(afterTask);
-      //
-      //     const project = await this.Projects.create({ title: 'New Project' });
-      //     const task = await this.Tasks.create({ title: 'New Task' });
-      //     await project.setTask(task);
-      //     await project.destroy();
-      //     expect(beforeProject).to.have.been.calledOnce;
-      //     expect(afterProject).to.have.been.calledOnce;
-      //     expect(beforeTask).to.have.been.calledOnce;
-      //     expect(afterTask).to.have.been.calledOnce;
-      //   });
-      //
-      //   it('with errors', async function () {
-      //     const CustomErrorText = 'Whoops!';
-      //     let beforeProject = false;
-      //     let afterProject = false;
-      //     let beforeTask = false;
-      //     let afterTask = false;
-      //
-      //     this.Projects.beforeCreate(async () => {
-      //       beforeProject = true;
-      //     });
-      //
-      //     this.Projects.afterCreate(async () => {
-      //       afterProject = true;
-      //     });
-      //
-      //     this.Tasks.beforeDestroy(async () => {
-      //       beforeTask = true;
-      //       throw new Error(CustomErrorText);
-      //     });
-      //
-      //     this.Tasks.afterDestroy(async () => {
-      //       afterTask = true;
-      //     });
-      //
-      //     const project = await this.Projects.create({ title: 'New Project' });
-      //     const task = await this.Tasks.create({ title: 'New Task' });
-      //     await project.setTask(task);
-      //     await expect(project.destroy()).to.eventually.be.rejectedWith(CustomErrorText);
-      //     expect(beforeProject).to.be.true;
-      //     expect(afterProject).to.be.true;
-      //     expect(beforeTask).to.be.true;
-      //     expect(afterTask).to.be.false;
-      //   });
-      // });
-
-      describe('no cascade update', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
-
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
-
-          this.Projects.hasOne(this.Tasks);
-          this.Tasks.belongsTo(this.Projects);
-
-          await this.Projects.sync({ force: true });
-
-          await this.Tasks.sync({ force: true });
-        });
-
-        it('on success', async function () {
-          const beforeHook = sinon.spy();
-          const afterHook = sinon.spy();
-
-          this.Tasks.beforeUpdate(beforeHook);
-          this.Tasks.afterUpdate(afterHook);
-
-          const project = await this.Projects.create({ title: 'New Project' });
-          const task = await this.Tasks.create({ title: 'New Task' });
-          await project.setTask(task);
-          await project.update({ id: 2 });
-          expect(beforeHook).to.have.been.calledOnce;
-          expect(afterHook).to.have.been.calledOnce;
-        });
-
-        it('on error', async function () {
-          this.Tasks.afterUpdate(() => {
-            throw new Error('Whoops!');
-          });
-
-          const project = await this.Projects.create({ title: 'New Project' });
-          const task = await this.Tasks.create({ title: 'New Task' });
-
-          await expect(project.setTask(task)).to.be.rejectedWith(Error, 'Whoops!');
-        });
+      Tasks = sequelize.define('Task', {
+        title: DataTypes.STRING,
       });
 
-      describe('no cascade delete', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
+      Projects.hasMany(Tasks);
+      Tasks.belongsTo(Projects);
 
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
+      await sequelize.sync({ force: true });
+    });
 
-          this.Projects.hasMany(this.Tasks);
-          this.Tasks.belongsTo(this.Projects);
+    it('with no errors', async () => {
+      const beforeProject = sinon.spy();
+      const afterProject = sinon.spy();
+      const beforeTask = sinon.spy();
+      const afterTask = sinon.spy();
 
-          await this.Projects.sync({ force: true });
+      Projects.beforeCreate(beforeProject);
+      Projects.afterCreate(afterProject);
+      Tasks.beforeUpdate(beforeTask);
+      Tasks.afterUpdate(afterTask);
 
-          await this.Tasks.sync({ force: true });
+      const project = await Projects.create({ title: 'New Project' });
+      const task = await Tasks.create({ title: 'New Task' });
+      await project.addTask(task);
+      await project.removeTask(task);
+      expect(beforeProject).to.have.been.called;
+      expect(afterProject).to.have.been.called;
+      expect(beforeTask).not.to.have.been.called;
+      expect(afterTask).not.to.have.been.called;
+    });
+
+    it('with errors', async () => {
+      let beforeProject = false;
+      let afterProject = false;
+      let beforeTask = false;
+      let afterTask = false;
+
+      Projects.beforeCreate(async () => {
+        beforeProject = true;
+      });
+
+      Projects.afterCreate(async () => {
+        afterProject = true;
+      });
+
+      Tasks.beforeBulkUpdate(async () => {
+        beforeTask = true;
+        throw new Error('Whoops!');
+      });
+
+      Tasks.afterBulkUpdate(async () => {
+        afterTask = true;
+      });
+
+      const project = await Projects.create({ title: 'New Project' });
+      const task = await Tasks.create({ title: 'New Task' });
+
+      await expect(project.addTask(task)).to.be.rejectedWith(Error, 'Whoops!');
+      expect(beforeProject).to.be.true;
+      expect(afterProject).to.be.true;
+      expect(beforeTask).to.be.true;
+      expect(afterTask).to.be.false;
+    });
+  });
+
+  describe('M:M', () => {
+    describe('cascade #remove', () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        title: string | null;
+        addTask: HasManyAddAssociationMixin<Model, number>;
+      }
+
+      let Projects: ModelStatic<ProjectModel>;
+      let Tasks: ModelStatic;
+
+      beforeEach(async () => {
+        Projects = sequelize.define<ProjectModel>('Project', {
+          title: DataTypes.STRING,
         });
 
-        describe('#remove', () => {
-          it('with no errors', async function () {
-            const beforeProject = sinon.spy();
-            const afterProject = sinon.spy();
-            const beforeTask = sinon.spy();
-            const afterTask = sinon.spy();
-
-            this.Projects.beforeCreate(beforeProject);
-            this.Projects.afterCreate(afterProject);
-            this.Tasks.beforeUpdate(beforeTask);
-            this.Tasks.afterUpdate(afterTask);
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            await project.removeTask(task);
-            expect(beforeProject).to.have.been.called;
-            expect(afterProject).to.have.been.called;
-            expect(beforeTask).not.to.have.been.called;
-            expect(afterTask).not.to.have.been.called;
-          });
-
-          it('with errors', async function () {
-            const beforeProject = sinon.spy();
-            const afterProject = sinon.spy();
-            const beforeTask = sinon.spy();
-            const afterTask = sinon.spy();
-
-            this.Projects.beforeCreate(beforeProject);
-            this.Projects.afterCreate(afterProject);
-            this.Tasks.beforeBulkUpdate(() => {
-              beforeTask();
-              throw new Error('Whoops!');
-            });
-            this.Tasks.afterBulkUpdate(afterTask);
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-
-            await expect(project.addTask(task)).to.be.rejectedWith(Error, 'Whoops!');
-            expect(beforeProject).to.have.been.calledOnce;
-            expect(afterProject).to.have.been.calledOnce;
-            expect(beforeTask).to.have.been.calledOnce;
-            expect(afterTask).not.to.have.been.called;
-          });
+        Tasks = sequelize.define('Task', {
+          title: DataTypes.STRING,
         });
+
+        Projects.belongsToMany(Tasks, {
+          foreignKey: { onDelete: 'CASCADE' },
+          otherKey: { onDelete: 'CASCADE' },
+          through: 'projects_and_tasks',
+          hooks: true,
+        });
+
+        await sequelize.sync({ force: true });
+      });
+
+      it('with no errors', async () => {
+        const beforeProject = sinon.spy();
+        const afterProject = sinon.spy();
+        const beforeTask = sinon.spy();
+        const afterTask = sinon.spy();
+
+        Projects.beforeCreate(beforeProject);
+        Projects.afterCreate(afterProject);
+        Tasks.beforeDestroy(beforeTask);
+        Tasks.afterDestroy(afterTask);
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.addTask(task);
+        await project.destroy();
+        expect(beforeProject).to.have.been.calledOnce;
+        expect(afterProject).to.have.been.calledOnce;
+        // Since Sequelize does not cascade M:M, these should be false
+        expect(beforeTask).not.to.have.been.called;
+        expect(afterTask).not.to.have.been.called;
+      });
+
+      it('with errors', async () => {
+        let beforeProject = false;
+        let afterProject = false;
+        let beforeTask = false;
+        let afterTask = false;
+
+        Projects.beforeCreate(async () => {
+          beforeProject = true;
+        });
+
+        Projects.afterCreate(async () => {
+          afterProject = true;
+        });
+
+        Tasks.beforeDestroy(async () => {
+          beforeTask = true;
+          throw new Error('Whoops!');
+        });
+
+        Tasks.afterDestroy(async () => {
+          afterTask = true;
+        });
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.addTask(task);
+        await project.destroy();
+        expect(beforeProject).to.be.true;
+        expect(afterProject).to.be.true;
+        expect(beforeTask).to.be.false;
+        expect(afterTask).to.be.false;
       });
     });
 
-    describe('1:M', () => {
-      // this test makes no sense: task was destroyed by the database through CASCADE.
-      //  there is no way for Sequelize to call its beforeDestroy/afterDestroy
-      // describe('destroy with CASCADE', () => {
-      //   beforeEach(async function () {
-      //     this.Projects = this.sequelize.define('Project', {
-      //       title: DataTypes.STRING,
-      //     });
-      //
-      //     this.Tasks = this.sequelize.define('Task', {
-      //       title: DataTypes.STRING,
-      //     });
-      //
-      //     this.Projects.hasMany(this.Tasks, { foreignKey: { onDelete: 'cascade' }, hooks: true });
-      //
-      //     await this.Projects.sync({ force: true });
-      //
-      //     await this.Tasks.sync({ force: true });
-      //   });
-      //
-      //   it('with no errors', async function () {
-      //     const beforeProject = sinon.spy();
-      //     const afterProject = sinon.spy();
-      //     const beforeTask = sinon.spy();
-      //     const afterTask = sinon.spy();
-      //
-      //     this.Projects.beforeCreate(beforeProject);
-      //     this.Projects.afterCreate(afterProject);
-      //     this.Tasks.beforeDestroy(beforeTask);
-      //     this.Tasks.afterDestroy(afterTask);
-      //
-      //     const project = await this.Projects.create({ title: 'New Project' });
-      //     const task = await this.Tasks.create({ title: 'New Task' });
-      //     await project.addTask(task);
-      //     await project.destroy();
-      //     expect(beforeProject).to.have.been.calledOnce;
-      //     expect(afterProject).to.have.been.calledOnce;
-      //     expect(beforeTask).to.have.been.calledOnce;
-      //     expect(afterTask).to.have.been.calledOnce;
-      //   });
-      //
-      //   it('with errors', async function () {
-      //     let beforeProject = false;
-      //     let afterProject = false;
-      //     let beforeTask = false;
-      //     let afterTask = false;
-      //
-      //     this.Projects.beforeCreate(async () => {
-      //       beforeProject = true;
-      //     });
-      //
-      //     this.Projects.afterCreate(async () => {
-      //       afterProject = true;
-      //     });
-      //
-      //     this.Tasks.beforeDestroy(async () => {
-      //       beforeTask = true;
-      //       throw new Error('Whoops!');
-      //     });
-      //
-      //     this.Tasks.afterDestroy(async () => {
-      //       afterTask = true;
-      //     });
-      //
-      //     const project = await this.Projects.create({ title: 'New Project' });
-      //     const task = await this.Tasks.create({ title: 'New Task' });
-      //     await project.addTask(task);
-      //
-      //     try {
-      //       await project.destroy();
-      //     } catch (error) {
-      //       expect(error).to.be.instanceOf(Error);
-      //       expect(beforeProject).to.be.true;
-      //       expect(afterProject).to.be.true;
-      //       expect(beforeTask).to.be.true;
-      //       expect(afterTask).to.be.false;
-      //     }
-      //   });
-      // });
+    describe('no cascade #remove', () => {
+      interface ProjectModel extends Model<
+        InferAttributes<ProjectModel>,
+        InferCreationAttributes<ProjectModel>
+      > {
+        title: string | null;
+        addTask: HasManyAddAssociationMixin<Model, number>;
+        removeTask: HasManyRemoveAssociationMixin<Model, number>;
+      }
 
-      describe('no cascade', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
+      let Projects: ModelStatic<ProjectModel>;
+      let Tasks: ModelStatic;
 
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
-
-          this.Projects.hasMany(this.Tasks);
-          this.Tasks.belongsTo(this.Projects);
-
-          await this.sequelize.sync({ force: true });
+      beforeEach(async () => {
+        Projects = sequelize.define<ProjectModel>('Project', {
+          title: DataTypes.STRING,
         });
 
-        describe('#remove', () => {
-          it('with no errors', async function () {
-            const beforeProject = sinon.spy();
-            const afterProject = sinon.spy();
-            const beforeTask = sinon.spy();
-            const afterTask = sinon.spy();
-
-            this.Projects.beforeCreate(beforeProject);
-            this.Projects.afterCreate(afterProject);
-            this.Tasks.beforeUpdate(beforeTask);
-            this.Tasks.afterUpdate(afterTask);
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            await project.removeTask(task);
-            expect(beforeProject).to.have.been.called;
-            expect(afterProject).to.have.been.called;
-            expect(beforeTask).not.to.have.been.called;
-            expect(afterTask).not.to.have.been.called;
-          });
-
-          it('with errors', async function () {
-            let beforeProject = false;
-            let afterProject = false;
-            let beforeTask = false;
-            let afterTask = false;
-
-            this.Projects.beforeCreate(async () => {
-              beforeProject = true;
-            });
-
-            this.Projects.afterCreate(async () => {
-              afterProject = true;
-            });
-
-            this.Tasks.beforeBulkUpdate(async () => {
-              beforeTask = true;
-              throw new Error('Whoops!');
-            });
-
-            this.Tasks.afterBulkUpdate(async () => {
-              afterTask = true;
-            });
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-
-            await expect(project.addTask(task)).to.be.rejectedWith(Error, 'Whoops!');
-            expect(beforeProject).to.be.true;
-            expect(afterProject).to.be.true;
-            expect(beforeTask).to.be.true;
-            expect(afterTask).to.be.false;
-          });
-        });
-      });
-    });
-
-    describe('M:M', () => {
-      describe('cascade', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
-
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
-
-          this.Projects.belongsToMany(this.Tasks, {
-            foreignKey: { onDelete: 'CASCADE' },
-            otherKey: { onDelete: 'CASCADE' },
-            through: 'projects_and_tasks',
-            hooks: true,
-          });
-
-          await this.sequelize.sync({ force: true });
+        Tasks = sequelize.define('Task', {
+          title: DataTypes.STRING,
         });
 
-        describe('#remove', () => {
-          it('with no errors', async function () {
-            const beforeProject = sinon.spy();
-            const afterProject = sinon.spy();
-            const beforeTask = sinon.spy();
-            const afterTask = sinon.spy();
+        Projects.belongsToMany(Tasks, { hooks: true, through: 'project_tasks' });
+        Tasks.belongsToMany(Projects, { hooks: true, through: 'project_tasks' });
 
-            this.Projects.beforeCreate(beforeProject);
-            this.Projects.afterCreate(afterProject);
-            this.Tasks.beforeDestroy(beforeTask);
-            this.Tasks.afterDestroy(afterTask);
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            await project.destroy();
-            expect(beforeProject).to.have.been.calledOnce;
-            expect(afterProject).to.have.been.calledOnce;
-            // Since Sequelize does not cascade M:M, these should be false
-            expect(beforeTask).not.to.have.been.called;
-            expect(afterTask).not.to.have.been.called;
-          });
-
-          it('with errors', async function () {
-            let beforeProject = false;
-            let afterProject = false;
-            let beforeTask = false;
-            let afterTask = false;
-
-            this.Projects.beforeCreate(async () => {
-              beforeProject = true;
-            });
-
-            this.Projects.afterCreate(async () => {
-              afterProject = true;
-            });
-
-            this.Tasks.beforeDestroy(async () => {
-              beforeTask = true;
-              throw new Error('Whoops!');
-            });
-
-            this.Tasks.afterDestroy(async () => {
-              afterTask = true;
-            });
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            await project.destroy();
-            expect(beforeProject).to.be.true;
-            expect(afterProject).to.be.true;
-            expect(beforeTask).to.be.false;
-            expect(afterTask).to.be.false;
-          });
-        });
+        await sequelize.sync({ force: true });
       });
 
-      describe('no cascade', () => {
-        beforeEach(async function () {
-          this.Projects = this.sequelize.define('Project', {
-            title: DataTypes.STRING,
-          });
+      it('with no errors', async () => {
+        const beforeProject = sinon.spy();
+        const afterProject = sinon.spy();
+        const beforeTask = sinon.spy();
+        const afterTask = sinon.spy();
 
-          this.Tasks = this.sequelize.define('Task', {
-            title: DataTypes.STRING,
-          });
+        Projects.beforeCreate(beforeProject);
+        Projects.afterCreate(afterProject);
+        Tasks.beforeUpdate(beforeTask);
+        Tasks.afterUpdate(afterTask);
 
-          this.Projects.belongsToMany(this.Tasks, { hooks: true, through: 'project_tasks' });
-          this.Tasks.belongsToMany(this.Projects, { hooks: true, through: 'project_tasks' });
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.addTask(task);
+        await project.removeTask(task);
+        expect(beforeProject).to.have.been.calledOnce;
+        expect(afterProject).to.have.been.calledOnce;
+        expect(beforeTask).not.to.have.been.called;
+        expect(afterTask).not.to.have.been.called;
+      });
 
-          await this.sequelize.sync({ force: true });
+      it('with errors', async () => {
+        let beforeProject = false;
+        let afterProject = false;
+        let beforeTask = false;
+        let afterTask = false;
+
+        Projects.beforeCreate(async () => {
+          beforeProject = true;
         });
 
-        describe('#remove', () => {
-          it('with no errors', async function () {
-            const beforeProject = sinon.spy();
-            const afterProject = sinon.spy();
-            const beforeTask = sinon.spy();
-            const afterTask = sinon.spy();
-
-            this.Projects.beforeCreate(beforeProject);
-            this.Projects.afterCreate(afterProject);
-            this.Tasks.beforeUpdate(beforeTask);
-            this.Tasks.afterUpdate(afterTask);
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            await project.removeTask(task);
-            expect(beforeProject).to.have.been.calledOnce;
-            expect(afterProject).to.have.been.calledOnce;
-            expect(beforeTask).not.to.have.been.called;
-            expect(afterTask).not.to.have.been.called;
-          });
-
-          it('with errors', async function () {
-            let beforeProject = false;
-            let afterProject = false;
-            let beforeTask = false;
-            let afterTask = false;
-
-            this.Projects.beforeCreate(async () => {
-              beforeProject = true;
-            });
-
-            this.Projects.afterCreate(async () => {
-              afterProject = true;
-            });
-
-            this.Tasks.beforeUpdate(async () => {
-              beforeTask = true;
-              throw new Error('Whoops!');
-            });
-
-            this.Tasks.afterUpdate(async () => {
-              afterTask = true;
-            });
-
-            const project = await this.Projects.create({ title: 'New Project' });
-            const task = await this.Tasks.create({ title: 'New Task' });
-            await project.addTask(task);
-            expect(beforeProject).to.be.true;
-            expect(afterProject).to.be.true;
-            expect(beforeTask).to.be.false;
-            expect(afterTask).to.be.false;
-          });
+        Projects.afterCreate(async () => {
+          afterProject = true;
         });
+
+        Tasks.beforeUpdate(async () => {
+          beforeTask = true;
+          throw new Error('Whoops!');
+        });
+
+        Tasks.afterUpdate(async () => {
+          afterTask = true;
+        });
+
+        const project = await Projects.create({ title: 'New Project' });
+        const task = await Tasks.create({ title: 'New Task' });
+        await project.addTask(task);
+        expect(beforeProject).to.be.true;
+        expect(afterProject).to.be.true;
+        expect(beforeTask).to.be.false;
+        expect(afterTask).to.be.false;
       });
     });
   });

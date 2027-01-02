@@ -1,21 +1,14 @@
+import type { ModelStatic } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import '../support.js';
+import { sequelize } from '../support.js';
 
-describe('Hooks', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
-      username: {
-        type: DataTypes.STRING,
-        allowNull: false,
-      },
-      mood: {
-        type: DataTypes.ENUM(['happy', 'sad', 'neutral']),
-      },
-    });
+describe('Hooks#restore', () => {
+  let ParanoidUser: ModelStatic;
 
-    this.ParanoidUser = this.sequelize.define(
+  beforeEach(async () => {
+    ParanoidUser = sequelize.define(
       'ParanoidUser',
       {
         username: DataTypes.STRING,
@@ -28,60 +21,58 @@ describe('Hooks', () => {
       },
     );
 
-    await this.sequelize.sync({ force: true });
+    await sequelize.sync({ force: true });
   });
 
-  describe('#restore', () => {
-    describe('on success', () => {
-      it('should run hooks', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
+  describe('on success', () => {
+    it('should run hooks', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
 
-        this.ParanoidUser.beforeRestore(beforeHook);
-        this.ParanoidUser.afterRestore(afterHook);
+      ParanoidUser.beforeRestore(beforeHook);
+      ParanoidUser.afterRestore(afterHook);
 
-        const user = await this.ParanoidUser.create({ username: 'Toni', mood: 'happy' });
-        await user.destroy();
-        await user.restore();
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(afterHook).to.have.been.calledOnce;
+      const user = await ParanoidUser.create({ username: 'Toni', mood: 'happy' });
+      await user.destroy();
+      await user.restore();
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(afterHook).to.have.been.calledOnce;
+    });
+  });
+
+  describe('on error', () => {
+    it('should return an error from before', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
+
+      ParanoidUser.beforeRestore(() => {
+        beforeHook();
+        throw new Error('Whoops!');
       });
+      ParanoidUser.afterRestore(afterHook);
+
+      const user = await ParanoidUser.create({ username: 'Toni', mood: 'happy' });
+      await user.destroy();
+      await expect(user.restore()).to.be.rejected;
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(afterHook).not.to.have.been.called;
     });
 
-    describe('on error', () => {
-      it('should return an error from before', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
+    it('should return an error from after', async () => {
+      const beforeHook = sinon.spy();
+      const afterHook = sinon.spy();
 
-        this.ParanoidUser.beforeRestore(() => {
-          beforeHook();
-          throw new Error('Whoops!');
-        });
-        this.ParanoidUser.afterRestore(afterHook);
-
-        const user = await this.ParanoidUser.create({ username: 'Toni', mood: 'happy' });
-        await user.destroy();
-        await expect(user.restore()).to.be.rejected;
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(afterHook).not.to.have.been.called;
+      ParanoidUser.beforeRestore(beforeHook);
+      ParanoidUser.afterRestore(() => {
+        afterHook();
+        throw new Error('Whoops!');
       });
 
-      it('should return an error from after', async function () {
-        const beforeHook = sinon.spy();
-        const afterHook = sinon.spy();
-
-        this.ParanoidUser.beforeRestore(beforeHook);
-        this.ParanoidUser.afterRestore(() => {
-          afterHook();
-          throw new Error('Whoops!');
-        });
-
-        const user = await this.ParanoidUser.create({ username: 'Toni', mood: 'happy' });
-        await user.destroy();
-        await expect(user.restore()).to.be.rejected;
-        expect(beforeHook).to.have.been.calledOnce;
-        expect(afterHook).to.have.been.calledOnce;
-      });
+      const user = await ParanoidUser.create({ username: 'Toni', mood: 'happy' });
+      await user.destroy();
+      await expect(user.restore()).to.be.rejected;
+      expect(beforeHook).to.have.been.calledOnce;
+      expect(afterHook).to.have.been.calledOnce;
     });
   });
 });
