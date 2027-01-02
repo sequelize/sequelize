@@ -174,4 +174,25 @@ describe('separate includes whose source key is not selected', () => {
       ['b', 'task-b'],
     ]);
   });
+
+  it('loads the associated rows if the scope of the included model excludes the foreign key', async () => {
+    const { User, Task } = vars;
+    Task.addScope('withoutForeignKey', { attributes: { exclude: ['userId'] } });
+
+    const results = await Promise.all(
+      [{ separate: true }, { limit: 1 }].map(async options =>
+        User.findAll({
+          include: [{ model: Task.withScope('withoutForeignKey'), as: 'tasks', ...options }],
+          order: [['name', 'ASC']],
+        }),
+      ),
+    );
+
+    for (const users of results) {
+      expect(users.map(user => [user.name, user.tasks![0].title])).to.deep.equal([
+        ['a', 'task-a'],
+        ['b', 'task-b'],
+      ]);
+    }
+  });
 });

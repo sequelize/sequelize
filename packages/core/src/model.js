@@ -709,6 +709,7 @@ ${associationOwner._getAssociationDebugList()}`);
     }
 
     model._injectScope(include);
+    include.model._expandAttributes(include);
 
     // This check should happen after injecting the scope, since the scope may contain a .attributes
     if (!include.attributes) {
