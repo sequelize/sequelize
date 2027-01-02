@@ -5,7 +5,6 @@ import {
   ForeignKeyConstraintError,
   TimeoutError,
   UniqueConstraintError,
-  ValidationErrorItem,
 } from '@sequelize/core';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -194,13 +193,9 @@ export class AbstractSqliteQuery extends AbstractQuery {
 
         for (const field of fields) {
           errors.push(
-            new ValidationErrorItem(
-              this.getUniqueConstraintErrorMessage(field),
-              'unique violation', // ValidationErrorItem.Origins.DB,
+            this.createUniqueConstraintErrorItem(
               field,
-              this.instance && this.instance[field],
-              this.instance,
-              'not_unique',
+              this.instance?.[this.getAttributeName(field)],
             ),
           );
         }

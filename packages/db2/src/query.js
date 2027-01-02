@@ -5,7 +5,6 @@ import {
   ForeignKeyConstraintError,
   UniqueConstraintError,
   UnknownConstraintError,
-  ValidationErrorItem,
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import assert from 'node:assert';
@@ -318,16 +317,9 @@ export class Db2Query extends AbstractQuery {
 
       const errors = [];
       for (const [field, value] of Object.entries(fields)) {
-        errors.push(
-          new ValidationErrorItem(
-            this.getUniqueConstraintErrorMessage(field),
-            'unique violation', // ValidationErrorItem.Origins.DB,
-            field,
-            value,
-            this.instance,
-            'not_unique',
-          ),
-        );
+        // "field" comes from uniqueKey.column, which is an attribute name
+        const columnName = this.model?.modelDefinition.getColumnNameLoose(field) ?? field;
+        errors.push(this.createUniqueConstraintErrorItem(columnName, value));
       }
 
       return new UniqueConstraintError({ message, errors, cause: err, fields });
