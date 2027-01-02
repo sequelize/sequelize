@@ -875,7 +875,7 @@ export class WhereSqlBuilder {
             value,
             allowJsonPath,
             handlePart,
-            operator,
+            Op.and,
             [...parentJsonPath, ...parsedKey.pathSegments],
           );
         }
@@ -892,7 +892,7 @@ export class WhereSqlBuilder {
           //  newOperand instanceof Cast && isString(newOperand.type) && newOperand.type.toLowerCase();
           false,
           handlePart,
-          operator,
+          Op.and,
           // reset json path
           EMPTY_ARRAY,
         );
