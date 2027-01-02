@@ -254,26 +254,29 @@ export class SqliteQueryInterface<
     sql: string[],
     options?: QueryRawOptions,
   ): Promise<void> {
-    const transaction =
-      options?.transaction === undefined
-        ? this.sequelize.getCurrentClsTransaction()
-        : options.transaction;
+    const rawQueryOptions = { ...options, raw: true };
 
-    if (!transaction) {
-      await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    if (
+      !options?.connection &&
+      !options?.transaction &&
+      (options?.transaction === null || !this.sequelize.getCurrentClsTransaction())
+    ) {
+      await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
 
       return;
     }
 
-    await this.sequelize.transaction(
-      { nestMode: TransactionNestMode.savepoint, transaction },
-      async savepoint =>
-        this.#internalQueryInterface.replaceTable(tableName, sql, {
-          ...options,
-          transaction: savepoint,
-          raw: true,
-        }),
-    );
+    const savepoint = this.queryGenerator.quoteIdentifier('sequelize_replace_table');
+    await this.sequelize.queryRaw(`SAVEPOINT ${savepoint}`, rawQueryOptions);
+    try {
+      await this.#internalQueryInterface.replaceTable(tableName, sql, rawQueryOptions);
+    } catch (error) {
+      await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
+
+      throw error;
+    } finally {
+      await this.sequelize.queryRaw(`RELEASE ${savepoint}`, rawQueryOptions);
+    }
   }
 
   async showConstraints(

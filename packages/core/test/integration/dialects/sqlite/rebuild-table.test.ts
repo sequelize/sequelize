@@ -1,5 +1,5 @@
 import type { QueryRawOptions, Sequelize } from '@sequelize/core';
-import { DataTypes, QueryTypes } from '@sequelize/core';
+import { DataTypes, QueryTypes, TransactionType } from '@sequelize/core';
 import type { SqliteDialect } from '@sequelize/sqlite3';
 import { expect } from 'chai';
 import { beforeEach2, createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
@@ -142,6 +142,23 @@ if (getTestDialect() === 'sqlite3') {
 
       expect(await getDatabase()).to.deep.equal(before);
     });
+
+    for (const name of ['addConstraint', 'removeConstraint']) {
+      it(`supports immediate transactions and the connection option in ${name}`, async () => {
+        await createUsers('`levels` (`id`) ON DELETE CASCADE');
+        const before = await getDatabase();
+
+        await vars.sequelize.withConnection(async connection => {
+          await expect(operations[name](vars.sequelize, { connection })).to.be.rejectedWith(ERROR);
+        });
+        expect(await getDatabase()).to.deep.equal(before);
+
+        await vars.sequelize.query('DELETE FROM `users`');
+        await vars.sequelize.transaction({ type: TransactionType.IMMEDIATE }, async () =>
+          operations[name](vars.sequelize),
+        );
+      });
+    }
 
     it('finds references to an implicit or composite key', async () => {
       await createUsers('`LEVELS` ON DELETE CASCADE');

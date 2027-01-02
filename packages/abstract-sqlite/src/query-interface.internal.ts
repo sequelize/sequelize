@@ -95,7 +95,7 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
     for (const { name, condition } of foreignKeys) {
       // eslint-disable-next-line no-await-in-loop
       const affectedRows = await this.#sequelize.queryRaw(
-        `SELECT 1 FROM ${this.#queryGenerator.quoteIdentifier(name)} AS child JOIN ${quotedTableName} AS parent ON ${condition} LIMIT 1`,
+        `SELECT 1 FROM main.${this.#queryGenerator.quoteIdentifier(name)} AS child JOIN ${quotedTableName} AS parent ON ${condition} LIMIT 1`,
         { ...options, type: QueryTypes.SELECT },
       );
       if (affectedRows.length > 0) {
