@@ -267,4 +267,55 @@ describe('OracleQuery#run', () => {
       { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_NUMBER },
     ]);
   });
+
+  describe('when a bulk insert is rejected', () => {
+    const driverError = new Error(
+      'ORA-01400: cannot insert NULL into ("SEQUELIZE"."Users"."name")',
+    );
+
+    async function getBulkInsertError(connection: object): Promise<unknown> {
+      const sequelize = new Sequelize({ dialect: OracleDialect, databaseVersion: '18.0.0' });
+      const User = sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+
+      try {
+        await User.bulkCreate([{ name: 'a' }, { name: null }], { connection: connection as any });
+      } catch (error) {
+        return error;
+      }
+
+      throw new Error('bulkCreate should have been rejected');
+    }
+
+    it('rolls back the rows that were inserted', async () => {
+      const connection = {
+        executeMany: sinon.stub().rejects(driverError),
+        rollback: sinon.stub().resolves(),
+      };
+
+      const error = await getBulkInsertError(connection);
+      expect(error).to.be.instanceOf(DatabaseError).with.property('cause', driverError);
+      expect(connection.rollback.callCount).to.equal(1);
+    });
+
+    it('keeps the original error if the rollback fails', async () => {
+      const connection = {
+        executeMany: sinon.stub().rejects(driverError),
+        rollback: sinon.stub().rejects(new Error('NJS-003: invalid or closed connection')),
+      };
+
+      const error = await getBulkInsertError(connection);
+      expect(error).to.be.instanceOf(DatabaseError).with.property('cause', driverError);
+    });
+
+    it('does not roll back a transaction', async () => {
+      const connection = {
+        uuid: 'fake',
+        executeMany: sinon.stub().rejects(driverError),
+        rollback: sinon.stub().resolves(),
+      };
+
+      expect(await getBulkInsertError(connection)).to.be.instanceOf(DatabaseError);
+      expect(connection.rollback.callCount).to.equal(0);
+    });
+  });
 });

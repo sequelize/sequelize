@@ -1,5 +1,6 @@
 import { AggregateError, col, DataTypes, literal, Op } from '@sequelize/core';
 import { expect } from 'chai';
+import times from 'lodash/times.js';
 import sinon from 'sinon';
 import {
   beforeEach2,
@@ -1342,6 +1343,34 @@ describe('Model', () => {
         });
       });
     }
+
+    it('inserts nothing if one of the rows is rejected', async () => {
+      const User = sequelize.define('User', {
+        username: { type: DataTypes.STRING, allowNull: false },
+      });
+      await User.sync({ force: true });
+
+      await expect(User.bulkCreate([{ username: 'John' }, { username: null }])).to.be.rejected;
+
+      expect(await User.count()).to.equal(0);
+    });
+
+    it('inserts nothing if one of more than 1000 rows is rejected (#15426)', async () => {
+      const User = sequelize.define('User', {
+        username: { type: DataTypes.STRING, allowNull: false },
+      });
+      await User.sync({ force: true });
+
+      const rows = [...times(1000, () => ({ username: 'John' })), { username: null }];
+      const error = await expect(User.bulkCreate(rows)).to.be.rejected;
+      if (dialectName === 'mssql') {
+        expect(error.message).to.include(
+          "MSSQL doesn't allow for inserting more than 1,000 rows at a time",
+        );
+      }
+
+      expect(await User.count()).to.equal(0);
+    });
 
     describe('enums', () => {
       it('correctly restores enum values', async function () {
