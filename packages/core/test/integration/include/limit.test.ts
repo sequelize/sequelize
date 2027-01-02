@@ -1,8 +1,8 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Include'), () => {
+describe('Include', () => {
   describe('LIMIT', () => {
     /*
      * shortcut for building simple {name: 'foo'} seed data

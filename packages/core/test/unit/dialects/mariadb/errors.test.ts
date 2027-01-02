@@ -1,9 +1,9 @@
 import { DataTypes, ForeignKeyConstraintError, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../../support';
+import { getTestDialect, sequelize } from '../../../support.js';
 
-const dialect = Support.getTestDialect();
-const queryProto = Support.sequelize.dialect.Query.prototype;
+const dialect = getTestDialect();
+const queryProto = sequelize.dialect.Query.prototype;
 
 if (dialect === 'mariadb') {
   describe('[MARIADB Specific] ForeignKeyConstraintError - error message parsing', () => {
@@ -60,7 +60,7 @@ if (dialect === 'mariadb') {
 
   describe('[MARIADB Specific] UniqueConstraintError - error message parsing', () => {
     function parseDuplicateEntryError(value: any, indexName: string) {
-      const User = Support.sequelize.define('User', {
+      const User = sequelize.define('User', {
         email: { type: DataTypes.STRING, unique: true },
         linkId: { type: DataTypes.INTEGER, unique: 'link' },
         country: { type: DataTypes.STRING, unique: 'link' },
@@ -73,7 +73,7 @@ if (dialect === 'mariadb') {
 
       fakeErr.errno = 1062;
 
-      const query = new Support.sequelize.dialect.Query({}, Support.sequelize, {
+      const query = new sequelize.dialect.Query({}, sequelize, {
         model: User,
         plain: false,
         raw: false,

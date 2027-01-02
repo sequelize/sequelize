@@ -2,11 +2,11 @@ import { DataTypes } from '@sequelize/core';
 import type { SqliteDialect } from '@sequelize/sqlite3';
 import { expect } from 'chai';
 import fsJetpack from 'fs-jetpack';
-import * as Support from '../../support';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const jetpack = fsJetpack.cwd(__dirname);
+const jetpack = fsJetpack.cwd(import.meta.dirname);
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 const fileName = `${Math.random()}_test.sqlite`;
 const directoryName = `${Math.random()}_test_directory`;
@@ -20,7 +20,7 @@ if (dialect === 'sqlite3') {
     });
 
     it('close connection and remove journal and wal files', async function () {
-      const sequelize = Support.createSingleTestSequelizeInstance<SqliteDialect>({
+      const sequelize = createSingleTestSequelizeInstance<SqliteDialect>({
         storage: jetpack.path(fileName),
       });
       const User = sequelize.define('User', { username: DataTypes.STRING });
@@ -56,7 +56,7 @@ if (dialect === 'sqlite3') {
     });
 
     it('automatic path provision for `options.storage`', async () => {
-      const sequelize = await Support.createSingleTestSequelizeInstance<SqliteDialect>({
+      const sequelize = await createSingleTestSequelizeInstance<SqliteDialect>({
         storage: nestedFileName,
       });
       await sequelize.define('User', { username: DataTypes.STRING }).sync({ force: true });

@@ -168,11 +168,15 @@ export default [
     },
   },
   {
-    // Most of the code base is still CommonJS.
-    // This replaces the '@ephys/eslint-config-typescript/commonjs' preset that was removed in v21.
     files: ['**/*.js', '**/*.ts'],
     rules: {
+      // Top-level await in our packages would break the applications that load them with require().
       'unicorn/prefer-top-level-await': 'off',
+    },
+  },
+  {
+    files: ['**/*.cjs', 'dev/update-authors.js', 'typedoc.js'],
+    rules: {
       'unicorn/prefer-module': 'off',
       'import/no-commonjs': 'off',
     },
@@ -180,8 +184,6 @@ export default [
   {
     files: ['**/*.ts'],
     rules: {
-      '@typescript-eslint/no-require-imports': 'off',
-
       // typescript-eslint v8 stopped treating a `default` clause as exhaustive for union types.
       // Keep the previous behavior, which is what the codebase was written against.
       '@typescript-eslint/switch-exhaustiveness-check': [
@@ -375,6 +377,23 @@ export default [
         {
           selector: 'Program',
           message: 'Write tests in TypeScript.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '/support\\.js$',
+              importNamePattern: '^\\*$',
+              message: 'Import what you need by name.',
+            },
+          ],
         },
       ],
     },

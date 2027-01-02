@@ -17,8 +17,6 @@ import { MsSqlQueryGenerator } from './query-generator.js';
 import { MsSqlQueryInterface } from './query-interface.js';
 import { MsSqlQuery } from './query.js';
 
-export { TDS_VERSION, ISOLATION_LEVEL as TEDIOUS_ISOLATION_LEVEL } from 'tedious';
-
 export interface MsSqlDialectOptions {
   /**
    * The tedious library to use.
@@ -56,6 +54,8 @@ const DIALECT_OPTION_NAMES = getSynchronizedTypeKeys<MsSqlDialectOptions>({
 
 export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConnectionOptions> {
   static supports = AbstractDialect.extendSupport({
+    // Query#run already goes through the connection's own AsyncQueue
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 128,
     'DEFAULT VALUES': true,
     'LIMIT ON UPDATE': true,

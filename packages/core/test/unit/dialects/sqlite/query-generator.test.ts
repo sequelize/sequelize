@@ -1,10 +1,9 @@
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import each from 'lodash/each';
-import * as Support from '../../../support';
-import { createSequelizeInstance } from '../../../support';
+import each from 'lodash/each.js';
+import { createSequelizeInstance, getTestDialect } from '../../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'sqlite3') {
   describe('[SQLITE Specific] QueryGenerator', () => {

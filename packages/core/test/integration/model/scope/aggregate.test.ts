@@ -1,8 +1,8 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import { sequelize } from '../../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('scope', () => {
     describe('aggregate', () => {
       beforeEach(async function () {
@@ -138,7 +138,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         ).to.eventually.equal(1);
       });
 
-      if (Support.sequelize.dialect.supports.schemas) {
+      if (sequelize.dialect.supports.schemas) {
         it('aggregate with schema', async function () {
           this.Hero = this.sequelize.define(
             'Hero',

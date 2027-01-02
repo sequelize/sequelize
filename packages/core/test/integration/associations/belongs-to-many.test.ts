@@ -12,19 +12,24 @@ import {
 import { expect } from 'chai';
 import assert from 'node:assert';
 import sinon from 'sinon';
-import * as Support from '../support';
+import {
+  createSingleTestSequelizeInstance,
+  createSingleTransactionalTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+  setResetMode,
+} from '../support.js';
 
-const current = Support.sequelize;
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-function emptyRow(sequelize: Sequelize) {
-  const { supports } = sequelize.dialect;
+function emptyRow(customSequelize: Sequelize) {
+  const { supports } = customSequelize.dialect;
 
   return supports['DEFAULT VALUES'] || supports['VALUES ()'] ? {} : { id: 1 };
 }
 
-describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
-  Support.setResetMode('drop');
+describe('BelongsToMany', () => {
+  setResetMode('drop');
 
   describe('getAssociations', () => {
     beforeEach(async function () {
@@ -51,23 +56,23 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       return john.setTasks([task1, task2]);
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
-        const Label = sequelize.define('Label', { text: DataTypes.STRING });
+        const Article = customSequelize.define<any>('Article', { title: DataTypes.STRING });
+        const Label = customSequelize.define('Label', { text: DataTypes.STRING });
 
         Article.belongsToMany(Label, { through: 'ArticleLabels' });
         Label.belongsToMany(Article, { through: 'ArticleLabels' });
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
 
         const [article, label, t] = await Promise.all([
           Article.create({ title: 'foo' }),
           Label.create({ text: 'bar' }),
-          sequelize.startUnmanagedTransaction(),
+          customSequelize.startUnmanagedTransaction(),
         ]);
 
         try {
@@ -184,7 +189,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       expect(john.Tasks).to.have.length(2);
     });
 
-    if (current.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('should support schemas', async function () {
         const AcmeUser = this.sequelize
           .define('User', {
@@ -1348,23 +1353,23 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       this.ArticleLabel = this.sequelize.define('ArticleLabel');
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const Article = sequelize.define<any>('Article', { title: DataTypes.STRING });
-        const Label = sequelize.define('Label', { text: DataTypes.STRING });
+        const Article = customSequelize.define<any>('Article', { title: DataTypes.STRING });
+        const Label = customSequelize.define('Label', { text: DataTypes.STRING });
 
         Article.belongsToMany(Label, { through: 'ArticleLabels' });
         Label.belongsToMany(Article, { through: 'ArticleLabels' });
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
 
         const [article, label, t] = await Promise.all([
           Article.create({ title: 'foo' }),
           Label.create({ text: 'bar' }),
-          sequelize.startUnmanagedTransaction(),
+          customSequelize.startUnmanagedTransaction(),
         ]);
 
         try {
@@ -1982,22 +1987,22 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       expect(_users).to.have.length(1);
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
+        const Task = customSequelize.define<any>('Task', { title: DataTypes.STRING });
 
         User.belongsToMany(Task, { through: 'UserTasks' });
         Task.belongsToMany(User, { through: 'UserTasks' });
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
 
         const [task, t] = await Promise.all([
           Task.create({ title: 'task' }),
-          sequelize.startUnmanagedTransaction(),
+          customSequelize.startUnmanagedTransaction(),
         ]);
 
         await task.createUser({ username: 'foo' }, { transaction: t });
@@ -2080,23 +2085,23 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       expect(tasks.find((item: any) => item.title === 'get done')).to.be.ok;
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
+        const Task = customSequelize.define<any>('Task', { title: DataTypes.STRING });
 
         User.belongsToMany(Task, { through: 'UserTasks' });
         Task.belongsToMany(User, { through: 'UserTasks' });
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
 
         const [user, task, t] = await Promise.all([
           User.create({ username: 'foo' }),
           Task.create({ title: 'task' }),
-          sequelize.startUnmanagedTransaction(),
+          customSequelize.startUnmanagedTransaction(),
         ]);
 
         await task.addUser(user, { transaction: t });
@@ -2115,23 +2120,23 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
         const isolationLevel =
           dialect === 'oracle' ? IsolationLevel.READ_COMMITTED : IsolationLevel.SERIALIZABLE;
 
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define<any>('User', { username: DataTypes.STRING });
-        const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
+        const User = customSequelize.define<any>('User', { username: DataTypes.STRING });
+        const Task = customSequelize.define<any>('Task', { title: DataTypes.STRING });
 
-        const UserTask = sequelize.define('UserTask', {
+        const UserTask = customSequelize.define('UserTask', {
           status: DataTypes.STRING,
         });
 
         User.belongsToMany(Task, { through: UserTask, as: 'Tasks', inverse: 'Users' });
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
 
         const [user, task, t] = await Promise.all([
           User.create({ username: 'foo' }),
           Task.create({ title: 'task' }),
-          sequelize.startUnmanagedTransaction({ isolationLevel }),
+          customSequelize.startUnmanagedTransaction({ isolationLevel }),
         ]);
 
         await task.addUser(user, { through: { status: 'pending' } }); // Create without transaction, so the old value is
@@ -2455,7 +2460,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
 
     it('makes join table non-paranoid by default', () => {
-      const paranoidSequelize = Support.createSingleTestSequelizeInstance({
+      const paranoidSequelize = createSingleTestSequelizeInstance({
         define: {
           paranoid: true,
         },
@@ -2473,7 +2478,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
     });
 
     it('should allow creation of a paranoid join table', () => {
-      const paranoidSequelize = Support.createSingleTestSequelizeInstance({
+      const paranoidSequelize = createSingleTestSequelizeInstance({
         define: {
           paranoid: true,
         },
@@ -3340,7 +3345,7 @@ describe(Support.getTestDialectTeaser('BelongsToMany'), () => {
       expect(tu2).to.have.length(0);
     });
 
-    if (current.dialect.supports.constraints.restrict) {
+    if (sequelize.dialect.supports.constraints.restrict) {
       it('can restrict deletes both ways', async function () {
         this.User.belongsToMany(this.Task, {
           through: 'tasksusers',

@@ -1,6 +1,12 @@
 import { pojo } from '@sequelize/utils';
 import assert from 'node:assert';
-import type { Attributes, Model, ModelStatic, NormalizedAttributeOptions, WhereOptions } from '..';
+import type {
+  Attributes,
+  Model,
+  ModelStatic,
+  NormalizedAttributeOptions,
+  WhereOptions,
+} from '../index.js';
 
 export type FinderOptions<TAttributes> = {
   attributes?: string[];

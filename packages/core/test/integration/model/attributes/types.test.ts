@@ -2,11 +2,11 @@ import type { Model } from '@sequelize/core';
 import { DataTypes, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('attributes', () => {
     describe('types', () => {
       describe('VIRTUAL', () => {

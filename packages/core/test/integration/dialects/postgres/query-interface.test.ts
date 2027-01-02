@@ -1,9 +1,9 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import uniq from 'lodash/uniq';
-import * as Support from '../../support';
+import uniq from 'lodash/uniq.js';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryInterface', () => {

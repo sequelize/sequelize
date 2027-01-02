@@ -1,7 +1,7 @@
 import type { WhereOptions } from '@sequelize/core';
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import { createSequelizeInstance, expectsql, sequelize } from '../../support';
+import { createSequelizeInstance, expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
 const dialect = sequelize.dialect;
@@ -198,12 +198,17 @@ describe('QueryGenerator#insertQuery with dates', () => {
           bind: {
             // these dialects change the DB-side timezone, and the input doesn't specify the timezone offset, so we have to offset the value ourselves
             // because it will be interpreted as CET by the dialect.
-            snowflake: { sequelize_1: '2015-01-20 01:00:00.000' },
             mysql: { sequelize_1: '2015-01-20 01:00:00.000' },
             mariadb: { sequelize_1: '2015-01-20 01:00:00.000' },
             // These dialects do specify the offset, so they can use whichever offset they want.
             postgres: { sequelize_1: '2015-01-20 01:00:00.000 +01:00' },
-            oracle: { sequelize_1: new Date(Date.UTC(2015, 0, 20)) },
+            snowflake: { sequelize_1: '2015-01-20 01:00:00.000 +01:00' },
+            oracle: {
+              sequelize_1: {
+                type: 'DB_TYPE_TIMESTAMP_LTZ',
+                val: new Date(Date.UTC(2015, 0, 20)),
+              },
+            },
           },
         },
       );
@@ -243,13 +248,18 @@ describe('QueryGenerator#insertQuery with dates', () => {
         bind: {
           ibmi: { sequelize_1: '2015-01-20 00:00:00.000' },
           db2: { sequelize_1: '2015-01-20 00:00:00.000' },
-          snowflake: { sequelize_1: '2015-01-20 00:00:00.000' },
+          snowflake: { sequelize_1: '2015-01-20 00:00:00.000 +00:00' },
           mysql: { sequelize_1: '2015-01-20 00:00:00.000' },
           mariadb: { sequelize_1: '2015-01-20 00:00:00.000' },
           sqlite3: { sequelize_1: '2015-01-20 00:00:00.000 +00:00' },
           mssql: { sequelize_1: '2015-01-20 00:00:00.000 +00:00' },
           postgres: { sequelize_1: '2015-01-20 00:00:00.000 +00:00' },
-          oracle: { sequelize_1: new Date(Date.UTC(2015, 0, 20)) },
+          oracle: {
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date(Date.UTC(2015, 0, 20)),
+            },
+          },
         },
       },
     );
@@ -288,13 +298,18 @@ describe('QueryGenerator#insertQuery with dates', () => {
         bind: {
           ibmi: { sequelize_1: '2015-01-20 01:02:03.089' },
           db2: { sequelize_1: '2015-01-20 01:02:03.089' },
-          snowflake: { sequelize_1: '2015-01-20 01:02:03.089' },
+          snowflake: { sequelize_1: '2015-01-20 01:02:03.089 +00:00' },
           mariadb: { sequelize_1: '2015-01-20 01:02:03.089' },
           mysql: { sequelize_1: '2015-01-20 01:02:03.089' },
           sqlite3: { sequelize_1: '2015-01-20 01:02:03.089 +00:00' },
           postgres: { sequelize_1: '2015-01-20 01:02:03.089 +00:00' },
           mssql: { sequelize_1: '2015-01-20 01:02:03.089 +00:00' },
-          oracle: { sequelize_1: new Date(Date.UTC(2015, 0, 20, 1, 2, 3, 89)) },
+          oracle: {
+            sequelize_1: {
+              type: 'DB_TYPE_TIMESTAMP_LTZ',
+              val: new Date(Date.UTC(2015, 0, 20, 1, 2, 3, 89)),
+            },
+          },
         },
       },
     );

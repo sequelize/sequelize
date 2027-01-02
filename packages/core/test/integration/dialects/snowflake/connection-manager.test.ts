@@ -1,13 +1,13 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] Connection Manager', () => {
     it('-FOUND_ROWS can be suppressed to get back legacy behavior', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance();
+      const sequelize = createSingleTestSequelizeInstance();
       const User = sequelize.define('User', { username: DataTypes.STRING });
 
       await User.sync({ force: true });
@@ -27,7 +27,7 @@ if (dialect === 'snowflake') {
     });
 
     it('should acquire a valid connection when keepDefaultTimezone is true', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance({
+      const sequelize = createSingleTestSequelizeInstance({
         keepDefaultTimezone: true,
         pool: { min: 1, max: 1, idle: 5000 },
       });

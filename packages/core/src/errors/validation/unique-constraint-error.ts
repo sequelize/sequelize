@@ -1,7 +1,7 @@
 import { useErrorCause } from '../../utils/deprecations.js';
-import type { CommonErrorProperties } from '../base-error';
-import type { ValidationErrorItem } from '../validation-error';
-import { ValidationError } from '../validation-error';
+import type { CommonErrorProperties } from '../base-error.js';
+import type { ValidationErrorItem } from '../validation-error.js';
+import { ValidationError } from '../validation-error.js';
 
 interface UniqueConstraintErrorParent extends Error, Pick<CommonErrorProperties, 'sql'> {}
 

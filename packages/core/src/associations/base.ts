@@ -1,9 +1,9 @@
 import type { AllowIterable, Nullish, PartialBy } from '@sequelize/utils';
 import { isAnyObject, isIterable } from '@sequelize/utils';
-import type { AttributeNames, AttributeOptions, Hookable, Model, ModelStatic } from '../model';
+import type { AttributeNames, AttributeOptions, Hookable, Model, ModelStatic } from '../model.js';
 import { cloneDeep } from '../utils/object.js';
-import type { NormalizeBaseAssociationOptions } from './helpers';
-import { AssociationSecret } from './helpers';
+import type { NormalizeBaseAssociationOptions } from './helpers.js';
+import { AssociationSecret } from './helpers.js';
 
 /**
  * Creating associations in sequelize is done by calling one of the belongsTo / hasOne / hasMany / belongsToMany functions on a model (the source), and providing another model as the first argument to the function (the target).

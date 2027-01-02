@@ -1,13 +1,16 @@
 import { expect } from 'chai';
-import each from 'lodash/each';
-import * as Support from '../../../support';
-import { createSequelizeInstance } from '../../../support';
+import each from 'lodash/each.js';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  getTestDialect,
+} from '../../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] QueryGenerator', () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
 
     const suites: Record<string, any[]> = {
       bulkInsertQuery: [
@@ -28,7 +31,7 @@ if (dialect === 'snowflake') {
               { name: 'bar', birthday: new Date(Date.UTC(2012, 2, 27, 10, 1, 55)) },
             ],
           ],
-          expectation: `INSERT INTO "myTable" ("name","birthday") VALUES ('foo','2011-03-27 10:01:55.000'),('bar','2012-03-27 10:01:55.000');`,
+          expectation: `INSERT INTO "myTable" ("name","birthday") VALUES ('foo','2011-03-27 10:01:55.000 +00:00'),('bar','2012-03-27 10:01:55.000 +00:00');`,
         },
         {
           arguments: [

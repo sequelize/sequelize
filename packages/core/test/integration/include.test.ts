@@ -1,17 +1,16 @@
 import { and, DataTypes, or, Sequelize } from '@sequelize/core';
 import { expect } from 'chai';
-import omit from 'lodash/omit';
+import omit from 'lodash/omit.js';
 import promiseProps from 'p-props';
-import * as Support from './support';
+import { getTestDialect, sequelize } from './support.js';
 
-const dialect = Support.getTestDialect();
-const current = Support.sequelize;
+const dialect = getTestDialect();
 
 function sortById(a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 }
 
-describe(Support.getTestDialectTeaser('Include'), () => {
+describe('Include', () => {
   describe('find', () => {
     it('supports a model+alias includeable', async function () {
       const Company = this.sequelize.define('Company', {});
@@ -1041,7 +1040,7 @@ Instead of specifying a Model, either:
         ],
       });
 
-      if (current.dialect.supports['RIGHT JOIN']) {
+      if (sequelize.dialect.supports['RIGHT JOIN']) {
         expect(groups.length).to.equal(3);
       } else {
         expect(groups.length).to.equal(1);
@@ -1098,7 +1097,7 @@ Instead of specifying a Model, either:
         ],
       });
 
-      if (current.dialect.supports['RIGHT JOIN']) {
+      if (sequelize.dialect.supports['RIGHT JOIN']) {
         expect(groups.length).to.equal(2);
       } else {
         expect(groups.length).to.equal(1);

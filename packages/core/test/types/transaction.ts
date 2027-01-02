@@ -1,6 +1,6 @@
 import { ConstraintChecking, Sequelize, Transaction } from '@sequelize/core';
 import { MySqlDialect } from '@sequelize/mysql';
-import { User } from './models/user';
+import { User } from './models/user.js';
 
 export const sequelize = new Sequelize({ dialect: MySqlDialect });
 

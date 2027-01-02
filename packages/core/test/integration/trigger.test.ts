@@ -1,12 +1,11 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import { getTestDialect, sequelize } from '../support.js';
 
-const dialect = Support.getTestDialect();
-const current = Support.sequelize;
+const dialect = getTestDialect();
 
-if (current.dialect.supports.tmpTableTrigger) {
-  describe(Support.getTestDialectTeaser('Model'), () => {
+if (sequelize.dialect.supports.tmpTableTrigger) {
+  describe('Model', () => {
     describe('trigger', () => {
       let User: any;
       let triggerQuery =

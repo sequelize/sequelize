@@ -1,26 +1,24 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
+import utc from 'dayjs/plugin/utc.js';
 import sinon from 'sinon';
-import * as Support from '../support';
+import { createSingleTransactionalTestSequelizeInstance, sequelize } from '../support.js';
 
 dayjs.extend(utc);
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('Instance'), () => {
+describe('Instance', () => {
   describe('destroy', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
         const user = await User.create({ username: 'foo' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await user.destroy({ transaction: t });
         const count1 = await User.count();
         const count2 = await User.count({ transaction: t });
@@ -403,7 +401,7 @@ describe(Support.getTestDialectTeaser('Instance'), () => {
       expect(ms0[0].guruguru).to.equal('gu');
     });
 
-    if (current.dialect.supports.dataTypes.DATETIME.infinity) {
+    if (sequelize.dialect.supports.dataTypes.DATETIME.infinity) {
       it('converts Infinity in where clause to a timestamp', async function () {
         const Date = this.sequelize.define(
           'Date',

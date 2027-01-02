@@ -3,8 +3,9 @@ import { AbstractSqliteConnectionManager } from '@sequelize/abstract-sqlite';
 import type { AbstractConnection, ConnectionOptions } from '@sequelize/core';
 import { ConnectionError } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
-import Sqlite3 from 'sqlite3';
+import type Sqlite3 from 'sqlite3';
 import type { SqliteDialect } from './dialect.js';
+import { OPEN_CREATE, OPEN_READWRITE } from './open-flags.js';
 
 const debug = logger.debugContext('connection:sqlite3');
 
@@ -55,51 +56,35 @@ export interface SqliteConnectionOptions extends AbstractSqliteConnectionOptions
   password?: string;
 }
 
-export const {
-  OPEN_CREATE,
-  OPEN_FULLMUTEX,
-  OPEN_PRIVATECACHE,
-  OPEN_READONLY,
-  OPEN_READWRITE,
-  OPEN_SHAREDCACHE,
-  OPEN_URI,
-} = Sqlite3;
-
 export class SqliteConnectionManager extends AbstractSqliteConnectionManager<
   SqliteDialect,
   SqliteConnection
 > {
-  readonly #lib: Sqlite3Module;
+  #lib: Sqlite3Module | undefined;
 
-  constructor(dialect: SqliteDialect) {
-    super(dialect);
+  async #loadLib(): Promise<Sqlite3Module> {
+    this.#lib ??= this.dialect.options.sqlite3Module ?? (await import('sqlite3')).default;
 
-    this.#lib = this.dialect.options.sqlite3Module ?? Sqlite3;
+    return this.#lib;
   }
 
   async connect(options: ConnectionOptions<SqliteDialect>): Promise<SqliteConnection> {
-    const defaultReadWriteMode = this.#lib.OPEN_READWRITE | this.#lib.OPEN_CREATE;
+    const defaultReadWriteMode = OPEN_READWRITE | OPEN_CREATE;
     const readWriteMode = options.mode ?? defaultReadWriteMode;
 
-    const storage = await this.prepareStorage(
-      options,
-      (readWriteMode & this.#lib.OPEN_CREATE) !== 0,
-    );
+    const storage = await this.prepareStorage(options, (readWriteMode & OPEN_CREATE) !== 0);
 
+    const lib = await this.#loadLib();
     const connection = await new Promise<SqliteConnection>((resolve, reject) => {
-      const connectionInstance = new this.#lib.Database(
-        storage,
-        readWriteMode,
-        (err: Error | null) => {
-          if (err) {
-            return void reject(new ConnectionError(err));
-          }
+      const connectionInstance = new lib.Database(storage, readWriteMode, (err: Error | null) => {
+        if (err) {
+          return void reject(new ConnectionError(err));
+        }
 
-          debug(`sqlite connection acquired`);
+        debug(`sqlite connection acquired`);
 
-          resolve(connectionInstance);
-        },
-      ) as SqliteConnection;
+        resolve(connectionInstance);
+      }) as SqliteConnection;
     });
 
     if (options.password) {

@@ -2,11 +2,15 @@ import { DataTypes, EmptyResultError, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import pMap from 'p-map';
 import sinon from 'sinon';
-import * as Support from '../support';
+import {
+  createSingleTransactionalTestSequelizeInstance,
+  getTestDialect,
+  rand,
+  sequelize,
+} from '../support.js';
 
-const current = Support.sequelize;
-const dialect = current.dialect;
-const dialectName = Support.getTestDialect();
+const dialect = sequelize.dialect;
+const dialectName = getTestDialect();
 
 describe('Model.findOne', () => {
   beforeEach(async function () {
@@ -23,15 +27,15 @@ describe('Model.findOne', () => {
   });
 
   describe('findOne', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
 
         const user1 = await User.findOne({
@@ -55,12 +59,12 @@ describe('Model.findOne', () => {
         }
 
         this.timeout(90_000);
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
         const testAsync = async function () {
-          const t0 = await sequelize.startUnmanagedTransaction();
+          const t0 = await customSequelize.startUnmanagedTransaction();
 
           await User.create(
             {
@@ -105,7 +109,7 @@ describe('Model.findOne', () => {
           },
           {
             // Needs to be one less than ??? else the non transaction query won't ever get a connection
-            concurrency: (sequelize.rawOptions.pool?.max || 5) - 1,
+            concurrency: (customSequelize.rawOptions.pool?.max || 5) - 1,
           },
         );
       });
@@ -297,7 +301,7 @@ describe('Model.findOne', () => {
         expect(u2.name).to.equal('Johnno');
       });
 
-      if (current.dialect.supports.dataTypes.BIGINT) {
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
         it('finds entries via a bigint primary key called id', async function () {
           const UserPrimary = this.sequelize.define('UserWithPrimaryKey', {
             id: { type: DataTypes.BIGINT, primaryKey: true },
@@ -361,7 +365,7 @@ describe('Model.findOne', () => {
       });
 
       it('should allow us to find IDs using capital letters', async function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {
+        const User = this.sequelize.define(`User${rand()}`, {
           ID: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
           Login: { type: DataTypes.STRING },
         });
@@ -1057,7 +1061,7 @@ The following associations are defined on "Worker": "ToDos"`);
       });
 
       it('works from model options', async () => {
-        const Model = current.define(
+        const Model = sequelize.define(
           'Test',
           {
             username: DataTypes.STRING(100),
@@ -1080,7 +1084,7 @@ The following associations are defined on "Worker": "ToDos"`);
       });
 
       it('override model options', async () => {
-        const Model = current.define(
+        const Model = sequelize.define(
           'Test',
           {
             username: DataTypes.STRING(100),
@@ -1104,7 +1108,7 @@ The following associations are defined on "Worker": "ToDos"`);
       });
 
       it('resolve null when disabled', async () => {
-        const Model = current.define('Test', {
+        const Model = sequelize.define('Test', {
           username: DataTypes.STRING(100),
         });
 

@@ -3,11 +3,9 @@ import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import assert from 'node:assert';
 import sinon from 'sinon';
-import * as Support from '../support';
+import { createSingleTransactionalTestSequelizeInstance, sequelize } from '../support.js';
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('BelongsTo'), () => {
+describe('BelongsTo', () => {
   describe('Model.associations', () => {
     it('should store all associations when associating to the same table multiple times', function () {
       const User = this.sequelize.define('User', {});
@@ -68,20 +66,20 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
   });
 
   describe('getAssociation', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
+        const Group = customSequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         const user = await User.create({ username: 'foo' });
         const group = await Group.create({ name: 'bar' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await group.setUser(user, { transaction: t });
         const groups = await Group.findAll();
         const associatedUser = await groups[0].getUser();
@@ -120,7 +118,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
       expect(user).to.be.null;
     });
 
-    if (current.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('supports schemas', async function () {
         const User = this.sequelize
           .define('UserXYZ', { username: DataTypes.STRING, gender: DataTypes.STRING })
@@ -184,20 +182,20 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
   });
 
   describe('setAssociation', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
+        const Group = customSequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         const user = await User.create({ username: 'foo' });
         const group = await Group.create({ name: 'bar' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await group.setUser(user, { transaction: t });
         const groups = await Group.findAll();
         const associatedUser = await groups[0].getUser();
@@ -370,19 +368,19 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
       expect(user.username).to.equal('bob');
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
-        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
+        const Group = customSequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.belongsTo(User);
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         const group = await Group.create({ name: 'bar' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await group.createUser({ username: 'foo' }, { transaction: t });
         const user = await group.getUser();
         expect(user).to.be.null;
@@ -626,7 +624,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
       expect(tasks).to.have.length(0);
     });
 
-    if (current.dialect.supports.constraints.restrict) {
+    if (sequelize.dialect.supports.constraints.restrict) {
       it('can restrict deletes', async function () {
         const Task = this.sequelize.define('Task', { title: DataTypes.STRING });
         const User = this.sequelize.define('User', { username: DataTypes.STRING });
@@ -671,8 +669,8 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
     }
 
     if (
-      current.dialect.supports.autoIncrement.update &&
-      current.dialect.supports.constraints.onUpdate
+      sequelize.dialect.supports.autoIncrement.update &&
+      sequelize.dialect.supports.constraints.onUpdate
     ) {
       it('can cascade updates', async function () {
         const Task = this.sequelize.define('Task', { title: DataTypes.STRING });
@@ -852,7 +850,7 @@ describe(Support.getTestDialectTeaser('BelongsTo'), () => {
       const dataTypes: any[] = [DataTypes.INTEGER, DataTypes.STRING];
       const Tasks = new Map<DataTypeClass, any>();
 
-      if (current.dialect.supports.dataTypes.BIGINT) {
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
         dataTypes.push(DataTypes.BIGINT);
       }
 

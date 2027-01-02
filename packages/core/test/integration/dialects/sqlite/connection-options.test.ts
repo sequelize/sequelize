@@ -11,7 +11,7 @@ import {
   getTestDialect,
   getTestDialectClass,
   rand,
-} from '../../support';
+} from '../../support.js';
 
 if (getTestDialect() === 'sqlite3') {
   describe('[SQLITE Specific] connection options', () => {

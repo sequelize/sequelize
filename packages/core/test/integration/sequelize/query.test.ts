@@ -16,9 +16,8 @@ import {
   createSingleTestSequelizeInstance,
   destroySequelizeAfterTest,
   getTestDialect,
-  getTestDialectTeaser,
   sequelize as sharedSequelize,
-} from '../support';
+} from '../support.js';
 
 const dialectName = getTestDialect();
 const queryGenerator = sharedSequelize.queryGenerator;
@@ -34,7 +33,7 @@ const dateLiteral = (str: string) => {
   return `'${str}'`;
 };
 
-describe(getTestDialectTeaser('Sequelize'), () => {
+describe('Sequelize', () => {
   allowDeprecationsInSuite(['SEQUELIZE0023']);
 
   describe('query', () => {

@@ -1,5 +1,3 @@
-'use strict';
-
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import { joinSQLFragments } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/join-sql-fragments.js';
 import { isPlainObject } from '@sequelize/utils';
@@ -120,13 +118,13 @@ export class MariaDbQueryGenerator extends MariaDbQueryGeneratorTypeScript {
     const constraintString = [];
 
     for (const attributeName in attributes) {
+      const attrName = this.quoteIdentifier(attributeName);
       let definition = attributes[attributeName];
       if (definition.includes('REFERENCES')) {
-        const attrName = this.quoteIdentifier(attributeName);
         definition = definition.replace(/.+?(?=REFERENCES)/, '');
         constraintString.push(`FOREIGN KEY (${attrName}) ${definition}`);
       } else {
-        attrString.push(`\`${attributeName}\` \`${attributeName}\` ${definition}`);
+        attrString.push(`${attrName} ${attrName} ${definition}`);
       }
     }
 

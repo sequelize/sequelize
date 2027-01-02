@@ -6,10 +6,10 @@ import {
   createSequelizeInstance,
   getSqliteDatabasePath,
   unlinkIfExists,
-} from '../../../support';
-import * as Support from '../../support';
+} from '../../../support.js';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 const dbFile = getSqliteDatabasePath('dao.sqlite');
 
 describe('[SQLITE Specific] DAOFactory', () => {

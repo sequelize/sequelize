@@ -1,7 +1,7 @@
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
 import { DataTypes, Model, sql } from '@sequelize/core';
 import { Attribute, ColumnName, PrimaryKey, Table } from '@sequelize/core/decorators-legacy';
-import chai from 'chai';
+import { expect } from 'chai';
 import sinon from 'sinon';
 import {
   beforeAll2,
@@ -11,9 +11,8 @@ import {
   sequelize,
   setResetMode,
   useFakeTimers,
-} from '../support';
+} from '../support.js';
 
-const expect = chai.expect;
 const dialect = sequelize.dialect;
 const dialectName = getTestDialect();
 

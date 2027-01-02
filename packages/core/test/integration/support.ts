@@ -2,7 +2,7 @@ import type { AbstractDialect, Options } from '@sequelize/core';
 import { QueryTypes, Sequelize } from '@sequelize/core';
 import type { AbstractQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/query.js';
 import type { SqliteDialect } from '@sequelize/sqlite3';
-import uniq from 'lodash/uniq';
+import uniq from 'lodash/uniq.js';
 import fs from 'node:fs';
 import pTimeout from 'p-timeout';
 import {
@@ -13,7 +13,7 @@ import {
   resetSequelizeInstance,
   sequelize,
   setIsIntegrationTestSuite,
-} from '../support';
+} from '../support.js';
 
 setIsIntegrationTestSuite(true);
 
@@ -368,4 +368,4 @@ export async function isOracleJSONConstraintsSupported(): Promise<boolean> {
   return true;
 }
 
-export * from '../support';
+export * from '../support.js';

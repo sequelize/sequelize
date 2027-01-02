@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Multiple Level Filters'), () => {
+describe('Multiple Level Filters', () => {
   it('can filter through belongsTo', async function () {
     const User = this.sequelize.define('User', { username: DataTypes.STRING });
     const Task = this.sequelize.define('Task', { title: DataTypes.STRING });

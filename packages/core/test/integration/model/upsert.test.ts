@@ -16,7 +16,7 @@ import {
   getTestDialect,
   sequelize,
   useFakeTimers,
-} from '../support';
+} from '../support.js';
 
 const dialectName = getTestDialect();
 
@@ -615,6 +615,26 @@ describe('Model', () => {
           ['july', 'Brussels'],
         ]);
       });
+
+      if (sequelize.dialect.supports.inserts.updateOnDuplicate) {
+        it('keeps the auto-increment key of the existing row if the given key is null', async () => {
+          const User = sequelize.define('User', {
+            name: {
+              type: DataTypes.STRING,
+              unique: true,
+            },
+            city: DataTypes.STRING,
+          });
+          await User.sync({ force: true });
+          await User.create({ id: 5, name: 'january', city: 'Amsterdam' });
+
+          const [user] = await User.upsert({ id: null, name: 'january', city: 'Copenhagen' });
+
+          expect(user.get('id')).to.equal(5);
+          const users = await User.findAll({ attributes: ['id', 'city'], raw: true });
+          expect(users).to.deep.equal([{ id: 5, city: 'Copenhagen' }]);
+        });
+      }
 
       it('matches rows by a unique key whose column name differs from its attribute name', async function () {
         const Holiday = this.sequelize.define('Holiday', {

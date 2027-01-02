@@ -2,8 +2,8 @@ import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
 import assert from 'node:assert';
 import sinon from 'sinon';
-import { allowDeprecationsInSuite, expectsql, sequelize } from '../../support';
-import { testDataTypeSql } from './_utils';
+import { allowDeprecationsInSuite, expectsql, sequelize } from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const { dialect, queryGenerator } = sequelize;
 

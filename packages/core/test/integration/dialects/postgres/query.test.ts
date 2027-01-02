@@ -3,13 +3,19 @@ import { DatabaseError, DataTypes, Op, sql } from '@sequelize/core';
 import type { PostgresDialect } from '@sequelize/postgres';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  createSingleTestSequelizeInstance,
+  destroySequelizeAfterTest,
+  getTestDialect,
+} from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
-  describe(Support.getTestDialectTeaser('Query'), () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
+  describe('Query', () => {
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
 
     const taskAlias = 'AnActualVeryLongAliasThatShouldBreakthePostgresLimitOfSixtyFourCharacters';
     const teamAlias = 'Toto';
@@ -17,7 +23,7 @@ if (dialect.startsWith('postgres')) {
     const reservedAlias = '%0';
 
     const executeTest = async (options: any, test: (db: any, predicate: any) => Promise<void>) => {
-      const sequelize = Support.createSingleTestSequelizeInstance(options);
+      const sequelize = createSingleTestSequelizeInstance(options);
 
       const User = sequelize.define<any>('User', { name: DataTypes.STRING }, { underscored: true });
       const Team = sequelize.define<any>('Team', { name: DataTypes.STRING });
@@ -156,7 +162,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('does not replace root table names that match minified include aliases', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
+      const sequelize = createSingleTestSequelizeInstance({ minifyAliases: true });
       const longAlias = 'associationWithAnAliasLongEnoughToExceedThePostgresIdentifierLimit';
       const Root = sequelize.define<any>(
         'AliasRoot',
@@ -197,7 +203,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('quotes minified aliases in nested subquery filters', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance({
+      const sequelize = createSingleTestSequelizeInstance({
         minifyAliases: true,
         quoteIdentifiers: false,
       });
@@ -280,7 +286,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('should load nested includes of models whose names exceed the identifier length limit', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance({ minifyAliases: true });
+      const sequelize = createSingleTestSequelizeInstance({ minifyAliases: true });
 
       const User = sequelize.define<any>(
         'user_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
@@ -333,11 +339,11 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('supports alias minification with long model names in joins', async () => {
-      const sequelize = Support.createSequelizeInstance({
+      const sequelize = createSequelizeInstance({
         minifyAliases: true,
       });
 
-      Support.destroySequelizeAfterTest(sequelize);
+      destroySequelizeAfterTest(sequelize);
 
       const modelOne = sequelize.define(
         'modelOne',
@@ -412,7 +418,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('orders by a literal when subquery and minifyAliases are enabled', async () => {
-      const sequelizeMinifyAliases = Support.createSingleTestSequelizeInstance({
+      const sequelizeMinifyAliases = createSingleTestSequelizeInstance({
         logQueryParameters: true,
         benchmark: true,
         minifyAliases: true,
@@ -470,7 +476,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('orders by an alias when ordering by an attribute in an included subquery, filtering by a belongsToMany, and minifyAliases are enabled', async () => {
-      const sequelizeMinifyAliases = Support.createSingleTestSequelizeInstance({
+      const sequelizeMinifyAliases = createSingleTestSequelizeInstance({
         logQueryParameters: true,
         benchmark: true,
         minifyAliases: true,
@@ -642,7 +648,7 @@ if (dialect.startsWith('postgres')) {
     });
 
     it('returns the minified aliased attributes', async () => {
-      const sequelizeMinifyAliases = Support.createSingleTestSequelizeInstance({
+      const sequelizeMinifyAliases = createSingleTestSequelizeInstance({
         logQueryParameters: true,
         benchmark: true,
         minifyAliases: true,
@@ -684,7 +690,7 @@ if (dialect.startsWith('postgres')) {
       }
 
       async function setUp(clientQueryTimeoutMs: number) {
-        const sequelize = Support.createSingleTestSequelizeInstance<PostgresDialect>({
+        const sequelize = createSingleTestSequelizeInstance<PostgresDialect>({
           statement_timeout: 500, // ms
           query_timeout: clientQueryTimeoutMs,
           pool: {

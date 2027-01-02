@@ -1,10 +1,10 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import { useFakeTimers } from '../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   after(function () {

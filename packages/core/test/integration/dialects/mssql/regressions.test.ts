@@ -1,13 +1,13 @@
 import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import times from 'lodash/times';
+import times from 'lodash/times.js';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('mssql')) {
-  describe(Support.getTestDialectTeaser('Regressions'), () => {
+  describe('Regressions', () => {
     it('does not duplicate columns in ORDER BY statement, #9008', async function () {
       const LoginLog = this.sequelize.define('LoginLog', {
         ID: {

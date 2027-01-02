@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support';
+import { createSingleTestSequelizeInstance } from '../support.js';
 
-describe(Support.getTestDialectTeaser('Hooks'), () => {
+describe('Hooks', () => {
   beforeEach(async function () {
     this.User = this.sequelize.define('User', {
       username: {
@@ -263,7 +263,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('should return an error from before', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
-        const tmpSequelize = Support.createSingleTestSequelizeInstance();
+        const tmpSequelize = createSingleTestSequelizeInstance();
 
         tmpSequelize.beforeBulkSync(() => {
           beforeHook();
@@ -280,7 +280,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       it('should return an error from after', async () => {
         const beforeHook = sinon.spy();
         const afterHook = sinon.spy();
-        const tmpSequelize = Support.createSingleTestSequelizeInstance();
+        const tmpSequelize = createSingleTestSequelizeInstance();
 
         tmpSequelize.beforeBulkSync(beforeHook);
         tmpSequelize.afterBulkSync(() => {

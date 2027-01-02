@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Instance'), () => {
+describe('Instance', () => {
   describe('toJSON', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define(

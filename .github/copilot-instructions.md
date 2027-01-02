@@ -7,7 +7,7 @@ Sequelize is a monorepo ORM for Node.js supporting 9+ databases. Key architectur
 - **Packages**: Core ORM (`@sequelize/core`) + dialect-specific packages (`@sequelize/postgres`, `@sequelize/mysql`, etc.)
 - **Dialect Pattern**: Each database has its own package with `dialect.ts`, `query-generator.js`, `query-interface.js`, and `connection-manager.ts`
 - **Model System**: Legacy models use `model.js` with TypeScript definitions, but **all new code should be written in TypeScript**
-- **Build System**: Uses esbuild via `build-packages.mjs` to compile TypeScript to both CommonJS and ESM
+- **Build System**: Uses `tsc` via `build-packages.mjs` to compile TypeScript to ES modules
 - **TypeScript Migration**: Project is actively migrating from JavaScript to TypeScript - prefer `.ts` files for all new implementations
 
 ## Development Workflow
@@ -35,7 +35,7 @@ yarn sscce-postgres
 
 - Docker containers in `dev/{dialect}/{latest|oldest}/` with start/stop/reset scripts
 - Test config in `packages/core/test/config/config.ts` with environment-based settings
-- Integration tests use `Support.createMultiTransactionalTestSequelizeInstance()` for isolation
+- Integration tests use `createMultiTransactionalTestSequelizeInstance()` for isolation
 
 ## Code Patterns
 
@@ -61,7 +61,8 @@ this.User = sequelize.define('User', {
 
 ### Testing Conventions
 
-- Use `Support.getTestDialectTeaser()` for dialect-specific test descriptions
+- Name each suite after what it tests, without the dialect name
+- Import what you need from the support file by name, not with `import * as Support`
 - `beforeEach`/`afterEach` with `customSequelize.sync({ force: true })` and `.close()`
 - Test files: `.test.ts`
 - Chai assertions with custom extensions in `packages/core/test/chai-extensions.d.ts`
@@ -73,7 +74,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
 import { DataTypes, Model } from '@sequelize/core';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../support';
+import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
 describe('Model#newFeature', () => {
   // Skip entire suite if feature is not supported
@@ -140,7 +141,7 @@ describe('Model#newFeature', () => {
 
 - Use `dialect.supports.featureName` checks to skip unsupported tests
 - Test against both oldest and latest database versions via Docker containers
-- Integration tests should use `Support.createMultiTransactionalTestSequelizeInstance()` for proper isolation
+- Integration tests should use `createMultiTransactionalTestSequelizeInstance()` for proper isolation
 - Unit tests for pure logic, integration tests for database interactions
 
 ## File Structure Conventions
@@ -176,8 +177,8 @@ packages/{dialect}/
 
 ### Build & Export System
 
-- Dual CommonJS/ESM exports via `exports` field in package.json
-- TypeScript compiled to `lib/` directory with both `.d.ts` and `.d.mts` files
+- All packages are ES modules only, with their entry points in the `exports` field of package.json
+- TypeScript compiled to `lib/` directory, with `.d.ts` files
 - Legacy decorators exported separately as `@sequelize/core/decorators-legacy`
 
 ## Common Gotchas

@@ -1,15 +1,15 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import { getTestDialect, rand } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'mysql') {
   describe('[MYSQL Specific] DAOFactory', () => {
     describe('constructor', () => {
       it('handles extended attributes (unique)', function () {
         const User = this.sequelize.define(
-          `User${Support.rand()}`,
+          `User${rand()}`,
           {
             username: { type: DataTypes.STRING, unique: true },
           },
@@ -28,7 +28,7 @@ if (dialect === 'mysql') {
 
       it('handles extended attributes (default)', function () {
         const User = this.sequelize.define(
-          `User${Support.rand()}`,
+          `User${rand()}`,
           {
             username: { type: DataTypes.STRING, defaultValue: 'foo' },
           },
@@ -42,7 +42,7 @@ if (dialect === 'mysql') {
 
       it('handles extended attributes (null)', function () {
         const User = this.sequelize.define(
-          `User${Support.rand()}`,
+          `User${rand()}`,
           {
             username: { type: DataTypes.STRING, allowNull: false },
           },
@@ -56,7 +56,7 @@ if (dialect === 'mysql') {
 
       it('handles extended attributes (primaryKey)', function () {
         const User = this.sequelize.define(
-          `User${Support.rand()}`,
+          `User${rand()}`,
           {
             username: { type: DataTypes.STRING, primaryKey: true },
           },
@@ -68,8 +68,8 @@ if (dialect === 'mysql') {
       });
 
       it('adds timestamps', function () {
-        const User1 = this.sequelize.define(`User${Support.rand()}`, {});
-        const User2 = this.sequelize.define(`User${Support.rand()}`, {}, { timestamps: true });
+        const User1 = this.sequelize.define(`User${rand()}`, {});
+        const User2 = this.sequelize.define(`User${rand()}`, {}, { timestamps: true });
 
         expect(this.sequelize.queryGenerator.attributesToSql(User1.getAttributes())).to.deep.equal({
           id: 'INTEGER NOT NULL auto_increment PRIMARY KEY',
@@ -84,7 +84,7 @@ if (dialect === 'mysql') {
       });
 
       it('adds deletedAt if paranoid', function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {}, { paranoid: true });
+        const User = this.sequelize.define(`User${rand()}`, {}, { paranoid: true });
         expect(this.sequelize.queryGenerator.attributesToSql(User.getAttributes())).to.deep.equal({
           id: 'INTEGER NOT NULL auto_increment PRIMARY KEY',
           deletedAt: 'DATETIME(6) NULL',
@@ -95,7 +95,7 @@ if (dialect === 'mysql') {
 
       it('underscores timestamps if underscored', function () {
         const User = this.sequelize.define(
-          `User${Support.rand()}`,
+          `User${rand()}`,
           {},
           { paranoid: true, underscored: true },
         );
@@ -108,14 +108,14 @@ if (dialect === 'mysql') {
       });
 
       it('omits text fields with defaultValues', function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {
+        const User = this.sequelize.define(`User${rand()}`, {
           name: { type: DataTypes.TEXT, defaultValue: 'helloworld' },
         });
         expect(User.getAttributes().name.type.toString()).to.equal('TEXT');
       });
 
       it('omits blobs fields with defaultValues', function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {
+        const User = this.sequelize.define(`User${rand()}`, {
           name: { type: DataTypes.STRING.BINARY, defaultValue: 'helloworld' },
         });
         expect(User.getAttributes().name.type.toString()).to.equal('VARCHAR(255) BINARY');
@@ -124,7 +124,7 @@ if (dialect === 'mysql') {
 
     describe('primaryKeys', () => {
       it('determines the correct primaryKeys', function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {
+        const User = this.sequelize.define(`User${rand()}`, {
           foo: { type: DataTypes.STRING, primaryKey: true },
           bar: DataTypes.STRING,
         });

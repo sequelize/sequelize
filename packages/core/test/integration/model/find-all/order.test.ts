@@ -1,10 +1,8 @@
 import { col, DataTypes, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import { sequelize } from '../../support.js';
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('findAll', () => {
     describe('order', () => {
       describe('Sequelize.literal()', () => {
@@ -20,8 +18,8 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           });
         });
 
-        if (!['oracle', 'ibmi', 'mssql'].includes(current.dialect.name)) {
-          const email = current.dialect.name === 'db2' ? '"email"' : 'email';
+        if (!['oracle', 'ibmi', 'mssql'].includes(sequelize.dialect.name)) {
+          const email = sequelize.dialect.name === 'db2' ? '"email"' : 'email';
           it('should work with order: literal()', async function () {
             const users = await this.User.findAll({
               order: this.sequelize.literal(
@@ -111,7 +109,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           await this.sequelize.sync({ force: true });
         });
 
-        if (current.dialect.supports['ORDER NULLS']) {
+        if (sequelize.dialect.supports['ORDER NULLS']) {
           it('should not throw with on NULLS LAST/NULLS FIRST', async function () {
             await this.User.findAll({
               include: [this.Group],
@@ -124,7 +122,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         }
 
         it('should not throw on a literal', async function () {
-          if (['db2', 'ibmi', 'oracle'].includes(current.dialect.name)) {
+          if (['db2', 'ibmi', 'oracle'].includes(sequelize.dialect.name)) {
             await this.User.findAll({
               order: [['id', this.sequelize.literal('ASC, "name" DESC')]],
             });

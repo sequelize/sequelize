@@ -1,10 +1,10 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support';
+import { sequelize } from '../support.js';
 
-if (Support.sequelize.dialect.supports.upserts) {
-  describe(Support.getTestDialectTeaser('Hooks'), () => {
+if (sequelize.dialect.supports.upserts) {
+  describe('Hooks', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define('User', {
         username: {

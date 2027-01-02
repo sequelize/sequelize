@@ -6,9 +6,9 @@ import {
 } from '@sequelize/core';
 import type { MsSqlDialect } from '@sequelize/mssql';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialectName = Support.getTestDialect();
+const dialectName = getTestDialect();
 
 describe('[MSSQL Specific] Connection Manager', () => {
   if (dialectName !== 'mssql') {
@@ -18,7 +18,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
   describe('Errors', () => {
     // TODO [>=7.0.0-beta]: Refactor so this is the only connection it tries to connect with
     it.skip('ECONNREFUSED', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MsSqlDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MsSqlDialect>({
         server: '127.0.0.1',
         port: 34_237,
       });
@@ -28,7 +28,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
     });
 
     it('ENOTFOUND', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MsSqlDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MsSqlDialect>({
         server: 'wowow.example.com',
       });
       await expect(sequelize.pool.acquire()).to.have.been.rejectedWith(HostNotFoundError);
@@ -38,7 +38,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
 
     // TODO [>=7.0.0-beta]: Refactor so this is the only connection it tries to connect with
     it.skip('EHOSTUNREACH', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MsSqlDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MsSqlDialect>({
         server: '255.255.255.255',
       });
       await expect(sequelize.pool.acquire()).to.have.been.rejectedWith(HostNotReachableError);
@@ -47,7 +47,7 @@ describe('[MSSQL Specific] Connection Manager', () => {
     });
 
     it('ER_ACCESS_DENIED_ERROR | ELOGIN', async () => {
-      const sequelize = Support.createSingleTestSequelizeInstance<MsSqlDialect>({
+      const sequelize = createSingleTestSequelizeInstance<MsSqlDialect>({
         database: 'db',
         authentication: {
           type: 'default',

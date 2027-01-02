@@ -1,11 +1,11 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../integration/support';
+import { getTestDialect, useFakeTimers } from '../integration/support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Smoke Tests'), () => {
+describe('Smoke Tests', () => {
   describe('getAssociations', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define('User', { username: DataTypes.STRING });
@@ -334,9 +334,9 @@ describe(Support.getTestDialectTeaser('Smoke Tests'), () => {
   });
 });
 
-describe(Support.getTestDialectTeaser('Instance'), () => {
+describe('Instance', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   afterEach(function () {
@@ -411,7 +411,7 @@ describe(Support.getTestDialectTeaser('Instance'), () => {
     });
   });
 
-  describe(Support.getTestDialectTeaser('Model'), () => {
+  describe('Model', () => {
     beforeEach(async function () {
       this.User = this.sequelize.define('User', {
         username: DataTypes.STRING,

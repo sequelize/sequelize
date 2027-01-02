@@ -1,8 +1,13 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import {
+  createSequelizeInstance,
+  destroySequelizeAfterTest,
+  getTestDialect,
+  rand,
+} from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] associations', () => {
@@ -40,13 +45,13 @@ if (dialect.startsWith('postgres')) {
       describe('correctly generates joins for nested includes', () => {
         beforeEach(async function () {
           // Shared setup for nested include tests
-          this.minifiedSequelize = Support.createSequelizeInstance({
+          this.minifiedSequelize = createSequelizeInstance({
             minifyAliases: true,
             define: {
               timestamps: false,
             },
           });
-          Support.destroySequelizeAfterTest(this.minifiedSequelize);
+          destroySequelizeAfterTest(this.minifiedSequelize);
 
           this.CustomerLocation = this.minifiedSequelize.define(
             'CustomerLocation',
@@ -461,8 +466,8 @@ if (dialect.startsWith('postgres')) {
       describe('addDAO / getModel', () => {
         beforeEach(async function () {
           // prevent periods from occurring in the table name since they are used to delimit (table.column)
-          this.User = this.sequelize.define(`User${Support.rand()}`, { name: DataTypes.STRING });
-          this.Task = this.sequelize.define(`Task${Support.rand()}`, { name: DataTypes.STRING });
+          this.User = this.sequelize.define(`User${rand()}`, { name: DataTypes.STRING });
+          this.Task = this.sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
           this.users = null;
           this.tasks = null;
 
@@ -499,8 +504,8 @@ if (dialect.startsWith('postgres')) {
           const tasks = [];
 
           // prevent periods from occurring in the table name since they are used to delimit (table.column)
-          this.User = this.sequelize.define(`User${Support.rand()}`, { name: DataTypes.STRING });
-          this.Task = this.sequelize.define(`Task${Support.rand()}`, { name: DataTypes.STRING });
+          this.User = this.sequelize.define(`User${rand()}`, { name: DataTypes.STRING });
+          this.Task = this.sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
           this.users = null;
           this.tasks = null;
 

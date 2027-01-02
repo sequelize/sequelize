@@ -4,16 +4,11 @@ import type { AbstractDialect, BindParamOptions } from '@sequelize/core';
 import type { AcceptedDate } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import * as BaseTypes from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types.js';
 import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
-type Lib = typeof import('oracledb');
+import utc from 'dayjs/plugin/utc.js';
+import type { OracledbConstants } from './bind-definition.js';
+import { ORACLEDB_CONSTANTS } from './bind-definition.js';
 
 dayjs.extend(utc);
-
-function isMoment(value: any): boolean {
-  return value?._isAMomentObject != null;
-}
 
 export class STRING extends BaseTypes.STRING {
   protected _checkOptionSupport(dialect: AbstractDialect) {
@@ -36,7 +31,7 @@ export class STRING extends BaseTypes.STRING {
     return `RAW(${this.options.length ?? 255})`;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     if (this.options.binary) {
       return { type: oracledb.DB_TYPE_RAW, maxSize: this.options.length || 255 };
     }
@@ -50,7 +45,7 @@ export class BOOLEAN extends BaseTypes.BOOLEAN {
     return 'CHAR(1)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_CHAR, maxSize: 1 };
   }
 
@@ -76,7 +71,7 @@ export class UUID extends BaseTypes.UUID {
     return 'VARCHAR2(36)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 36 };
   }
 }
@@ -97,7 +92,7 @@ export class ENUM<Member extends string> extends BaseTypes.ENUM<Member> {
     return 'VARCHAR2(512)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 512 };
   }
 }
@@ -107,7 +102,7 @@ export class TEXT extends BaseTypes.TEXT {
     return 'CLOB';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_CLOB };
   }
 }
@@ -128,7 +123,7 @@ export class CHAR extends BaseTypes.CHAR {
     return super.toSql();
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     if (this.options.binary) {
       return { type: oracledb.DB_TYPE_RAW, maxSize: this.options.length };
     }
@@ -142,7 +137,7 @@ export class DATE extends BaseTypes.DATE {
     return 'TIMESTAMP WITH LOCAL TIME ZONE';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_TIMESTAMP_LTZ };
   }
 
@@ -160,11 +155,10 @@ export class DATE extends BaseTypes.DATE {
    * @override
    */
   getBindParamSql(value: AcceptedDate, options: BindParamOptions): string {
-    if (dayjs.isDayjs(value) || isMoment(value)) {
-      return options.bindParam(this._sanitize(value));
-    }
-
-    return options.bindParam(value);
+    return options.bindParam({
+      ...this._getBindDef(ORACLEDB_CONSTANTS),
+      val: this._sanitize(value),
+    });
   }
 
   _sanitize(value: any) {
@@ -192,7 +186,7 @@ export class DECIMAL extends BaseTypes.DECIMAL {
     return result;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 
@@ -211,7 +205,7 @@ export class TINYINT extends BaseTypes.TINYINT {
     return 'NUMBER(3)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -225,7 +219,7 @@ export class SMALLINT extends BaseTypes.SMALLINT {
     return 'SMALLINT';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -235,7 +229,7 @@ export class MEDIUMINT extends BaseTypes.MEDIUMINT {
     return 'NUMBER(8)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -249,7 +243,7 @@ export class INTEGER extends BaseTypes.INTEGER {
     return 'INTEGER';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -278,7 +272,7 @@ export class REAL extends BaseTypes.REAL {
     return value as string | number;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_DOUBLE };
   }
 }
@@ -297,7 +291,7 @@ export class BIGINT extends BaseTypes.BIGINT {
     return 'NUMBER(19, 0)';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_NUMBER };
   }
 }
@@ -307,7 +301,7 @@ export class FLOAT extends BaseTypes.FLOAT {
     return 'BINARY_FLOAT';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_FLOAT };
   }
 }
@@ -318,7 +312,7 @@ export class BLOB extends BaseTypes.BLOB {
   }
   // check for hexify
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BLOB };
   }
 }
@@ -341,7 +335,7 @@ export class JSON extends BaseTypes.JSON {
     return 'BLOB';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BLOB };
   }
 
@@ -379,7 +373,7 @@ export class DOUBLE extends BaseTypes.DOUBLE {
     return 'BINARY_DOUBLE';
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_BINARY_DOUBLE };
   }
 }
@@ -394,6 +388,10 @@ export class DATEONLY extends BaseTypes.DATEONLY {
   }
 
   parseDatabaseValue(value: any) {
+    if (value instanceof Date) {
+      return dayjs(value).format('YYYY-MM-DD');
+    }
+
     if (value) {
       return dayjs.utc(value).format('YYYY-MM-DD');
     }
@@ -401,20 +399,25 @@ export class DATEONLY extends BaseTypes.DATEONLY {
     return value;
   }
 
-  _getBindDef(oracledb: Lib) {
+  _getBindDef(oracledb: OracledbConstants) {
     return { type: oracledb.DB_TYPE_DATE };
   }
 
+  _getInBindDef(oracledb: OracledbConstants) {
+    return { type: oracledb.DB_TYPE_VARCHAR, maxSize: 10 };
+  }
+
   /**
-   * Uses native temporal binds instead of the inline TO_DATE wrapper.
+   * Binds the calendar day as text: node-oracledb writes a JS Date in local time,
+   * and not every day has a local midnight.
    *
    * @override
    */
   getBindParamSql(value: AcceptedDate, options: BindParamOptions): string {
-    if (typeof value === 'string') {
-      return options.bindParam(new Date(value));
-    }
+    return this._wrapBindParam(options.bindParam(this.toBindableValue(value)));
+  }
 
-    return options.bindParam(value);
+  _wrapBindParam(bindParam: string): string {
+    return `TO_DATE(${bindParam}, ${this._getDialect().escapeString('YYYY-MM-DD')})`;
   }
 }

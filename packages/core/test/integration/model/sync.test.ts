@@ -1,17 +1,12 @@
 import { DataTypes, Deferrable, Model, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import isEqual from 'lodash/isEqual';
+import isEqual from 'lodash/isEqual.js';
 import sinon from 'sinon';
-import {
-  createSingleTestSequelizeInstance,
-  getTestDialect,
-  getTestDialectTeaser,
-  sequelize,
-} from '../support';
+import { createSingleTestSequelizeInstance, getTestDialect, sequelize } from '../support.js';
 
 const dialect = getTestDialect();
 
-describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
+describe('Model.sync & Sequelize#sync', () => {
   if (dialect === 'mssql') {
     it('updates existing column comments and adds missing ones on alter', async () => {
       const Item = sequelize.define('Item', {

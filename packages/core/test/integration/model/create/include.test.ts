@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support';
+import '../../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('create', () => {
     describe('include', () => {
       it('should create data for BelongsTo relations', async function () {

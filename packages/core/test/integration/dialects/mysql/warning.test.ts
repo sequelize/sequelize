@@ -2,17 +2,17 @@ import { DataTypes } from '@sequelize/core';
 import type { MySqlDialect } from '@sequelize/mysql';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../../support';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Warning'), () => {
+describe('Warning', () => {
   // We can only test MySQL warnings when using MySQL.
   if (dialect === 'mysql') {
     describe('logging', () => {
       it('logs warnings when there are warnings', async () => {
         const logger = sinon.fake();
-        const sequelize = Support.createSingleTestSequelizeInstance<MySqlDialect>({
+        const sequelize = createSingleTestSequelizeInstance<MySqlDialect>({
           logging: logger,
           benchmark: false,
           showWarnings: true,

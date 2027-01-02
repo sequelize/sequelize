@@ -1,4 +1,6 @@
+import type { Transaction } from '@sequelize/core';
 import {
+  DatabaseError,
   DataTypes,
   Op,
   Sequelize,
@@ -8,19 +10,23 @@ import {
 } from '@sequelize/core';
 import { expect } from 'chai';
 import delay from 'delay';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import pTimeout, { TimeoutError } from 'p-timeout';
 import sinon from 'sinon';
-import * as Support from '../support';
+import {
+  createMultiTransactionalTestSequelizeInstance,
+  createSingleTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+} from '../support.js';
 
-const current = Support.sequelize;
-const dialect = current.dialect;
-const dialectName = Support.getTestDialect();
+const dialect = sequelize.dialect;
+const dialectName = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   beforeEach(async function () {
-    const sequelize = await Support.createMultiTransactionalTestSequelizeInstance(this.sequelize);
-    this.customSequelize = sequelize;
+    const customSequelize = await createMultiTransactionalTestSequelizeInstance(this.sequelize);
+    this.customSequelize = customSequelize;
 
     this.User = this.customSequelize.define('User', {
       username: DataTypes.STRING,
@@ -48,7 +54,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
   // TODO: move to own suite
   describe('findOrCreate', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
         const t = await this.customSequelize.startUnmanagedTransaction();
 
@@ -444,7 +450,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(created).to.be.true;
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('should release transaction when meeting errors', async function () {
         const test = async (times: number) => {
           if (times > 10) {
@@ -478,7 +484,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     }
 
     describe('several concurrent calls', () => {
-      if (current.dialect.supports.transactions) {
+      if (sequelize.dialect.supports.transactions) {
         it('works with a transaction', async function () {
           const transaction = await this.customSequelize.startUnmanagedTransaction();
 
@@ -523,10 +529,10 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       if (dialect.supports.repeatableReadFailsOnConcurrentInsert) {
         it('does not need a second connection to find the row of a concurrent transaction', async function () {
-          const sequelize = Support.createSingleTestSequelizeInstance({
+          const customSequelize = createSingleTestSequelizeInstance({
             pool: { max: 1, acquire: 1000 },
           });
-          const User = sequelize.define<any>('User', {
+          const User = customSequelize.define<any>('User', {
             uniqueName: { type: DataTypes.STRING, unique: true },
           });
 
@@ -682,7 +688,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(Boolean(created1 ^ created2 ^ created3)).to.be.true;
       });
 
-      if (current.dialect.supports.transactions) {
+      if (sequelize.dialect.supports.transactions) {
         it('should work with multiple concurrent calls within a transaction', async function () {
           const t = await this.customSequelize.startUnmanagedTransaction();
           const [[instance1, created1], [instance2, created2], [instance3, created3]] =
@@ -908,7 +914,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(user.updated_at).not.to.be.ok;
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
         const t = await this.customSequelize.startUnmanagedTransaction();
         await this.User.create({ username: 'user' }, { transaction: t });
@@ -920,7 +926,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
     }
 
-    if (current.dialect.supports.returnValues) {
+    if (sequelize.dialect.supports.returnValues) {
       describe('return values', () => {
         it('should make the autoincremented values available on the returned instances', async function () {
           const User = this.customSequelize.define('user', {});
@@ -946,6 +952,44 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           expect(user.get('maId')).to.be.ok;
           expect(user.get('maId')).to.equal(1);
         });
+      });
+    }
+
+    if (['mysql', 'mariadb'].includes(dialectName)) {
+      it('generates auto-increment values if sql_mode includes NO_AUTO_VALUE_ON_ZERO', async function () {
+        await this.customSequelize.transaction(async (transaction: Transaction) => {
+          await this.customSequelize.query("SET SESSION sql_mode = 'NO_AUTO_VALUE_ON_ZERO'", {
+            transaction,
+          });
+          await this.User.create({ username: 'create' }, { transaction });
+          await this.User.findOrCreate({ where: { username: 'findOrCreate' }, transaction });
+          await this.User.upsert({ id: null, username: 'upsert' }, { transaction });
+          await this.User.create({ id: 0, username: 'zero' }, { transaction });
+        });
+
+        const users = await this.User.findAll({
+          attributes: ['id', 'username'],
+          order: ['id'],
+          raw: true,
+        });
+        expect(users).to.deep.equal([
+          { id: 0, username: 'zero' },
+          { id: 1, username: 'create' },
+          { id: 2, username: 'findOrCreate' },
+          { id: 3, username: 'upsert' },
+        ]);
+      });
+
+      it('explains that an autoIncrement attribute has a column that is not AUTO_INCREMENT', async function () {
+        await this.customSequelize.queryInterface.changeColumn(this.User.table, 'id', {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+        });
+
+        await expect(this.User.create({ username: 'create' })).to.be.rejectedWith(
+          DatabaseError,
+          'Attribute "id" of model "User" is declared with autoIncrement: true, but its column "id" is not AUTO_INCREMENT in the database.',
+        );
       });
     }
 
@@ -1201,7 +1245,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       });
     }
 
-    if (current.dialect.supports.index.functionBased) {
+    if (sequelize.dialect.supports.index.functionBased) {
       it(`doesn't allow duplicated records with unique function based indexes`, async function () {
         const User = this.customSequelize.define('UserWithUniqueUsernameFunctionIndex', {
           username: DataTypes.STRING,
@@ -1267,7 +1311,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(error.get('str')[0].message).to.match(/Validation isURL on str failed/);
     });
 
-    if (current.dialect.supports.dataTypes.BIGINT) {
+    if (sequelize.dialect.supports.dataTypes.BIGINT) {
       it('sets a 64 bit int in bigint', async function () {
         const User = this.customSequelize.define('UserWithBigIntFields', {
           big: DataTypes.BIGINT,
@@ -1363,7 +1407,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       const promises = [];
       const books = [];
 
-      if (current.dialect.supports.dataTypes.BIGINT) {
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
         dataTypes.push(DataTypes.BIGINT);
       }
 
@@ -1667,7 +1711,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
     expect(spy.called).to.be.ok;
   });
 
-  if (current.dialect.supports.returnValues) {
+  if (sequelize.dialect.supports.returnValues) {
     it('should return default value set by the database (create)', async function () {
       const User = this.customSequelize.define('User', {
         name: DataTypes.STRING,

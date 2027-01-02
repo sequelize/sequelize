@@ -1,6 +1,16 @@
 import type { PartialBy } from '@sequelize/utils';
 import { isPlainObject } from '@sequelize/utils';
 import { inspect } from 'node:util';
+import { isDecoratedModel } from './decorators/shared/model.js';
+import { and } from './expression-builders/and-or.js';
+import type { LegacyAddHookFunction } from './hooks-legacy.js';
+import {
+  legacyBuildAddAnyHook,
+  legacyBuildAddHook,
+  legacyBuildHasHook,
+  legacyBuildRemoveHook,
+  legacyBuildRunHook,
+} from './hooks-legacy.js';
 import type {
   AbstractQueryGenerator,
   AbstractQueryInterface,
@@ -19,22 +29,14 @@ import type {
   NormalizedAttributeOptions,
   Sequelize,
   TableNameWithSchema,
-} from '.';
-import { isDecoratedModel } from './decorators/shared/model.js';
-import { and } from './expression-builders/and-or.js';
-import {
-  legacyBuildAddAnyHook,
-  legacyBuildAddHook,
-  legacyBuildHasHook,
-  legacyBuildRemoveHook,
-  legacyBuildRunHook,
-} from './hooks-legacy.js';
+} from './index.js';
 import {
   ModelDefinition,
   getModelDefinition,
   hasModelDefinition,
   registerModelDefinition,
 } from './model-definition.js';
+import type { ModelHooks } from './model-hooks.js';
 import { staticModelHooks } from './model-hooks.js';
 import type { ModelRepository } from './model-repository.js';
 import { getModelRepository } from './model-repository.js';
@@ -261,15 +263,21 @@ export class ModelTypeScript {
   static beforeBulkUpdate = legacyBuildAddHook(staticModelHooks, 'beforeBulkUpdate');
   static afterBulkUpdate = legacyBuildAddHook(staticModelHooks, 'afterBulkUpdate');
 
-  static beforeCount = legacyBuildAddHook(staticModelHooks, 'beforeCount');
-
-  static beforeFind = legacyBuildAddHook(staticModelHooks, 'beforeFind');
-  static beforeFindAfterExpandIncludeAll = legacyBuildAddHook(
+  static beforeCount: LegacyAddHookFunction<ModelHooks['beforeCount']> = legacyBuildAddHook(
     staticModelHooks,
-    'beforeFindAfterExpandIncludeAll',
+    'beforeCount',
   );
 
-  static beforeFindAfterOptions = legacyBuildAddHook(staticModelHooks, 'beforeFindAfterOptions');
+  static beforeFind: LegacyAddHookFunction<ModelHooks['beforeFind']> = legacyBuildAddHook(
+    staticModelHooks,
+    'beforeFind',
+  );
+  static beforeFindAfterExpandIncludeAll: LegacyAddHookFunction<
+    ModelHooks['beforeFindAfterExpandIncludeAll']
+  > = legacyBuildAddHook(staticModelHooks, 'beforeFindAfterExpandIncludeAll');
+
+  static beforeFindAfterOptions: LegacyAddHookFunction<ModelHooks['beforeFindAfterOptions']> =
+    legacyBuildAddHook(staticModelHooks, 'beforeFindAfterOptions');
   static afterFind = legacyBuildAddHook(staticModelHooks, 'afterFind');
 
   static beforeSync = legacyBuildAddHook(staticModelHooks, 'beforeSync');

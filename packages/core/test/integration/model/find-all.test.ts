@@ -9,16 +9,20 @@ import {
 } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import forEach from 'lodash/forEach';
+import forEach from 'lodash/forEach.js';
 import promiseProps from 'p-props';
 import sinon from 'sinon';
-import * as Support from '../support';
+import {
+  createSingleTransactionalTestSequelizeInstance,
+  getTestDialect,
+  rand,
+  sequelize,
+} from '../support.js';
 
-const current = Support.sequelize;
-const dialect = current.dialect;
-const dialectName = Support.getTestDialect();
+const dialect = sequelize.dialect;
+const dialectName = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   beforeEach(async function () {
     this.User = this.sequelize.define('User', {
       username: DataTypes.STRING,
@@ -59,15 +63,15 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       expect(user.task.title).to.equal('task');
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
         const users1 = await User.findAll({ where: { username: 'foo' } });
         const users2 = await User.findAll({ transaction: t });
@@ -1472,7 +1476,7 @@ The following associations are defined on "Worker": "ToDos"`);
       });
 
       it('should allow us to find IDs using capital letters', async function () {
-        const User = this.sequelize.define(`User${Support.rand()}`, {
+        const User = this.sequelize.define(`User${rand()}`, {
           ID: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
           Login: { type: DataTypes.STRING },
         });
@@ -1597,15 +1601,15 @@ The following associations are defined on "Worker": "ToDos"`);
       this.users = users;
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
         const info1 = await User.findAndCountAll();
         const info2 = await User.findAndCountAll({ transaction: t });
@@ -1736,15 +1740,15 @@ The following associations are defined on "Worker": "ToDos"`);
       ]);
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define('User', { username: DataTypes.STRING });
+        const User = customSequelize.define('User', { username: DataTypes.STRING });
 
         await User.sync({ force: true });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await User.create({ username: 'foo' }, { transaction: t });
         const users1 = await User.findAll();
         const users2 = await User.findAll({ transaction: t });
@@ -1773,7 +1777,7 @@ The following associations are defined on "Worker": "ToDos"`);
 
   describe('rejectOnEmpty mode', () => {
     it('works from model options', async () => {
-      const Model = current.define(
+      const Model = sequelize.define(
         'Test',
         {
           username: DataTypes.STRING(100),
@@ -1796,7 +1800,7 @@ The following associations are defined on "Worker": "ToDos"`);
     });
 
     it('throws custom error with initialized', async () => {
-      const Model = current.define(
+      const Model = sequelize.define(
         'Test',
         {
           username: DataTypes.STRING(100),
@@ -1819,7 +1823,7 @@ The following associations are defined on "Worker": "ToDos"`);
     });
 
     it('throws custom error with instance', async () => {
-      const Model = current.define(
+      const Model = sequelize.define(
         'Test',
         {
           username: DataTypes.STRING(100),

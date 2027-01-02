@@ -19,4 +19,4 @@ fi
 docker cp ../privileges.sql sequelize-oracle-oldest:/opt/oracle/.
 docker exec sequelize-oracle-oldest sqlplus -L system/password@localhost:1521/XEPDB1 @privileges.sql
 
-DIALECT=oracle ts-node ../../check-connection.ts
+DIALECT=oracle node --import @oxc-node/core/register ../../check-connection.ts

@@ -1,8 +1,8 @@
 import { DataTypes, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from './support';
+import { getTestDialect, rand } from './support.js';
 
-describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
+describe('InstanceValidator', () => {
   describe('#update', () => {
     it('should allow us to update specific columns without tripping the validations', async function () {
       const User = this.sequelize.define('model', {
@@ -79,7 +79,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
         .rejected;
       expect(err).to.be.an.instanceOf(Error);
       expect(err.errors).to.have.length(1);
-      if (Support.getTestDialect() === 'ibmi') {
+      if (getTestDialect() === 'ibmi') {
         expect(err.errors[0].message).to.include('Duplicate key value specified');
       } else {
         expect(err.errors[0].path).to.include('uniqueName');
@@ -87,7 +87,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
       }
     });
 
-    if (Support.getTestDialect() !== 'ibmi') {
+    if (getTestDialect() !== 'ibmi') {
       it('should allow a custom unique constraint error message', async function () {
         const Model = this.sequelize.define('model', {
           uniqueName: {
@@ -348,7 +348,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   it('correctly validates using custom validation methods', async function () {
-    const User = this.sequelize.define(`User${Support.rand()}`, {
+    const User = this.sequelize.define(`User${rand()}`, {
       name: {
         type: DataTypes.STRING,
         validate: {
@@ -375,7 +375,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   it('supports promises with custom validation methods', async function () {
-    const User = this.sequelize.define(`User${Support.rand()}`, {
+    const User = this.sequelize.define(`User${rand()}`, {
       name: {
         type: DataTypes.STRING,
         validate: {
@@ -398,7 +398,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   it('skips other validations if allowNull is true and the value is null', async function () {
-    const User = this.sequelize.define(`User${Support.rand()}`, {
+    const User = this.sequelize.define(`User${rand()}`, {
       age: {
         type: DataTypes.INTEGER,
         allowNull: true,
@@ -415,7 +415,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
 
   it('validates a model with custom model-wide validation methods', async function () {
     const Foo = this.sequelize.define(
-      `Foo${Support.rand()}`,
+      `Foo${rand()}`,
       {
         field1: {
           type: DataTypes.INTEGER,
@@ -445,7 +445,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   });
 
   it('validates model with a validator whose arg is an Array successfully twice in a row', async function () {
-    const Foo = this.sequelize.define(`Foo${Support.rand()}`, {
+    const Foo = this.sequelize.define(`Foo${rand()}`, {
       bar: {
         type: DataTypes.STRING,
         validate: {
@@ -461,7 +461,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   it('validates enums', async function () {
     const values = ['value1', 'value2'];
 
-    const Bar = this.sequelize.define(`Bar${Support.rand()}`, {
+    const Bar = this.sequelize.define(`Bar${rand()}`, {
       field: {
         type: DataTypes.ENUM(values),
         validate: {
@@ -483,7 +483,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   it('skips validations for the given fields', async function () {
     const values = ['value1', 'value2'];
 
-    const Bar = this.sequelize.define(`Bar${Support.rand()}`, {
+    const Bar = this.sequelize.define(`Bar${rand()}`, {
       field: {
         type: DataTypes.ENUM(values),
         validate: {
@@ -500,7 +500,7 @@ describe(Support.getTestDialectTeaser('InstanceValidator'), () => {
   it('skips validations for fields with value that is BaseExpression', async function () {
     const values = ['value1', 'value2'];
 
-    const Bar = this.sequelize.define(`Bar${Support.rand()}`, {
+    const Bar = this.sequelize.define(`Bar${rand()}`, {
       field: {
         type: DataTypes.ENUM(values),
         validate: {

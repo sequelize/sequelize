@@ -1,10 +1,10 @@
 /* eslint-disable no-await-in-loop */
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import upperFirst from 'lodash/upperFirst';
-import * as Support from '../support';
+import upperFirst from 'lodash/upperFirst.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Include'), () => {
+describe('Include', () => {
   describe('findOne', () => {
     it('should include a non required model, with conditions and two includes N:M 1:M', async function () {
       const A = this.sequelize.define('A', { name: DataTypes.STRING(40) }, { paranoid: true });

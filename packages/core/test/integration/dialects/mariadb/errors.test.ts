@@ -1,9 +1,9 @@
 import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import type { Class } from 'type-fest';
-import * as Support from '../../support';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'mariadb') {
   describe('[MariaDB Specific] Errors', () => {

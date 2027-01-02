@@ -1,9 +1,9 @@
 import { DataTypes, ExclusionConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
-import * as Support from '../../support';
+import each from 'lodash/each.js';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] ExclusionConstraintError', () => {

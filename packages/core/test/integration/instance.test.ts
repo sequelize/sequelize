@@ -1,13 +1,13 @@
 import { DataTypes, sql, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
-import { isUUID } from 'validator';
-import * as Support from './support';
+import validator from 'validator';
+import { getTestDialect, sequelize, useFakeTimers } from './support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('Instance'), () => {
+describe('Instance', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   afterEach(function () {
@@ -84,7 +84,7 @@ describe(Support.getTestDialectTeaser('Instance'), () => {
     });
 
     it('returns false for upserted objects', async function () {
-      if (!Support.sequelize.dialect.supports.upserts) {
+      if (!sequelize.dialect.supports.upserts) {
         return;
       }
 
@@ -134,9 +134,9 @@ describe(Support.getTestDialectTeaser('Instance'), () => {
 
       it('should store a valid uuid in uuidv1, uuidv4 and uuidv7 that conforms to the UUID v1, v4 and v7 specifications', function () {
         const user = this.User.build({ username: 'a user' });
-        expect(isUUID(user.uuidv1)).to.be.true;
-        expect(isUUID(user.uuidv4, 4)).to.be.true;
-        expect(isUUID(user.uuidv7, 7)).to.be.true;
+        expect(validator.isUUID(user.uuidv1)).to.be.true;
+        expect(validator.isUUID(user.uuidv4, 4)).to.be.true;
+        expect(validator.isUUID(user.uuidv7, 7)).to.be.true;
       });
 
       it('should store a valid uuid if the multiple primary key fields used', function () {

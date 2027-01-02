@@ -1,9 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import * as Support from '../../support';
+import { beforeAll2, createSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] Smoke test', () => {
@@ -11,7 +11,7 @@ if (dialect === 'snowflake') {
       let User: any;
 
       before(async () => {
-        const sequelize = Support.createSequelizeInstance();
+        const sequelize = createSequelizeInstance();
         User = sequelize.define('User', {
           username: DataTypes.STRING,
           lastActivity: {
@@ -84,8 +84,8 @@ if (dialect === 'snowflake') {
     });
 
     describe('[SNOWFLAKE Specific] Test for auto_increment', () => {
-      const vars = Support.beforeAll2(async () => {
-        const sequelize = Support.createSequelizeInstance();
+      const vars = beforeAll2(async () => {
+        const sequelize = createSequelizeInstance();
         const Task = sequelize.define<any>('Task', {
           id: {
             type: 'INTEGER',

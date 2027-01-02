@@ -1,12 +1,11 @@
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import * as Support from '../support';
+import { isOracleJSONConstraintsSupported, sequelize } from '../support.js';
 
-const current = Support.sequelize;
-const dialect = current.dialect;
+const dialect = sequelize.dialect;
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('JSON', () => {
     if (!dialect.supports.dataTypes.JSON) {
       return;
@@ -26,9 +25,9 @@ describe(Support.getTestDialectTeaser('Model'), () => {
       await this.Event.sync({ force: true });
     });
 
-    if (current.dialect.supports.lock) {
+    if (sequelize.dialect.supports.lock) {
       it('findOrCreate supports transactions, json and locks', async function () {
-        const transaction = await current.startUnmanagedTransaction();
+        const transaction = await sequelize.startUnmanagedTransaction();
         const logging = sinon.spy(sql => {
           if (sql.includes('SELECT') && !sql.includes('CREATE')) {
             expect(sql.includes('FOR UPDATE')).to.be.true;
@@ -284,7 +283,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
 
       if (dialect.supports.jsonOperations && dialect.supports.jsonExtraction.quoted) {
         it('should query an instance with JSONB data and order while trying to inject', async function () {
-          if (dialect.name === 'oracle' && !(await Support.isOracleJSONConstraintsSupported())) {
+          if (dialect.name === 'oracle' && !(await isOracleJSONConstraintsSupported())) {
             return;
           }
 

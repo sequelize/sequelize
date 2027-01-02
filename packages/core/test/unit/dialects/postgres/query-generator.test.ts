@@ -1,14 +1,18 @@
 import { PostgresQueryGenerator as QueryGenerator } from '@sequelize/postgres';
 import { expect } from 'chai';
 import dayjs from 'dayjs';
-import each from 'lodash/each';
-import * as Support from '../../../support';
+import each from 'lodash/each.js';
+import {
+  allowDeprecationsInSuite,
+  createSequelizeInstance,
+  getTestDialect,
+} from '../../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] QueryGenerator', () => {
-    Support.allowDeprecationsInSuite(['SEQUELIZE0023']);
+    allowDeprecationsInSuite(['SEQUELIZE0023']);
 
     describe('createFunction()', () => {
       it('wraps a plpgsql body in BEGIN ... END', function () {
@@ -400,7 +404,7 @@ if (dialect.startsWith('postgres')) {
           const query = test.expectation.query || test.expectation;
           const title = `Postgres correctly returns ${query} for ${JSON.stringify(test.arguments)}`;
           it(title, () => {
-            const newSequelize = Support.createSequelizeInstance({
+            const newSequelize = createSequelizeInstance({
               ...test.context?.options,
             });
 

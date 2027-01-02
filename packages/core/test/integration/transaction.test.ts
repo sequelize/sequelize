@@ -12,20 +12,26 @@ import { expect } from 'chai';
 import delay from 'delay';
 import pSettle from 'p-settle';
 import sinon from 'sinon';
-import * as Support from './support';
+import {
+  createMultiTransactionalTestSequelizeInstance,
+  createSingleTransactionalTestSequelizeInstance,
+  destroySequelizeAfterTest,
+  getPoolMax,
+  getTestDialect,
+  isDeepEqualToOneOf,
+  sequelize,
+} from './support.js';
 
-const dialect = Support.getTestDialect();
-
-const current = Support.sequelize;
+const dialect = getTestDialect();
 
 const fromQuery = () => {
-  const { dummyTable } = current.dialect.supports.select;
+  const { dummyTable } = sequelize.dialect.supports.select;
 
   return dummyTable ? ` FROM ${dummyTable}` : '';
 };
 
-describe(Support.getTestDialectTeaser('Transaction'), () => {
-  if (!current.dialect.supports.transactions) {
+describe('Transaction', () => {
+  if (!sequelize.dialect.supports.transactions) {
     return;
   }
 
@@ -572,15 +578,15 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
   if (['mysql', 'mariadb'].includes(dialect)) {
     describe('deadlock handling', () => {
       // Create the `Task` table and ensure it's initialized with 2 rows
-      const getAndInitializeTaskModel = async (sequelize: Sequelize) => {
-        const Task = sequelize.define('task', {
+      const getAndInitializeTaskModel = async (customSequelize: Sequelize) => {
+        const Task = customSequelize.define('task', {
           id: {
             type: DataTypes.INTEGER,
             primaryKey: true,
           },
         });
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         await Task.create({ id: 0 });
         await Task.create({ id: 1 });
 
@@ -589,8 +595,8 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
       // Lock the row with id of `from`, and then try to update the row
       // with id of `to`
-      const update = async (sequelize: Sequelize, Task: any, from: any, to: any) => {
-        await sequelize
+      const update = async (customSequelize: Sequelize, Task: any, from: any, to: any) => {
+        await customSequelize
           .transaction(async (transaction: Transaction) => {
             try {
               try {
@@ -791,7 +797,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
             'Done committing T1', // right after
           ];
 
-          const executionOrderOk = Support.isDeepEqualToOneOf(executionOrder, [
+          const executionOrderOk = isDeepEqualToOneOf(executionOrder, [
             expectedExecutionOrder,
             anotherAcceptableExecutionOrderFromJSPerspective,
           ]);
@@ -801,7 +807,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
           }
         };
 
-        for (let i = 0; i < 3 * Support.getPoolMax(); i++) {
+        for (let i = 0; i < 3 * getPoolMax(); i++) {
           await verifyDeadlock();
           await delay(10);
         }
@@ -811,22 +817,20 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
   if (dialect === 'sqlite3') {
     it('provides persistent transactions', async () => {
-      const sequelize = await Support.createMultiTransactionalTestSequelizeInstance(
-        Support.sequelize,
-      );
-      Support.destroySequelizeAfterTest(sequelize);
-      const User = sequelize.define('user', {
+      const customSequelize = await createMultiTransactionalTestSequelizeInstance(sequelize);
+      destroySequelizeAfterTest(customSequelize);
+      const User = customSequelize.define('user', {
         username: DataTypes.STRING,
         awesome: DataTypes.BOOLEAN,
       });
 
-      const t1 = await sequelize.startUnmanagedTransaction();
+      const t1 = await customSequelize.startUnmanagedTransaction();
       // @ts-expect-error -- this option is missing in the types
-      await sequelize.sync({ transaction: t1 });
+      await customSequelize.sync({ transaction: t1 });
       const t0 = t1;
       await User.create({}, { transaction: t0 });
       await t0.commit();
-      const persistentTransaction = await sequelize.startUnmanagedTransaction();
+      const persistentTransaction = await customSequelize.startUnmanagedTransaction();
       const users = await User.findAll({ transaction: persistentTransaction });
       expect(users.length).to.equal(1);
 
@@ -834,7 +838,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
   }
 
-  if (current.dialect.supports.startTransaction.transactionType) {
+  if (sequelize.dialect.supports.startTransaction.transactionType) {
     describe('transaction types', () => {
       it('should support default transaction type DEFERRED', async function () {
         const t = await this.sequelize.startUnmanagedTransaction({});
@@ -858,13 +862,13 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
 
   if (dialect === 'sqlite3') {
     it('automatically retries on SQLITE_BUSY failure', async function () {
-      const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
-        this.sequelize,
-      );
-      const User = sequelize.define('User', { username: DataTypes.STRING });
+      const customSequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
+      const User = customSequelize.define('User', { username: DataTypes.STRING });
       await User.sync({ force: true });
       const newTransactionFunc = async function () {
-        const t = await sequelize.startUnmanagedTransaction({ type: TransactionType.EXCLUSIVE });
+        const t = await customSequelize.startUnmanagedTransaction({
+          type: TransactionType.EXCLUSIVE,
+        });
         await User.create({}, { transaction: t });
 
         return t.commit();
@@ -876,16 +880,14 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
 
     it('fails with SQLITE_BUSY when retry.match is changed', async function () {
-      const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
-        this.sequelize,
-      );
-      const User = sequelize.define('User', {
+      const customSequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
+      const User = customSequelize.define('User', {
         id: { type: DataTypes.INTEGER, primaryKey: true },
         username: DataTypes.STRING,
       });
       await User.sync({ force: true });
       const newTransactionFunc = async function () {
-        const t = await sequelize.startUnmanagedTransaction({
+        const t = await customSequelize.startUnmanagedTransaction({
           type: TransactionType.EXCLUSIVE,
           // @ts-expect-error -- this option is missing in the types
           retry: { match: ['NO_MATCH'] },
@@ -903,7 +905,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
     });
   }
 
-  if (current.dialect.supports.lock) {
+  if (sequelize.dialect.supports.lock) {
     describe('row locking', () => {
       it('supports for update', async function () {
         const User = this.sequelize.define('user', {
@@ -961,7 +963,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         ]);
       });
 
-      if (current.dialect.supports.skipLocked) {
+      if (sequelize.dialect.supports.skipLocked) {
         it('supports for update with skip locked', async function () {
           const User = this.sequelize.define('user', {
             username: DataTypes.STRING,
@@ -1016,7 +1018,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         await john.setTasks([task1]);
 
         await this.sequelize.transaction((t1: Transaction) => {
-          if (current.dialect.supports.lockOuterJoinFailure) {
+          if (sequelize.dialect.supports.lockOuterJoinFailure) {
             return expect(
               User.findOne({
                 where: {
@@ -1042,7 +1044,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         });
       });
 
-      if (current.dialect.supports.lockOf) {
+      if (sequelize.dialect.supports.lockOf) {
         it('supports for update of table', async function () {
           const User = this.sequelize.define(
             'User',
@@ -1102,7 +1104,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
         });
       }
 
-      if (current.dialect.supports.lockKey) {
+      if (sequelize.dialect.supports.lockKey) {
         it('supports for key share', async function () {
           const User = this.sequelize.define('user', {
             username: DataTypes.STRING,
@@ -1248,7 +1250,7 @@ describe(Support.getTestDialectTeaser('Transaction'), () => {
           ]);
         };
 
-        for (let i = 0; i < 3 * Support.getPoolMax(); i++) {
+        for (let i = 0; i < 3 * getPoolMax(); i++) {
           await verifySelectLockInShareMode();
           await delay(10);
         }

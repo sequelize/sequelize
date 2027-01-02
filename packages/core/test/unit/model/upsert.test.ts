@@ -2,7 +2,7 @@ import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 describe('Model.upsert', () => {
   if (!sequelize.dialect.supports.upserts) {
@@ -176,6 +176,15 @@ describe('Model.upsert', () => {
 
   it('does not add timestamps to the updated fields when timestamps are disabled', async () => {
     await vars.UserNoTime.upsert({
+      name: 'Old Cat',
+    });
+
+    expect(Object.keys(stub.getCall(0).args[2])).to.deep.equal(['name']);
+  });
+
+  it('does not update the auto-increment key if it is null', async () => {
+    await vars.UserNoTime.upsert({
+      id: null,
       name: 'Old Cat',
     });
 

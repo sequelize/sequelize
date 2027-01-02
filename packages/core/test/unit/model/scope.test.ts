@@ -2,11 +2,11 @@ import type { FindOptions } from '@sequelize/core';
 import { DataTypes, Op, Sequelize, col, literal, where } from '@sequelize/core';
 import { expect } from 'chai';
 import assert from 'node:assert';
-import { beforeEach2, getTestDialectTeaser, resetSequelizeInstance } from '../../support';
+import { beforeEach2, resetSequelizeInstance, sequelize as typedSequelize } from '../../support.js';
 
-const sequelize = require('../../support').sequelize;
+const sequelize: any = typedSequelize;
 
-describe(getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   beforeEach(() => {
     resetSequelizeInstance();
   });

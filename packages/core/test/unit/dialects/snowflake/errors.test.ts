@@ -1,9 +1,9 @@
 import { ForeignKeyConstraintError, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../../support';
+import { getTestDialect, sequelize } from '../../../support.js';
 
-const dialect = Support.getTestDialect();
-const queryProto = Support.sequelize.dialect.Query.prototype;
+const dialect = getTestDialect();
+const queryProto = sequelize.dialect.Query.prototype;
 
 if (dialect === 'snowflake') {
   describe('[SNOWFLAKE Specific] ForeignKeyConstraintError - error message parsing', () => {
