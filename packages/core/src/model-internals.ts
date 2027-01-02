@@ -1,4 +1,5 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import partition from 'lodash/partition.js';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -9,6 +10,7 @@ import {
   DATE,
   DATEONLY,
   ENUM,
+  JSON as JSON_TYPE,
   STRING,
   TEXT,
   UUID,
@@ -18,7 +20,16 @@ import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-ty
 import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import type { ModelDefinition } from './model-definition.js';
-import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
+import type {
+  Attributes,
+  Filterable,
+  FindOptions,
+  Hookable,
+  Model,
+  ModelStatic,
+  Transactionable,
+} from './model.js';
+import { Op } from './operators.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
@@ -512,4 +523,75 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   }
 
   return alignedRows;
+}
+
+/**
+ * Returns the instances whose key does not reference an existing row.
+ *
+ * @param instances instances of the same model
+ * @param key the name of the referenced attribute
+ * @param options
+ */
+export async function findInstancesWithoutRow(
+  instances: Model[],
+  key: string,
+  options: Pick<FindOptions, 'connection' | 'transaction' | 'logging'>,
+): Promise<Set<Model>> {
+  const model = instances[0].constructor as ModelStatic;
+  const findOptions: FindOptions & Hookable = {
+    ...options,
+    attributes: [key],
+    paranoid: false,
+    hooks: false,
+    rejectOnEmpty: false,
+    useMaster: true,
+  };
+  const findRows = async (condition: object) =>
+    model.withoutScope().findAll({ ...findOptions, where: { [key]: condition } });
+  const getKey = (instance: Model) => instance.get(key, { raw: true });
+  const getText = (instance: Model) => {
+    const value: unknown = getKey(instance);
+    if (Buffer.isBuffer(value)) {
+      return value.toString('hex');
+    }
+
+    return value instanceof Date ? value.toISOString() : String(value);
+  };
+
+  const isJsonKey = model.modelDefinition.attributes.get(key)?.type instanceof JSON_TYPE;
+  const [instancesToCheckSeparately, instancesToCheckTogether] = partition(
+    instances.filter(instance => getKey(instance) != null),
+    instance => {
+      const value: unknown = getKey(instance);
+
+      return (
+        isJsonKey ||
+        (typeof value === 'object' && !Buffer.isBuffer(value) && !(value instanceof Date))
+      );
+    },
+  );
+  const rows =
+    instancesToCheckTogether.length > 0
+      ? await findRows({ [Op.in]: instancesToCheckTogether.map(getKey) })
+      : [];
+  const existingKeys = new Set(rows.map(getText));
+  const instancesWithRow = new Set(
+    instancesToCheckTogether.filter(instance => existingKeys.has(getText(instance))),
+  );
+  const instancesToCheck = [
+    ...instancesToCheckSeparately,
+    ...(rows.length > 0
+      ? instancesToCheckTogether.filter(instance => !instancesWithRow.has(instance))
+      : []),
+  ];
+  await Promise.all(
+    instancesToCheck.map(async instance => {
+      const matchingRows = await findRows({ [Op.eq]: getKey(instance) });
+      if (matchingRows.length > 0) {
+        instancesWithRow.add(instance);
+      }
+    }),
+  );
+
+  return new Set(instances.filter(instance => !instancesWithRow.has(instance)));
 }

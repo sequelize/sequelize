@@ -842,6 +842,11 @@ export interface IncludeOptions extends Filterable<any>, Projectable<any>, Paran
    * Use sub queries. This should only be used if you know for sure the query does not result in a cartesian product.
    */
   subQuery?: boolean;
+
+  /**
+   * Overrides {@link BulkCreateOptions.ignoreDuplicates} for this association. Only used by {@link Model.bulkCreate}.
+   */
+  ignoreDuplicates?: boolean;
 }
 
 type AssociationName = string;
@@ -1284,6 +1289,8 @@ export interface BulkCreateOptions<TAttributes = any>
 
   /**
    * Ignore duplicate values for primary keys?
+   * This also applies to the instances created through {@link BulkCreateOptions.include},
+   * unless {@link IncludeOptions.ignoreDuplicates} is set to false.
    *
    * @default false
    */

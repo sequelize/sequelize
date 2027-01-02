@@ -45,6 +45,7 @@ import {
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
+  findInstancesWithoutRow,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
@@ -2456,6 +2457,20 @@ ${associationOwner._getAssociationDebugList()}`);
       this.build(values, { isNewRecord: true, include: options.include }),
     );
 
+    const maybeSkippedInstances = new Set();
+    const findUnlinkableInstances = async (instances, key, options) => {
+      const candidates = instances.filter(instance => maybeSkippedInstances.has(instance));
+      if (candidates.length === 0) {
+        return new Set();
+      }
+
+      return findInstancesWithoutRow(
+        candidates,
+        key,
+        pick(options, ['connection', 'transaction', 'logging']),
+      );
+    };
+
     const recursiveBulkCreate = async (instances, options) => {
       options = {
         validate: false,
@@ -2569,6 +2584,7 @@ ${associationOwner._getAssociationDebugList()}`);
                 }
 
                 const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
+                  ignoreDuplicates: options.ignoreDuplicates,
                   connection: options.connection,
                   transaction: options.transaction,
                   logging: options.logging,
@@ -2578,8 +2594,17 @@ ${associationOwner._getAssociationDebugList()}`);
                   associationInstances,
                   includeOptions,
                 );
+                const unlinkableInstances = await findUnlinkableInstances(
+                  createdAssociationInstances,
+                  include.association.targetKey,
+                  options,
+                );
                 for (const idx in createdAssociationInstances) {
-                  const associationInstance = createdAssociationInstances[idx];
+                  const associationInstance = unlinkableInstances.has(
+                    createdAssociationInstances[idx],
+                  )
+                    ? null
+                    : createdAssociationInstances[idx];
                   const instance = associationInstanceIndexToInstanceMap[idx];
 
                   await include.association.set(instance, associationInstance, {
@@ -2666,11 +2691,23 @@ ${associationOwner._getAssociationDebugList()}`);
           options,
           fieldMappedAttributes,
         );
+        if (options.ignoreDuplicates && !Array.isArray(results)) {
+          for (const instance of instances) {
+            maybeSkippedInstances.add(instance);
+          }
+        }
+
         if (Array.isArray(results)) {
           const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
           const rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
 
           if (isRecordSkipped) {
+            for (const [i, instance] of instances.entries()) {
+              if (!rows[i]) {
+                maybeSkippedInstances.add(instance);
+              }
+            }
+
             // A primary key that was not sent can be the one of a different row
             for (const attributeName of modelDefinition.primaryKeysAttributeNames) {
               if (options.fields.includes(attributeName)) {
@@ -2766,6 +2803,7 @@ ${associationOwner._getAssociationDebugList()}`);
               }
 
               const includeOptions = defaultsLodash(omit(cloneDeep(include), ['association']), {
+                ignoreDuplicates: options.ignoreDuplicates,
                 connection: options.connection,
                 transaction: options.transaction,
                 logging: options.logging,
@@ -2777,10 +2815,24 @@ ${associationOwner._getAssociationDebugList()}`);
               );
               if (include.association instanceof BelongsToManyAssociation) {
                 const valueSets = [];
+                const [unlinkableSources, unlinkableTargets] = await Promise.all([
+                  findUnlinkableInstances(instances, model.primaryKeyAttribute, options),
+                  findUnlinkableInstances(
+                    createdAssociationInstances,
+                    include.association.target.primaryKeyAttribute,
+                    options,
+                  ),
+                ]);
 
                 for (const idx in createdAssociationInstances) {
                   const associationInstance = createdAssociationInstances[idx];
                   const instance = associationInstanceIndexToInstanceMap[idx];
+                  if (
+                    unlinkableSources.has(instance) ||
+                    unlinkableTargets.has(associationInstance)
+                  ) {
+                    continue;
+                  }
 
                   const values = {
                     [include.association.foreignKey]: instance.get(
@@ -2819,9 +2871,14 @@ ${associationOwner._getAssociationDebugList()}`);
                   valueSets.push(values);
                 }
 
+                if (valueSets.length === 0) {
+                  return;
+                }
+
                 const throughOptions = defaultsLodash(
                   omit(cloneDeep(include), ['association', 'attributes']),
                   {
+                    ignoreDuplicates: options.ignoreDuplicates,
                     connection: options.connection,
                     transaction: options.transaction,
                     logging: options.logging,

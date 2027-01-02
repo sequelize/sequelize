@@ -1,8 +1,29 @@
-import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model, sql } from '@sequelize/core';
-import { Attribute, Default, HasMany, PrimaryKey, Unique } from '@sequelize/core/decorators-legacy';
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  ModelOptions,
+  ModelStatic,
+} from '@sequelize/core';
+import { DataTypes, Model, Op, UniqueConstraintError, sql } from '@sequelize/core';
+import {
+  Attribute,
+  BelongsTo,
+  BelongsToMany,
+  Default,
+  HasMany,
+  PrimaryKey,
+  Unique,
+} from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
-import { beforeAll2, getTestDialect, sequelize, setResetMode } from '../../support.js';
+import sinon from 'sinon';
+import {
+  beforeAll2,
+  createSingleTestSequelizeInstance,
+  getTestDialect,
+  sequelize,
+  setResetMode,
+} from '../../support.js';
 
 describe('Model.bulkCreate with ignoreDuplicates', () => {
   const { index, inserts, returnValues } = sequelize.dialect.supports;
@@ -30,6 +51,16 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       declare number: string;
 
       declare userId: number | null;
+
+      declare tagId: CreationOptional<string | null>;
+
+      @BelongsTo(() => Tag, 'tagId')
+      declare tag?: { id?: string; name: string };
+
+      declare labelCode: CreationOptional<string | null>;
+
+      @BelongsTo(() => Label, 'labelCode')
+      declare label?: { code: string; name: string };
     }
 
     class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
@@ -44,6 +75,30 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
       @HasMany(() => Phone, 'userId')
       declare phones?: Array<{ id?: number; number: string }>;
+
+      @BelongsToMany(() => Group, { through: 'UserGroup' })
+      declare groups?: Array<{ id?: number; name: string }>;
+
+      @BelongsToMany(() => Tag, { through: 'UserTag' })
+      declare tags?: Array<{ id?: string; name: string }>;
+    }
+
+    class Label extends Model<InferAttributes<Label>, InferCreationAttributes<Label>> {
+      @Attribute(DataTypes.STRING(20))
+      @PrimaryKey
+      declare code: string;
+
+      @Attribute(DataTypes.STRING)
+      @Unique
+      declare name: string;
+    }
+
+    class Group extends Model<InferAttributes<Group>, InferCreationAttributes<Group>> {
+      declare id: CreationOptional<number>;
+
+      @Attribute(DataTypes.STRING)
+      @Unique
+      declare name: string;
     }
 
     class Tag extends Model<InferAttributes<Tag>, InferCreationAttributes<Tag>> {
@@ -97,10 +152,10 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       declare takenAt: CreationOptional<Date | null>;
     }
 
-    sequelize.addModels([User, Email, Phone, Tag, Weight, Booking, Reading]);
+    sequelize.addModels([User, Email, Phone, Group, Tag, Weight, Booking, Reading, Label]);
     await sequelize.sync({ force: true });
 
-    return { Booking, Email, Phone, Reading, Tag, User, Weight };
+    return { Booking, Email, Group, Phone, Reading, Tag, User, Weight, Label };
   });
 
   it('saves included instances under their own parent if the database skipped no record', async () => {
@@ -123,6 +178,150 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     ]);
   });
 
+  it('ignores the duplicates of included hasMany instances', async () => {
+    const { Email, User } = vars;
+    await Email.create({ address: 'old@example.com', userId: null });
+
+    await User.bulkCreate(
+      [
+        {
+          name: 'Alice',
+          emails: [{ address: 'old@example.com' }, { address: 'alice@example.com' }],
+        },
+      ],
+      { ignoreDuplicates: true, include: ['emails'] },
+    );
+
+    const alice = await User.findOne({ where: { name: 'Alice' }, rejectOnEmpty: true });
+    const emails = await Email.findAll({ order: ['address'] });
+    expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
+      ['alice@example.com', alice.id],
+      ['old@example.com', null],
+    ]);
+  });
+
+  it('ignores the duplicates of included belongsTo instances', async () => {
+    const { Email, User } = vars;
+    const bob = await User.create({ name: 'Bob' });
+
+    await Email.bulkCreate(
+      [{ address: 'bob@example.com', user: { id: bob.id, name: 'Bob' } } as any],
+      { ignoreDuplicates: true, include: ['user'] },
+    );
+
+    const email = await Email.findOne({ rejectOnEmpty: true });
+    expect(await User.count()).to.equal(1);
+    expect(email.userId).to.equal(bob.id);
+  });
+
+  it('ignores the duplicates of included belongsToMany instances and of their through model', async () => {
+    const { Group, User } = vars;
+    const group = { id: 10, name: 'admins' };
+    const user = { id: 20, name: 'Alice' };
+    const options = { ignoreDuplicates: true, include: ['groups'] };
+
+    await User.bulkCreate([{ ...user, groups: [group] }], options);
+    await User.bulkCreate(
+      [
+        { ...user, groups: [group] },
+        { id: 21, name: 'Bob', groups: [group] },
+      ],
+      options,
+    );
+
+    const users = await User.findAll({ include: ['groups'], order: ['id'] });
+    expect(await Group.count()).to.equal(1);
+    expect(users.map(({ groups, name }) => [name, groups!.map(({ id }) => id)])).to.deep.equal([
+      ['Alice', [10]],
+      ['Bob', [10]],
+    ]);
+  });
+
+  it('does not link a skipped belongsToMany instance if its primary key is unknown', async () => {
+    const { Group, User } = vars;
+    await Group.create({ name: 'admins' });
+
+    await User.bulkCreate([{ name: 'Alice', groups: [{ name: 'admins' }] }], {
+      ignoreDuplicates: true,
+      include: ['groups'],
+    });
+
+    const alice = await User.findOne({ include: ['groups'], rejectOnEmpty: true });
+    expect(await Group.count()).to.equal(1);
+    expect(alice.groups).to.deep.equal([]);
+  });
+
+  for (const [description, id] of [
+    ['generated', undefined],
+    ['sent', '4b2a1c1e-0f0e-4d8b-9d5c-1a2b3c4d5e02'],
+  ]) {
+    it(`does not link a skipped instance if no row has its ${description} primary key`, async () => {
+      const { Phone, Tag, User } = vars;
+      await Tag.create({ name: 'old' });
+      const tag = id ? { id, name: 'old' } : { name: 'old' };
+
+      await Phone.bulkCreate([{ number: '1', tag, userId: null }], {
+        ignoreDuplicates: true,
+        include: ['tag'],
+      });
+      await User.bulkCreate([{ name: 'Alice', tags: [tag, { name: 'new' }] }], {
+        ignoreDuplicates: true,
+        include: ['tags'],
+      });
+
+      const phone = await Phone.findOne({ rejectOnEmpty: true });
+      const alice = await User.findOne({ include: ['tags'], rejectOnEmpty: true });
+      expect(await Tag.count()).to.equal(2);
+      expect(phone.tagId).to.equal(null);
+      expect(alice.tags!.map(({ name }) => name)).to.deep.equal(['new']);
+    });
+  }
+
+  it('does not link a skipped instance to a row whose primary key only differs in case', async () => {
+    const { Label, Phone } = vars;
+    await Label.create({ code: 'a', name: 'old' });
+
+    await Phone.bulkCreate(
+      ['A', 'a'].map(code => ({ number: code, label: { code, name: 'old' }, userId: null })),
+      { ignoreDuplicates: true, include: ['label'] },
+    );
+
+    const isCaseSensitive = (await Label.count({ where: { code: 'A' } })) === 0;
+    const phones = await Phone.findAll({ order: ['id'] });
+    expect(phones.map(phone => phone.labelCode)).to.deep.equal([isCaseSensitive ? null : 'A', 'a']);
+  });
+
+  it('links a skipped instance if a row has its primary key', async () => {
+    const { Phone, Tag, User } = vars;
+    const { id } = await Tag.create({ name: 'old' });
+
+    await Phone.bulkCreate([{ number: '1', tag: { id, name: 'old' }, userId: null }], {
+      ignoreDuplicates: true,
+      include: ['tag'],
+    });
+    await User.bulkCreate([{ name: 'Alice', tags: [{ id, name: 'old' }] }], {
+      ignoreDuplicates: true,
+      include: ['tags'],
+    });
+
+    const phone = await Phone.findOne({ rejectOnEmpty: true });
+    const alice = await User.findOne({ include: ['tags'], rejectOnEmpty: true });
+    expect(phone.tagId).to.equal(id);
+    expect(alice.tags!.map(tag => tag.id)).to.deep.equal([id]);
+  });
+
+  it('does not ignore the duplicates of an association that disables it', async () => {
+    const { Email, User } = vars;
+    await Email.create({ address: 'old@example.com', userId: null });
+
+    await expect(
+      User.bulkCreate([{ name: 'Alice', emails: [{ address: 'old@example.com' }] }], {
+        ignoreDuplicates: true,
+        include: [{ association: 'emails', ignoreDuplicates: false }],
+      }),
+    ).to.be.rejectedWith(UniqueConstraintError);
+  });
+
   it('does not keep a primary key that was not sent if the database skipped a record', async () => {
     const { User } = vars;
     const { id } = await User.create({ name: 'Bob' });
@@ -137,6 +336,97 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
 
     expect(users.map(user => user.id)).to.deep.equal([null, null]);
   });
+
+  const { ARRAY, CITEXT, DECIMAL, JSONB } = sequelize.dialect.supports.dataTypes;
+  const date = (milliseconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, 0, milliseconds));
+  for (const { name, type, stored, sent, isSupported } of [
+    { name: 'STRING', type: DataTypes.STRING(20), stored: 'a', sent: ['b'], isSupported: true },
+    {
+      name: 'DATE',
+      type: DataTypes.DATE(3),
+      stored: date(1),
+      sent: [date(1), date(2)],
+      isSupported: true,
+    },
+    {
+      name: 'DECIMAL',
+      type: DataTypes.DECIMAL(10, 2),
+      stored: '123.40',
+      sent: ['123.4', '5'],
+      isSupported: DECIMAL,
+    },
+    {
+      name: 'CITEXT',
+      type: DataTypes.CITEXT,
+      stored: 'Äa',
+      sent: ['ÄA', 'äa'],
+      isSupported: CITEXT,
+    },
+    {
+      name: 'JSONB',
+      type: DataTypes.JSONB,
+      stored: { x: 1 },
+      sent: [{ x: 1 }, { x: 2 }],
+      isSupported: JSONB,
+    },
+    {
+      name: 'JSONB (number)',
+      type: DataTypes.JSONB,
+      stored: 1,
+      sent: [1, '1'],
+      isSupported: JSONB,
+    },
+    {
+      name: 'ARRAY',
+      type: ARRAY ? DataTypes.ARRAY(DataTypes.INTEGER) : DataTypes.INTEGER,
+      stored: [1, 2],
+      sent: [
+        [1, 2],
+        [2, 1],
+      ],
+      isSupported: ARRAY,
+    },
+  ]) {
+    if (!isSupported) {
+      continue;
+    }
+
+    it(`only links skipped instances to rows that the database finds by their ${name} key`, async () => {
+      const db =
+        type === DataTypes.JSONB
+          ? createSingleTestSequelizeInstance({ nullJsonStringification: 'sql' })
+          : sequelize;
+      const Target: ModelStatic<any> = db.define(
+        'Target',
+        { key: { type, primaryKey: true }, name: { type: DataTypes.STRING, unique: true } },
+        { rejectOnEmpty: true, timestamps: false } as ModelOptions,
+      );
+      const Source: ModelStatic<any> = db.define('Source', {}, { timestamps: false });
+      Source.belongsTo(Target, { as: 'target', foreignKey: 'targetKey' });
+      await db.sync({ force: true });
+      await Target.create({ key: stored, name: 'old' });
+
+      const select = sinon.spy(db.queryInterface, 'select');
+      try {
+        await Source.bulkCreate(
+          sent.map(key => ({ target: { key, name: 'old' } })),
+          { ignoreDuplicates: true, include: ['target'] },
+        );
+        expect(select.args.length).to.be.greaterThan(0);
+        for (const args of select.args) {
+          expect(args[2]).to.have.property('useMaster', true);
+        }
+      } finally {
+        select.restore();
+      }
+
+      const sources = await Source.findAll({ order: ['id'] });
+      const isLinked = await Promise.all(
+        sent.map(async key => (await Target.count({ where: { key: { [Op.eq]: key } } })) > 0),
+      );
+      expect(sources.map(source => source.targetKey !== null)).to.deep.equal(isLinked);
+    });
+  }
 
   if (!returnValues) {
     it('does not set generated primary keys if the database skipped a record', async () => {
