@@ -906,6 +906,7 @@ export class WhereSqlBuilder {
             allowJsonPath,
             handlePart,
             Op.and,
+            parentJsonPath,
           ),
         );
       }
@@ -919,6 +920,7 @@ export class WhereSqlBuilder {
               allowJsonPath,
               handlePart,
               Op.and,
+              parentJsonPath,
             ),
           );
 
@@ -931,6 +933,7 @@ export class WhereSqlBuilder {
           allowJsonPath,
           handlePart,
           key as typeof Op.and | typeof Op.or,
+          parentJsonPath,
         );
       }
 

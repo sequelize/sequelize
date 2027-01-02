@@ -233,6 +233,38 @@ describe('JSON Querying', () => {
         expect(user).to.exist;
       });
 
+      it('should be able to use Op.not, Op.and and Op.or inside a JSON path', async () => {
+        // There is no "json = json" operator in postgres, but there is a "jsonb = jsonb" operator
+        const Member = sequelize.define('Member', {
+          data: dialect.supports.dataTypes.JSONB ? DataTypes.JSONB : DataTypes.JSON,
+        });
+
+        await Member.sync({ force: true });
+        await Member.bulkCreate([
+          { data: { role: 'admin', level: 1 } },
+          { data: { role: 'editor', level: 3 } },
+          { data: { role: 'guest', level: 5 } },
+        ]);
+
+        const findRoles = async (data: object) => {
+          const members = await Member.findAll<any>({ where: { data } });
+
+          return members.map(member => member.data.role);
+        };
+
+        expect(await findRoles({ role: { [Op.not]: 'admin' } })).to.have.members([
+          'editor',
+          'guest',
+        ]);
+        expect(await findRoles({ role: { [Op.or]: ['admin', 'guest'] } })).to.have.members([
+          'admin',
+          'guest',
+        ]);
+        expect(
+          await findRoles({ level: { [Op.and]: [{ [Op.gt]: 1 }, { [Op.lt]: 5 }] } }),
+        ).to.have.members(['editor']);
+      });
+
       it('should be able retrieve json value with nested include', async () => {
         const orders = await vars.Order.findAll({
           attributes: ['id'],

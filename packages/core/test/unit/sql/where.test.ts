@@ -3552,6 +3552,56 @@ Caused by: "undefined" cannot be escaped`),
               oracle: `json_value("aliased_json",'$.nested.attribute') = '4'`,
             },
           );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.not]: 'value' } } },
+            {
+              postgres: `NOT ("jsonAttr"->'nested' = '"value"')`,
+              mariadb: `NOT (json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"value"')`,
+              mysql: `NOT (json_extract(\`jsonAttr\`,'$.nested') = CAST('"value"' AS JSON))`,
+              oracle: `NOT (json_value("jsonAttr",'$.nested') = 'value')`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.and]: [{ [Op.gt]: 1 }, { [Op.lt]: 5 }] } } },
+            {
+              postgres: `"jsonAttr"->'nested' > '1' AND "jsonAttr"->'nested' < '5'`,
+              mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) > '1' AND json_compact(json_extract(\`jsonAttr\`,'$.nested')) < '5'`,
+              mysql: `json_extract(\`jsonAttr\`,'$.nested') > CAST('1' AS JSON) AND json_extract(\`jsonAttr\`,'$.nested') < CAST('5' AS JSON)`,
+              oracle: `json_value("jsonAttr",'$.nested') > '1' AND json_value("jsonAttr",'$.nested') < '5'`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.or]: ['a', 'b'] } } },
+            {
+              postgres: `"jsonAttr"->'nested' = '"a"' OR "jsonAttr"->'nested' = '"b"'`,
+              mariadb: `json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"a"' OR json_compact(json_extract(\`jsonAttr\`,'$.nested')) = '"b"'`,
+              mysql: `json_extract(\`jsonAttr\`,'$.nested') = CAST('"a"' AS JSON) OR json_extract(\`jsonAttr\`,'$.nested') = CAST('"b"' AS JSON)`,
+              oracle: `json_value("jsonAttr",'$.nested') = 'a' OR json_value("jsonAttr",'$.nested') = 'b'`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.not]: { [Op.or]: { [Op.lt]: 1, [Op.gt]: 5 } } } } },
+            {
+              postgres: `NOT ("jsonAttr"->'nested' < '1' OR "jsonAttr"->'nested' > '5')`,
+              mariadb: `NOT (json_compact(json_extract(\`jsonAttr\`,'$.nested')) < '1' OR json_compact(json_extract(\`jsonAttr\`,'$.nested')) > '5')`,
+              mysql: `NOT (json_extract(\`jsonAttr\`,'$.nested') < CAST('1' AS JSON) OR json_extract(\`jsonAttr\`,'$.nested') > CAST('5' AS JSON))`,
+              oracle: `NOT (json_value("jsonAttr",'$.nested') < '1' OR json_value("jsonAttr",'$.nested') > '5')`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.not]: { twice: 'value' } } } },
+            {
+              postgres: `NOT ("jsonAttr"#>ARRAY['nested','twice']::VARCHAR(255)[] = '"value"')`,
+              mariadb: `NOT (json_compact(json_extract(\`jsonAttr\`,'$.nested.twice')) = '"value"')`,
+              mysql: `NOT (json_extract(\`jsonAttr\`,'$.nested.twice') = CAST('"value"' AS JSON))`,
+              oracle: `NOT (json_value("jsonAttr",'$.nested.twice') = 'value')`,
+            },
+          );
         }
 
         if (dialectSupportsJsonUnquotedExtraction()) {
@@ -3613,6 +3663,30 @@ Caused by: "undefined" cannot be escaped`),
               mysql: `json_unquote(json_extract(\`jsonAttr\`,'$[0]')) = 0`,
               mariadb: `json_unquote(json_extract(\`jsonAttr\`,'$[0]')) = 0`,
               mssql: `JSON_VALUE([jsonAttr], N'$[0]') = 0`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { nested: { [Op.not]: { 'key:unquote': 0 } } } },
+            {
+              postgres: `NOT ("jsonAttr"#>>ARRAY['nested','key']::VARCHAR(255)[] = 0)`,
+              mssql: `NOT (JSON_VALUE([jsonAttr], N'$.nested.key') = 0)`,
+              'mysql mariadb': `NOT (json_unquote(json_extract([jsonAttr],'$.nested.key')) = 0)`,
+            },
+          );
+
+          testSql(
+            {
+              jsonAttr: {
+                nested: {
+                  [Op.or]: [{ 'a:unquote': 0 }, { [Op.and]: { 'a:unquote': 1, 'b:unquote': 2 } }],
+                },
+              },
+            },
+            {
+              postgres: `"jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 0 OR ("jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 1 AND "jsonAttr"#>>ARRAY['nested','b']::VARCHAR(255)[] = 2)`,
+              mssql: `JSON_VALUE([jsonAttr], N'$.nested.a') = 0 OR (JSON_VALUE([jsonAttr], N'$.nested.a') = 1 AND JSON_VALUE([jsonAttr], N'$.nested.b') = 2)`,
+              'mysql mariadb': `json_unquote(json_extract([jsonAttr],'$.nested.a')) = 0 OR (json_unquote(json_extract([jsonAttr],'$.nested.a')) = 1 AND json_unquote(json_extract([jsonAttr],'$.nested.b')) = 2)`,
             },
           );
         }
