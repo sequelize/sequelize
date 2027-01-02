@@ -1201,7 +1201,10 @@ describe('QueryGenerator#attributeToSql', () => {
       {
         postgres: new Error('Generated columns that use "dependsOn" are always stored.'),
         default: new Error('dialect does not support generated columns that use "dependsOn"'),
+      },
+    );
 
+    testSql(
       { type: 'INTEGER', generatedAs: literal(`length('PRIMARY KEY')`) },
       {
         default: new Error('cannot contain the text "PRIMARY KEY"'),
