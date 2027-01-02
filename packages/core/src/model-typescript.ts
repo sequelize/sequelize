@@ -3,7 +3,6 @@ import { isPlainObject } from '@sequelize/utils';
 import { inspect } from 'node:util';
 import { isDecoratedModel } from './decorators/shared/model.js';
 import { and } from './expression-builders/and-or.js';
-import type { LegacyAddHookFunction } from './hooks-legacy.js';
 import {
   legacyBuildAddAnyHook,
   legacyBuildAddHook,
@@ -36,7 +35,12 @@ import {
   hasModelDefinition,
   registerModelDefinition,
 } from './model-definition.js';
-import type { ModelHooks } from './model-hooks.js';
+import type {
+  LegacyAddAnyModelHookFunction,
+  LegacyAddModelHookFunction,
+  LegacyRemoveModelHookFunction,
+  ModelHooks,
+} from './model-hooks.js';
 import { staticModelHooks } from './model-hooks.js';
 import type { ModelRepository } from './model-repository.js';
 import { getModelRepository } from './model-repository.js';
@@ -44,6 +48,12 @@ import type { DestroyOptions, Model } from './model.js';
 import { noModelTableName } from './utils/deprecations.js';
 import { getModelClass } from './utils/model-utils.js';
 import { getObjectFromMap } from './utils/object.js';
+
+function buildAddModelHook<HookName extends keyof ModelHooks>(
+  hookName: HookName,
+): LegacyAddModelHookFunction<HookName> {
+  return legacyBuildAddHook(staticModelHooks, hookName);
+}
 
 // DO NOT MAKE THIS CLASS PUBLIC!
 /**
@@ -223,68 +233,59 @@ export class ModelTypeScript {
     return this.modelDefinition.hooks;
   }
 
-  static addHook = legacyBuildAddAnyHook(staticModelHooks);
+  static addHook: LegacyAddAnyModelHookFunction = legacyBuildAddAnyHook(staticModelHooks);
   static hasHook = legacyBuildHasHook(staticModelHooks);
   static hasHooks = legacyBuildHasHook(staticModelHooks);
-  static removeHook = legacyBuildRemoveHook(staticModelHooks);
+  static removeHook: LegacyRemoveModelHookFunction = legacyBuildRemoveHook(staticModelHooks);
   static runHooks = legacyBuildRunHook(staticModelHooks);
 
-  static beforeValidate = legacyBuildAddHook(staticModelHooks, 'beforeValidate');
-  static afterValidate = legacyBuildAddHook(staticModelHooks, 'afterValidate');
-  static validationFailed = legacyBuildAddHook(staticModelHooks, 'validationFailed');
+  static beforeValidate = buildAddModelHook('beforeValidate');
+  static afterValidate = buildAddModelHook('afterValidate');
+  static validationFailed = buildAddModelHook('validationFailed');
 
-  static beforeCreate = legacyBuildAddHook(staticModelHooks, 'beforeCreate');
-  static afterCreate = legacyBuildAddHook(staticModelHooks, 'afterCreate');
+  static beforeCreate = buildAddModelHook('beforeCreate');
+  static afterCreate = buildAddModelHook('afterCreate');
 
-  static beforeDestroy = legacyBuildAddHook(staticModelHooks, 'beforeDestroy');
-  static afterDestroy = legacyBuildAddHook(staticModelHooks, 'afterDestroy');
+  static beforeDestroy = buildAddModelHook('beforeDestroy');
+  static afterDestroy = buildAddModelHook('afterDestroy');
 
-  static beforeRestore = legacyBuildAddHook(staticModelHooks, 'beforeRestore');
-  static afterRestore = legacyBuildAddHook(staticModelHooks, 'afterRestore');
+  static beforeRestore = buildAddModelHook('beforeRestore');
+  static afterRestore = buildAddModelHook('afterRestore');
 
-  static beforeUpdate = legacyBuildAddHook(staticModelHooks, 'beforeUpdate');
-  static afterUpdate = legacyBuildAddHook(staticModelHooks, 'afterUpdate');
+  static beforeUpdate = buildAddModelHook('beforeUpdate');
+  static afterUpdate = buildAddModelHook('afterUpdate');
 
-  static beforeUpsert = legacyBuildAddHook(staticModelHooks, 'beforeUpsert');
-  static afterUpsert = legacyBuildAddHook(staticModelHooks, 'afterUpsert');
+  static beforeUpsert = buildAddModelHook('beforeUpsert');
+  static afterUpsert = buildAddModelHook('afterUpsert');
 
-  static beforeSave = legacyBuildAddHook(staticModelHooks, 'beforeSave');
-  static afterSave = legacyBuildAddHook(staticModelHooks, 'afterSave');
+  static beforeSave = buildAddModelHook('beforeSave');
+  static afterSave = buildAddModelHook('afterSave');
 
-  static beforeBulkCreate = legacyBuildAddHook(staticModelHooks, 'beforeBulkCreate');
-  static afterBulkCreate = legacyBuildAddHook(staticModelHooks, 'afterBulkCreate');
+  static beforeBulkCreate = buildAddModelHook('beforeBulkCreate');
+  static afterBulkCreate = buildAddModelHook('afterBulkCreate');
 
-  static beforeBulkDestroy = legacyBuildAddHook(staticModelHooks, 'beforeBulkDestroy');
-  static afterBulkDestroy = legacyBuildAddHook(staticModelHooks, 'afterBulkDestroy');
+  static beforeBulkDestroy = buildAddModelHook('beforeBulkDestroy');
+  static afterBulkDestroy = buildAddModelHook('afterBulkDestroy');
 
-  static beforeBulkRestore = legacyBuildAddHook(staticModelHooks, 'beforeBulkRestore');
-  static afterBulkRestore = legacyBuildAddHook(staticModelHooks, 'afterBulkRestore');
+  static beforeBulkRestore = buildAddModelHook('beforeBulkRestore');
+  static afterBulkRestore = buildAddModelHook('afterBulkRestore');
 
-  static beforeBulkUpdate = legacyBuildAddHook(staticModelHooks, 'beforeBulkUpdate');
-  static afterBulkUpdate = legacyBuildAddHook(staticModelHooks, 'afterBulkUpdate');
+  static beforeBulkUpdate = buildAddModelHook('beforeBulkUpdate');
+  static afterBulkUpdate = buildAddModelHook('afterBulkUpdate');
 
-  static beforeCount: LegacyAddHookFunction<ModelHooks['beforeCount']> = legacyBuildAddHook(
-    staticModelHooks,
-    'beforeCount',
-  );
+  static beforeCount = buildAddModelHook('beforeCount');
 
-  static beforeFind: LegacyAddHookFunction<ModelHooks['beforeFind']> = legacyBuildAddHook(
-    staticModelHooks,
-    'beforeFind',
-  );
-  static beforeFindAfterExpandIncludeAll: LegacyAddHookFunction<
-    ModelHooks['beforeFindAfterExpandIncludeAll']
-  > = legacyBuildAddHook(staticModelHooks, 'beforeFindAfterExpandIncludeAll');
+  static beforeFind = buildAddModelHook('beforeFind');
+  static beforeFindAfterExpandIncludeAll = buildAddModelHook('beforeFindAfterExpandIncludeAll');
 
-  static beforeFindAfterOptions: LegacyAddHookFunction<ModelHooks['beforeFindAfterOptions']> =
-    legacyBuildAddHook(staticModelHooks, 'beforeFindAfterOptions');
-  static afterFind = legacyBuildAddHook(staticModelHooks, 'afterFind');
+  static beforeFindAfterOptions = buildAddModelHook('beforeFindAfterOptions');
+  static afterFind = buildAddModelHook('afterFind');
 
-  static beforeSync = legacyBuildAddHook(staticModelHooks, 'beforeSync');
-  static afterSync = legacyBuildAddHook(staticModelHooks, 'afterSync');
+  static beforeSync = buildAddModelHook('beforeSync');
+  static afterSync = buildAddModelHook('afterSync');
 
-  static beforeAssociate = legacyBuildAddHook(staticModelHooks, 'beforeAssociate');
-  static afterAssociate = legacyBuildAddHook(staticModelHooks, 'afterAssociate');
+  static beforeAssociate = buildAddModelHook('beforeAssociate');
+  static afterAssociate = buildAddModelHook('afterAssociate');
 
   /**
    * Initialize a model, representing a table in the DB, with attributes and options.

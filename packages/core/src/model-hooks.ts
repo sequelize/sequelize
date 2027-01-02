@@ -9,6 +9,7 @@ import { HookHandlerBuilder } from './hooks.js';
 import type { ValidationOptions } from './instance-validator.js';
 import type { DestroyManyOptions } from './model-repository.types.js';
 import type {
+  Attributes,
   BulkCreateOptions,
   CountOptions,
   CreateOptions,
@@ -129,6 +130,65 @@ export interface ModelHooks<M extends Model = Model, TAttributes = any> {
    */
   afterDefinitionRefresh(): void;
 }
+
+/** Unlike {@link ModelStatic}, this also accepts abstract models. */
+type ModelConstructor = Pick<typeof Model, 'hooks'> & (abstract new (...args: any[]) => Model);
+
+/** The constructor of `Model` itself returns `Model<{}, {}>`, which has no attributes. */
+type ModelInstance<MS extends ModelConstructor> = typeof Model extends MS
+  ? Model
+  : InstanceType<MS>;
+
+type ModelHook<MS extends ModelConstructor, HookName extends keyof ModelHooks> = ModelHooks<
+  ModelInstance<MS>,
+  Attributes<ModelInstance<MS>>
+>[HookName];
+
+export interface LegacyAddAnyModelHookFunction {
+  /**
+   * Adds a hook listener
+   */
+  <MS extends ModelConstructor, HookName extends keyof ModelHooks>(
+    this: MS,
+    hookName: HookName,
+    hook: ModelHook<MS, HookName>,
+  ): MS;
+
+  /**
+   * Adds a hook listener
+   *
+   * @param listenerName Provide a name for the hook function. It can be used to remove the hook later.
+   */
+  <MS extends ModelConstructor, HookName extends keyof ModelHooks>(
+    this: MS,
+    hookName: HookName,
+    listenerName: string,
+    hook: ModelHook<MS, HookName>,
+  ): MS;
+}
+
+export interface LegacyAddModelHookFunction<HookName extends keyof ModelHooks> {
+  /**
+   * Adds a hook listener
+   */
+  <MS extends ModelConstructor>(this: MS, hook: ModelHook<MS, HookName>): MS;
+
+  /**
+   * Adds a hook listener
+   *
+   * @param listenerName Provide a name for the hook function. It can be used to remove the hook later.
+   */
+  <MS extends ModelConstructor>(this: MS, listenerName: string, hook: ModelHook<MS, HookName>): MS;
+}
+
+export type LegacyRemoveModelHookFunction = <
+  MS extends ModelConstructor,
+  HookName extends keyof ModelHooks,
+>(
+  this: MS,
+  hookName: HookName,
+  listenerNameOrListener: ModelHook<MS, HookName> | string,
+) => void;
 
 export const validModelHooks: Array<keyof ModelHooks> = [
   'beforeValidate',
