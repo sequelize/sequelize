@@ -220,8 +220,9 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
     if (!type || type === 'CHECK') {
       sources.push(
         joinSQLFragments([
-          `SELECT [name] AS constraintName, [type_desc] AS constraintType, [parent_object_id] AS constraintTableId, CAST(null AS sysname) AS columnNames, null as referencedTableSchema, null AS referencedTableName`,
-          `, null AS referencedColumnNames, null AS deleteAction, null AS updateAction, [definition], null AS column_id FROM sys.check_constraints c`,
+          `SELECT cc.[name] AS constraintName, cc.[type_desc] AS constraintType, cc.[parent_object_id] AS constraintTableId, c.[name] AS columnNames, null as referencedTableSchema, null AS referencedTableName`,
+          `, null AS referencedColumnNames, null AS deleteAction, null AS updateAction, cc.[definition], null AS column_id FROM sys.check_constraints cc`,
+          `LEFT JOIN sys.columns c ON cc.parent_column_id = c.column_id AND cc.parent_object_id = c.object_id`,
         ]),
       );
     }
@@ -405,23 +406,8 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
       attribute.onUpdate = '';
     }
 
-    let template: string;
-
-    if (attribute.type instanceof DataTypes.ENUM) {
-      // enums are a special case
-      template = attribute.type.toSql();
-      template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
-        .map(value => {
-          // these options are not escape options, but they were passed through in the JS version
-          return this.escape(value);
-        })
-        .join(', ')}))`;
-
-      return template;
-    }
-
     const sqlType = attributeTypeToSql(attribute.type);
-    template = sqlType;
+    let template = sqlType;
 
     if (attribute.allowNull === false) {
       template += ' NOT NULL';
@@ -438,6 +424,12 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
 
     if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
       template += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
+    }
+
+    if (attribute.type instanceof DataTypes.ENUM) {
+      template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
+        .map(value => this.escape(value))
+        .join(', ')}))`;
     }
 
     if (

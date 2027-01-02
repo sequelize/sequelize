@@ -1,8 +1,14 @@
 import { DataTypes, Transaction } from '@sequelize/core';
 import { expect } from 'chai';
-import range from 'lodash/range';
+import range from 'lodash/range.js';
 import sinon from 'sinon';
-import { beforeAll2, expectPerDialect, sequelize, toMatchRegex, toMatchSql } from '../../support';
+import {
+  beforeAll2,
+  expectPerDialect,
+  sequelize,
+  toMatchRegex,
+  toMatchSql,
+} from '../../support.js';
 
 describe('QueryInterface#bulkInsert', () => {
   const vars = beforeAll2(() => {

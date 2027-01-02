@@ -7,8 +7,8 @@ import type {
 import { DataTypes, ManualOnDelete, Model } from '@sequelize/core';
 import { Attribute, BelongsTo, NotNull } from '@sequelize/core/decorators-legacy';
 import sinon from 'sinon';
-import { beforeAll2, expectPerDialect, sequelize, toMatchSql } from '../../support';
-import { setResetMode } from '../support';
+import { beforeAll2, expectPerDialect, sequelize, toMatchSql } from '../../support.js';
+import { setResetMode } from '../support.js';
 
 describe('ModelRepository#_UNSTABLE_destroy', () => {
   setResetMode('destroy');

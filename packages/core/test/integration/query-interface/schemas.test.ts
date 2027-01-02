@@ -3,7 +3,7 @@ import { DataTypes, QueryTypes, sql } from '@sequelize/core';
 import { basicComparator } from '@sequelize/utils';
 import { expect } from 'chai';
 import { spy } from 'sinon';
-import { sequelize } from '../support';
+import { sequelize } from '../support.js';
 
 const { dialect } = sequelize;
 const testSchema = 'testSchema';

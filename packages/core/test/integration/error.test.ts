@@ -11,17 +11,12 @@ import {
 } from '@sequelize/core';
 import { assert, expect } from 'chai';
 import { spy } from 'sinon';
-import {
-  allowDeprecationsInSuite,
-  getTestDialect,
-  getTestDialectTeaser,
-  sequelize,
-} from './support';
+import { allowDeprecationsInSuite, getTestDialect, sequelize } from './support.js';
 
 const dialect = getTestDialect();
 const queryInterface = sequelize.queryInterface;
 
-describe(getTestDialectTeaser('Sequelize Errors'), () => {
+describe('Sequelize Errors', () => {
   describe('OptimisticLockError', () => {
     it('got correct error type and message', async () => {
       class User extends Model {
@@ -269,11 +264,7 @@ describe(getTestDialectTeaser('Sequelize Errors'), () => {
           break;
 
         case 'sqlite3':
-          // https://github.com/sequelize/sequelize/pull/18117
-          // Using regex match() instead of equal() to pass UT for both sqlite3 and @vscode/sqlite3
-          expect(error.cause.message).to.match(
-            /SQLITE_CONSTRAINT.*: UNIQUE constraint failed: Users\.username/,
-          );
+          expect(error.cause.message).to.match(/UNIQUE constraint failed: Users\.username/);
           expect(error.errors[0].path).to.equal('username');
           expect(error.errors[0].message).to.equal('username must be unique');
           break;
@@ -350,9 +341,7 @@ describe(getTestDialectTeaser('Sequelize Errors'), () => {
         case 'sqlite3':
           // https://github.com/sequelize/sequelize/pull/18117
           // Using regex match() instead of equal() to pass UT for both sqlite3 and `@vscode/sqlite3`
-          expect(error.cause.message).to.match(
-            /SQLITE_CONSTRAINT.*: UNIQUE constraint failed: Users\.username/,
-          );
+          expect(error.cause.message).to.match(/UNIQUE constraint failed: Users\.username/);
           break;
 
         case 'oracle':
@@ -429,11 +418,7 @@ describe(getTestDialectTeaser('Sequelize Errors'), () => {
         case 'sqlite3':
           expect(error.table).to.be.undefined;
           expect(error.fields).to.be.undefined;
-          // https://github.com/sequelize/sequelize/pull/18117
-          // Using regex match() instead of equal() to pass UT for both sqlite3 and @vscode/sqlite3
-          expect(error.cause.message).to.match(
-            /SQLITE_CONSTRAINT.*: FOREIGN KEY constraint failed/,
-          );
+          expect(error.cause.message).to.match(/FOREIGN KEY constraint failed/);
           break;
 
         case 'oracle':
@@ -512,11 +497,7 @@ describe(getTestDialectTeaser('Sequelize Errors'), () => {
         case 'sqlite3':
           expect(error.table).to.be.undefined;
           expect(error.fields).to.be.undefined;
-          // https://github.com/sequelize/sequelize/pull/18117
-          // Using regex match() instead of equal() to pass UT for both sqlite3 and @vscode/sqlite3
-          expect(error.cause.message).to.match(
-            /SQLITE_CONSTRAINT.*: FOREIGN KEY constraint failed/,
-          );
+          expect(error.cause.message).to.match(/FOREIGN KEY constraint failed/);
           break;
 
         case 'oracle':

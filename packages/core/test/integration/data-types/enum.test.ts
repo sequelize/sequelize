@@ -1,8 +1,8 @@
 import type { InferAttributes } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, sequelize, setResetMode } from '../support';
-import { testSimpleInOut, testSimpleInOutRaw } from './data-types.test';
+import { beforeEach2, sequelize, setResetMode } from '../support.js';
+import { testSimpleInOut, testSimpleInOutRaw } from './data-types.test.js';
 
 enum TestEnum {
   A = 'A',

@@ -4,7 +4,7 @@
  * This mutates the provided object.
  *
  * @example
- * ```ts
+ * ```ts #pojo
  * const obj = pojo({ a: 1 });
  * console.log(Object.getPrototypeOf(obj)); // null
  *

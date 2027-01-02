@@ -1,14 +1,9 @@
 import { literal } from '@sequelize/core';
 import { expect } from 'chai';
 import assert from 'node:assert';
-import {
-  allowDeprecationsInSuite,
-  beforeAll2,
-  getTestDialectTeaser,
-  sequelize,
-} from '../../support';
+import { allowDeprecationsInSuite, beforeAll2, sequelize } from '../../support.js';
 
-describe(`${getTestDialectTeaser('Model')}Schemas`, () => {
+describe('Model schemas', () => {
   allowDeprecationsInSuite(['SEQUELIZE0009']);
 
   if (!sequelize.dialect.supports.schemas) {

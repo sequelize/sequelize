@@ -1,5 +1,3 @@
-'use strict';
-
 import {
   AbstractQuery,
   DataTypes,
@@ -11,9 +9,8 @@ import {
 } from '@sequelize/core';
 import { logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/logger.js';
 import { inspect } from '@sequelize/utils';
-import forOwn from 'lodash/forOwn';
-import zipObject from 'lodash/zipObject';
 
+const ER_BAD_NULL_ERROR = 1048;
 const ER_DUP_ENTRY = 1062;
 const ER_DEADLOCK = 1213;
 const ER_ROW_IS_REFERENCED = 1451;
@@ -94,6 +91,20 @@ export class MariaDbQuery extends AbstractQuery {
     }
 
     if (this.isUpsertQuery()) {
+      const definition = this.model?.modelDefinition;
+      const key = definition?.autoIncrementAttributeName;
+      const insertId = data[this.getInsertIdField()];
+      if (
+        result &&
+        insertId &&
+        insertId !== '0' &&
+        definition?.primaryKeysAttributeNames.size === 1 &&
+        definition.primaryKeysAttributeNames.has(key) &&
+        String(result.getDataValue(key)) !== String(insertId)
+      ) {
+        result.set(key, insertId, { raw: true });
+      }
+
       return [result, data.affectedRows === 1];
     }
 
@@ -184,6 +195,9 @@ export class MariaDbQuery extends AbstractQuery {
 
     const meta = rows.meta;
     const tableName = this.model.table.tableName;
+    const minifiedAliases = new Map(
+      Array.from(this.options.aliasesMapping ?? [], ([alias, name]) => [name, alias]),
+    );
 
     for (const field of Object.keys(this.model.fieldRawAttributesMap)) {
       const modelField = this.model.fieldRawAttributesMap[field];
@@ -191,10 +205,10 @@ export class MariaDbQuery extends AbstractQuery {
         continue;
       }
 
+      const key = minifiedAliases.get(modelField.fieldName) ?? modelField.fieldName;
+
       const metaEntry =
-        meta?.find(
-          column => column.name() === modelField.fieldName || column.name() === modelField.field,
-        ) ??
+        meta?.find(column => column.name() === key || column.name() === modelField.field) ??
         meta?.find(
           column => column.orgName() === modelField.field && column.orgTable() === tableName,
         );
@@ -205,8 +219,8 @@ export class MariaDbQuery extends AbstractQuery {
       }
 
       for (const row of rows) {
-        if (row[modelField.fieldName] && typeof row[modelField.fieldName] === 'string') {
-          row[modelField.fieldName] = JSON.parse(row[modelField.fieldName]);
+        if (row[key] && typeof row[key] === 'string') {
+          row[key] = JSON.parse(row[key]);
         }
       }
     }
@@ -231,13 +245,20 @@ export class MariaDbQuery extends AbstractQuery {
             message = uniqueKey.msg;
           }
 
-          fields = zipObject(uniqueKey.fields, values);
+          // The values of the key are joined with "-", which they can also contain themselves.
+          // What remains after the values of the other columns is the value of the last column.
+          const columnCount = uniqueKey.fields.length;
+          if (values.length > columnCount) {
+            values.push(values.splice(columnCount - 1).join('-'));
+          }
+
+          fields = Object.fromEntries(uniqueKey.fields.map((field, i) => [field, values[i]]));
         } else {
           fields[fieldKey] = fieldVal;
         }
 
         const errors = [];
-        forOwn(fields, (value, field) => {
+        for (const [field, value] of Object.entries(fields)) {
           errors.push(
             new ValidationErrorItem(
               this.getUniqueConstraintErrorMessage(field),
@@ -248,9 +269,24 @@ export class MariaDbQuery extends AbstractQuery {
               'not_unique',
             ),
           );
-        });
+        }
 
         return new UniqueConstraintError({ message, errors, cause: err, fields });
+      }
+
+      case ER_BAD_NULL_ERROR: {
+        const error = new DatabaseError(err);
+
+        const modelDefinition = this.model?.modelDefinition;
+        const attributeName = modelDefinition?.autoIncrementAttributeName;
+        if (attributeName && this.isInsertQuery()) {
+          const columnName = modelDefinition.getColumnName(attributeName);
+          if (err.sqlMessage === `Column '${columnName}' cannot be null`) {
+            error.message = `Attribute "${attributeName}" of model "${this.model.name}" is declared with autoIncrement: true, but its column "${columnName}" is not AUTO_INCREMENT in the database. Add AUTO_INCREMENT to the column, or replace autoIncrement with a defaultValue that matches the default of the column.`;
+          }
+        }
+
+        return error;
       }
 
       case ER_ROW_IS_REFERENCED:

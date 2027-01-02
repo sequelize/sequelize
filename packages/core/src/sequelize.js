@@ -1,54 +1,58 @@
-'use strict';
-
 import { EMPTY_OBJECT, shallowClonePojo } from '@sequelize/utils';
-import defaults from 'lodash/defaults';
-import isPlainObject from 'lodash/isPlainObject';
-import map from 'lodash/map';
-import retry from 'retry-as-promised';
+import defaults from 'lodash/defaults.js';
+import isPlainObject from 'lodash/isPlainObject.js';
+import map from 'lodash/map.js';
+import mapValues from 'lodash/mapValues.js';
+import { retryAsPromised as retry } from 'retry-as-promised';
+import packageJson from '../package.json' with { type: 'json' };
 import { AbstractConnectionManager } from './abstract-dialect/connection-manager.js';
 import { AbstractDialect } from './abstract-dialect/dialect.js';
 import { AbstractQueryGenerator } from './abstract-dialect/query-generator.js';
-import { AbstractQueryInterface } from './abstract-dialect/query-interface';
+import { AbstractQueryInterface } from './abstract-dialect/query-interface.js';
 import { AbstractQuery } from './abstract-dialect/query.js';
 import { Association } from './associations/base.js';
-import { BelongsToAssociation } from './associations/belongs-to';
-import { BelongsToManyAssociation } from './associations/belongs-to-many';
-import { HasManyAssociation } from './associations/has-many';
-import { HasOneAssociation } from './associations/has-one';
-import * as DataTypes from './data-types';
-import { ConstraintChecking, Deferrable } from './deferrable';
+import { BelongsToManyAssociation } from './associations/belongs-to-many.js';
+import { BelongsToAssociation } from './associations/belongs-to.js';
+import { HasManyAssociation } from './associations/has-many.js';
+import { HasOneAssociation } from './associations/has-one.js';
+import * as DataTypes from './data-types.js';
+import { ConstraintChecking, Deferrable } from './deferrable.js';
 import { IndexHints, ParameterStyle, QueryTypes, TableHints } from './enums.js';
-import * as SequelizeErrors from './errors';
-import { AssociationPath } from './expression-builders/association-path';
-import { Attribute } from './expression-builders/attribute';
+import * as SequelizeErrors from './errors/index.js';
+import { and, or } from './expression-builders/and-or.js';
+import { AssociationPath } from './expression-builders/association-path.js';
+import { Attribute } from './expression-builders/attribute.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Cast, cast } from './expression-builders/cast.js';
 import { Col, col } from './expression-builders/col.js';
 import { Fn, fn } from './expression-builders/fn.js';
-import { Identifier } from './expression-builders/identifier';
-import { JsonPath } from './expression-builders/json-path';
+import { Identifier } from './expression-builders/identifier.js';
+import { JsonPath } from './expression-builders/json-path.js';
 import { JSON_NULL, SQL_NULL } from './expression-builders/json-sql-null.js';
 import { json } from './expression-builders/json.js';
-import { List } from './expression-builders/list';
+import { List } from './expression-builders/list.js';
 import { Literal, literal } from './expression-builders/literal.js';
-import { sql } from './expression-builders/sql';
-import { Value } from './expression-builders/value';
+import { sql } from './expression-builders/sql.js';
+import { Value } from './expression-builders/value.js';
 import { Where, where } from './expression-builders/where.js';
+import { GeoJsonType } from './geo-json.js';
 import { importModels } from './import-models.js';
-import { Model } from './model';
-import { setTransactionFromCls } from './model-internals.js';
+import { getTableNameWithSyncSchema, setTransactionFromCls } from './model-internals.js';
 import { ManualOnDelete } from './model-repository.types.js';
-import { Op } from './operators';
-import { SequelizeTypeScript } from './sequelize-typescript';
+import { Model } from './model.js';
+import { Op } from './operators.js';
+import { SequelizeTypeScript } from './sequelize-typescript.js';
 import {
   COMPLETES_TRANSACTION,
+  findEndedTransaction,
   IsolationLevel,
   Lock,
   Transaction,
   TransactionNestMode,
   TransactionType,
 } from './transaction.js';
-import * as Deprecations from './utils/deprecations';
+import { enqueueOnConnection } from './utils/connection-queue.js';
+import * as Deprecations from './utils/deprecations.js';
 import {
   noGetDialect,
   noGetQueryInterface,
@@ -56,12 +60,13 @@ import {
   noSequelizeIsDefined,
   noSequelizeModel,
   noSequelizeRandom,
-} from './utils/deprecations';
-import { isModelStatic, isSameInitialModel } from './utils/model-utils';
-import { injectReplacements, mapBindParameters } from './utils/sql';
-import { withSqliteForeignKeysOff } from './utils/sql.js';
-import { useInflection } from './utils/string';
-import { Validator } from './utils/validator-extras';
+} from './utils/deprecations.js';
+import { isModelStatic, isSameInitialModel } from './utils/model-utils.js';
+import { injectReplacements, mapBindParameters, withSqliteForeignKeysOff } from './utils/sql.js';
+import { useInflection } from './utils/string.js';
+import { Validator } from './utils/validator-extras.js';
+
+export { and, or } from './expression-builders/and-or.js';
 
 const MYSQL_MARIADB_USER_VARIABLE_NAME = /^[a-zA-Z0-9_$.\u0080-\uFFFF]{1,64}$/;
 
@@ -354,6 +359,14 @@ Use Sequelize#query if you wish to use replacements.`);
       options.searchPath = 'DEFAULT';
     }
 
+    const toBindableRawValue = value => {
+      if (value instanceof Date && Number.isNaN(value.getTime())) {
+        this.normalizeDataType(DataTypes.DATE).validate(value);
+      }
+
+      return this.dialect.toBindableRawValue(value);
+    };
+
     const checkTransaction = () => {
       if (options.transaction && options.transaction.finished && !options[COMPLETES_TRANSACTION]) {
         const error = new Error(
@@ -389,11 +402,36 @@ Use Sequelize#query if you wish to use replacements.`);
         await this.hooks.runAsync('beforeQuery', options, query);
         checkTransaction();
 
-        return await query.run(sql, bindParameters);
+        const convertedBindParameters = Array.isArray(bindParameters)
+          ? bindParameters.map(toBindableRawValue)
+          : bindParameters && mapValues(bindParameters, toBindableRawValue);
+
+        // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
+        const run = () => {
+          // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
+          // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
+          const ended = options.transaction && findEndedTransaction(options.transaction);
+          if (ended) {
+            const error = new Error(
+              `Transaction ${ended.id} ended (${ended.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+            );
+            error.sql = sql;
+            throw error;
+          }
+
+          return query.run(sql, convertedBindParameters);
+        };
+
+        return await (this.dialect.canRunConcurrentQueries(connection)
+          ? run()
+          : enqueueOnConnection(connection, run));
       } finally {
-        await this.hooks.runAsync('afterQuery', options, query);
-        if (!options.transaction && !options.connection) {
-          this.pool.release(connection);
+        try {
+          await this.hooks.runAsync('afterQuery', options, query);
+        } finally {
+          if (!options.transaction && !options.connection) {
+            this.pool.release(connection);
+          }
         }
       }
     }, retryOptions);
@@ -461,7 +499,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @param {string} [options.schema='public'] The schema that the tables should be created in. This can be overridden for each table in sequelize.define
    * @param {string} [options.searchPath=DEFAULT] An optional parameter to specify the schema search_path (Postgres only)
    * @param {boolean} [options.hooks=true] If hooks is true then beforeSync, afterSync, beforeBulkSync, afterBulkSync hooks will be called
-   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model.
+   * @param {boolean|object} [options.alter=false] Alters tables to fit models. Provide an object for additional configuration. Not recommended for production use. If not further configured deletes data in columns that were removed or had their type changed in the model. Recovering from a sync that failed halfway (e.g. the table was created but its indexes were not) requires this option, or a migration.
    * @param {boolean} [options.alter.drop=true] Prevents any drop statements while altering a table when set to `false`
    *
    * @returns {Promise}
@@ -496,16 +534,16 @@ Use Sequelize#query if you wish to use replacements.`);
     } else {
       const models = this.models.getModelsTopoSortedByForeignKey();
       if (models == null) {
-        return this._syncModelsWithCyclicReferences(options);
-      }
+        await this._syncModelsWithCyclicReferences(options);
+      } else {
+        // reverse to start with the one model that does not depend on anything
+        models.reverse();
 
-      // reverse to start with the one model that does not depend on anything
-      models.reverse();
-
-      // Topologically sort by foreign key constraints to give us an appropriate
-      // creation order
-      for (const model of models) {
-        await model.sync(options);
+        // Topologically sort by foreign key constraints to give us an appropriate
+        // creation order
+        for (const model of models) {
+          await model.sync(options);
+        }
       }
     }
 
@@ -523,7 +561,7 @@ Use Sequelize#query if you wish to use replacements.`);
    * @private
    */
   async _syncModelsWithCyclicReferences(options) {
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.add) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
@@ -534,14 +572,29 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    // create all tables, but don't create foreign key constraints
+    // filled by Model.sync
+    const createdTables = new Map();
+    const syncOptions = { ...options, createdTables, withoutForeignKeyConstraints: true };
+    const existingModels = [];
+
+    // create the missing tables first, because altering an existing table can add a reference to them
     for (const model of this.models) {
-      await model.sync({ ...options, withoutForeignKeyConstraints: true });
+      const table = options.schema ? { ...model.table, schema: options.schema } : model.table;
+
+      if (!options.force && (await this.queryInterface.tableExists(table, options))) {
+        existingModels.push(model);
+      } else {
+        await model.sync(syncOptions);
+      }
     }
 
-    // add foreign key constraints
-    for (const model of this.models) {
-      await model.sync({ ...options, force: false, alter: true });
+    for (const model of existingModels) {
+      await model.sync(syncOptions);
+    }
+
+    // add the foreign key constraints of the new tables
+    for (const [model, created] of createdTables) {
+      await this.queryInterface._addForeignKeys(created.tableName, model, created.options);
     }
   }
 
@@ -555,6 +608,8 @@ Use Sequelize#query if you wish to use replacements.`);
    * @returns {Promise}
    */
   async drop(options) {
+    const tableNames = Array.from(this.models, model => getTableNameWithSyncSchema(model, options));
+
     // if 'cascade' is specified, we don't have to worry about cyclic dependencies.
     if (options && options.cascade) {
       for (const model of this.models) {
@@ -575,7 +630,7 @@ Use Sequelize#query if you wish to use replacements.`);
       return;
     }
 
-    if (this.dialect.name === 'sqlite3') {
+    if (!this.dialect.supports.constraints.remove) {
       // Optimisation: no need to do this in two passes in SQLite because we can temporarily disable foreign keys
       await withSqliteForeignKeysOff(this, options, async () => {
         for (const model of this.models) {
@@ -587,15 +642,20 @@ Use Sequelize#query if you wish to use replacements.`);
     }
 
     // has cyclic dependency: we first remove each foreign key, then delete each model.
-    for (const model of this.models) {
-      const foreignKeys = await this.queryInterface.showConstraints(model, {
+    // The foreign key lookup must target the same schema as the drop itself (#18423).
+    for (const tableName of tableNames) {
+      const foreignKeys = await this.queryInterface.showConstraints(tableName, {
         ...options,
         constraintType: 'FOREIGN KEY',
       });
 
       await Promise.all(
         foreignKeys.map(foreignKey => {
-          return this.queryInterface.removeConstraint(model, foreignKey.constraintName, options);
+          return this.queryInterface.removeConstraint(
+            tableName,
+            foreignKey.constraintName,
+            options,
+          );
         }),
       );
     }
@@ -764,15 +824,7 @@ Sequelize.prototype.validate = Sequelize.prototype.authenticate;
 /**
  * Sequelize version number.
  */
-// To avoid any errors on startup when this field is unused, only resolve it as needed.
-// this is to prevent any potential issues on startup with unusual environments (eg, bundled code)
-// where relative paths may fail that are unnecessary.
-Object.defineProperty(Sequelize, 'version', {
-  enumerable: true,
-  get() {
-    return require('../package.json').version;
-  },
-});
+Object.defineProperty(Sequelize, 'version', { enumerable: true, value: packageJson.version });
 
 /**
  * Operators symbols to be used for querying data
@@ -803,7 +855,7 @@ Sequelize.IndexHints = IndexHints;
  */
 Sequelize.Transaction = Transaction;
 
-Sequelize.GeoJsonType = require('./geo-json').GeoJsonType;
+Sequelize.GeoJsonType = GeoJsonType;
 
 /**
  * A reference to Sequelize constructor from sequelize. Useful for accessing DataTypes, Errors etc.
@@ -902,39 +954,4 @@ Sequelize.AbstractDialect = AbstractDialect;
 
 for (const error of Object.keys(SequelizeErrors)) {
   Sequelize[error] = SequelizeErrors[error];
-}
-
-/**
- * An AND query
- *
- * @see Model.findAll
- *
- * @param {...string|object} args Each argument will be joined by AND
- * @since v2.0.0-dev3
- * @memberof Sequelize
- *
- * @returns {Sequelize.and}
- */
-export function and(...args) {
-  return { [Op.and]: args };
-}
-
-/**
- * An OR query
- *
- * @see
- * {@link Model.findAll}
- *
- * @param {...string|object} args Each argument will be joined by OR
- * @since v2.0.0-dev3
- * @memberof Sequelize
- *
- * @returns {Sequelize.or}
- */
-export function or(...args) {
-  if (args.length === 1) {
-    return { [Op.or]: args[0] };
-  }
-
-  return { [Op.or]: args };
 }

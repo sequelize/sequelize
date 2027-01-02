@@ -1,5 +1,5 @@
 import { DataTypes, literal } from '@sequelize/core';
-import { beforeAll2, expectsql, sequelize } from '../../support';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 describe('QueryGenerator#arithmeticQuery', () => {
   const queryGenerator = sequelize.queryGenerator;

@@ -1,7 +1,14 @@
 import { DataTypes, ValidationErrorItem } from '@sequelize/core';
 import { expect } from 'chai';
-import { expectsql, sequelize } from '../../support';
-import { testDataTypeSql } from './_utils';
+import type { DialectName } from '../../support.js';
+import {
+  createSequelizeInstance,
+  expectPerDialect,
+  expectsql,
+  sequelize,
+  useProcessTimezone,
+} from '../../support.js';
+import { testDataTypeSql } from './_utils.js';
 
 const dialect = sequelize.dialect;
 
@@ -50,7 +57,7 @@ describe('DataTypes.DATE', () => {
       expectsql(type.escape(new Date('2022-01-01T12:13:14.123Z')), {
         default: `'2022-01-01 12:13:14.123 +00:00'`,
         'mariadb mysql': `'2022-01-01 12:13:14'`,
-        'db2 ibmi snowflake': `'2022-01-01 12:13:14.123'`,
+        'db2 ibmi': `'2022-01-01 12:13:14.123'`,
         mssql: `N'2022-01-01 12:13:14.123 +00:00'`,
         oracle: `TO_TIMESTAMP_TZ('2022-01-01 12:13:14.123 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
       });
@@ -60,7 +67,7 @@ describe('DataTypes.DATE', () => {
       expectsql(type.escape('2022-01-01T12:13:14.123Z'), {
         default: `'2022-01-01 12:13:14.123 +00:00'`,
         'mariadb mysql': `'2022-01-01 12:13:14'`,
-        'db2 ibmi snowflake': `'2022-01-01 12:13:14.123'`,
+        'db2 ibmi': `'2022-01-01 12:13:14.123'`,
         mssql: `N'2022-01-01 12:13:14.123 +00:00'`,
         oracle: `TO_TIMESTAMP_TZ('2022-01-01 12:13:14.123 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
       });
@@ -70,7 +77,7 @@ describe('DataTypes.DATE', () => {
       expectsql(type.escape(0), {
         default: `'1970-01-01 00:00:00.000 +00:00'`,
         'mariadb mysql': `'1970-01-01 00:00:00'`,
-        'db2 ibmi snowflake': `'1970-01-01 00:00:00.000'`,
+        'db2 ibmi': `'1970-01-01 00:00:00.000'`,
         mssql: `N'1970-01-01 00:00:00.000 +00:00'`,
         oracle: `TO_TIMESTAMP_TZ('1970-01-01 00:00:00.000 +00:00', 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM')`,
       });
@@ -116,11 +123,235 @@ describe('DataTypes.DATE', () => {
     }
   });
 
+  describe('parseDatabaseValue', () => {
+    useProcessTimezone('Europe/Amsterdam');
+
+    interface DriverTimestampCase {
+      driverValue: unknown;
+      expected: string;
+      timezone?: string;
+    }
+
+    const driverTimestamps: Partial<
+      Record<DialectName, { databaseDataType: unknown; cases: DriverTimestampCase[] }>
+    > = {
+      db2: {
+        databaseDataType: 'TIMESTAMP',
+        cases: [
+          { driverValue: '2022-01-15 10:20:30.123456', expected: '2022-01-15T10:20:30.123Z' },
+          { driverValue: '2022-07-15 10:20:30.123456', expected: '2022-07-15T10:20:30.123Z' },
+        ],
+      },
+      ibmi: {
+        databaseDataType: 93,
+        cases: [
+          { driverValue: '2022-01-15 10:20:30.123456', expected: '2022-01-15T10:20:30.123Z' },
+          { driverValue: '2022-07-15 10:20:30.123456', expected: '2022-07-15T10:20:30.123Z' },
+          { driverValue: '2022-01-15 10:20:30', expected: '2022-01-15T10:20:30.000Z' },
+          { driverValue: '2022-01-15-10.20.30.123456', expected: '2022-01-15T10:20:30.123Z' },
+          { driverValue: '2022-07-15-10.20.30.123456', expected: '2022-07-15T10:20:30.123Z' },
+        ],
+      },
+      snowflake: {
+        databaseDataType: 'timestamp_ntz',
+        cases: [
+          {
+            driverValue: new Date('2022-01-15T10:20:30.123Z'),
+            expected: '2022-01-15T10:20:30.123Z',
+          },
+          {
+            driverValue: new Date('2022-07-15T10:20:30.123Z'),
+            expected: '2022-07-15T10:20:30.123Z',
+          },
+          {
+            timezone: 'Asia/Tokyo',
+            driverValue: new Date('2022-01-15T10:20:30.123Z'),
+            expected: '2022-01-15T01:20:30.123Z',
+          },
+          {
+            timezone: 'America/New_York',
+            driverValue: new Date('2022-01-15T10:20:30.123Z'),
+            expected: '2022-01-15T15:20:30.123Z',
+          },
+          {
+            timezone: 'America/New_York',
+            driverValue: new Date('2022-07-15T10:20:30.123Z'),
+            expected: '2022-07-15T14:20:30.123Z',
+          },
+          {
+            timezone: 'Etc/UTC',
+            driverValue: new Date('0099-01-15T10:20:30.123Z'),
+            expected: '0099-01-15T10:20:30.123Z',
+          },
+          {
+            timezone: '-05:00',
+            driverValue: new Date('2022-07-15T10:20:30.123Z'),
+            expected: '2022-07-15T15:20:30.123Z',
+          },
+          {
+            timezone: '+00:15',
+            driverValue: new Date('2022-07-15T10:20:30.123Z'),
+            expected: '2022-07-15T10:05:30.123Z',
+          },
+        ],
+      },
+    };
+
+    const driverTimestamp = driverTimestamps[dialect.name as DialectName];
+
+    for (const { driverValue, expected, timezone } of driverTimestamp?.cases ?? []) {
+      const driverValueString =
+        driverValue instanceof Date ? driverValue.toISOString() : String(driverValue);
+
+      it(`parses the TIMESTAMP driver value ${driverValueString} with timezone option ${timezone ?? 'default'} independently of the process time zone`, () => {
+        const localDialect = timezone ? createSequelizeInstance({ timezone }).dialect : dialect;
+        const localType = DataTypes.DATE().toDialectDataType(localDialect);
+        const parse = localDialect.getParserForDatabaseDataType(driverTimestamp!.databaseDataType);
+        const value = localType.parseDatabaseValue(parse ? parse(driverValue) : driverValue);
+
+        expect(value).to.be.instanceOf(Date);
+        expect((value as Date).toISOString()).to.equal(expected);
+      });
+    }
+  });
+
   describe('toBindableValue', () => {
     if (dialect.supports.dataTypes.DATETIME.infinity) {
       it('stringifies numeric Infinity/-Infinity', () => {
         expect(type.toBindableValue(Number.POSITIVE_INFINITY)).to.equal('infinity');
         expect(type.toBindableValue(Number.NEGATIVE_INFINITY)).to.equal('-infinity');
+      });
+    }
+
+    it('formats a date that precedes the unix epoch', () => {
+      expectPerDialect(() => type.toBindableValue(new Date('1969-07-20T20:17:40.123Z')), {
+        default: '1969-07-20 20:17:40.123 +00:00',
+        'mariadb mysql': '1969-07-20 20:17:40',
+        'db2 ibmi': '1969-07-20 20:17:40.123',
+      });
+    });
+
+    if (dialect.supports.globalTimeZoneConfig) {
+      it('uses the offset of the "timezone" option', () => {
+        const offsetType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+05:30' }).dialect,
+        );
+
+        expectPerDialect(() => offsetType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 17:43:14.123 +05:30',
+          'mariadb mysql': '2022-01-01 17:43:14',
+        });
+
+        expectPerDialect(() => offsetType.toBindableValue(new Date('1969-07-20T20:17:40.123Z')), {
+          default: '1969-07-21 01:47:40.123 +05:30',
+          'mariadb mysql': '1969-07-21 01:47:40',
+        });
+      });
+
+      for (const timezone of ['+05', '+0500']) {
+        it(`accepts ${timezone} as the "timezone" option`, () => {
+          const offsetType = DataTypes.DATE().toDialectDataType(
+            createSequelizeInstance({ timezone }).dialect,
+          );
+
+          expectPerDialect(() => offsetType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+            default: '2022-01-01 17:13:14.123 +05:00',
+            'mariadb mysql': '2022-01-01 17:13:14',
+          });
+        });
+      }
+
+      it('reads small "timezone" offsets as minutes', () => {
+        const positiveType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+00:15' }).dialect,
+        );
+
+        expectPerDialect(() => positiveType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 12:28:14.123 +00:15',
+          'mariadb mysql': '2022-01-01 12:28:14',
+        });
+
+        const negativeType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '-00:15' }).dialect,
+        );
+
+        expectPerDialect(() => negativeType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 11:58:14.123 -00:15',
+          'mariadb mysql': '2022-01-01 11:58:14',
+        });
+      });
+
+      it('uses the offset of the "timezone" option whatever the time zone of the process is', () => {
+        const offsetType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: '+05:30' }).dialect,
+        );
+
+        // restored by assignment: on Windows, deleting TZ does not reset the time zone of the process
+        const processTimeZone =
+          process.env.TZ ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+        // daylight saving time starts in this time zone half an hour after the date below
+        process.env.TZ = 'America/New_York';
+
+        try {
+          expectPerDialect(() => offsetType.toBindableValue(new Date('2022-03-13T06:30:00.000Z')), {
+            default: '2022-03-13 12:00:00.000 +05:30',
+            'mariadb mysql': '2022-03-13 12:00:00',
+          });
+        } finally {
+          process.env.TZ = processTimeZone;
+        }
+      });
+
+      it('uses the offset that the time zone of the "timezone" option has on that date', () => {
+        const namedType = DataTypes.DATE().toDialectDataType(
+          createSequelizeInstance({ timezone: 'America/New_York' }).dialect,
+        );
+
+        expectPerDialect(() => namedType.toBindableValue(new Date('2022-01-01T12:13:14.123Z')), {
+          default: '2022-01-01 07:13:14.123 -05:00',
+          'mariadb mysql': '2022-01-01 07:13:14',
+        });
+
+        expectPerDialect(() => namedType.toBindableValue(new Date('2022-07-01T12:13:14.123Z')), {
+          default: '2022-07-01 08:13:14.123 -04:00',
+          'mariadb mysql': '2022-07-01 08:13:14',
+        });
+      });
+
+      describe('dates before 1970 in a named time zone', () => {
+        const toBindableValue = (timezone: string, date: string) =>
+          DataTypes.DATE(3)
+            .toDialectDataType(createSequelizeInstance({ timezone }).dialect)
+            .toBindableValue(new Date(date));
+
+        const writesOffset = String(toBindableValue('Etc/UTC', '2022-01-01T00:00:00Z')).endsWith(
+          ' +00:00',
+        );
+
+        it('uses the offset of the time zone', () => {
+          expect(toBindableValue('America/New_York', '1950-07-01T12:00:00.123Z')).to.equal(
+            `1950-07-01 08:00:00.123${writesOffset ? ' -04:00' : ''}`,
+          );
+          expect(toBindableValue('Etc/UTC', '1950-07-01T12:00:00.123Z')).to.equal(
+            `1950-07-01 12:00:00.123${writesOffset ? ' +00:00' : ''}`,
+          );
+        });
+
+        it('rounds offsets with seconds to whole minutes, for the same moment', () => {
+          expect(toBindableValue('Africa/Monrovia', '1960-07-01T12:00:00.123Z')).to.equal(
+            writesOffset ? '1960-07-01 11:16:00.123 -00:44' : '1960-07-01 11:15:30.123',
+          );
+
+          for (const milliseconds of ['000', '123']) {
+            expect(
+              toBindableValue('Europe/Paris', `1900-03-04T05:06:07.${milliseconds}Z`),
+            ).to.equal(
+              writesOffset
+                ? `1900-03-04 05:15:07.${milliseconds} +00:09`
+                : `1900-03-04 05:15:28.${milliseconds}`,
+            );
+          }
+        });
       });
     }
   });

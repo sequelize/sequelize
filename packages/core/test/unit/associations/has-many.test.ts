@@ -1,12 +1,12 @@
 import type { ForeignKey, HasManySetAssociationsMixin, InferAttributes } from '@sequelize/core';
 import { DataTypes, Model, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
+import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialectTeaser, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('hasMany'), () => {
+describe('hasMany', () => {
   it('throws when invalid model is passed', () => {
     const User = sequelize.define('User');
 
@@ -32,6 +32,27 @@ describe(getTestDialectTeaser('hasMany'), () => {
     const Category = sequelize.define('Category');
 
     Category.hasMany(Category, { as: 'childCategories', inverse: { as: 'parentCategory' } });
+  });
+
+  it('capitalizes the first letter of the association name in the accessors', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    const { accessors } = User.hasMany(Task, { as: { plural: 'éclairs', singular: 'éclair' } });
+
+    expect(accessors.get).to.equal('getÉclairs');
+    expect(accessors.add).to.equal('addÉclair');
+  });
+
+  it('supports an association name without singular form', () => {
+    const User = sequelize.define('User');
+    const Task = sequelize.define('Task');
+
+    // @ts-expect-error -- "singular" is required by the typings
+    const { accessors } = User.hasMany(Task, { as: { plural: 'tasks' } });
+
+    expect(accessors.get).to.equal('getTasks');
+    expect(accessors.add).to.equal('add');
   });
 
   it('allows customizing the inverse association name (long form)', () => {
@@ -345,6 +366,31 @@ describe(getTestDialectTeaser('hasMany'), () => {
         expect(result.get(idA)?.length).to.equal(3);
         expect(result.get(idB)?.length).to.equal(1);
         expect(result.get(idC)?.length).to.equal(0);
+      } finally {
+        findAll.restore();
+      }
+    });
+
+    it('should query a source key shared by several instances only once', async () => {
+      const { Task, User } = getModels();
+
+      const UserTasks = User.hasMany(Task, { foreignKey });
+      const users = [User.build({ id: idA }), User.build({ id: idA }), User.build({ id: idB })];
+
+      const findAll = sinon.stub(Task, 'findAll').resolves([]);
+
+      try {
+        await UserTasks.get(users);
+        await UserTasks.get(users, { limit: 2 });
+
+        expect(findAll.firstCall.args[0]?.where).to.deep.equal({
+          [foreignKey]: { [Op.in]: [idA, idB] },
+        });
+        expect(findAll.secondCall.args[0]?.groupedLimit).to.deep.equal({
+          limit: 2,
+          on: UserTasks,
+          values: [idA, idB],
+        });
       } finally {
         findAll.restore();
       }
