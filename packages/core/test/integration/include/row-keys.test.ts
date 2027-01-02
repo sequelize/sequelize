@@ -48,11 +48,11 @@ describe('Include', () => {
       const Seat = sequelize.define(
         'Seat',
         {
-          row: { type: number, primaryKey: true },
-          place: { type: number, primaryKey: true, columnName: 'seat_place' },
+          row: { type: DataTypes.STRING(10), primaryKey: true },
+          place: { type: DataTypes.STRING(10), primaryKey: true, columnName: 'seat_place' },
           code: { type: number, allowNull: false, unique: true },
           name,
-          number,
+          color: DataTypes.STRING,
         },
         options,
       );
@@ -94,14 +94,16 @@ describe('Include', () => {
         { userId: 2, tagId: tag2.get('id'), number: 5 },
       ]);
       await Seat.bulkCreate([
-        { row: 1, place: 11, code: 1, name: 'seat 1', number: 5 },
-        { row: 1, place: 2, code: 2, name: 'seat 2', number: 5 },
-        { row: 11, place: 1, code: 3, name: 'seat 3', number: 5 },
+        { row: '1', place: '23', code: 1, name: 'seat 1', color: 'red' },
+        { row: '12', place: '3', code: 2, name: 'seat 2', color: 'red' },
+        { row: '1', place: '2,3', code: 3, name: 'seat 3', color: 'red' },
+        { row: '1,2', place: '3', code: 4, name: 'seat 4', color: 'red' },
       ]);
       await Ticket.bulkCreate([
         { name: 'ticket 1', seatCode: 1 },
         { name: 'ticket 2', seatCode: 2 },
         { name: 'ticket 3', seatCode: 3 },
+        { name: 'ticket 4', seatCode: 4 },
       ]);
       await Room.bulkCreate([
         { code: 1, name: 'room 1', number: 5 },
@@ -246,19 +248,16 @@ describe('Include', () => {
             include: [{ association: 'tickets', attributes: ['name'] }],
             order: ['name'],
           } satisfies FindOptions;
+          const seats = [1, 2, 3, 4]
+            .map(number => ({ name: `seat ${number}`, tickets: [{ name: `ticket ${number}` }] }))
+            .slice(0, options.limit);
 
           expect(
-            await findAll(vars.Seat, { ...findOptions, attributes: [['number', 'place'], 'name'] }),
-          ).to.deep.equal([
-            { place: 5, name: 'seat 1', tickets: [{ name: 'ticket 1' }] },
-            { place: 5, name: 'seat 2', tickets: [{ name: 'ticket 2' }] },
-            { place: 5, name: 'seat 3', tickets: [{ name: 'ticket 3' }] },
-          ]);
-          expect(await findAll(vars.Seat, { ...findOptions, attributes: ['name'] })).to.deep.equal([
-            { name: 'seat 1', tickets: [{ name: 'ticket 1' }] },
-            { name: 'seat 2', tickets: [{ name: 'ticket 2' }] },
-            { name: 'seat 3', tickets: [{ name: 'ticket 3' }] },
-          ]);
+            await findAll(vars.Seat, { ...findOptions, attributes: [['color', 'place'], 'name'] }),
+          ).to.deep.equal(seats.map(seat => ({ ...seat, place: 'red' })));
+          expect(await findAll(vars.Seat, { ...findOptions, attributes: ['name'] })).to.deep.equal(
+            seats,
+          );
         });
 
         it('returns all the rows of a model with a unique key and no primary key', async () => {
@@ -449,20 +448,20 @@ describe('Include', () => {
 
     it('rejects a grouped query that would merge rows, as the key is not part of the group', async () => {
       const findOptions = {
-        attributes: ['row', ['number', 'place']],
+        attributes: ['row', ['color', 'place']],
         include: [{ association: 'tickets', attributes: [] }],
-        where: { row: 1 },
+        where: { row: '1' },
       } satisfies FindOptions;
 
       expect(
-        await findAll(vars.Seat, { ...findOptions, group: ['Seat.row', 'Seat.number'] }),
-      ).to.deep.equal([{ row: 1, place: 5 }]);
+        await findAll(vars.Seat, { ...findOptions, group: ['Seat.row', 'Seat.color'] }),
+      ).to.deep.equal([{ row: '1', place: 'red' }]);
 
       await expect(
         vars.Seat.findAll({
           ...findOptions,
           attributes: [...findOptions.attributes, [fn('MAX', col('tickets.name')), 'ticket']],
-          group: ['Seat.row', 'Seat.number', 'tickets.name'],
+          group: ['Seat.row', 'Seat.color', 'tickets.name'],
         }),
       ).to.be.rejectedWith(
         'Could not tell the rows of Seat apart, because the query does not select its key (row, place).',

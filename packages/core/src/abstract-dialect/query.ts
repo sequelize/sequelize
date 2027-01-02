@@ -17,7 +17,6 @@
  */
 import isEmpty from 'lodash/isEmpty.js';
 import isEqual from 'lodash/isEqual.js';
-import mapValues from 'lodash/mapValues.js';
 import pickBy from 'lodash/pickBy.js';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
@@ -644,12 +643,21 @@ function getSelectedKeyNames(
 }
 
 /**
- * Keeps keys such as (1, 23) and (12, 3) apart if they are concatenated.
+ * Returns the keys of a row by attribute name, encoded to keep keys such as (1, 23) and (12, 3) apart in a hash.
  *
- * @param value - The value of a key attribute.
+ * @param row - The raw row.
+ * @param include - The options of the query.
  */
-function getDelimitedKey(value: unknown): unknown {
-  return value == null ? value : `,${stringify(value)}`;
+function getEncodedKeys(
+  row: Record<string, unknown>,
+  include: RootIncludeOptions,
+): Record<string, unknown> {
+  const names = getRowKeyAttributeNames(include.model);
+  const keys = getSelectedKeyNames(include, names).map(name => row[name]);
+
+  return Object.fromEntries(
+    names.map((name, i) => [name, keys[i] == null ? null : JSON.stringify(stringify(keys[i]))]),
+  );
 }
 
 /**
@@ -1441,9 +1449,7 @@ export class AbstractQuery {
     let keyMeta: metaEntry[] = [];
     let prefixMeta = new Map<string, metaEntry>();
     const checkExisting = options.checkExisting;
-    const rowKeyAliases = isEmpty(includeOptions.rowKeyAliases)
-      ? undefined
-      : includeOptions.rowKeyAliases;
+    const hasRowKeyAliases = !isEmpty(includeOptions.rowKeyAliases);
 
     // eslint-disable-next-line unicorn/no-new-array -- we want a fixed length array here for optimization at scale
     const results: Array<Record<string, unknown>> = checkExisting ? [] : new Array(rowsLength);
@@ -1530,9 +1536,7 @@ export class AbstractQuery {
       if (checkExisting) {
         topHash = getHash(
           includeOptions.model,
-          rowKeyAliases
-            ? { ...row, ...mapValues(rowKeyAliases, alias => getDelimitedKey(row[alias])) }
-            : row,
+          hasRowKeyAliases ? getEncodedKeys(row, includeOptions) : row,
         );
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
