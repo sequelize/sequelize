@@ -8,6 +8,7 @@ describe('isValidNumberSyntax', () => {
     expect(isValidNumberSyntax('-10')).to.equal(true);
     expect(isValidNumberSyntax('1e5')).to.equal(true);
     expect(isValidNumberSyntax('-1e5')).to.equal(true);
+    expect(isValidNumberSyntax('-.5E+2')).to.equal(true);
   });
 
   it('returns false for invalid base 10 numbers', () => {
@@ -15,6 +16,8 @@ describe('isValidNumberSyntax', () => {
     expect(isValidNumberSyntax('10a')).to.equal(false);
     expect(isValidNumberSyntax('1.1.1')).to.equal(false);
     expect(isValidNumberSyntax('1e1e1')).to.equal(false);
+    expect(isValidNumberSyntax('e1')).to.equal(false);
+    expect(isValidNumberSyntax('-E+2')).to.equal(false);
     expect(isValidNumberSyntax('')).to.equal(false);
     expect(isValidNumberSyntax('-')).to.equal(false);
     expect(isValidNumberSyntax(' 12')).to.equal(false);
