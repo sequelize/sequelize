@@ -2521,7 +2521,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const modelDefinition = model.modelDefinition;
 
-      options.fields = options.fields || Array.from(modelDefinition.attributes.keys());
+      options.fields = without(
+        options.fields || Array.from(modelDefinition.attributes.keys()),
+        ...modelDefinition.generatedAttributeNames,
+      );
       const createdAtAttr = modelDefinition.timestampAttributeNames.createdAt;
       const updatedAtAttr = modelDefinition.timestampAttributeNames.updatedAt;
 

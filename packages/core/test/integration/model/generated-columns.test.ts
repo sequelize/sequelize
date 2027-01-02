@@ -119,7 +119,7 @@ async function syncLineItem({
   }
 
   if (['mysql', 'postgres'].includes(dialect.name)) {
-    it('creates a row whose generated primary key the insert does not return', async () => {
+    async function syncGeneratedCode() {
       const Code = sequelize.define(
         'GeneratedCode',
         {
@@ -134,6 +134,12 @@ async function syncLineItem({
       );
       await Code.sync({ force: true });
 
+      return Code;
+    }
+
+    it('creates a row whose generated primary key the insert does not return', async () => {
+      const Code = await syncGeneratedCode();
+
       await Code.create({ value: 3 }, { returning: false });
       expect(await Code.findByPk(4)).to.not.equal(null);
 
@@ -144,6 +150,16 @@ async function syncLineItem({
       await expect(code.update({ value: 6 }, { returning: false })).to.be.rejectedWith(
         'primary key',
       );
+    });
+
+    it('does not write a generated primary key in bulkCreate', async () => {
+      const Code = await syncGeneratedCode();
+
+      await Code.bulkCreate([{ value: 3 }, { value: 5 }]);
+      await Code.bulkCreate([{ value: 7 }], { fields: ['id', 'value'] });
+
+      const codes = await Code.findAll<any>({ order: ['id'] });
+      expect(codes.map(code => code.id)).to.deep.equal([4, 6, 8]);
     });
   }
 
