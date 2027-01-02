@@ -65,10 +65,6 @@ import {
 } from './utils/deprecations.js';
 import { toDefaultValue } from './utils/dialect.js';
 import { mapFinderOptions, mapOptionFieldNames, mapValueFieldNames } from './utils/format.js';
-import {
-  getGeneratedAttributeDependsOn,
-  getGeneratedColumnDependencies,
-} from './utils/generated-columns.js';
 import { logger } from './utils/logger.js';
 import { isModelStatic, isSameInitialModel, setModelClass } from './utils/model-utils.js';
 import {
@@ -950,15 +946,8 @@ ${associationOwner._getAssociationDebugList()}`);
       ) {
         // Most databases refuse to alter a column that a generated column reads, even to the same type,
         // so neither generated columns nor the columns their expression mentions are altered.
-        // The same goes for columns that use `dependsOn`: their trigger compares the columns they read.
         const generatedExpressions = [...modelDefinition.physicalAttributes.values()]
-          .map(attribute => {
-            if (getGeneratedAttributeDependsOn(attribute)) {
-              return this.queryGenerator.escape(attribute.generatedAs.expression, { model: this });
-            }
-
-            return this.queryGenerator.getGeneratedColumn(attribute)?.expression;
-          })
+          .map(attribute => this.queryGenerator.getGeneratedColumn(attribute)?.expression)
           .filter(expression => expression != null);
 
         for (const columnName in columns) {
@@ -1058,22 +1047,6 @@ ${associationOwner._getAssociationDebugList()}`);
       for (const index of missingIndexes) {
         // TODO: 'options' is ignored by addIndex, making Add Index queries impossible to log.
         await this.queryInterface.addIndex(tableName, index, options);
-      }
-    }
-
-    if (this.sequelize.dialect.supports.generatedColumns.dependsOn) {
-      // the triggers of a generated column can only be created once all the tables it reads exist,
-      // so syncing a table also syncs the triggers of the models that read it
-      const quotedTable = this.queryGenerator.quoteTable(this);
-      for (const model of this.sequelize.models) {
-        if (
-          model === this ||
-          getGeneratedColumnDependencies(model).some(
-            dependency => this.queryGenerator.quoteTable(dependency.table) === quotedTable,
-          )
-        ) {
-          await this.queryInterface.syncGeneratedColumnTriggers(model, options);
-        }
       }
     }
 
