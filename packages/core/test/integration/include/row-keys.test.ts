@@ -58,6 +58,7 @@ describe('Include', () => {
       );
       const Ticket = sequelize.define('Ticket', { name }, options);
       Seat.hasMany(Ticket, { as: 'tickets', sourceKey: 'code', foreignKey: 'seatCode' });
+      Team.hasMany(Seat, { as: 'seats', foreignKey: 'teamId' });
 
       const Room = sequelize.define(
         'Room',
@@ -93,12 +94,14 @@ describe('Include', () => {
         { userId: 1, tagId: tag2.get('id'), number: 5 },
         { userId: 2, tagId: tag2.get('id'), number: 5 },
       ]);
-      await Seat.bulkCreate([
-        { row: '1', place: '23', code: 1, name: 'seat 1', color: 'red' },
-        { row: '12', place: '3', code: 2, name: 'seat 2', color: 'red' },
-        { row: '1', place: '2,3', code: 3, name: 'seat 3', color: 'red' },
-        { row: '1,2', place: '3', code: 4, name: 'seat 4', color: 'red' },
-      ]);
+      await Seat.bulkCreate(
+        [
+          { row: '1', place: '23', code: 1, name: 'seat 1' },
+          { row: '12', place: '3', code: 2, name: 'seat 2' },
+          { row: '1', place: '2,3', code: 3, name: 'seat 3' },
+          { row: '1,2', place: '3', code: 4, name: 'seat 4' },
+        ].map(seat => ({ ...seat, color: 'red', teamId: team1.get('id') })),
+      );
       await Ticket.bulkCreate([
         { name: 'ticket 1', seatCode: 1 },
         { name: 'ticket 2', seatCode: 2 },
@@ -258,6 +261,23 @@ describe('Include', () => {
           expect(await findAll(vars.Seat, { ...findOptions, attributes: ['name'] })).to.deep.equal(
             seats,
           );
+        });
+
+        it('returns all the rows of an include with a composite primary key', async () => {
+          const rows = await findAll(vars.Team, {
+            ...options,
+            attributes: ['name'],
+            include: [{ association: 'seats', attributes: [['color', 'place'], 'name'] }],
+            order: ['name', ['seats', 'name']],
+          });
+
+          expect(rows).to.deep.equal([
+            {
+              name: 'team 1',
+              seats: ['seat 1', 'seat 2', 'seat 3', 'seat 4'].map(name => ({ place: 'red', name })),
+            },
+            { name: 'team 2', seats: [] },
+          ]);
         });
 
         it('returns all the rows of a model with a unique key and no primary key', async () => {

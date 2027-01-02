@@ -630,34 +630,36 @@ export function getRowKeyAttributeNames(model: ModelStatic): readonly string[] {
 }
 
 /**
- * Returns the names under which the query selects keys.
+ * Returns the row keys of the models whose keys were added to group the rows.
  *
  * @param include - The options of the query, or of one of its includes.
- * @param names - The attribute names of the keys.
+ * @param prefix - The dotted prefix of the include, with a trailing dot.
+ * @returns For each key, its own name and the name under which the query selects it.
  */
-function getSelectedKeyNames(
-  include: IncludeOptionsWithMap | undefined,
-  names: readonly string[],
-): readonly string[] {
-  return names.map(name => include?.rowKeyAliases?.[name] ?? name);
+function getAddedRowKeys(
+  include: IncludeOptionsWithMap,
+  prefix = '',
+): ReadonlyArray<readonly [name: string, selectedName: string]> {
+  const { includeMap = {}, model, rowKeyAliases } = include;
+  const names = !model || isEmpty(rowKeyAliases) ? [] : getRowKeyAttributeNames(model);
+
+  return [
+    ...names.map(name => {
+      return [`${prefix}${name}`, `${prefix}${rowKeyAliases?.[name] ?? name}`] as const;
+    }),
+    ...Object.entries(includeMap).flatMap(([as, child]) => {
+      return child ? getAddedRowKeys(child, `${prefix}${as}.`) : [];
+    }),
+  ];
 }
 
 /**
- * Returns the keys of a row by attribute name, encoded to keep keys such as (1, 23) and (12, 3) apart in a hash.
+ * Encodes a key to keep keys such as (1, 23) and (12, 3) apart if they are concatenated.
  *
- * @param row - The raw row.
- * @param include - The options of the query.
+ * @param value - The value of a key attribute.
  */
-function getEncodedKeys(
-  row: Record<string, unknown>,
-  include: RootIncludeOptions,
-): Record<string, unknown> {
-  const names = getRowKeyAttributeNames(include.model);
-  const keys = getSelectedKeyNames(include, names).map(name => row[name]);
-
-  return Object.fromEntries(
-    names.map((name, i) => [name, keys[i] == null ? null : JSON.stringify(stringify(keys[i]))]),
-  );
+function encodeKey(value: unknown): unknown {
+  return value == null ? value : JSON.stringify(stringify(value));
 }
 
 /**
@@ -677,7 +679,7 @@ function assertRowsCanBeGrouped(
   const keyNames = getRowKeyAttributeNames(include.model);
   const keys = [
     ...parentKeys,
-    ...getSelectedKeyNames(include, keyNames).map(name => `${prefix}${name}`),
+    ...keyNames.map(name => `${prefix}${include.rowKeyAliases?.[name] ?? name}`),
   ];
 
   if (include.hasUnselectedRowKey) {
@@ -1449,7 +1451,7 @@ export class AbstractQuery {
     let keyMeta: metaEntry[] = [];
     let prefixMeta = new Map<string, metaEntry>();
     const checkExisting = options.checkExisting;
-    const hasRowKeyAliases = !isEmpty(includeOptions.rowKeyAliases);
+    const addedRowKeys = checkExisting ? getAddedRowKeys(includeOptions) : [];
 
     // eslint-disable-next-line unicorn/no-new-array -- we want a fixed length array here for optimization at scale
     const results: Array<Record<string, unknown>> = checkExisting ? [] : new Array(rowsLength);
@@ -1458,6 +1460,15 @@ export class AbstractQuery {
 
     for (let rowIndex = 0; rowIndex < rowsLength; ++rowIndex) {
       const row = rows[rowIndex];
+      const keyRow =
+        addedRowKeys.length === 0
+          ? row
+          : {
+              ...row,
+              ...Object.fromEntries(
+                addedRowKeys.map(([name, selectedName]) => [name, encodeKey(row[selectedName])]),
+              ),
+            };
       const freeList: Array<Record<string, unknown>> = [];
       let prefixHashCache: Map<string, HashEntry> | undefined;
       let topHashEntry: HashEntry | undefined;
@@ -1494,15 +1505,10 @@ export class AbstractQuery {
             prefixLength === 0
               ? ''
               : prefixId.slice(0, Math.max(0, prefixId.lastIndexOf('.'))) || '';
-          const primaryKeyAttributes = getSelectedKeyNames(
-            includeForKey,
-            modelForKey?.primaryKeyAttributes ?? [],
-          );
+          const primaryKeyAttributes = modelForKey?.primaryKeyAttributes ?? [];
           const hasUniqueKeys = modelForKey ? !isEmpty(modelForKey.uniqueKeys) : false;
           const uniqueKeyAttributes =
-            hasUniqueKeys && modelForKey
-              ? getSelectedKeyNames(includeForKey, getUniqueKeyAttributes(modelForKey))
-              : [];
+            hasUniqueKeys && modelForKey ? getUniqueKeyAttributes(modelForKey) : [];
           const hashAttributeRowKeys = buildHashAttributeRowKeys(
             prefixId,
             primaryKeyAttributes,
@@ -1534,10 +1540,7 @@ export class AbstractQuery {
       let topExistsForRow = false;
 
       if (checkExisting) {
-        topHash = getHash(
-          includeOptions.model,
-          hasRowKeyAliases ? getEncodedKeys(row, includeOptions) : row,
-        );
+        topHash = getHash(includeOptions.model, keyRow);
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
         prefixHashCache.set('', rootEntry);
@@ -1558,7 +1561,7 @@ export class AbstractQuery {
           if (checkExisting) {
             const segmentResult = attachExistingSegment(
               previousMeta,
-              row,
+              keyRow,
               includeMap,
               prefixMeta,
               prefixHashCache,
@@ -1581,7 +1584,7 @@ export class AbstractQuery {
       if (checkExisting && previousMeta) {
         const finalTopExists = finalizeExistingRow(
           previousMeta,
-          row,
+          keyRow,
           includeMap,
           prefixMeta,
           prefixHashCache,
