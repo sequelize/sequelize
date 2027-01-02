@@ -2332,6 +2332,39 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     });
   });
 
+  it('does not use the name of another attribute as the alias of a key', () => {
+    const User = sequelize.define('User', {
+      code: { type: DataTypes.STRING, allowNull: false, unique: true },
+      sourceKey_code: { type: DataTypes.STRING, allowNull: false, unique: true },
+    });
+    const Task = sequelize.define('Task');
+    const Note = sequelize.define('Note');
+    const tasks = User.hasMany(Task, { as: 'tasks', sourceKey: 'code', foreignKey: 'key' });
+    const notes = User.hasMany(Note, {
+      as: 'notes',
+      sourceKey: 'sourceKey_code',
+      foreignKey: 'key',
+    });
+
+    const sql = queryGenerator.selectQuery(
+      User.table,
+      _validateIncludedElements({
+        model: User,
+        attributes: [['id', 'code']],
+        include: [{ association: tasks }, { association: notes }],
+        limit: 1,
+      }),
+      User,
+    );
+
+    const quote = (...identifiers: string[]) =>
+      identifiers.map(identifier => queryGenerator.quoteIdentifier(identifier)).join('.');
+
+    expect(sql).to.include(`${quote('User', 'code')} AS ${quote('sourceKey2_code')}`);
+    expect(sql).to.include(`ON ${quote('User', 'sourceKey2_code')} = ${quote('tasks', 'key')}`);
+    expect(sql).to.include(`ON ${quote('User', 'sourceKey_code')} = ${quote('notes', 'key')}`);
+  });
+
   describe('previously supported values', () => {
     it('raw replacements for where', () => {
       expect(() => {

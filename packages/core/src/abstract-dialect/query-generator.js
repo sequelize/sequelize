@@ -2263,41 +2263,46 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
    * This is not the name of its attribute if the query selects another value under that name.
    *
    * @param {Array} attributes The attributes that the query selects from the table of the key
-   * @param {string} keyName
+   * @param {string} attributeName
    * @param {string} columnName
    * @param {string} quotedTable
    * @param {object} options The options to format the attributes with
    * @returns {object} The name, the attribute that selects the key if there is one, and whether that is the plain column
    */
-  _findJoinKey(attributes, keyName, columnName, quotedTable, options) {
+  _findJoinKey(attributes, attributeName, columnName, quotedTable, options) {
     const getName = attribute => String(Array.isArray(attribute) ? attribute[1] : attribute);
-    // Most databases ignore the case of column names
-    const selection = attributes?.find(
-      attribute => getName(attribute).toLowerCase() === keyName.toLowerCase(),
-    );
-    if (!selection) {
-      return { keyName };
-    }
-
     const column = this.quoteIdentifier(columnName);
-    const value = Array.isArray(selection) ? selection[0] : selection;
-    const sql =
-      value instanceof BaseSqlExpression
-        ? this.formatSqlExpression(value, options)
-        : `${quotedTable}.${this.quoteIdentifier(value)}`;
+    let keyName = attributeName;
 
-    // A query with GROUP BY can select the key as MAX(key), and may not be able to select the key itself
-    if (
-      [column, `${quotedTable}.${column}`].includes(sql.replace(/^(?:MAX|MIN)\((.*)\)$/i, '$1'))
-    ) {
-      return {
-        keyName: getName(selection),
-        selection,
-        isColumn: sql === `${quotedTable}.${column}`,
-      };
+    for (let count = 1; ; count++) {
+      // Most databases ignore the case of column names
+      const selection = attributes?.find(
+        attribute => getName(attribute).toLowerCase() === keyName.toLowerCase(),
+      );
+
+      if (selection) {
+        const value = Array.isArray(selection) ? selection[0] : selection;
+        const sql =
+          value instanceof BaseSqlExpression
+            ? this.formatSqlExpression(value, options)
+            : `${quotedTable}.${this.quoteIdentifier(value)}`;
+        // A query with GROUP BY can select the key as MAX(key), and may not be able to select the key itself
+        const selectedColumn = sql.replace(/^(?:MAX|MIN)\((.*)\)$/i, '$1').trim();
+
+        if ([column, `${quotedTable}.${column}`].includes(selectedColumn)) {
+          return {
+            keyName: getName(selection),
+            selection,
+            isColumn: sql === `${quotedTable}.${column}`,
+          };
+        }
+      } else if (count === 1 || !options.model.modelDefinition.attributes.has(keyName)) {
+        // Another join can select an attribute of the model under its own name
+        return { keyName };
+      }
+
+      keyName = `sourceKey${count > 1 ? count : ''}_${attributeName}`;
     }
-
-    return this._findJoinKey(attributes, `sourceKey_${keyName}`, columnName, quotedTable, options);
   }
 
   /**
