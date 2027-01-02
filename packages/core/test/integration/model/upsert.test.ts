@@ -534,7 +534,7 @@ describe('Model', () => {
         expect(user.deletedAt).to.deep.equal(deletedAt);      
       });      
       
-    it('falls back to a noop if no update values are found in the upsert data', async function () {
+it('falls back to a noop if no update values are found in the upsert data', async function () {
         const User = this.sequelize.define(
           'user',
           {
