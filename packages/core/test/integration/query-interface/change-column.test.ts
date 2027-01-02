@@ -1,6 +1,13 @@
 /* eslint-disable no-await-in-loop */
 import type { AbstractQueryInterface } from '@sequelize/core';
-import { AggregateError, DatabaseError, DataTypes, UniqueConstraintError } from '@sequelize/core';
+import {
+  AggregateError,
+  DatabaseError,
+  DataTypes,
+  ForeignKeyConstraintError,
+  QueryTypes,
+  UniqueConstraintError,
+} from '@sequelize/core';
 import { expect } from 'chai';
 import isEqual from 'lodash/isEqual.js';
 import { getTestDialect, sequelize } from '../support.js';
@@ -823,6 +830,194 @@ describe('QueryInterface', () => {
         expect(foreignKey).to.not.be.undefined;
         expect(foreignKey).to.have.property('deleteAction', 'CASCADE');
         expect(foreignKey).to.have.property('updateAction', 'CASCADE');
+      });
+
+      it('should not add an invalid foreign key to a primary key after another column is changed', async function () {
+        await this.queryInterface.createTable('literal_default', {
+          id: {
+            type: DataTypes.STRING,
+            primaryKey: true,
+            defaultValue: 'REFERENCES',
+          },
+          name: DataTypes.STRING,
+        });
+        await this.queryInterface.changeColumn('literal_default', 'name', {
+          type: DataTypes.STRING,
+          defaultValue: 'foo',
+        });
+        await this.queryInterface.bulkInsert('literal_default', [{ id: 1, name: 'bar' }]);
+
+        expect(
+          await this.queryInterface.showConstraints('literal_default', {
+            constraintType: 'FOREIGN KEY',
+          }),
+        ).to.deep.equal([]);
+      });
+
+      for (const { referencedTable, reference } of [
+        { referencedTable: 'level', reference: 'level(id)' },
+        { referencedTable: 'level', reference: '"level" ("id")' },
+        { referencedTable: "a'b'c", reference: "`a'b'c` (`id`)" },
+        { referencedTable: 'a"b', reference: '"a""b" ("id")' },
+      ]) {
+        for (const primaryKey of ['PRIMARY KEY ', '']) {
+          it(`should retain ${primaryKey}REFERENCES ${reference} after another column is changed`, async function () {
+            await this.sequelize.query(
+              `CREATE TABLE \`${referencedTable}\` (\`id\` INTEGER PRIMARY KEY)`,
+            );
+            await this.sequelize.query(`INSERT INTO \`${referencedTable}\` VALUES (1)`);
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER ${primaryKey}REFERENCES ${reference}, \`name\` TEXT)`,
+            );
+
+            await this.queryInterface.changeColumn('level_details', 'name', {
+              type: DataTypes.STRING,
+              defaultValue: 'foo',
+            });
+
+            const foreignKeys = await this.sequelize.query(
+              'PRAGMA foreign_key_list(`level_details`)',
+              { type: QueryTypes.SELECT },
+            );
+            expect(foreignKeys).to.have.length(1);
+            expect(foreignKeys[0]).to.include({
+              table: referencedTable,
+              from: 'level_id',
+              to: 'id',
+            });
+
+            await this.queryInterface.bulkInsert('level_details', [{ level_id: 1, name: 'bar' }]);
+            await expect(
+              this.queryInterface.bulkInsert('level_details', [{ level_id: 2, name: 'bar' }]),
+            ).to.be.rejectedWith(ForeignKeyConstraintError);
+          });
+        }
+      }
+
+      for (const constraint of ['', 'CONSTRAINT `level_fk` ']) {
+        it(`should only read the action of ${constraint}FOREIGN KEY`, async function () {
+          await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+          await this.sequelize.query(
+            `CREATE TABLE \`level_details\` (\`level_id\` INTEGER, ${constraint}FOREIGN KEY (\`level_id\`) REFERENCES \`level\` (\`id\`) ON DELETE CASCADE DEFERRABLE)`,
+          );
+
+          const [foreignKey] = await this.queryInterface.showConstraints('level_details', {
+            constraintType: 'FOREIGN KEY',
+          });
+          expect(foreignKey).to.include({ deleteAction: 'CASCADE', updateAction: '' });
+        });
+      }
+
+      for (const quote of ['"', "'", '`']) {
+        for (const foreignKey of [
+          '',
+          ', FOREIGN KEY (`level_id`)',
+          ', CONSTRAINT `level_fk` FOREIGN KEY (`level_id`)',
+        ]) {
+          it(`should ignore comments that contain ${quote} in \`level_id\` INTEGER${foreignKey}`, async function () {
+            const comment = `/* ${quote} ON DELETE SET NULL */`;
+            await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER${foreignKey} REFERENCES \`level\` (\`id\`) ${comment} ON DELETE CASCADE ${comment})`,
+            );
+
+            const constraints = await this.queryInterface.showConstraints('level_details', {
+              constraintType: 'FOREIGN KEY',
+            });
+            expect(constraints).to.have.length(1);
+            expect(constraints[0]).to.include({ deleteAction: 'CASCADE', updateAction: '' });
+          });
+        }
+      }
+
+      it('should not read an action from the name of a constraint or of a referenced table', async function () {
+        await this.sequelize.query('CREATE TABLE `on update cascade` (`id` INTEGER PRIMARY KEY)');
+        await this.sequelize.query(
+          'CREATE TABLE `level_details` (`level_id` INTEGER CONSTRAINT "on delete cascade" REFERENCES `on update cascade` (`id`), `name` TEXT)',
+        );
+
+        await this.queryInterface.changeColumn('level_details', 'name', {
+          type: DataTypes.STRING,
+          defaultValue: 'foo',
+        });
+
+        const foreignKeys = await this.sequelize.query('PRAGMA foreign_key_list(`level_details`)', {
+          type: QueryTypes.SELECT,
+        });
+        expect(foreignKeys).to.have.length(1);
+        expect(foreignKeys[0]).to.include({
+          table: 'on update cascade',
+          on_delete: 'NO ACTION',
+          on_update: 'NO ACTION',
+        });
+      });
+
+      for (const action of ['CASCADE', 'RESTRICT', 'SET NULL', 'SET DEFAULT', 'NO ACTION']) {
+        for (const suffix of [' PRIMARY KEY', ' UNIQUE', ' NOT NULL', ' ON UPDATE CASCADE']) {
+          it(`should retain ON DELETE ${action}${suffix} after another column is changed`, async function () {
+            await this.sequelize.query('CREATE TABLE `level` (`id` INTEGER PRIMARY KEY)');
+            await this.sequelize.query(
+              `CREATE TABLE \`level_details\` (\`level_id\` INTEGER REFERENCES \`level\` (\`id\`) ON DELETE ${action}${suffix}, \`name\` TEXT)`,
+            );
+
+            await this.queryInterface.changeColumn('level_details', 'name', {
+              type: DataTypes.STRING,
+              defaultValue: 'foo',
+            });
+
+            const foreignKeys = await this.sequelize.query(
+              'PRAGMA foreign_key_list(`level_details`)',
+              { type: QueryTypes.SELECT },
+            );
+            expect(foreignKeys).to.have.length(1);
+            expect(foreignKeys[0]).to.include({ table: 'level', on_delete: action });
+          });
+        }
+      }
+
+      it('should retain the foreign key of a primary key after another column is changed', async function () {
+        await this.queryInterface.createTable('level', {
+          id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+          },
+        });
+
+        await this.queryInterface.createTable('level_details', {
+          level_id: {
+            type: DataTypes.INTEGER,
+            primaryKey: true,
+            references: {
+              key: 'id',
+              table: 'level',
+            },
+            onDelete: 'CASCADE',
+          },
+          name: {
+            type: DataTypes.STRING,
+            allowNull: true,
+          },
+        });
+
+        await this.queryInterface.changeColumn('level_details', 'name', {
+          type: DataTypes.STRING,
+          allowNull: false,
+        });
+
+        const foreignKeys = await this.queryInterface.showConstraints('level_details', {
+          constraintType: 'FOREIGN KEY',
+        });
+        expect(foreignKeys).to.have.length(1);
+        expect(foreignKeys[0].columnNames).to.deep.equal(['level_id']);
+        expect(foreignKeys[0].referencedTableName).to.equal('level');
+        expect(foreignKeys[0].referencedColumnNames).to.deep.equal(['id']);
+        expect(foreignKeys[0].deleteAction).to.equal('CASCADE');
+
+        const primaryKeys = await this.queryInterface.showConstraints('level_details', {
+          constraintType: 'PRIMARY KEY',
+        });
+        expect(primaryKeys).to.have.length(1);
+        expect(primaryKeys[0].columnNames).to.deep.equal(['level_id']);
       });
 
       it('should change columns with foreign key constraints without data loss', async function () {
