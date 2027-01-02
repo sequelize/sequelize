@@ -1754,6 +1754,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         includeAs,
         parentTableName.internalAs,
         topLevelInfo,
+        parentTableName.externalAs,
       );
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -2371,7 +2372,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return { outputFragment, returnFields, returnTypes, returningFragment, tmpTable };
   }
 
-  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
+  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo, parentExternalAs) {
     const isRootParent =
       !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
     const { minifiedAliases } = topLevelInfo.options;
@@ -2452,7 +2453,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
               mainAlias: minifiedAliases?.getTable(tableSource) ?? tableSource,
             },
       );
-      const keyPath = isRootParent ? keyName : `${tableSource.replaceAll('->', '.')}.${keyName}`;
+      const keyPath = isRootParent ? keyName : `${parentExternalAs}.${keyName}`;
       const minifiedKey =
         !isRootParent || Array.isArray(selection)
           ? minifiedAliases?.addColumn(tableSource, keyPath)
