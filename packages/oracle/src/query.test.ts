@@ -262,7 +262,8 @@ describe('OracleQuery#run', () => {
     const { bindDefs, outFormat } = executeMany.getCall(0).args[2];
     expect(outFormat).to.equal(oracledb.OUT_FORMAT_OBJECT);
     expect(bindDefs).to.deep.equal([
-      { dir: oracledb.BIND_IN, type: oracledb.DB_TYPE_VARCHAR, maxSize: 255 },
+      // NVARCHAR2(255) characters, sized in bytes for the driver.
+      { dir: oracledb.BIND_IN, type: oracledb.DB_TYPE_VARCHAR, maxSize: 255 * 4 },
       { dir: oracledb.BIND_IN, type: oracledb.STRING, maxSize: 10_000_000 },
       { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_NUMBER },
     ]);
