@@ -7,7 +7,7 @@ import mapValues from 'lodash/mapValues.js';
 import uniq from 'lodash/uniq.js';
 import * as DataTypes from '../data-types.js';
 import { QueryTypes } from '../enums.js';
-import { getIndexColumnNames } from '../model-internals.js';
+import { getIndexColumnNames, SYNC_SCHEMA } from '../model-internals.js';
 import { cloneDeep, getObjectFromMap } from '../utils/object.js';
 import { assertNoReservedBind, combineBinds } from '../utils/sql.js';
 import { AbstractDataType } from './data-types.js';
@@ -115,10 +115,12 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
       tableName.schema = modelTable.schema;
     }
 
-    const createSchema = this.queryGenerator.extractTableDetails(tableName).schema;
-    if (createSchema !== this.sequelize.dialect.getDefaultSchema()) {
-      attributes = mapValues(attributes, attribute =>
-        this.#internals.withReferencesSchema(attribute, createSchema),
+    // References are moved to the schema passed to Model.sync, or else to the schema of the table.
+    const referencesSchema =
+      options[SYNC_SCHEMA] ?? this.queryGenerator.extractTableDetails(tableName).schema;
+    if (referencesSchema !== this.sequelize.dialect.getDefaultSchema()) {
+      attributes = mapValues(attributes, (attribute, attributeName) =>
+        this.#internals.withReferencesSchema(attribute, referencesSchema, { model, attributeName }),
       );
     }
 
@@ -171,14 +173,22 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
    * @private
    */
   async _addForeignKeys(tableName, model, options) {
-    const isInOtherSchema = tableName.schema !== model.table.schema;
+    // References are moved to the schema passed to Model.sync, or else to the schema the table was moved to.
+    const referencesSchema =
+      options?.[SYNC_SCHEMA] ??
+      (tableName.schema !== model.table.schema ? tableName.schema : undefined);
+    const moveReferences =
+      referencesSchema != null && referencesSchema !== this.sequelize.dialect.getDefaultSchema();
     // changeColumnQuery drops the type of a foreign key, but cannot do that for every type (such as ENUM)
     const type = this.sequelize.normalizeDataType(DataTypes.INTEGER);
     const columns = pojo();
     for (const [attributeName, attribute] of model.modelDefinition.physicalAttributes) {
       if (attribute.references) {
-        const { columnName, Model, onDelete, onUpdate, references, unique } = isInOtherSchema
-          ? this.#internals.withReferencesSchema(attribute, tableName.schema)
+        const { columnName, Model, onDelete, onUpdate, references, unique } = moveReferences
+          ? this.#internals.withReferencesSchema(attribute, referencesSchema, {
+              model,
+              attributeName,
+            })
           : attribute;
         columns[attributeName] = {
           columnName,

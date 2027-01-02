@@ -47,8 +47,10 @@ import {
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
+  getTableNameWithDropSchema,
   getTableNameWithSyncSchema,
   setTransactionFromCls,
+  SYNC_SCHEMA,
   throwInvalidInclude,
 } from './model-internals.js';
 import { ModelTypeScript } from './model-typescript.js';
@@ -880,6 +882,8 @@ ${associationOwner._getAssociationDebugList()}`);
       await this.hooks.runAsync('beforeSync', options);
     }
 
+    // options also contains the schema option of the model, which is not a schema override
+    const syncSchema = options.schema !== this.table.schema ? options.schema : undefined;
     const tableName = getTableNameWithSyncSchema(this, options);
 
     delete options.schema;
@@ -900,10 +904,16 @@ ${associationOwner._getAssociationDebugList()}`);
         options.createdTables &&
         !(await this.queryInterface._tableExistsInSearchPath(tableName, options));
 
-      await this.queryInterface.createTable(tableName, physicalAttributes, options, this);
+      const createTableOptions = syncSchema ? { ...options, [SYNC_SCHEMA]: syncSchema } : options;
+      await this.queryInterface.createTable(
+        tableName,
+        physicalAttributes,
+        createTableOptions,
+        this,
+      );
 
       if (isNew) {
-        options.createdTables.set(this, { tableName, options: { ...options } });
+        options.createdTables.set(this, { tableName, options: { ...createTableOptions } });
       }
     } else {
       // enums are always updated, even if alter is not set. createTable calls it too.
@@ -1055,10 +1065,11 @@ ${associationOwner._getAssociationDebugList()}`);
   static async drop(options) {
     options = { ...options };
 
-    // Apply the same schema override used by Model.sync, so a bulk
-    // Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
+    // Apply the schema override, so a bulk Sequelize#sync({ force: true, schema }) / Sequelize#drop({ schema })
     // does not target tables in the default schema (#18423).
-    const tableName = getTableNameWithSyncSchema(this, options);
+    // Unlike Model.sync, this also applies to models that explicitly specify the default schema,
+    // so dropping the tables of a schema never drops shared tables of the default schema.
+    const tableName = getTableNameWithDropSchema(this, options);
     delete options.schema;
 
     return await this.queryInterface.dropTable(
