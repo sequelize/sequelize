@@ -182,8 +182,12 @@ export class SqliteQueryInterface<
       .replace(/\);?$/, `, ${constraintSnippet})`);
 
     const fields = await this.describeTable(tableName, options);
-    const sql = this.queryGenerator._replaceTableQuery(tableName, fields, createTableSql);
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    await this.#internalQueryInterface.alterTableInternal(
+      tableName,
+      fields,
+      options,
+      createTableSql,
+    );
   }
 
   async removeConstraint(
@@ -241,12 +245,12 @@ export class SqliteQueryInterface<
 
     const fields = await this.describeTable(tableName, options);
     // Replace double quotes with backticks and remove constraint snippet
-    const sql = this.queryGenerator._replaceTableQuery(
+    await this.#internalQueryInterface.alterTableInternal(
       tableName,
       fields,
+      options,
       createTableSql.replaceAll('"', '`').replace(constraintSnippet, ''),
     );
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
   }
 
   async showConstraints(

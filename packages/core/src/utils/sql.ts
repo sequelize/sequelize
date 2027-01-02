@@ -3,6 +3,7 @@ import type { AbstractDialect, BindCollector } from '../abstract-dialect/dialect
 import type { EscapeOptions } from '../abstract-dialect/query-generator-typescript.js';
 import type { AddLimitOffsetOptions } from '../abstract-dialect/query-generator.internal-types.js';
 import type { AbstractQueryGenerator } from '../abstract-dialect/query-generator.js';
+import { QueryTypes } from '../enums.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import type { BindOrReplacements, QueryRawOptions, Sequelize } from '../sequelize.js';
 
@@ -604,6 +605,15 @@ export async function withSqliteForeignKeysOff<T>(
   options: QueryRawOptions | undefined,
   cb: () => Promise<T>,
 ): Promise<T> {
+  const [{ foreign_keys: foreignKeys }] = await sequelize.queryRaw<{ foreign_keys: number }>(
+    'PRAGMA foreign_keys',
+    { ...options, type: QueryTypes.SELECT },
+  );
+
+  if (!foreignKeys) {
+    return cb();
+  }
+
   try {
     await sequelize.queryRaw('PRAGMA foreign_keys = OFF', options);
 
