@@ -275,9 +275,22 @@ export class OracleQuery extends AbstractQuery {
 
       return this.formatResults(result);
     } catch (error) {
+      if (this.options.executeMany && this.autoCommit) {
+        await this._rollbackPartialInsert();
+      }
+
       throw this.formatError(error);
     } finally {
       complete();
+    }
+  }
+
+  // executeMany keeps the rows before the rejected one, the next query on this connection would commit them
+  async _rollbackPartialInsert() {
+    try {
+      await this.connection.rollback();
+    } catch (error) {
+      debug('could not roll back the rows of a failed executeMany: %O', error);
     }
   }
 
