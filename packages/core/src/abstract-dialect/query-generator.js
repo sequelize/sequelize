@@ -1196,6 +1196,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const mainModelDefinition = mainTable.model?.modelDefinition;
     const mainModelAttributes = mainModelDefinition?.attributes;
 
+    const addedKeys = new Map();
     if (subQuery && attributes.main) {
       for (const pkAttrName of mainModelDefinition.primaryKeysAttributeNames) {
         // Check if mainAttributes contain the primary key of the model either as a field or an aliased field
@@ -1206,8 +1207,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ) {
           const attribute = mainModelAttributes.get(pkAttrName);
           attributes.main.push(
-            attribute.columnName !== pkAttrName ? [pkAttrName, attribute.columnName] : pkAttrName,
+            attribute.columnName !== pkAttrName ? [attribute.columnName, pkAttrName] : pkAttrName,
           );
+          addedKeys.set(attribute.columnName, pkAttrName);
         }
       }
     }
@@ -1474,7 +1476,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Add ORDER to sub or main query
     if (options.order) {
-      const orders = this.getQueryOrders(options, model, subQuery);
+      const orders = this.getQueryOrders(options, model, subQuery, addedKeys);
       if (orders.mainQueryOrder.length > 0) {
         mainQueryItems.push(` ORDER BY ${orders.mainQueryOrder.join(', ')}`);
       } else if (!subQuery && (options.limit != null || options.offset)) {
@@ -2608,7 +2610,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return copy;
   }
 
-  getQueryOrders(options, model, subQuery) {
+  getQueryOrders(options, model, subQuery, addedKeys) {
     const mainQueryOrder = [];
     const subQueryOrder = [];
     const mainTableAs = options.tableAs || model?.name;
@@ -2658,7 +2660,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             // we need to ensure that the parent is null if we use the subquery alias, else we'll get an exception since
             // "model_name"."alias" doesn't exist - only "alias" does. we also need to ensure that we preserve order direction
             // by pushing order[1] to the subQueryOrder as well - in case it doesn't exist, we want to push "ASC"
-            if (!subQueryAlias) {
+            if (!subQueryAlias || addedKeys.has(columnName)) {
               orderToQuote = order;
               parent = model;
             } else {
@@ -2677,6 +2679,17 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             const aliasLiteral = new Literal(this.quoteIdentifier(alias));
 
             order.splice(0, associationOrderInfo.replaceCount, aliasLiteral);
+          }
+
+          const addedKey = addedKeys.get(order[0]);
+          if (addedKey) {
+            const alias = options.minifiedAliases?.findColumn(model.name, addedKey);
+
+            order[0] = new Literal(
+              alias
+                ? this.quoteIdentifier(alias)
+                : `${this.quoteIdentifier(mainTableAs)}.${this.quoteIdentifier(addedKey)}`,
+            );
           }
 
           // Handle case where renamed attributes are used to order by,

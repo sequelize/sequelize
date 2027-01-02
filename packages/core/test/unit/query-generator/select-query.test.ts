@@ -338,6 +338,44 @@ describe('QueryGenerator#selectQuery', () => {
     );
   });
 
+  it('selects an unselected primary key in the subquery, using the attribute name as its alias', () => {
+    const Member = sequelize.define(
+      'Member',
+      {
+        region: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'region_no' },
+        number: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'member_no' },
+        name: DataTypes.STRING,
+      },
+      { timestamps: false },
+    );
+
+    expectsql(
+      queryGenerator.selectQuery(
+        Member.table,
+        { model: Member, attributes: ['name'], order: ['number'], subQuery: true },
+        Member,
+      ),
+      {
+        default: `
+          SELECT [Member].*
+          FROM (
+            SELECT [name], [region_no] AS [region], [member_no] AS [number]
+            FROM [Members] AS [Member] ORDER BY [Member].[member_no]
+          ) AS [Member]
+          ORDER BY [Member].[number];
+        `,
+        oracle: `
+          SELECT "Member".*
+          FROM (
+            SELECT "name", "region_no" AS "region", "member_no" AS "number"
+            FROM "Members" "Member" ORDER BY "Member"."member_no"
+          ) "Member"
+          ORDER BY "Member"."number";
+        `,
+      },
+    );
+  });
+
   if (sequelize.dialect.supports.dataTypes.ARRAY) {
     it('escapes strings in array values of attributes without a known type', () => {
       expectsql(
