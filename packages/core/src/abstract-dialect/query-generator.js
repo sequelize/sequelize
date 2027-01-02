@@ -23,7 +23,11 @@ import { and } from '../expression-builders/and-or.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
-import { _validateIncludedElements, conformIndex } from '../model-internals.js';
+import {
+  _validateIncludedElements,
+  conformIndex,
+  isAttributeSelected,
+} from '../model-internals.js';
 import { Op } from '../operators.js';
 import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format.js';
 import { joinSQLFragments } from '../utils/join-sql-fragments.js';
@@ -2387,10 +2391,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         attribute => Array.isArray(attribute) && attribute[1] === association.sourceKey,
       );
       // If the query selects another value under the name of the source key, the key needs its own alias.
-      const sourceKeyName =
-        selection && selection[0] !== association.sourceKeyField
-          ? `sourceKey_${association.sourceKey}`
-          : association.sourceKey;
+      let sourceKeyName = association.sourceKey;
+      if (selection && selection[0] !== association.sourceKeyField) {
+        do {
+          sourceKeyName = `sourceKey_${sourceKeyName}`;
+        } while (isAttributeSelected(parentAttributes, sourceKeyName));
+      }
+
       const sourceKeyPath = isRootParent
         ? sourceKeyName
         : `${tableSource.replaceAll('->', '.')}.${sourceKeyName}`;

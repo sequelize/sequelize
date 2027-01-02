@@ -156,13 +156,32 @@ describe('Include', () => {
     expect(ids).to.deep.equal(vars.allIds);
   });
 
-  it('joins on the sourceKey when another value is selected under its name', async () => {
-    const users = await vars.User.findAll({
-      attributes: ['id', [fn('UPPER', col('User.user_uuid')), 'uuid']],
-      include: vars.include,
-      limit: 10,
-    });
+  for (const minifyAliases of [false, true]) {
+    it(`joins on the sourceKey when other values use its name and alias, with minifyAliases ${minifyAliases}`, async () => {
+      const users = await vars.User.findAll({
+        attributes: ['id', [fn('UPPER', col('User.user_uuid')), 'uuid'], ['id', 'sourceKey_uuid']],
+        include: vars.include,
+        limit: 10,
+        minifyAliases,
+      });
 
-    expect(users.map(user => user.get('uuid'))).to.deep.equal(['USER-1']);
-  });
+      expect(users.map(user => user.get('uuid'))).to.deep.equal(['USER-1']);
+
+      const ids = await findUserIds(
+        vars.User,
+        [
+          {
+            ...vars.nestedInclude,
+            attributes: [
+              ['id', 'uuid'],
+              ['id', 'sourceKey_uuid'],
+            ],
+          },
+        ],
+        { subQuery: true, minifyAliases },
+      );
+
+      expect(ids).to.deep.equal(vars.expectedNestedIds);
+    });
+  }
 });

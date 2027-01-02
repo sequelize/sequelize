@@ -48,6 +48,7 @@ import {
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
+  isAttributeSelected,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals.js';
@@ -151,12 +152,6 @@ const nonCascadingOptions = [
  * Do not expose.
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
-
-function isAttributeSelected(attributes, attributeName) {
-  return attributes.some(
-    attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
-  );
-}
 
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.

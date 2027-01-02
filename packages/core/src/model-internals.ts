@@ -132,6 +132,15 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
   return options;
 }
 
+export function isAttributeSelected(
+  attributes: readonly unknown[],
+  attributeName: string,
+): boolean {
+  return attributes.some(
+    attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
+  );
+}
+
 export function combineIncludes(a: any, b: any): any {
   if (a == null) {
     return b;
