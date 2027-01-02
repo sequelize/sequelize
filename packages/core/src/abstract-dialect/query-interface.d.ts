@@ -50,8 +50,24 @@ export interface QiArithmeticOptions extends QueryRawOptions, Replaceable {
 export interface QiUpsertOptions<M extends Model>
   extends QueryRawOptionsWithModel<M>, Replaceable {}
 
+export interface FunctionVariable {
+  type: string;
+  name: string;
+  default?: string | number | boolean;
+}
+
 export interface CreateFunctionOptions extends QueryRawOptions {
+  /**
+   * Replace an existing function with the same parameters.
+   *
+   * @default false
+   */
   force?: boolean;
+
+  /**
+   * The variables that the function declares.
+   */
+  variables?: FunctionVariable[];
 }
 
 export interface CollateCharsetOptions {
