@@ -42,6 +42,7 @@ import { Col } from './expression-builders/col.js';
 import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator.js';
 import {
+  NESTED_UPDATE,
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
@@ -4492,8 +4493,6 @@ Instead of specifying a Model, either:
 
     const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
     const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
-    let query;
-    let args;
     let where;
 
     if (!this.isNewRecord) {
@@ -4501,18 +4500,10 @@ Instead of specifying a Model, either:
       if (versionAttr) {
         values[versionColumnName] = Number.parseInt(values[versionColumnName], 10) + 1;
       }
-
-      query = 'update';
-      args = [this, this.constructor.table, values, where, options];
     }
 
     if (!this.changed() && !this.isNewRecord) {
       return this;
-    }
-
-    if (this.isNewRecord) {
-      query = 'insert';
-      args = [this, this.constructor.table, values, options];
     }
 
     // A hook can save this instance again before the outer save finishes.
@@ -4528,7 +4519,15 @@ Instead of specifying a Model, either:
     savesInProgress.set(this, saves);
 
     try {
-      const [result, rowsUpdated] = await this.constructor.queryInterface[query](...args);
+      const { queryInterface, table } = this.constructor;
+      // The field map is local to this write. Avoid copying the entire options object.
+      if (saves.length > 1 && !this.isNewRecord) {
+        values[NESTED_UPDATE] = save;
+      }
+
+      const [result, rowsUpdated] = this.isNewRecord
+        ? await queryInterface.insert(this, table, values, options)
+        : await queryInterface.update(this, table, values, where, options);
 
       // Some dialects assign the insert id directly, without RETURNING.
       const autoIncrementAttr = modelDefinition.autoIncrementAttributeName;
@@ -4541,7 +4540,7 @@ Instead of specifying a Model, either:
         if (rowsUpdated < 1) {
           throw new SequelizeErrors.OptimisticLockError({
             modelName: this.constructor.name,
-            values,
+            values: values[NESTED_UPDATE] ? omit(values, NESTED_UPDATE) : values,
             where,
           });
         } else {
@@ -4665,8 +4664,13 @@ Instead of specifying a Model, either:
       } else {
         const index = saves.indexOf(save);
         saves.splice(index, 1);
-        // A nested write still counts if an after-hook throws after the query succeeded.
-        if (persisted) {
+        // An afterQuery error can skip the version update even though the write committed.
+        if (!persisted && save.written && versionAttr) {
+          this.dataValues[versionAttr] = values[versionColumnName];
+          save.values[versionAttr] = values[versionColumnName];
+        }
+
+        if (persisted || save.written) {
           for (const outer of saves.slice(0, index)) {
             for (const field of Object.keys(save.values)) {
               outer.values[field] = save.values[field];

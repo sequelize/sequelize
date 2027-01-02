@@ -5,6 +5,7 @@ import type {
   InferCreationAttributes,
   ModelOptions,
   NonAttribute,
+  Transaction,
 } from '@sequelize/core';
 import { DataTypes, Model, ValidationError, sql } from '@sequelize/core';
 import {
@@ -29,6 +30,20 @@ import {
 } from '../support.js';
 
 describe('Model#save', () => {
+  async function updateWithFailingAfterQuery(instance: Model, transaction?: Transaction) {
+    const unhook = sequelize.hooks.addListener('afterQuery', options => {
+      if (options.instance === instance) {
+        throw new Error('after query');
+      }
+    });
+
+    try {
+      await instance.update({ title: 'generated' }, { hooks: false, transaction });
+    } finally {
+      unhook();
+    }
+  }
+
   context('test-shared models', () => {
     setResetMode('destroy');
 
@@ -331,6 +346,39 @@ describe('Model#save', () => {
         book.integer1 = 1;
         await book.save();
         expect((await book.reload()).title).to.equal('external');
+      });
+    }
+
+    for (const rollback of sequelize.dialect.supports.transactions ? [false, true] : [false]) {
+      it(`tracks a nested write when afterQuery throws (rollback: ${rollback})`, async () => {
+        const { Book } = vars;
+        const book = await Book.create({ title: 'old' });
+        const unhook = Book.hooks.addListener('afterUpdate', async instance => {
+          const update = rollback
+            ? sequelize.transaction(async transaction =>
+                updateWithFailingAfterQuery(instance, transaction),
+              )
+            : updateWithFailingAfterQuery(instance);
+          await expect(update).to.be.rejectedWith('after query');
+        });
+
+        try {
+          await book.update({ title: 'outer' });
+        } finally {
+          unhook();
+        }
+
+        const stored = await Book.findByPk(book.id, { rejectOnEmpty: true });
+        expect(stored.title).to.equal(rollback ? 'outer' : 'generated');
+        expect(book.previous('title')).to.equal(stored.title);
+        expect(book.changed('title')).to.equal(rollback);
+
+        if (!rollback) {
+          await stored.update({ title: 'external' });
+          book.integer1 = 1;
+          await book.save();
+          expect((await book.reload()).title).to.equal('external');
+        }
       });
     }
 
@@ -643,6 +691,33 @@ describe('Model#save', () => {
   });
 
   context('test-specific models', () => {
+    for (const conflict of [false, true]) {
+      it(`tracks the version after a nested afterQuery error (lock conflict: ${conflict})`, async () => {
+        const Item = sequelize.define('Item', { title: DataTypes.STRING }, { version: true });
+        await Item.sync({ force: true });
+        const item = await Item.create({ title: 'old' });
+        const unhook = Item.hooks.addListener('afterUpdate', async instance => {
+          if (conflict) {
+            const other = await Item.findByPk(item.get('id'), { rejectOnEmpty: true });
+            await other.update({ title: 'external' }, { hooks: false });
+          }
+
+          await expect(updateWithFailingAfterQuery(instance)).to.be.rejectedWith('after query');
+        });
+
+        try {
+          await item.update({ title: 'outer' });
+        } finally {
+          unhook();
+        }
+
+        expect(item.get('version')).to.equal(conflict ? 1 : 2);
+        expect(item.previous('title')).to.equal(conflict ? 'outer' : 'generated');
+        expect(item.changed('title')).to.equal(conflict);
+        expect((await item.reload()).get('title')).to.equal(conflict ? 'external' : 'generated');
+      });
+    }
+
     for (const returning of sequelize.dialect.supports.returnValues ? [false, true] : [false]) {
       it(`keeps in-place date and buffer edits in afterUpdate (returning: ${returning})`, async () => {
         const Item = sequelize.define('Item', { date: DataTypes.DATE, body: DataTypes.BLOB });
