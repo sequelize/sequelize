@@ -2361,6 +2361,21 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
+    const deletedAtAttr = modelDefinition.timestampAttributeNames.deletedAt;
+    if (deletedAtAttr) {    
+      const field = modelDefinition.getColumnName(deletedAtAttr);    
+      const explicitlySet =    
+        changed.includes(deletedAtAttr) ||    
+        (hasExplicitFields &&    
+          (options.fields.includes(deletedAtAttr) || options.fields.includes(field)));    
+      // Upserting a soft-deleted row restores it, unless the caller    
+      // explicitly provided a deletedAt value.    
+      if (!explicitlySet) {    
+        const deletedAtAttribute = modelDefinition.attributes.get(deletedAtAttr);    
+        updateValues[field] = deletedAtAttribute.defaultValue ?? null;    
+      }    
+    }    
+    
     // Db2 does not allow NULL values for unique columns.
     // Add dummy values if not provided by test case or user.
     if (this.sequelize.dialect.name === 'db2') {
