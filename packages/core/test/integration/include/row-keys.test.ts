@@ -94,12 +94,14 @@ describe('Include', () => {
         { userId: 2, tagId: tag2.get('id'), number: 5 },
       ]);
       await Seat.bulkCreate([
-        { row: 1, place: 1, code: 11, name: 'seat 1', number: 5 },
-        { row: 1, place: 2, code: 12, name: 'seat 2', number: 5 },
+        { row: 1, place: 11, code: 1, name: 'seat 1', number: 5 },
+        { row: 1, place: 2, code: 2, name: 'seat 2', number: 5 },
+        { row: 11, place: 1, code: 3, name: 'seat 3', number: 5 },
       ]);
       await Ticket.bulkCreate([
-        { name: 'ticket 1', seatCode: 11 },
-        { name: 'ticket 2', seatCode: 12 },
+        { name: 'ticket 1', seatCode: 1 },
+        { name: 'ticket 2', seatCode: 2 },
+        { name: 'ticket 3', seatCode: 3 },
       ]);
       await Room.bulkCreate([
         { code: 1, name: 'room 1', number: 5 },
@@ -250,10 +252,12 @@ describe('Include', () => {
           ).to.deep.equal([
             { place: 5, name: 'seat 1', tickets: [{ name: 'ticket 1' }] },
             { place: 5, name: 'seat 2', tickets: [{ name: 'ticket 2' }] },
+            { place: 5, name: 'seat 3', tickets: [{ name: 'ticket 3' }] },
           ]);
           expect(await findAll(vars.Seat, { ...findOptions, attributes: ['name'] })).to.deep.equal([
             { name: 'seat 1', tickets: [{ name: 'ticket 1' }] },
             { name: 'seat 2', tickets: [{ name: 'ticket 2' }] },
+            { name: 'seat 3', tickets: [{ name: 'ticket 3' }] },
           ]);
         });
 
@@ -299,6 +303,20 @@ describe('Include', () => {
         { name: 'user 1', tasks: [{ name: 'task 1' }, { name: 'task 2' }] },
         { name: 'user 2', tasks: [{ name: 'task 3' }, { name: 'task 4' }] },
         { name: 'user 3', tasks: [] },
+      ]);
+    });
+
+    it('returns the key if the name of a literal ends with the name of the key', async () => {
+      const rows = await findAll(vars.User, {
+        attributes: ['id', literal(`1 AS ${sequelize.queryGenerator.quoteIdentifier('other-id')}`)],
+        include: [{ association: 'tasks', attributes: ['name'] }],
+        order: ['name', ['tasks', 'name']],
+      });
+
+      expect(rows).to.deep.equal([
+        { id: 1, tasks: [{ name: 'task 1' }, { name: 'task 2' }] },
+        { id: 2, tasks: [{ name: 'task 3' }, { name: 'task 4' }] },
+        { id: 3, tasks: [] },
       ]);
     });
 
@@ -424,6 +442,7 @@ describe('Include', () => {
       const findOptions = {
         attributes: ['row', ['number', 'place']],
         include: [{ association: 'tickets', attributes: [] }],
+        where: { row: 1 },
       } satisfies FindOptions;
 
       expect(

@@ -176,7 +176,8 @@ export function combineIncludes(a: any, b: any): any {
 
 /**
  * Joined rows are grouped by the keys of their models, so the query must select these keys.
- * If it selects another value under the name of a key, the key gets an alias, which is stored in `rowKeyAliases`.
+ * The names of the keys that this function adds are stored in `rowKeyAliases`.
+ * A key gets an alias if the query selects another value under its name.
  *
  * @param options The validated options of the query, or of one of its includes
  * @param query The validated options of the query
@@ -220,7 +221,9 @@ export function selectRowKeys(options: any, query: any = options, path: string[]
   function getResultName(attribute: unknown): string {
     if (attribute instanceof BaseSqlExpression) {
       // The SQL of a literal ends with its alias
-      return /([\w.]+)["`\]]?\s*$/.exec(getSql(attribute))?.[1] ?? '';
+      const match = /(?:^|[\s.)])(?:["`[]([^"`[\]]+)["`\]]|(\w+))\s*$/.exec(getSql(attribute));
+
+      return match?.[1] ?? match?.[2] ?? '';
     }
 
     return [...path, Array.isArray(attribute) ? attribute[1] : attribute].join('.');
@@ -284,6 +287,10 @@ export function selectRowKeys(options: any, query: any = options, path: string[]
     options.rowKeyAliases[name] = `row_key_${aliasIndex}`;
   }
 
+  for (const { name } of missingKeys) {
+    options.rowKeyAliases[name] = name;
+  }
+
   // A query only returns the last value that it selects under a name
   const unusedSelections = new Set(
     replacedKeys.flatMap(({ selections, ownSelections }) =>
@@ -294,9 +301,9 @@ export function selectRowKeys(options: any, query: any = options, path: string[]
   options.attributes = [
     ...attributes.filter((attribute: unknown) => !unusedSelections.has(attribute)),
     ...unselectedKeys.map(({ name, columnName }) => {
-      const selectedName = options.rowKeyAliases[name] ?? name;
+      const alias = options.rowKeyAliases[name];
 
-      return selectedName === columnName ? columnName : [columnName, selectedName];
+      return alias === columnName ? columnName : [columnName, alias];
     }),
   ];
 }
@@ -310,7 +317,8 @@ function removeRowKeyAliases(options: any): void {
   const aliases = Object.values(options.rowKeyAliases ?? {});
   for (const listName of ['attributes', 'originalAttributes']) {
     options[listName] = options[listName]?.filter(
-      (attribute: unknown) => !Array.isArray(attribute) || !aliases.includes(attribute[1]),
+      (attribute: unknown) =>
+        !aliases.includes(Array.isArray(attribute) ? attribute[1] : attribute),
     );
   }
 

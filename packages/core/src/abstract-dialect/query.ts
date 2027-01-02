@@ -63,7 +63,7 @@ interface IncludeOptionsWithMap extends IncludeOptions {
    */
   includeMap?: Record<string, IncludeOptionsWithMap | undefined>;
   /**
-   * The names under which the query selects the keys of the model, if it selects other values under their own names.
+   * The names under which the query selects the keys that were added to group the rows of the model.
    */
   rowKeyAliases?: Record<string, string> | undefined;
   /**
@@ -644,6 +644,15 @@ function getSelectedKeyNames(
 }
 
 /**
+ * Keeps keys such as (1, 23) and (12, 3) apart if they are concatenated.
+ *
+ * @param value - The value of a key attribute.
+ */
+function getDelimitedKey(value: unknown): unknown {
+  return value == null ? value : `,${stringify(value)}`;
+}
+
+/**
  * Throws if the rows of a query with GROUP BY cannot be told apart by their keys, and have different values.
  *
  * @param rows - The raw rows with dotted keys.
@@ -907,7 +916,7 @@ export interface AbstractQueryOptions {
   includeNames?: readonly string[];
   /** Resolved include map used by parser. */
   includeMap?: IncludeMap;
-  /** The names of the selected keys of the model, if the query selects other values under their own names. */
+  /** The names under which the query selects the keys that were added to group the rows of the model. */
   rowKeyAliases?: Record<string, string>;
   /** Whether the key of the model is not selected because it is not part of the GROUP BY clause. */
   isGroupedWithoutRowKey?: boolean;
@@ -1521,7 +1530,9 @@ export class AbstractQuery {
       if (checkExisting) {
         topHash = getHash(
           includeOptions.model,
-          rowKeyAliases ? { ...row, ...mapValues(rowKeyAliases, alias => row[alias]) } : row,
+          rowKeyAliases
+            ? { ...row, ...mapValues(rowKeyAliases, alias => getDelimitedKey(row[alias])) }
+            : row,
         );
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
