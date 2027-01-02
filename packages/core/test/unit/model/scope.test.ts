@@ -651,6 +651,23 @@ describe(getTestDialectTeaser('Model'), () => {
         include: [{ model: Project, association: Company.associations.projects, as: 'projects' }],
       });
     });
+  
+    it('should combine the orders of merged scopes', () => {  
+      const MyModel = sequelize.define('model');  
+      MyModel.addScope('orderAsc', {  
+        order: [['createdAt', 'ASC']],  
+      });  
+      MyModel.addScope('orderDesc', {  
+        order: [['updatedAt', 'DESC']],  
+      });  
+  
+      expect(MyModel.withScope('orderAsc', 'orderDesc')._scope).to.deep.equal({  
+        order: [  
+          ['createdAt', 'ASC'],  
+          ['updatedAt', 'DESC'],  
+        ],  
+      });  
+    });  
   });
 
   describe('withoutScope', () => {
@@ -891,6 +908,45 @@ describe(getTestDialectTeaser('Model'), () => {
       });
     });
 
+    it('should overwrite the scope order with the query order', () => {    
+      const MyModel = sequelize.define('model');    
+      MyModel.addScope('defaultScope', {    
+        order: [['createdAt', 'ASC']],    
+        limit: 15,    
+        offset: 3,    
+      });    
+    
+      const options = {    
+        order: [['createdAt', 'DESC']],    
+        limit: 9,    
+      };    
+    
+      MyModel._normalizeIncludes(options, MyModel);    
+      MyModel._injectScope(options);    
+    
+      expect(options).to.deep.equal({    
+        order: [['createdAt', 'DESC']],    
+        limit: 9,    
+        offset: 3,    
+      });    
+    });    
+    
+    it('should keep the scope order when the query has no order', () => {    
+      const MyModel = sequelize.define('model');    
+      MyModel.addScope('defaultScope', {    
+        order: [['createdAt', 'ASC']],    
+      });    
+    
+      const options = {};    
+    
+      MyModel._normalizeIncludes(options, MyModel);    
+      MyModel._injectScope(options);    
+    
+      expect(options).to.deep.equal({    
+        order: [['createdAt', 'ASC']],    
+      });    
+    });    
+    
     it('should be able to merge scoped include', () => {
       const { Project } = getModels();
 
