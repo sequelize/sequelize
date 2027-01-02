@@ -25,7 +25,6 @@ import without from 'lodash/without.js';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
 import { AbstractDataType } from './abstract-dialect/data-types.js';
-import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import { AssociationSecret } from './associations/helpers.js';
 import {
   Association,
@@ -38,8 +37,6 @@ import * as DataTypes from './data-types.js';
 import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
-import { Col } from './expression-builders/col.js';
-import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
@@ -76,6 +73,7 @@ import {
 } from './utils/object.js';
 import { isWhereEmpty } from './utils/query-builder-utils.js';
 import { removeTrailingSemicolon } from './utils/string.js';
+import { renameIncludeTableReferences, renameTableReferences } from './utils/table-references.js';
 import { getByPathArray, setByPathArray, tokenizePath } from './utils/undot.js';
 import { getComplexKeys } from './utils/where.js';
 
@@ -3354,16 +3352,27 @@ ${associationOwner._getAssociationDebugList()}`);
 
     if (options.parent && options.as && scope.include && !isFetchedSeparately(options, scope)) {
       const aliasPath = [options.as];
-      for (
-        let parent = options.parent;
-        parent?.parent && !parent.separate;
-        parent = parent.parent
-      ) {
-        aliasPath.unshift(parent.as);
+      let queryRoot = options.parent;
+      while (queryRoot.parent && !queryRoot.separate) {
+        aliasPath.unshift(queryRoot.as);
+        queryRoot = queryRoot.parent;
       }
 
       const ownerAlias = aliasPath.join('->');
       if (ownerAlias !== this.name) {
+        const renameOwner = ([tableName, ...rest]) => {
+          if (tableName === this.name) {
+            return [...aliasPath, ...rest];
+          }
+        };
+
+        // This model's name can already be the alias of another table: the query root in a
+        // self-join, or an include next to it. Only rename columns then, so that other references
+        // keep pointing at that table.
+        const columnsOnly =
+          queryRoot.model.name === this.name ||
+          queryRoot.include.some(include => include.as === this.name);
+
         const visitIncludes = (scopeParent, parent) => {
           for (const include of scopeParent.include ?? []) {
             const override = parent?.include?.find(
@@ -3375,7 +3384,7 @@ ${associationOwner._getAssociationDebugList()}`);
             }
 
             if (include.on) {
-              include.on = remapOwnerColumns(include.on, this.name, ownerAlias);
+              include.on = renameTableReferences(include.on, renameOwner, { columnsOnly });
             }
 
             visitIncludes(include, override);
@@ -4043,6 +4052,13 @@ Instead of specifying a Model, either:
       raw: options.raw,
       attributes: include.originalAttributes,
       comesFromDatabase: options.comesFromDatabase,
+      // The table alias of this include in the query, used by reload().
+      // A separate include is the root of its own query, so it does not have one.
+      includeAlias: include.separate
+        ? undefined
+        : this._options.includeAlias
+          ? `${this._options.includeAlias}->${include.as}`
+          : include.as,
     };
     let isEmpty;
 
@@ -4471,8 +4487,27 @@ Instead of specifying a Model, either:
    * @returns {Promise<Model>}
    */
   async reload(options) {
+    const { includeAlias } = this._options;
+    let { include } = this._options;
+
+    // The include options of an included instance may refer to tables by the aliases of the query
+    // that loaded it (e.g. in "on"). This query starts at the instance, so rename those references.
+    if (include && includeAlias) {
+      const aliasPath = includeAlias.split('->');
+
+      include = renameIncludeTableReferences(include, path => {
+        if (!aliasPath.every((alias, i) => path[i] === alias)) {
+          return;
+        }
+
+        const rest = path.slice(aliasPath.length);
+
+        return rest.length > 0 ? rest : [this.constructor.name];
+      });
+    }
+
     options = defaults({ where: this.where() }, options, {
-      include: this._options.include || undefined,
+      include: include || undefined,
     });
 
     const reloaded = await this.constructor.findOne(options);
@@ -4953,51 +4988,6 @@ function isFetchedSeparately(...optionsByPriority) {
   const separate = optionsByPriority.find(options => options?.separate !== undefined)?.separate;
 
   return separate === undefined ? Boolean(limit) : separate;
-}
-
-function remapOwnerColumns(value, modelName, ownerAlias) {
-  if (value instanceof Col) {
-    const isSingle = value.identifiers.length === 1;
-    const [first, ...rest] = isSingle ? value.identifiers[0].split('.') : value.identifiers;
-    if (first !== modelName || rest.length === 0) {
-      return value;
-    }
-
-    return new Col([ownerAlias, ...rest].join('.'));
-  }
-
-  if (value instanceof Where) {
-    const condition = value.where;
-    if (condition instanceof PojoWhere) {
-      return new Where(
-        remapOwnerColumns(condition.leftOperand, modelName, ownerAlias),
-        remapOwnerColumns(condition.whereValue, modelName, ownerAlias),
-      );
-    }
-
-    return new Where(remapOwnerColumns(condition, modelName, ownerAlias));
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(item => remapOwnerColumns(item, modelName, ownerAlias));
-  }
-
-  if (isPlainObject(value)) {
-    const out = {};
-    for (const key of Reflect.ownKeys(value)) {
-      const item = value[key];
-      if (key === Op.col && typeof item === 'string') {
-        const [first, ...rest] = item.split('.');
-        out[key] = first === modelName && rest.length > 0 ? [ownerAlias, ...rest].join('.') : item;
-      } else {
-        out[key] = remapOwnerColumns(item, modelName, ownerAlias);
-      }
-    }
-
-    return out;
-  }
-
-  return value;
 }
 
 /**
