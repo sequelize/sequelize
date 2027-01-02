@@ -4027,6 +4027,8 @@ Instead of specifying a Model, either:
       value = [value];
     }
 
+    const isLoaded = !this.isNewRecord && (options.comesFromDatabase || value[0] instanceof Model);
+
     if (value[0] instanceof Model) {
       value = value.map(instance => instance.dataValues);
     }
@@ -4034,6 +4036,7 @@ Instead of specifying a Model, either:
     const include = this._options.includeMap[key];
     const association = include.association;
     const primaryKeyAttribute = include.model.primaryKeyAttribute;
+    const attributes = isLoaded ? include.originalAttributes : undefined;
     const childOptions = {
       isNewRecord: this.isNewRecord,
       include: include.include,
@@ -4041,12 +4044,12 @@ Instead of specifying a Model, either:
       includeMap: include.includeMap,
       includeValidated: true,
       raw: options.raw,
-      attributes: include.originalAttributes,
+      attributes,
       comesFromDatabase: options.comesFromDatabase,
     };
     let isEmpty;
 
-    if (include.originalAttributes === undefined || include.originalAttributes.length > 0) {
+    if (attributes === undefined || attributes.length > 0) {
       if (association.isSingleAssociation) {
         if (Array.isArray(value)) {
           value = value[0];

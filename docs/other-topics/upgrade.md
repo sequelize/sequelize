@@ -32,6 +32,7 @@ These changes can delete data, or save something else than before:
 | [Association setters delete models](#association-setters-delete-models-if-the-foreign-key-is-not-nullable)                    | The `set` and `remove` methods of `HasOne` and `HasMany` associations whose foreign key is not nullable                                               |
 | [Foreign keys use `ON DELETE CASCADE`](#foreign-keys-that-are-not-nullable-use-on-delete-cascade-by-default)                  | `belongsTo` with `allowNull: false`, and without `onDelete`                                                                                           |
 | [`null` is saved as the JSON `null`](#changed-behavior-of-the-json-null)                                                      | `DataTypes.JSON` and `DataTypes.JSONB` attributes that are nullable                                                                                   |
+| [All the values of an include are saved](#the-attributes-option-of-an-include-does-not-change-what-is-saved)                  | `create` and `bulkCreate` with an `include` that has the `attributes` option                                                                          |
 
 These changes can give other results:
 
@@ -1507,6 +1508,26 @@ Setting `unique` to `false` does not remove existing unique keys. Use `queryInte
 In Db2, adding the unique key can require reorganizing the table (`REORG TABLE`), which commits the current transaction.
 If that is the case, `changeColumn` throws instead when it is called inside a transaction.
 
+### The `attributes` option of an include does not change what is saved
+
+_Pull Request [#18902]_
+
+In Sequelize 6, `create` and `bulkCreate` ignored the values of an associated model that were not in the `attributes` option of its include.
+If that option was an empty array, the associated model was not created at all.
+
+In Sequelize 7, this option only changes what is selected, and all the values are saved:
+
+```ts
+await User.create(
+  { name: 'Mary Read', address: { city: 'Nassau', country: 'Bahamas' } },
+  // Sequelize 6 did not save the country
+  { include: [{ association: 'address', attributes: ['city'] }] },
+);
+```
+
+If you used this option to limit what can be saved, for instance when the values come from a request,
+remove the other values before you call `create` or `bulkCreate`.
+
 ## Deprecations & Removals
 
 ### Removal of previously deprecated APIs
@@ -1590,3 +1611,4 @@ stop working in a future major release.
 [#18863]: https://github.com/sequelize/sequelize/pull/18863
 [#18864]: https://github.com/sequelize/sequelize/pull/18864
 [#18865]: https://github.com/sequelize/sequelize/pull/18865
+[#18902]: https://github.com/sequelize/sequelize/pull/18902
