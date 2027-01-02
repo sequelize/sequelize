@@ -137,25 +137,52 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(descr2).to.not.have.ownProperty('badge_number');
   });
 
-  it('removes a column if its attribute became virtual', async () => {
+  it('throws and keeps the table unchanged if the attribute of a column became virtual', async () => {
     const User = sequelize.define('testSync', {
       name: DataTypes.STRING,
       label: DataTypes.STRING,
     });
 
     await sequelize.sync();
-    expect(await User.describe()).to.have.ownProperty('label');
+    await User.create({ name: 'foo', label: 'bar' });
 
-    const UpdatedUser = sequelize.define('testSync', {
+    sequelize.define('testSync', {
       name: DataTypes.STRING,
+      age: DataTypes.INTEGER,
       label: DataTypes.VIRTUAL,
     });
 
-    await sequelize.sync({ alter: true });
+    await expect(sequelize.sync({ alter: true })).to.be.rejectedWith(
+      'Cannot alter the table of model testSync: the column "label" still exists, but the attribute "label" is now virtual.',
+    );
 
-    const description = await UpdatedUser.describe();
-    expect(description).to.have.ownProperty('name');
-    expect(description).not.to.have.ownProperty('label');
+    expect(await User.describe()).not.to.have.ownProperty('age');
+
+    const user = await User.findOne({ rejectOnEmpty: true });
+    expect(user.label).to.equal('bar');
+  });
+
+  it('keeps the column of an attribute that became virtual if alter.drop is false', async () => {
+    const User = sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      label: DataTypes.STRING,
+    });
+
+    await sequelize.sync();
+    await User.create({ name: 'foo', label: 'bar' });
+
+    sequelize.define('testSync', {
+      name: DataTypes.STRING,
+      age: DataTypes.INTEGER,
+      label: DataTypes.VIRTUAL,
+    });
+
+    await sequelize.sync({ alter: { drop: false } });
+
+    expect(await User.describe()).to.have.ownProperty('age');
+
+    const user = await User.findOne({ rejectOnEmpty: true });
+    expect(user.label).to.equal('bar');
   });
 
   it('keeps the column of an attribute if a virtual attribute has the same name as the column', async () => {
