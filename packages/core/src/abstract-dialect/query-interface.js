@@ -7,7 +7,7 @@ import mapValues from 'lodash/mapValues.js';
 import uniq from 'lodash/uniq.js';
 import * as DataTypes from '../data-types.js';
 import { QueryTypes } from '../enums.js';
-import { getIndexColumnNames } from '../model-internals.js';
+import { getIndexColumnNames, NESTED_UPDATE } from '../model-internals.js';
 import { cloneDeep, getObjectFromMap } from '../utils/object.js';
 import { assertNoReservedBind, combineBinds } from '../utils/sql.js';
 import { AbstractDataType } from './data-types.js';
@@ -629,6 +629,12 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     options = { ...options, model: instance?.constructor };
     options.hasTrigger = modelDefinition?.options.hasTrigger;
 
+    // Keep the marker out of SQL generation and attach it to the final query options.
+    let nestedUpdate;
+    if (values[NESTED_UPDATE]) {
+      ({ [NESTED_UPDATE]: nestedUpdate, ...values } = values);
+    }
+
     const { bind, query } = this.queryGenerator.updateQuery(
       tableName,
       values,
@@ -643,6 +649,10 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
     delete options.replacements;
 
     options.bind = combineBinds(options.bind, bind);
+
+    if (nestedUpdate) {
+      options[NESTED_UPDATE] = nestedUpdate;
+    }
 
     return await this.sequelize.queryRaw(query, options);
   }
