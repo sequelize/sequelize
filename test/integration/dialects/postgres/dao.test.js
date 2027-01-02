@@ -54,6 +54,22 @@ if (dialect.match(/^postgres/)) {
       });
     });
 
+    it('stores and updates the bytes of ARRAY(BLOB)', async function() {
+      const File = this.sequelize.define('file', {
+        chunks: DataTypes.ARRAY(DataTypes.BLOB)
+      });
+      const chunks = [Buffer.from([0x5c, 0x78, 0x34, 0x31, 0x00, 0x80, 0xff]), Buffer.alloc(0)];
+
+      await File.sync({ force: true });
+      const file = await File.create({ chunks });
+      await file.reload();
+      expect(file.chunks).to.deep.equal(chunks);
+
+      await file.update({ chunks: [chunks[0]] });
+      await file.reload();
+      expect(file.chunks).to.deep.equal([chunks[0]]);
+    });
+
     it('should be able to update a field with type ARRAY(JSON)', async function() {
       const userInstance = await this.User.create({
         username: 'bob',

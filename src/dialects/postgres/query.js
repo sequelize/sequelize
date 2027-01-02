@@ -8,6 +8,12 @@ const { logger } = require('../../utils/logger');
 
 const debug = logger.debugContext('sql:pg');
 
+// pg-native sends every parameter as text, which corrupts binary values: https://github.com/brianc/node-libpq/issues/113
+function toNativeParameter(value) {
+  return ArrayBuffer.isView(value)
+    ? `\\x${Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex')}`
+    : value;
+}
 
 class Query extends AbstractQuery {
   /**
@@ -66,8 +72,12 @@ class Query extends AbstractQuery {
 
     this.sql = sql;
 
+    const driverParameters = parameters && this.sequelize.config.native
+      ? parameters.map(toNativeParameter)
+      : parameters;
+
     const query = parameters && parameters.length
-      ? new Promise((resolve, reject) => connection.query(sql, parameters, (error, result) => error ? reject(error) : resolve(result)))
+      ? new Promise((resolve, reject) => connection.query(sql, driverParameters, (error, result) => error ? reject(error) : resolve(result)))
       : new Promise((resolve, reject) => connection.query(sql, (error, result) => error ? reject(error) : resolve(result)));
 
     const complete = this._logQuery(sql, debug, parameters);

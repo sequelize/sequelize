@@ -194,6 +194,26 @@ describe(Support.getTestDialectTeaser('SQL'), () => {
     });
 
     describe('DATE', () => {
+      // the drivers of these dialects bring their own moment-timezone 0.5, which replaces ours when it loads
+      if (!['mariadb', 'snowflake'].includes(dialect)) {
+        it('uses the current offset of a named time zone', () => {
+          const type = new DataTypes.DATE();
+
+          expect(type.stringify(new Date('2026-12-25T20:00:00Z'), { timezone: 'America/Vancouver' }))
+            .to.equal('2026-12-25 13:00:00.000 -07:00');
+        });
+      }
+
+      if (dialect === 'mysql') {
+        it('reads back a time next to a clock change', () => {
+          const { DATE } = require('sequelize/lib/dialects/mysql/data-types')(DataTypes);
+          const value = '2024-03-01 00:00:00';
+
+          expect(DATE.parse({ string: () => value }, { timezone: 'Asia/Almaty' }).toISOString())
+            .to.equal('2024-02-29T19:00:00.000Z');
+        });
+      }
+
       testsql('DATE', DataTypes.DATE, {
         postgres: 'TIMESTAMP WITH TIME ZONE',
         mssql: 'DATETIMEOFFSET',
