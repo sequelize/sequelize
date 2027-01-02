@@ -181,6 +181,100 @@ describe('[ABSTRACT]', () => {
       ]);
     });
 
+    it('keeps rows apart when the values of their composite keys concatenate to the same string', () => {
+      const Room = current.define('room', {
+        floor: { primaryKey: true, type: current.Sequelize.INTEGER },
+        number: { primaryKey: true, type: current.Sequelize.INTEGER }
+      });
+      const Seat = current.define('seat', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const Building = current.define('building', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const seats = Room.hasMany(Seat, { as: 'seats', foreignKey: 'roomNumber', sourceKey: 'number', constraints: false });
+      const rooms = Building.hasMany(Room, { as: 'rooms', foreignKey: 'buildingId' });
+
+      expect(Query._groupJoinData([
+        { floor: 1, number: 11, 'seats.id': 1 },
+        { floor: 1, number: 11, 'seats.id': 2 },
+        { floor: 11, number: 1, 'seats.id': 3 }
+      ], { model: Room, includeMap: { seats: { model: Seat, association: seats } } }, { checkExisting: true })).to.deep.equal([
+        { floor: 1, number: 11, seats: [{ id: 1 }, { id: 2 }] },
+        { floor: 11, number: 1, seats: [{ id: 3 }] }
+      ]);
+
+      expect(Query._groupJoinData([
+        { id: 1, 'rooms.floor': 1, 'rooms.number': 11 },
+        { id: 1, 'rooms.floor': 11, 'rooms.number': 1 }
+      ], { model: Building, includeMap: { rooms: { model: Room, association: rooms } } }, { checkExisting: true })).to.deep.equal([
+        { id: 1, rooms: [{ floor: 1, number: 11 }, { floor: 11, number: 1 }] }
+      ]);
+    });
+
+    it('keeps a row apart from an included row when its key contains the name of the association', () => {
+      const User = current.define('user', { id: { primaryKey: true, type: current.Sequelize.STRING } });
+      const Post = current.define('post', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const association = User.hasMany(Post, { as: 'posts', foreignKey: 'userId' });
+
+      for (const id of ['bobposts1', 'bobposts1:1', '3:bobposts1:1']) {
+        expect(Query._groupJoinData([
+          { id: 'bob', 'posts.id': 1 },
+          { id, 'posts.id': 2 }
+        ], { model: User, includeMap: { posts: { model: Post, association } } }, { checkExisting: true })).to.deep.equal([
+          { id: 'bob', posts: [{ id: 1 }] },
+          { id, posts: [{ id: 2 }] }
+        ]);
+      }
+    });
+
+    it('keeps rows apart when their keys are dates in the same second', () => {
+      const Event = current.define('event', { at: { primaryKey: true, type: current.Sequelize.DATE(3) } });
+      const Guest = current.define('guest', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const association = Event.hasMany(Guest, { as: 'guests', foreignKey: 'eventAt' });
+      const [first, second] = [new Date('2020-01-01T00:00:00.100Z'), new Date('2020-01-01T00:00:00.900Z')];
+
+      expect(Query._groupJoinData([
+        { at: first, 'guests.id': 1 },
+        { at: second, 'guests.id': 2 }
+      ], { model: Event, includeMap: { guests: { model: Guest, association } } }, { checkExisting: true })).to.deep.equal([
+        { at: first, guests: [{ id: 1 }] },
+        { at: second, guests: [{ id: 2 }] }
+      ]);
+    });
+
+    it('uses a unique key if the model has no primary key', () => {
+      const Team = current.define('team', { code: { type: current.Sequelize.STRING, unique: true, field: 'team_code' } });
+      Team.removeAttribute('id');
+      const Player = current.define('player', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const association = Team.hasMany(Player, { as: 'players', foreignKey: 'teamCode', sourceKey: 'code', constraints: false });
+
+      expect(Query._groupJoinData([
+        { code: 'a', 'players.id': 1 },
+        { code: 'a', 'players.id': 2 },
+        { code: 'b', 'players.id': 3 }
+      ], { model: Team, includeMap: { players: { model: Player, association } } }, { checkExisting: true })).to.deep.equal([
+        { code: 'a', players: [{ id: 1 }, { id: 2 }] },
+        { code: 'b', players: [{ id: 3 }] }
+      ]);
+    });
+
+    it('keeps the rows of two associations apart when one name starts with the other', () => {
+      const User = current.define('user', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const Address = current.define('address', { id: { primaryKey: true, type: current.Sequelize.STRING } });
+      const Place = current.define('place', {
+        x: { primaryKey: true, type: current.Sequelize.STRING },
+        y: { primaryKey: true, type: current.Sequelize.STRING }
+      });
+      const address = User.hasOne(Address, { as: 'address', foreignKey: 'userId' });
+      const address1 = User.hasOne(Place, { as: 'address1', foreignKey: 'userId' });
+
+      expect(Query._groupJoinData([
+        { id: 1, 'address.id': 'x8:yyyyyyyy', 'address1.x': 'x', 'address1.y': 'yyyyyyyy' }
+      ], {
+        model: User,
+        includeMap: { address: { model: Address, association: address }, address1: { model: Place, association: address1 } }
+      }, { checkExisting: true })).to.deep.equal([
+        { id: 1, address: { id: 'x8:yyyyyyyy' }, address1: { x: 'x', y: 'yyyyyyyy' } }
+      ]);
+    });
+
     it('should hash parents correctly, when has multiple primary keys and one is a Buffer', () => {
       const Team = current.define('team', {
         uuid: {
