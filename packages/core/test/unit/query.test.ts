@@ -508,6 +508,29 @@ describe('AbstractQuery', () => {
       expect(Object.getOwnPropertyDescriptor(row, '__proto__')?.value).to.equal(value);
     });
 
+    it('restores minified aliases in the order of the columns', () => {
+      const query: any = new AbstractQuery({}, sequelize, {
+        plain: false,
+        aliasesMapping: new Map([
+          ['_0', '_1'],
+          ['_1', 'user.id'],
+          ['_2', 'user.name'],
+        ]),
+        raw: true,
+      });
+
+      const [row] = query.handleSelectQuery([
+        { _0: 1, 'user.age': 2, _1: 3, _2: 4, 'user.name': 5 },
+      ]);
+
+      expect(Object.entries(row)).to.deep.equal([
+        ['_1', 1],
+        ['user.age', 2],
+        ['user.id', 3],
+        ['user.name', 5],
+      ]);
+    });
+
     it('restores minified aliases before grouping joined results', () => {
       const User = sequelize.define('AliasMappingUser', {}, { timestamps: false });
       const Task = sequelize.define(

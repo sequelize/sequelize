@@ -1,5 +1,5 @@
 import type { FindOptions, ModelStatic } from '@sequelize/core';
-import { DataTypes, Op, col, fn } from '@sequelize/core';
+import { DataTypes, Op, col, fn, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeAll2, sequelize, setResetMode } from './support.js';
 
@@ -161,6 +161,41 @@ describe('minifyAliases', () => {
           },
         ],
         order: ['id'],
+      },
+    ],
+    'an include with a literal that names itself': () => [
+      vars.Task,
+      {
+        include: [
+          'tags',
+          {
+            association: 'user',
+            attributes: ['id', sql`${col('user.age')} AS ${sql.identifier('user.years')}`],
+          },
+        ],
+        order: ['id', ['tags', 'id', 'ASC']],
+      },
+    ],
+    'a nested include with a literal that names itself and a limit': () => [
+      vars.User,
+      {
+        include: [
+          {
+            association: 'tasks',
+            include: [
+              'tags',
+              {
+                association: 'user',
+                attributes: [
+                  sql`${col('tasks->user.age')} AS ${sql.identifier('tasks.user.years')}`,
+                  'id',
+                ],
+              },
+            ],
+          },
+        ],
+        limit: 2,
+        order: ['id', ['tasks', 'id', 'ASC'], ['tasks', 'tags', 'id', 'ASC']],
       },
     ],
     'ordering by nested includes': () => [
