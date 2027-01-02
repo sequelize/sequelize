@@ -23,19 +23,37 @@ const sequelize = new Sequelize({
 });
 ```
 
+### Other SQLite libraries
+
+`@sequelize/sqlite3` uses the [`sqlite3`](https://www.npmjs.com/package/sqlite3) library. Two other dialect packages connect to SQLite in a different way:
+
+| Package                     | Dialect class          | Library                                                              |
+| --------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| `@sequelize/better-sqlite3` | `BetterSqlite3Dialect` | [`better-sqlite3`](https://www.npmjs.com/package/better-sqlite3)     |
+| `@sequelize/node-sqlite`    | `NodeSqliteDialect`    | [`node:sqlite`](https://nodejs.org/api/sqlite.html), part of Node.js |
+
+They are used in the same way, but don't accept all of the same [connection options](#connection-options).
+
 ## Connection Options
 
 import ConnectionOptions from './_connection-options.md';
 
 <ConnectionOptions />
 
-The following options are accepted by the SQLite dialect:
+The following options are accepted by `@sequelize/sqlite3`:
 
 | Option     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`  | Path to the SQLite database file.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `mode`     | An integer bit flag that represents the mode to open the database connection with.<br /><br />The mode can be a union (using `\|`) of `OPEN_READONLY`, `OPEN_READWRITE`, `OPEN_CREATE`, `OPEN_FULLMUTEX`, `OPEN_URI`, `OPEN_SHAREDCACHE`, `OPEN_PRIVATECACHE`, each of which are exposed by `@sequelize/sqlite3`.<br/><br />Refer to the [SQLite documentation](https://www.sqlite.org/c3ref/open.html) to learn what each of these flags do. |
 | `password` | The "PRAGMA KEY" password to use for the connection, if using plugins like `sqlcipher`.                                                                                                                                                                                                                                                                                                                                                       |
+
+`@sequelize/better-sqlite3` and `@sequelize/node-sqlite` also accept `storage`, but not `mode` and `password`. They have the following options instead:
+
+| Option           | Description                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOnly`       | If set to true, the database is opened in read-only mode, and connecting fails if it does not exist. Defaults to false.                                  |
+| `allowExtension` | Only for `@sequelize/node-sqlite`. If set to true, SQLite extensions can be loaded with the `loadExtension` method of the connection. Defaults to false. |
 
 ### Temporary Storages
 
