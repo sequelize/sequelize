@@ -528,6 +528,65 @@ describe('AbstractQuery', () => {
       }
     });
 
+    it('does not merge the rows of two associations when one name starts with the other', () => {
+      const User = sequelize.define('user', {
+        id: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const Address = sequelize.define('address', {
+        id: { primaryKey: true, type: DataTypes.STRING },
+      });
+      const Place = sequelize.define('place', {
+        x: { primaryKey: true, type: DataTypes.STRING },
+        y: { primaryKey: true, type: DataTypes.STRING },
+      });
+      const address = User.hasOne(Address, { as: 'address', foreignKey: 'userId' });
+      const address1 = User.hasOne(Place, { as: 'address1', foreignKey: 'userId' });
+
+      const row = {
+        id: 1,
+        'address.id': 'x8:yyyyyyyy',
+        'address1.x': 'x',
+        'address1.y': 'yyyyyyyy',
+      };
+      const result = AbstractQuery._groupJoinData(
+        [row],
+        {
+          model: User,
+          includeMap: {
+            address: { model: Address, association: address },
+            address1: { model: Place, association: address1 },
+          },
+        },
+        { checkExisting: true },
+      );
+
+      expect(result).to.deep.equal([
+        { id: 1, address: { id: 'x8:yyyyyyyy' }, address1: { x: 'x', y: 'yyyyyyyy' } },
+      ]);
+    });
+
+    it('does not add the included rows of a row without key values to another row', () => {
+      const Account = sequelize.define('account', {
+        code: { type: DataTypes.STRING, unique: true },
+      });
+      Account.removeAttribute('id');
+      const Item = sequelize.define('item', {
+        id: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const association = Account.hasMany(Item, { foreignKey: 'accountCode', sourceKey: 'code' });
+
+      const result = AbstractQuery._groupJoinData(
+        [
+          { code: null, 'items.id': 1 },
+          { code: null, 'items.id': 2 },
+        ],
+        { model: Account, includeMap: { items: { model: Item, association } } },
+        { checkExisting: true },
+      );
+
+      expect(result).to.deep.equal([{ code: null }]);
+    });
+
     it('does not merge included rows whose composite primary keys concatenate to the same string', () => {
       const Building = sequelize.define('building', {
         id: { primaryKey: true, type: DataTypes.INTEGER },
