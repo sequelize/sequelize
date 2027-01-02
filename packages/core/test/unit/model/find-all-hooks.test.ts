@@ -1,7 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 // Model hooks are forwarded to the Sequelize instance's hooks only when the instance has a listener for
 // them. These tests pin down that every find hook listener still runs, at the same point, with the same
