@@ -915,7 +915,8 @@ describe('QueryInterface#changeColumn', () => {
       await queryInterface.removeColumn('events', 'obsolete');
       await queryInterface.bulkInsert('events', [{ id: 1 }]);
 
-      const [{ createdAt, ...event }] = await queryInterface.select(null, 'events', {});
+      const events: Array<Record<string, any>> = await queryInterface.select(null, 'events', {});
+      const [{ createdAt, ...event }] = events;
       expect(createdAt).to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(event).to.deep.equal({
         id: 1,
