@@ -45,6 +45,7 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
   if (!options.parent) {
     options.topModel = options.model;
     options.topLimit = options.limit;
+    options.topBuildsInstances = !options.raw && !options.group;
   }
 
   const isInSeparateQuery = Boolean(
@@ -55,6 +56,7 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     include = ModelSubclass._conformInclude(include, options.model);
     include.parent = options;
     include.topLimit = options.topLimit;
+    include.topBuildsInstances = options.topBuildsInstances;
     include.isInSeparateQuery = isInSeparateQuery;
 
     ModelSubclass._validateIncludedElement.call(options.model, include, tableNames, options);

@@ -254,6 +254,51 @@ if (sequelize.dialect.supports.groupedLimit) {
         expect(sqlSpy).to.have.been.calledTwice;
       });
 
+      it('loads the separate includes of an include that does not select the primary key', async function () {
+        const User = this.sequelize.define(
+          'User',
+          { name: DataTypes.STRING },
+          { timestamps: false },
+        );
+        const Task = this.sequelize.define(
+          'Task',
+          { title: DataTypes.STRING },
+          { timestamps: false, scopes: { onlyTitle: { attributes: ['title'] } } },
+        );
+        const Comment = this.sequelize.define(
+          'Comment',
+          { text: DataTypes.STRING },
+          { timestamps: false },
+        );
+
+        User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+        Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
+
+        await this.sequelize.sync({ force: true });
+
+        const { id } = await User.create({ name: 'User 1' });
+        const task = await Task.create({ title: 'Task 1', userId: id });
+        await Comment.create({ text: 'Comment 1', taskId: task.id });
+
+        const findComments = async (include: any) => {
+          const user = await User.findByPk(id, {
+            include: [
+              { ...include, include: [{ model: Comment, as: 'comments', separate: true }] },
+            ],
+            rejectOnEmpty: true,
+          });
+
+          return user.tasks[0].comments.map((comment: any) => comment.text);
+        };
+
+        expect(
+          await findComments({ model: Task.withScope('onlyTitle'), as: 'tasks' }),
+        ).to.deep.equal(['Comment 1']);
+        expect(
+          await findComments({ model: Task, as: 'tasks', attributes: ['title'] }),
+        ).to.deep.equal(['Comment 1']);
+      });
+
       it('should work having a separate include between a parent and child include', async function () {
         const User = this.sequelize.define('User', {});
         const Project = this.sequelize.define('Project');
