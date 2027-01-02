@@ -11,6 +11,7 @@ import {
 } from '@sequelize/core';
 import { runInsideQuery } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/connection-queue.js';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
+import type { MsSqlConnection } from '@sequelize/mssql';
 import { assert, expect } from 'chai';
 import delay from 'delay';
 import type { SinonStub } from 'sinon';
@@ -553,6 +554,62 @@ describe(getTestDialectTeaser('Sequelize#transaction'), () => {
 
         // connection should have been destroyed
         expect(sequelize.pool.size).to.eq(Math.max(0, initialPoolSize - 1));
+      });
+    }
+
+    if (dialectName === 'mssql') {
+      // SQL Server rolls back the whole transaction by itself when a conversion fails
+      const rolledBackByServerQuery = `SELECT CONVERT(int, 'abc')`;
+
+      it('resolves if SQL Server already rolled back the transaction', async () => {
+        const afterRollback = sinon.stub();
+
+        const t = await sequelize.startUnmanagedTransaction();
+        t.afterRollback(afterRollback);
+        const connection = t.getConnection() as MsSqlConnection;
+
+        await expect(
+          sequelize.query(rolledBackByServerQuery, { transaction: t }),
+        ).to.be.rejectedWith('Conversion failed');
+        await expect(t.rollback()).to.eventually.equal(undefined);
+
+        expect(afterRollback).to.have.been.calledOnce;
+        // connection should not have been destroyed
+        expect(connection.closed).to.eq(false);
+      });
+
+      it('keeps the connection of a managed transaction that SQL Server already rolled back', async () => {
+        const warn = sinon.stub(console, 'warn');
+        stubs.push(warn);
+        let connection: MsSqlConnection | undefined;
+
+        await expect(
+          sequelize.transaction(async transaction => {
+            connection = transaction.getConnection() as MsSqlConnection;
+            await sequelize.query(rolledBackByServerQuery, { transaction });
+          }),
+        ).to.be.rejectedWith('Conversion failed');
+
+        expect(warn).not.to.have.been.called;
+        expect(connection?.closed).to.eq(false);
+      });
+
+      it('rejects if SQL Server refuses to roll back an open transaction', async () => {
+        const t = await sequelize.startUnmanagedTransaction();
+        const connection = t.getConnection() as MsSqlConnection;
+
+        // rolling back to a savepoint that does not exist fails and leaves the transaction open
+        const rollbackTransaction = connection.rollbackTransaction.bind(connection);
+        stubs.push(
+          sinon
+            .stub(connection, 'rollbackTransaction')
+            .callsFake(callback => rollbackTransaction(callback, 'unknown')),
+        );
+
+        await expect(t.rollback()).to.be.rejectedWith('Cannot roll back unknown');
+
+        // connection should have been destroyed
+        expect(connection.closed).to.eq(true);
       });
     }
   });
