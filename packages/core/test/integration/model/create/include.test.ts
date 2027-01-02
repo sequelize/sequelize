@@ -391,6 +391,56 @@ describe('Model', () => {
         expect(persistedUser.tasks.length).to.equal(2);
       });
 
+      it('should create data for relations nested in BelongsToMany relations', async function () {
+        const Operation = this.sequelize.define('Operation', { type: DataTypes.STRING });
+        const Shipment = this.sequelize.define('Shipment', { code: DataTypes.STRING });
+        const Trace = this.sequelize.define('Trace', { status: DataTypes.STRING });
+        const Label = this.sequelize.define('Label', { text: DataTypes.STRING });
+        const OperationDetail = this.sequelize.define('OperationDetail', {
+          quantity: DataTypes.INTEGER,
+        });
+
+        Operation.belongsToMany(Shipment, { through: OperationDetail, as: 'shipments' });
+        Shipment.hasMany(Trace, { as: 'traces' });
+        Shipment.belongsToMany(Label, { through: 'ShipmentLabel', as: 'labels' });
+
+        await this.sequelize.sync({ force: true });
+
+        const include = [{ association: 'shipments', include: ['traces', 'labels'] }];
+        const operation = await Operation.create(
+          {
+            type: 'test',
+            shipments: [
+              {
+                code: 'S1',
+                OperationDetail: { quantity: 3 },
+                traces: [{ status: 'sent' }, { status: 'received' }],
+                labels: [{ text: 'fragile' }],
+              },
+            ],
+          },
+          { include },
+        );
+
+        const shipment = operation.shipments[0];
+        expect(shipment.traces.map(trace => trace.isNewRecord)).to.deep.equal([false, false]);
+        expect(shipment.labels[0].isNewRecord).to.equal(false);
+
+        const found = await Operation.findByPk(operation.id, {
+          include,
+          rejectOnEmpty: true,
+        });
+
+        expect(found.shipments).to.have.length(1);
+        expect(found.shipments[0].code).to.equal('S1');
+        expect(found.shipments[0].OperationDetail.quantity).to.equal(3);
+        expect(found.shipments[0].traces.map(trace => trace.status)).to.have.members([
+          'sent',
+          'received',
+        ]);
+        expect(found.shipments[0].labels.map(label => label.text)).to.deep.equal(['fragile']);
+      });
+
       it('should create data for polymorphic BelongsToMany relations', async function () {
         const Post = this.sequelize.define(
           'Post',
