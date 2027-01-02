@@ -2272,8 +2272,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   _findJoinKey(attributes, attributeName, columnName, quotedTable, options) {
     const getName = attribute => {
       if (attribute instanceof BaseSqlExpression) {
-        // The SQL of an expression without a separate alias ends with its name
-        return this.formatSqlExpression(attribute, options).match(/\w+/g)?.at(-1) ?? '';
+        // The SQL of an expression can end with an alias or a column
+        return /(\w+)["`\]]?\s*$/.exec(this.formatSqlExpression(attribute, options))?.[1] ?? '';
       }
 
       return String(Array.isArray(attribute) ? attribute[1] : attribute);
@@ -2297,7 +2297,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         // A query with GROUP BY can select the key as MAX(key), and may not be able to select the key itself
         const selectedColumn = sql.replace(/^(?:MAX|MIN)\((.*)\)$/i, '$1').trim();
 
-        if ([column, `${quotedTable}.${column}`].includes(selectedColumn)) {
+        if (
+          !(selection instanceof BaseSqlExpression) &&
+          [column, `${quotedTable}.${column}`].includes(selectedColumn)
+        ) {
           return {
             keyName: getName(selection),
             selection,

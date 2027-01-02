@@ -2365,6 +2365,26 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     expect(sql).to.include(`ON ${quote('User', 'sourceKey_code')} = ${quote('notes', 'key')}`);
   });
 
+  it('does not use an aggregate without an alias as the key of a join', () => {
+    const { User } = vars;
+    const quote = (...identifiers: string[]) =>
+      identifiers.map(identifier => queryGenerator.quoteIdentifier(identifier)).join('.');
+
+    const sql = queryGenerator.selectQuery(
+      User.table,
+      _validateIncludedElements({
+        model: User,
+        attributes: [literal(`MAX(${quote('User', 'id')})`), 'username'],
+        include: [{ association: User.associations.projects }],
+        limit: 1,
+      }),
+      User,
+    );
+
+    expect(sql).to.include(`, ${quote('User', 'id')} FROM`);
+    expect(sql).to.include(`ON ${quote('User', 'id')} = ${quote('projects', 'userId')}`);
+  });
+
   describe('previously supported values', () => {
     it('raw replacements for where', () => {
       expect(() => {
