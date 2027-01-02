@@ -362,7 +362,7 @@ describe('QueryGenerator#selectQuery', () => {
             SELECT [name], [region_no] AS [region], [member_no] AS [number]
             FROM [Members] AS [Member] ORDER BY [Member].[member_no]
           ) AS [Member]
-          ORDER BY [number];
+          ORDER BY [Member].[number];
         `,
         oracle: `
           SELECT "Member".*
@@ -370,7 +370,7 @@ describe('QueryGenerator#selectQuery', () => {
             SELECT "name", "region_no" AS "region", "member_no" AS "number"
             FROM "Members" "Member" ORDER BY "Member"."member_no"
           ) "Member"
-          ORDER BY "number";
+          ORDER BY "Member"."number";
         `,
       },
     );

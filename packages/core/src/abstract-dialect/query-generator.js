@@ -1196,6 +1196,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const mainModelDefinition = mainTable.model?.modelDefinition;
     const mainModelAttributes = mainModelDefinition?.attributes;
 
+    const addedKeys = new Map();
     if (subQuery && attributes.main) {
       for (const pkAttrName of mainModelDefinition.primaryKeysAttributeNames) {
         // Check if mainAttributes contain the primary key of the model either as a field or an aliased field
@@ -1208,11 +1209,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           attributes.main.push(
             attribute.columnName !== pkAttrName ? [attribute.columnName, pkAttrName] : pkAttrName,
           );
+          addedKeys.set(attribute.columnName, pkAttrName);
         }
       }
-
-      // ORDER BY uses the names of these attributes outside of the subquery
-      options.attributes = attributes.main;
     }
 
     attributes.main = this.escapeAttributes(attributes.main, options, mainTable.as);
@@ -1477,7 +1476,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     // Add ORDER to sub or main query
     if (options.order) {
-      const orders = this.getQueryOrders(options, model, subQuery);
+      const orders = this.getQueryOrders(options, model, subQuery, addedKeys);
       if (orders.mainQueryOrder.length > 0) {
         mainQueryItems.push(` ORDER BY ${orders.mainQueryOrder.join(', ')}`);
       } else if (!subQuery && (options.limit != null || options.offset)) {
@@ -2611,7 +2610,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return copy;
   }
 
-  getQueryOrders(options, model, subQuery) {
+  getQueryOrders(options, model, subQuery, addedKeys) {
     const mainQueryOrder = [];
     const subQueryOrder = [];
     const mainTableAs = options.tableAs || model?.name;
@@ -2695,6 +2694,17 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
                 ? new Literal(this.quoteIdentifier(alias))
                 : new Col(aliasedAttribute[1]);
             }
+          }
+
+          const addedKey = addedKeys.get(order[0]);
+          if (addedKey) {
+            const alias = options.minifiedAliases?.findColumn(model.name, addedKey);
+
+            order[0] = new Literal(
+              alias
+                ? this.quoteIdentifier(alias)
+                : `${this.quoteIdentifier(mainTableAs)}.${this.quoteIdentifier(addedKey)}`,
+            );
           }
 
           mainQueryOrder.push(this.quote(order, model, '->', quoteOptions));

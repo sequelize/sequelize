@@ -77,7 +77,7 @@ describe('Include', () => {
 
             expect(rows).to.have.length(2);
             for (const [index, key] of [3, 2].entries()) {
-              expect(rows[index]).to.include({
+              expect(rows[index]).to.deep.include({
                 ...allRows[index],
                 id: key,
                 name: `user ${key}`,
