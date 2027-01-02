@@ -44,6 +44,7 @@ import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
+  assertAssociationKey,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
@@ -2582,6 +2583,11 @@ ${associationOwner._getAssociationDebugList()}`);
                   const associationInstance = createdAssociationInstances[idx];
                   const instance = associationInstanceIndexToInstanceMap[idx];
 
+                  assertAssociationKey(
+                    associationInstance,
+                    include.association.targetKey,
+                    include.association,
+                  );
                   await include.association.set(instance, associationInstance, {
                     save: false,
                     logging: options.logging,
@@ -2743,6 +2749,11 @@ ${associationOwner._getAssociationDebugList()}`);
 
                 for (const associationInstance of associated) {
                   if (associationInstance) {
+                    assertAssociationKey(
+                      instance,
+                      include.association.sourceKey,
+                      include.association,
+                    );
                     if (!(include.association instanceof BelongsToManyAssociation)) {
                       associationInstance.set(
                         include.association.foreignKey,
@@ -2782,6 +2793,11 @@ ${associationOwner._getAssociationDebugList()}`);
                   const associationInstance = createdAssociationInstances[idx];
                   const instance = associationInstanceIndexToInstanceMap[idx];
 
+                  assertAssociationKey(
+                    associationInstance,
+                    include.association.targetKey,
+                    include.association,
+                  );
                   const values = {
                     [include.association.foreignKey]: instance.get(
                       instance.constructor.primaryKeyAttribute,
@@ -4279,6 +4295,7 @@ Instead of specifying a Model, either:
 
             await instance.save(includeOptions);
 
+            assertAssociationKey(instance, include.association.targetKey, include.association);
             await this[include.association.accessors.set](instance, {
               save: false,
               logging: options.logging,
@@ -4391,8 +4408,14 @@ Instead of specifying a Model, either:
             // Instances will be updated in place so we can safely treat HasOne like a HasMany
             await Promise.all(
               instances.map(async instance => {
+                assertAssociationKey(this, include.association.sourceKey, include.association);
                 if (include.association instanceof BelongsToManyAssociation) {
                   await instance.save(includeOptions);
+                  assertAssociationKey(
+                    instance,
+                    include.association.targetKey,
+                    include.association,
+                  );
                   const values0 = {
                     [include.association.foreignKey]: this.get(
                       this.constructor.primaryKeyAttribute,

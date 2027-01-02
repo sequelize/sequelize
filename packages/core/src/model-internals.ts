@@ -15,7 +15,8 @@ import {
 } from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
-import { EagerLoadingError } from './errors/index.js';
+import type { Association } from './associations/base.js';
+import { EagerLoadingError, InstanceError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import type { ModelDefinition } from './model-definition.js';
 import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
@@ -512,4 +513,18 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   }
 
   return alignedRows;
+}
+
+export function assertAssociationKey(
+  instance: Model,
+  keyName: string,
+  association: Association,
+): void {
+  if (instance.get(keyName, { raw: true }) != null) {
+    return;
+  }
+
+  throw new InstanceError(
+    `Cannot save the association "${association.source.name}.${association.as}", because the "${keyName}" of a saved "${instance.modelDefinition.modelName}" is not known. Use a transaction to also undo the records that were already saved.`,
+  );
 }

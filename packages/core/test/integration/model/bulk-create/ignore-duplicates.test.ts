@@ -163,25 +163,22 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
       expect(users.map(user => user.id)).to.deep.equal([alice.id, bob.id]);
     });
 
-    it('does not save included instances under a different parent if the database skipped a record', async () => {
+    it('throws instead of saving included instances without their parent if the database skipped a record', async () => {
       const { Email, User } = vars;
       await User.create({ name: 'Bob' });
 
-      await User.bulkCreate(
-        [
-          { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
-          { name: 'Bob', emails: [{ address: 'bob@example.com' }] },
-          { name: 'Carol', emails: [{ address: 'carol@example.com' }] },
-        ],
-        { ignoreDuplicates: true, include: ['emails'] },
-      );
+      await expect(
+        User.bulkCreate(
+          [
+            { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
+            { name: 'Bob' },
+            { name: 'Carol' },
+          ],
+          { ignoreDuplicates: true, include: ['emails'] },
+        ),
+      ).to.be.rejectedWith('the "id" of a saved "User" is not known');
 
-      const emails = await Email.findAll({ order: ['address'] });
-      expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
-        ['alice@example.com', null],
-        ['bob@example.com', null],
-        ['carol@example.com', null],
-      ]);
+      expect(await Email.count()).to.equal(0);
     });
 
     return;
@@ -541,7 +538,7 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     await User.bulkCreate(
       [
         { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
-        { name: 'Bob', emails: [{ address: 'bob@example.com' }] },
+        { name: 'Bob' },
         { name: 'Carol', emails: [{ address: 'carol@example.com' }] },
       ],
       { ignoreDuplicates: true, include: ['emails'] },
@@ -552,9 +549,25 @@ describe('Model.bulkCreate with ignoreDuplicates', () => {
     const emails = await Email.findAll({ order: ['address'] });
     expect(emails.map(email => [email.address, email.userId])).to.deep.equal([
       ['alice@example.com', alice.id],
-      ['bob@example.com', null],
       ['carol@example.com', carol.id],
     ]);
+  });
+
+  it('throws instead of saving an included instance without its parent if the database skipped that parent', async () => {
+    const { Email, User } = vars;
+    await User.create({ name: 'Bob' });
+
+    await expect(
+      User.bulkCreate(
+        [
+          { name: 'Alice', emails: [{ address: 'alice@example.com' }] },
+          { name: 'Bob', emails: [{ address: 'bob@example.com' }] },
+        ],
+        { ignoreDuplicates: true, include: ['emails'] },
+      ),
+    ).to.be.rejectedWith('the "id" of a saved "User" is not known');
+
+    expect(await Email.count()).to.equal(0);
   });
 
   it('keeps the instances of each association apart', async () => {

@@ -1004,6 +1004,12 @@ If you cannot change the name of an attribute, use it as the foreign key: `Proje
 
 These are less likely to impact you, but you should still be aware of them.
 
+### `include` throws if the key of a saved instance is not known
+
+`Model.create` and `Model.bulkCreate` with the `include` option now throw if the included instance cannot be linked,
+because the key of the other instance is not known after saving it. Before, it was saved without its foreign key.
+This happens when `bulkCreate` skips an instance with the `ignoreDuplicates` option, or when the `sourceKey` or `targetKey` of the association is `null`.
+
 ### Renamed APIs
 
 - `QueryInterface` has been renamed to `AbstractQueryInterface`.
