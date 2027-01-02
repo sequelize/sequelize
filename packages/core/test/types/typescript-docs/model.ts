@@ -149,6 +149,14 @@ export async function findAll() {
   // #endregion find-all
 }
 
+export async function exists() {
+  // #region exists
+  const isTaken = await User.exists({ where: { username: 'john' } });
+  // #endregion exists
+
+  return isTaken;
+}
+
 export async function findAndCountAll() {
   // #region find-and-count-all
   const result = await Task.findAndCountAll({

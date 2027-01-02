@@ -39,6 +39,7 @@ import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
+import { literal } from './expression-builders/literal.js';
 import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator.js';
 import {
@@ -1658,6 +1659,62 @@ ${associationOwner._getAssociationDebugList()}`);
         plain: true,
       }),
     );
+  }
+
+  /**
+   * Check whether any row matches without loading a model instance.
+   *
+   * @param {object} [options] Query options
+   * @returns {Promise<boolean>}
+   */
+  static async exists(options) {
+    if (options !== undefined && !isPlainObject(options)) {
+      throw new SequelizeErrors.QueryError(
+        'The argument passed to exists must be an options object',
+      );
+    }
+
+    this._warnOnInvalidOptions(options);
+    options = cloneDeep(options) ?? {};
+    setTransactionFromCls(options, this.sequelize);
+    options.model = this;
+    options.raw = true;
+    this._conformIncludes(options, this);
+    this._injectScope(options);
+
+    // Check all matching rows, regardless of the scope's projection or pagination.
+    options = omit(options, [
+      'attributes',
+      'order',
+      'limit',
+      'offset',
+      'group',
+      'having',
+      'groupedLimit',
+      'lock',
+      'skipLocked',
+    ]);
+    options.subQuery = false;
+    options.includeIgnoreAttributes = false;
+    if (options.include) {
+      this._expandIncludeAll(options, this);
+      _validateIncludedElements(options);
+    }
+
+    this._paranoidClause(this, options);
+    options.attributes = [literal('1')];
+    options.minifyAliases ??= this.sequelize.options.minifyAliases;
+    const query = this.queryGenerator.selectQuery(this.table, options, this);
+
+    // The select generator has already applied replacements.
+    delete options.replacements;
+    const result = await this.sequelize.queryRaw(this.queryGenerator.generateExistsQuery(query), {
+      ...options,
+      type: QueryTypes.SELECT,
+      plain: true,
+    });
+
+    return result !== null;
   }
 
   /**

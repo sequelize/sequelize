@@ -1056,6 +1056,24 @@ export interface NonNullFindByPkOptions<M extends Model> extends NonNullFindOpti
 > {}
 
 /**
+ * Options for {@link Model.exists}.
+ */
+export interface ExistsOptions<TAttributes = any>
+  extends
+    Logging,
+    Transactionable,
+    Filterable<TAttributes>,
+    Paranoid,
+    Poolable,
+    IndexHintable,
+    SearchPathable,
+    AliasMinifiable,
+    Pick<
+      FindOptions<TAttributes>,
+      'include' | 'tableHints' | 'bind' | 'replacements' | 'retry' | 'supportsSearchPath'
+    > {}
+
+/**
  * Options for Model.count method
  */
 export interface CountOptions<TAttributes = any>
@@ -2536,6 +2554,21 @@ export abstract class Model<
     this: ModelStatic<M>,
     options?: FindOptions<Attributes<M>>,
   ): Promise<M | null>;
+
+  /**
+   * Returns whether any row matches the filters, without loading a model instance.
+   * Applies scopes and paranoid filtering, ignoring projection, order, pagination and grouping.
+   * Like {@link Model.aggregate}, this does not run find or count hooks.
+   *
+   * @example
+   * ```ts #exists
+   * const isTaken = await User.exists({ where: { username: 'john' } });
+   * ```
+   */
+  static exists<M extends Model>(
+    this: ModelStatic<M>,
+    options?: ExistsOptions<Attributes<M>>,
+  ): Promise<boolean>;
 
   /**
    * Run an aggregation method on the specified field.

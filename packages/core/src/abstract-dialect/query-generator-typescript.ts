@@ -35,6 +35,7 @@ import {
   extractTableIdentifier,
   isModelStatic,
 } from '../utils/model-utils.js';
+import { removeTrailingSemicolon } from '../utils/string.js';
 import { attributeTypeToSql } from './data-types-utils.js';
 import type { BindParamOptions, DataType, NormalizedDataType } from './data-types.js';
 import { AbstractDataType, ARRAY, ENUM } from './data-types.js';
@@ -1084,6 +1085,18 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
     _attribute: AttributeToSqlColumn,
     _referencedTables: string[],
   ): void {}
+
+  /**
+   * Return one row for a match, even on dialects that cannot select a boolean.
+   *
+   * @param query The generated SELECT to test.
+   */
+  generateExistsQuery(query: string): string {
+    const { dummyTable } = this.dialect.supports.select;
+    const fromClause = dummyTable ? ` FROM ${dummyTable}` : '';
+
+    return `SELECT 1 AS result${fromClause} WHERE EXISTS (${removeTrailingSemicolon(query)})`;
+  }
 
   generateCountAllQuery(query: string): string {
     // dialect-aware alias token
