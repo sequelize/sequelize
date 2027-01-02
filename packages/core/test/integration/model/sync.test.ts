@@ -159,7 +159,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(await User.describe()).not.to.have.ownProperty('age');
 
     const user = await User.findOne({ rejectOnEmpty: true });
-    expect(user.label).to.equal('bar');
+    expect(user.get('label')).to.equal('bar');
   });
 
   it('keeps the column of an attribute that became virtual if alter.drop is false', async () => {
@@ -182,7 +182,7 @@ describe(getTestDialectTeaser('Model.sync & Sequelize#sync'), () => {
     expect(await User.describe()).to.have.ownProperty('age');
 
     const user = await User.findOne({ rejectOnEmpty: true });
-    expect(user.label).to.equal('bar');
+    expect(user.get('label')).to.equal('bar');
   });
 
   it('keeps the column of an attribute if a virtual attribute has the same name as the column', async () => {
