@@ -29,12 +29,9 @@ describe('Hooks associations', () => {
       let Tasks: ModelStatic;
 
       beforeEach(async () => {
-        Projects = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
-          'Project',
-          {
-            title: DataTypes.STRING,
-          },
-        );
+        Projects = sequelize.define<ProjectModel>('Project', {
+          title: DataTypes.STRING,
+        });
 
         Tasks = sequelize.define('Task', {
           title: DataTypes.STRING,
@@ -93,12 +90,9 @@ describe('Hooks associations', () => {
       let Tasks: ModelStatic;
 
       beforeEach(async () => {
-        Projects = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
-          'Project',
-          {
-            title: DataTypes.STRING,
-          },
-        );
+        Projects = sequelize.define<ProjectModel>('Project', {
+          title: DataTypes.STRING,
+        });
 
         Tasks = sequelize.define('Task', {
           title: DataTypes.STRING,

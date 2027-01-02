@@ -22,7 +22,7 @@ describe('Hooks#find', () => {
   let User: ModelStatic<UserModel>;
 
   beforeEach(async () => {
-    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>('User', {
+    User = sequelize.define<UserModel>('User', {
       username: {
         type: DataTypes.STRING,
         allowNull: false,

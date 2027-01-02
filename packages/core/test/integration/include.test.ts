@@ -379,10 +379,7 @@ Instead of specifying a Model, either:
         user?: NonAttribute<UserModel>;
       }
 
-      const Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'id' }>>(
-        'Task',
-        {},
-      );
+      const Task = sequelize.define<TaskModel>('Task', {});
 
       interface UserModel extends Model<
         InferAttributes<UserModel>,
@@ -490,10 +487,7 @@ Instead of specifying a Model, either:
         user?: NonAttribute<UserModel>;
       }
 
-      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
-        'Group',
-        {},
-      );
+      const Group = sequelize.define<GroupModel>('Group', {});
 
       User.hasOne(Task);
       Group.hasOne(User);
@@ -596,10 +590,7 @@ Instead of specifying a Model, either:
         project?: NonAttribute<ProjectModel>;
       }
 
-      const Worker = sequelize.define<WorkerModel, InferAttributes<WorkerModel, { omit: 'id' }>>(
-        'Worker',
-        {},
-      );
+      const Worker = sequelize.define<WorkerModel>('Worker', {});
 
       interface ProjectModel extends Model<
         InferAttributes<ProjectModel>,
@@ -999,12 +990,9 @@ Instead of specifying a Model, either:
         OutsourcingCompanies?: NonAttribute<GroupModel[]>;
       }
 
-      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
-        'Group',
-        {
-          name: DataTypes.STRING,
-        },
-      );
+      const Group = sequelize.define<GroupModel>('Group', {
+        name: DataTypes.STRING,
+      });
 
       Group.belongsToMany(Group, {
         through: 'groups_outsourcing_companies',
@@ -1046,7 +1034,7 @@ Instead of specifying a Model, either:
         groups?: NonAttribute<GroupModel[]>;
       }
 
-      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
+      const User = sequelize.define<UserModel>(
         'user',
         {
           dateField: DataTypes.DATE,

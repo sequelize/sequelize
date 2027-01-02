@@ -25,7 +25,7 @@ import type {
   Hookable,
   Logging,
   Model,
-  ModelAttributes,
+  ModelInitAttributes,
   ModelOptions,
   ModelStatic,
   Poolable,
@@ -477,7 +477,7 @@ export class Sequelize<
    */
   define<M extends Model, TAttributes = Attributes<M>>(
     modelName: string,
-    attributes?: ModelAttributes<M, TAttributes>,
+    attributes?: ModelInitAttributes<M, TAttributes>,
     options?: ModelOptions<M>,
   ): ModelStatic<M>;
 

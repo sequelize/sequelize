@@ -2,7 +2,7 @@ import type {
   BelongsToManyAddAssociationMixin,
   BelongsToManyAddAssociationsMixin,
   BelongsToSetAssociationMixin,
-  CreationOptional,
+  ForeignKey,
   HasManyAddAssociationMixin,
   InferAttributes,
   InferCreationAttributes,
@@ -70,7 +70,7 @@ describe('Include LIMIT', () => {
     InferCreationAttributes<CommentModel>
   > {
     name: string;
-    mainPostName: CreationOptional<string | null>;
+    mainPostName: ForeignKey<string | null>;
     setPost: BelongsToSetAssociationMixin<PostModel, number>;
     post?: NonAttribute<PostModel>;
     'main->post'?: NonAttribute<PostModel>;
@@ -176,10 +176,7 @@ describe('Include LIMIT', () => {
       { timestamps: false },
     );
 
-    Comment = sequelize.define<
-      CommentModel,
-      InferAttributes<CommentModel, { omit: 'mainPostName' }>
-    >(
+    Comment = sequelize.define<CommentModel>(
       'Comment',
       {
         name: {

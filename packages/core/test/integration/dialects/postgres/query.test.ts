@@ -2,6 +2,7 @@ import type {
   AbstractDialect,
   CreationOptional,
   FindOptions,
+  ForeignKey,
   IncludeOptions,
   InferAttributes,
   InferCreationAttributes,
@@ -213,10 +214,11 @@ if (dialect.startsWith('postgres')) {
         [longAlias]?: NonAttribute<AliasParentModel>;
       }
 
-      const Root = sequelize.define<
-        AliasRootModel,
-        InferAttributes<AliasRootModel, { omit: 'id' }>
-      >('AliasRoot', { name: DataTypes.STRING }, { tableName: longAlias, timestamps: false });
+      const Root = sequelize.define<AliasRootModel>(
+        'AliasRoot',
+        { name: DataTypes.STRING },
+        { tableName: longAlias, timestamps: false },
+      );
 
       interface AliasParentModel extends Model<
         InferAttributes<AliasParentModel>,
@@ -224,15 +226,12 @@ if (dialect.startsWith('postgres')) {
       > {
         id: CreationOptional<number>;
 
-        rootId: CreationOptional<number | null>;
+        rootId: ForeignKey<number | null>;
         firstChild?: NonAttribute<Model>;
         secondChild?: NonAttribute<Model>;
       }
 
-      const Parent = sequelize.define<
-        AliasParentModel,
-        InferAttributes<AliasParentModel, { omit: 'id' | 'rootId' }>
-      >('AliasParent', {}, { timestamps: false });
+      const Parent = sequelize.define<AliasParentModel>('AliasParent', {}, { timestamps: false });
 
       const FirstChild = sequelize.define('AliasFirstChild', {}, { timestamps: false });
 
@@ -286,10 +285,7 @@ if (dialect.startsWith('postgres')) {
         [parentAlias]?: NonAttribute<FilterParentModel[]>;
       }
 
-      const Root = sequelize.define<
-        FilterRootModel,
-        InferAttributes<FilterRootModel, { omit: 'id' }>
-      >('FilterRoot', {}, { timestamps: false });
+      const Root = sequelize.define<FilterRootModel>('FilterRoot', {}, { timestamps: false });
 
       interface FilterParentModel extends Model<
         InferAttributes<FilterParentModel>,
@@ -297,15 +293,12 @@ if (dialect.startsWith('postgres')) {
       > {
         id: CreationOptional<number>;
 
-        rootId: CreationOptional<number | null>;
+        rootId: ForeignKey<number | null>;
         [firstAlias]?: NonAttribute<Model>;
         [secondAlias]?: NonAttribute<Model>;
       }
 
-      const Parent = sequelize.define<
-        FilterParentModel,
-        InferAttributes<FilterParentModel, { omit: 'id' | 'rootId' }>
-      >('FilterParent', {}, { timestamps: false });
+      const Parent = sequelize.define<FilterParentModel>('FilterParent', {}, { timestamps: false });
 
       const FirstChild = sequelize.define('FilterFirstChild', {}, { timestamps: false });
 
@@ -385,10 +378,7 @@ if (dialect.startsWith('postgres')) {
         email: string | null;
       }
 
-      const User = sequelize.define<
-        CustomUserModel,
-        InferAttributes<CustomUserModel, { omit: 'id' }>
-      >(
+      const User = sequelize.define<CustomUserModel>(
         'user_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,
@@ -417,7 +407,7 @@ if (dialect.startsWith('postgres')) {
         name: string | null;
       }
 
-      const Company = sequelize.define<CompanyModel, InferAttributes<CompanyModel, { omit: 'id' }>>(
+      const Company = sequelize.define<CompanyModel>(
         'company_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,

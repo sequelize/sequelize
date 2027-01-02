@@ -3,6 +3,7 @@ import type {
   AllowReadonlyArray,
   AnyFunction,
   Nullish,
+  PartialBy,
   StrictRequiredBy,
 } from '@sequelize/utils';
 import type { SetRequired } from 'type-fest';
@@ -1993,6 +1994,41 @@ export type ModelAttributes<M extends Model = Model, TAttributes = any> = {
 };
 
 /**
+ * The attributes that are added to a model when they are not defined:
+ * - `id`, if it is a number.
+ * - `createdAt`, `updatedAt` and `deletedAt`, if they are a `Date`.
+ * - `version`, if it is a number that uses {@link CreationOptional}.
+ * - Those that use {@link ForeignKey}, as associations add them.
+ */
+type AutomaticAttributes<TAttributes> =
+  | BrandedKeysOf<TAttributes, typeof ForeignKeyBrand>
+  | KeysOfType<TAttributes, 'id', number>
+  | KeysOfType<TAttributes, 'createdAt' | 'updatedAt' | 'deletedAt', Date>
+  | (KeysOfType<TAttributes, 'version', number> &
+      BrandedKeysOf<TAttributes, typeof CreationAttributeBrand>);
+
+type KeysOfType<T, Keys extends string, Type> = {
+  [P in keyof T]-?: P extends Keys ? (NonNullable<T[P]> extends Type ? P : never) : never;
+}[keyof T];
+
+/**
+ * The attributes that are passed to {@link Model.init} and {@link Sequelize#define}.
+ *
+ * Attributes that Sequelize adds are optional: a numeric `id`, and `createdAt`, `updatedAt` and `deletedAt`.
+ * So are foreign keys that use {@link ForeignKey}, and a numeric `version` that uses {@link CreationOptional}.
+ *
+ * The types don't take the options of the model into account.
+ * For example, no error is given if the model declares `createdAt`, but disables `timestamps`.
+ *
+ * @see https://sequelize.org/docs/v7/other-topics/legacy-model-definitions/
+ */
+export type ModelInitAttributes<M extends Model = Model, TAttributes = Attributes<M>> =
+  | ModelAttributes<M, TAttributes>
+  | (TAttributes extends unknown
+      ? ModelAttributes<M, PartialBy<TAttributes, AutomaticAttributes<TAttributes>>>
+      : never);
+
+/**
  * Options for model definition.
  *
  * Used by {@link Sequelize.define}, {@link Model.init}, and the {@link @sequelize/core!decorators-legacy.Table} decorator.
@@ -3326,7 +3362,7 @@ declare const ForeignKeyBrand: unique symbol;
 /**
  * This is a Branded Type.
  * You can use it to tag fields from your class that are foreign keys.
- * They will become optional in {@link Model.init} (as foreign keys are added by association methods, like {@link Model.hasMany}.
+ * They will become optional in {@link Model.init} and {@link Sequelize#define}, as foreign keys are added by association methods, like {@link Model.hasMany}.
  */
 export type ForeignKey<T> =
   // we don't brand null & undefined as they can't have properties.

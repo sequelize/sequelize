@@ -5,6 +5,7 @@ import type {
   BelongsToManySetAssociationsMixin,
   BelongsToSetAssociationMixin,
   CreationOptional,
+  ForeignKey,
   HasManyAddAssociationMixin,
   HasManyAddAssociationsMixin,
   HasManyCreateAssociationMixin,
@@ -54,7 +55,7 @@ describe('Include findAll', () => {
       title: string | null;
       setTags: BelongsToManySetAssociationsMixin<Model, number>;
       setCategory: BelongsToSetAssociationMixin<Model, number>;
-      userId: CreationOptional<number | null>;
+      userId: ForeignKey<number | null>;
       setCompany: BelongsToSetAssociationMixin<Model, number>;
       company?: NonAttribute<CompanyModel>;
       prices?: NonAttribute<PriceModel[]>;
@@ -62,10 +63,7 @@ describe('Include findAll', () => {
       user?: NonAttribute<UserModel>;
     }
 
-    const Product = sequelize.define<
-      ProductModel,
-      InferAttributes<ProductModel, { omit: 'id' | 'userId' }>
-    >('Product', {
+    const Product = sequelize.define<ProductModel>('Product', {
       title: DataTypes.STRING,
     });
 
@@ -97,12 +95,9 @@ describe('Include findAll', () => {
       name: string | null;
     }
 
-    const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
-      'Group',
-      {
-        name: DataTypes.STRING,
-      },
-    );
+    const Group = sequelize.define<GroupModel>('Group', {
+      name: DataTypes.STRING,
+    });
 
     const GroupMember = sequelize.define('GroupMember', {});
 
@@ -117,7 +112,7 @@ describe('Include findAll', () => {
       canPost: CreationOptional<number | null>;
     }
 
-    const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>('Rank', {
+    const Rank = sequelize.define<RankModel>('Rank', {
       name: DataTypes.STRING,
       canInvite: {
         type: DataTypes.INTEGER,
@@ -393,10 +388,7 @@ describe('Include findAll', () => {
       products?: NonAttribute<ProductModel[]>;
     }
 
-    const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
-      'User',
-      {},
-    );
+    const User = sequelize.define<UserModel>('User', {});
 
     interface ProductModel extends Model<
       InferAttributes<ProductModel>,
@@ -411,12 +403,9 @@ describe('Include findAll', () => {
       prices?: NonAttribute<Model[]>;
     }
 
-    const Product = sequelize.define<ProductModel, InferAttributes<ProductModel, { omit: 'id' }>>(
-      'Product',
-      {
-        title: DataTypes.STRING,
-      },
-    );
+    const Product = sequelize.define<ProductModel>('Product', {
+      title: DataTypes.STRING,
+    });
 
     const Tag = sequelize.define('Tag', {
       name: DataTypes.STRING,
@@ -434,12 +423,9 @@ describe('Include findAll', () => {
       name: string | null;
     }
 
-    const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
-      'Group',
-      {
-        name: DataTypes.STRING,
-      },
-    );
+    const Group = sequelize.define<GroupModel>('Group', {
+      name: DataTypes.STRING,
+    });
 
     interface GroupMemberModel extends Model<
       InferAttributes<GroupMemberModel>,
@@ -448,15 +434,12 @@ describe('Include findAll', () => {
       group?: NonAttribute<GroupModel>;
       rank?: NonAttribute<RankModel>;
       id: CreationOptional<number>;
-      userId: CreationOptional<number | null>;
-      groupId: CreationOptional<number | null>;
-      rankId: CreationOptional<number | null>;
+      userId: ForeignKey<number | null>;
+      groupId: ForeignKey<number | null>;
+      rankId: ForeignKey<number | null>;
     }
 
-    const GroupMember = sequelize.define<
-      GroupMemberModel,
-      InferAttributes<GroupMemberModel, { omit: 'id' | 'userId' | 'groupId' | 'rankId' }>
-    >('GroupMember', {});
+    const GroupMember = sequelize.define<GroupMemberModel>('GroupMember', {});
 
     interface RankModel extends Model<
       InferAttributes<RankModel>,
@@ -468,7 +451,7 @@ describe('Include findAll', () => {
       canRemove: CreationOptional<number | null>;
     }
 
-    const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>('Rank', {
+    const Rank = sequelize.define<RankModel>('Rank', {
       name: DataTypes.STRING,
       canInvite: {
         type: DataTypes.INTEGER,
@@ -795,16 +778,13 @@ describe('Include findAll', () => {
       setItemA: BelongsToSetAssociationMixin<ItemModel, number>;
       setItemB: BelongsToSetAssociationMixin<ItemModel, number>;
       setOrder: BelongsToSetAssociationMixin<OrderModel, number>;
-      itemA_id: CreationOptional<number | null>;
-      itemB_id: CreationOptional<number | null>;
+      itemA_id: ForeignKey<number | null>;
+      itemB_id: ForeignKey<number | null>;
       itemA?: NonAttribute<ItemModel>;
       order?: NonAttribute<OrderModel>;
     }
 
-    const User = sequelize.define<
-      UserModel,
-      InferAttributes<UserModel, { omit: 'itemA_id' | 'itemB_id' }>
-    >('User', {});
+    const User = sequelize.define<UserModel>('User', {});
 
     interface ItemModel extends Model<
       InferAttributes<ItemModel>,
@@ -1106,14 +1086,11 @@ describe('Include findAll', () => {
     > {
       id: CreationOptional<number>;
       active: boolean | null;
-      streetId: CreationOptional<number | null>;
+      streetId: ForeignKey<number | null>;
       street?: NonAttribute<StreetModel>;
     }
 
-    const Address = sequelize.define<
-      AddressModel,
-      InferAttributes<AddressModel, { omit: 'id' | 'streetId' }>
-    >('Address', { active: DataTypes.BOOLEAN });
+    const Address = sequelize.define<AddressModel>('Address', { active: DataTypes.BOOLEAN });
 
     interface StreetModel extends Model<
       InferAttributes<StreetModel>,
@@ -1123,24 +1100,18 @@ describe('Include findAll', () => {
       active: boolean | null;
     }
 
-    const Street = sequelize.define<StreetModel, InferAttributes<StreetModel, { omit: 'id' }>>(
-      'Street',
-      { active: DataTypes.BOOLEAN },
-    );
+    const Street = sequelize.define<StreetModel>('Street', { active: DataTypes.BOOLEAN });
 
     interface UserModel extends Model<
       InferAttributes<UserModel>,
       InferCreationAttributes<UserModel>
     > {
       username: string | null;
-      addressId: CreationOptional<number | null>;
+      addressId: ForeignKey<number | null>;
       address?: NonAttribute<AddressModel>;
     }
 
-    const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'addressId' }>>(
-      'User',
-      { username: DataTypes.STRING },
-    );
+    const User = sequelize.define<UserModel>('User', { username: DataTypes.STRING });
 
     // Associate
     User.belongsTo(Address, { foreignKey: 'addressId' });
@@ -1517,7 +1488,7 @@ describe('Include findAll', () => {
       products?: NonAttribute<ProductModel[]>;
     }
 
-    const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>('User', {
+    const User = sequelize.define<UserModel>('User', {
       name: DataTypes.STRING,
     });
 
@@ -1532,12 +1503,9 @@ describe('Include findAll', () => {
       prices?: NonAttribute<Model[]>;
     }
 
-    const Product = sequelize.define<ProductModel, InferAttributes<ProductModel, { omit: 'id' }>>(
-      'Product',
-      {
-        title: DataTypes.STRING,
-      },
-    );
+    const Product = sequelize.define<ProductModel>('Product', {
+      title: DataTypes.STRING,
+    });
 
     const Tag = sequelize.define('Tag', {
       name: DataTypes.STRING,
@@ -1555,12 +1523,9 @@ describe('Include findAll', () => {
       name: string | null;
     }
 
-    const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
-      'Group',
-      {
-        name: DataTypes.STRING,
-      },
-    );
+    const Group = sequelize.define<GroupModel>('Group', {
+      name: DataTypes.STRING,
+    });
 
     interface GroupMemberModel extends Model<
       InferAttributes<GroupMemberModel>,
@@ -1581,7 +1546,7 @@ describe('Include findAll', () => {
       canRemove: CreationOptional<number | null>;
     }
 
-    const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>('Rank', {
+    const Rank = sequelize.define<RankModel>('Rank', {
       name: DataTypes.STRING,
       canInvite: {
         type: DataTypes.INTEGER,
@@ -1767,10 +1732,7 @@ describe('Include findAll', () => {
       addChild1: HasManyAddAssociationMixin<Model, number>;
     }
 
-    const Parent = sequelize.define<ParentModel, InferAttributes<ParentModel, { omit: 'id' }>>(
-      'Parent',
-      {},
-    );
+    const Parent = sequelize.define<ParentModel>('Parent', {});
 
     const Child1 = sequelize.define('Child1', {});
 
@@ -2007,7 +1969,7 @@ describe('Include findAll', () => {
       groups?: NonAttribute<GroupModel[]>;
     }
 
-    const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
+    const User = sequelize.define<UserModel>(
       'user',
       {
         dateField: DataTypes.DATE,
@@ -2407,13 +2369,10 @@ describe('Include findAll', () => {
     > {
       name: string | null;
       createProject: BelongsToManyCreateAssociationMixin<ProjectModel>;
-      projectId: CreationOptional<number | null>;
+      projectId: ForeignKey<number | null>;
     }
 
-    const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'projectId' }>>(
-      'User',
-      { name: DataTypes.STRING },
-    );
+    const User = sequelize.define<UserModel>('User', { name: DataTypes.STRING });
 
     interface ProjectModel extends Model<
       InferAttributes<ProjectModel>,
@@ -2423,12 +2382,9 @@ describe('Include findAll', () => {
       name: string | null;
     }
 
-    const Project = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
-      'Project',
-      {
-        name: { type: DataTypes.STRING, columnName: 'project_name' },
-      },
-    );
+    const Project = sequelize.define<ProjectModel>('Project', {
+      name: { type: DataTypes.STRING, columnName: 'project_name' },
+    });
     const projects = User.hasMany(Project, { as: 'projects' });
     await sequelize.sync({ force: true });
     const user = await User.create({ name: 'Alice' });
@@ -2720,10 +2676,11 @@ describe('Include findAll', () => {
       deletedAt: Date | null;
     }
 
-    const UserCustomer = sequelize.define<
-      UserCustomerModel,
-      InferAttributes<UserCustomerModel, { omit: 'deletedAt' }>
-    >('UserCustomer', {}, { paranoid: true, createdAt: false, updatedAt: false });
+    const UserCustomer = sequelize.define<UserCustomerModel>(
+      'UserCustomer',
+      {},
+      { paranoid: true, createdAt: false, updatedAt: false },
+    );
 
     User.belongsToMany(Customer, {
       through: UserCustomer,

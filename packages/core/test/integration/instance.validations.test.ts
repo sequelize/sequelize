@@ -1,6 +1,7 @@
 import type {
   BelongsToSetAssociationMixin,
   CreationOptional,
+  ForeignKey,
   HasOneSetAssociationMixin,
   InferAttributes,
   InferCreationAttributes,
@@ -28,21 +29,18 @@ describe('InstanceValidator', () => {
         email: string;
       }
 
-      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
-        'model',
-        {
-          username: DataTypes.STRING,
-          email: {
-            type: DataTypes.STRING,
-            allowNull: false,
-            validate: {
-              isEmail: {
-                msg: 'You must enter a valid email address',
-              },
+      const User = sequelize.define<UserModel>('model', {
+        username: DataTypes.STRING,
+        email: {
+          type: DataTypes.STRING,
+          allowNull: false,
+          validate: {
+            isEmail: {
+              msg: 'You must enter a valid email address',
             },
           },
         },
-      );
+      });
 
       await User.sync({ force: true });
       const user = await User.create({ username: 'bob', email: 'hello@world.com' });
@@ -92,12 +90,9 @@ describe('InstanceValidator', () => {
     });
 
     it('should enforce a unique constraint', async () => {
-      const Model = sequelize.define<TestModel, InferAttributes<TestModel, { omit: 'id' }>>(
-        'model',
-        {
-          uniqueName: { type: DataTypes.STRING, unique: 'uniqueName' },
-        },
-      );
+      const Model = sequelize.define<TestModel>('model', {
+        uniqueName: { type: DataTypes.STRING, unique: 'uniqueName' },
+      });
       const records = [{ uniqueName: 'unique name one' }, { uniqueName: 'unique name two' }];
       await Model.sync({ force: true });
       const instance0 = await Model.create(records[0]);
@@ -118,16 +113,13 @@ describe('InstanceValidator', () => {
 
     if (getTestDialect() !== 'ibmi') {
       it('should allow a custom unique constraint error message', async () => {
-        const Model = sequelize.define<TestModel, InferAttributes<TestModel, { omit: 'id' }>>(
-          'model',
-          {
-            uniqueName: {
-              type: DataTypes.STRING,
-              // @ts-expect-error -- TODO: the name should be optional in the types
-              unique: { msg: 'custom unique error message' },
-            },
+        const Model = sequelize.define<TestModel>('model', {
+          uniqueName: {
+            type: DataTypes.STRING,
+            // @ts-expect-error -- TODO: the name should be optional in the types
+            unique: { msg: 'custom unique error message' },
           },
-        );
+        });
         const records = [{ uniqueName: 'unique name one' }, { uniqueName: 'unique name two' }];
         await Model.sync({ force: true });
         const instance0 = await Model.create(records[0]);
@@ -195,33 +187,27 @@ describe('InstanceValidator', () => {
         InferCreationAttributes<TaskModel>
       > {
         something: number | null;
-        projectId: CreationOptional<number | null>;
+        projectId: ForeignKey<number | null>;
         setProject: BelongsToSetAssociationMixin<ProjectModel, number>;
       }
 
       let Task: ModelStatic<TaskModel>;
 
       beforeEach(async () => {
-        Project = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
-          'Project',
-          {
-            name: {
-              type: DataTypes.STRING,
-              allowNull: false,
-              defaultValue: 'unknown',
-              validate: {
-                isIn: [['unknown', 'hello', 'test']],
-              },
+        Project = sequelize.define<ProjectModel>('Project', {
+          name: {
+            type: DataTypes.STRING,
+            allowNull: false,
+            defaultValue: 'unknown',
+            validate: {
+              isIn: [['unknown', 'hello', 'test']],
             },
           },
-        );
+        });
 
-        Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'projectId' }>>(
-          'Task',
-          {
-            something: DataTypes.INTEGER,
-          },
-        );
+        Task = sequelize.define<TaskModel>('Task', {
+          something: DataTypes.INTEGER,
+        });
 
         Project.hasOne(Task);
         Task.belongsTo(Project);
