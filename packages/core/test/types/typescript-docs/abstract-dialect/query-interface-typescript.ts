@@ -97,3 +97,20 @@ export async function withoutForeignKeyChecks(models: ModelStatic[]) {
   });
   // #endregion without-foreign-key-checks
 }
+
+export async function bulkInsert() {
+  // #region bulk-insert
+  await queryInterface.bulkInsert('roles', [
+    {
+      label: 'user',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+    {
+      label: 'admin',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ]);
+  // #endregion bulk-insert
+}

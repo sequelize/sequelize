@@ -522,7 +522,15 @@ export function expectsql(
   }
 
   if ('bind' in assertions) {
-    const bind = assertions.bind[dialectName] || assertions.bind.default || assertions.bind;
+    let bind;
+    if (dialectName in assertions.bind) {
+      bind = assertions.bind[dialectName];
+    } else if ('default' in assertions.bind) {
+      bind = assertions.bind.default;
+    } else {
+      bind = assertions.bind;
+    }
+
     // @ts-expect-error -- too difficult to type, but this is safe
     expect(query.bind).to.deep.equal(bind);
   }

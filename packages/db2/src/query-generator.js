@@ -192,17 +192,20 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
   }
 
   bulkInsertQuery(tableName, fieldValueHashes, options, fieldMappedAttributes) {
-    const query = super.bulkInsertQuery(
+    const generated = super.bulkInsertQuery(
       tableName,
       fieldValueHashes,
       options,
       fieldMappedAttributes,
     );
     if (!options?.returning) {
-      return query;
+      return generated;
     }
 
-    return `SELECT * FROM FINAL TABLE (${removeTrailingSemicolon(query)});`;
+    return {
+      ...generated,
+      query: `SELECT * FROM FINAL TABLE (${removeTrailingSemicolon(generated.query)});`,
+    };
   }
 
   updateQuery(tableName, attrValueHash, where, options, attributes) {
