@@ -14,6 +14,7 @@ import {
   UUID,
 } from './abstract-dialect/data-types.js';
 import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query-interface.js';
+import { getRowKeyAttributeNames } from './abstract-dialect/query.js';
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
@@ -21,6 +22,7 @@ import type { ModelDefinition } from './model-definition.js';
 import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
+import { mapFinderOptions } from './utils/format.js';
 import { isModelStatic } from './utils/model-utils.js';
 // TODO: strictly type this file during the TS migration of model.js
 
@@ -170,6 +172,150 @@ export function combineIncludes(a: any, b: any): any {
   }
 
   return combinedIncludes;
+}
+
+/**
+ * Joined rows are grouped by the keys of their models, so the query must select these keys.
+ * If it selects another value under the name of a key, the key gets an alias, which is stored in `rowKeyAliases`.
+ *
+ * @param options The validated options of the query, or of one of its includes
+ * @param query The validated options of the query
+ * @param path The names of the associations that lead to the include
+ */
+export function selectRowKeys(options: any, query: any = options, path: string[] = []): void {
+  for (const include of options.include ?? []) {
+    if (!include.separate) {
+      selectRowKeys(include, query, [...path, include.as]);
+    }
+  }
+
+  const { model } = options;
+  const { modelDefinition, queryGenerator } = model;
+
+  if (!Array.isArray(options.attributes)) {
+    model._expandAttributes(options);
+    mapFinderOptions(options, model);
+  }
+
+  removeRowKeyAliases(options);
+
+  const { attributes } = options;
+  if (attributes.length === 0) {
+    return;
+  }
+
+  const isRoot = options === query;
+  const mainAlias = isRoot ? model.name : path.join('->');
+
+  function getSql(value: unknown): string {
+    if (value instanceof BaseSqlExpression) {
+      const { replacements } = query;
+
+      return queryGenerator.formatSqlExpression(value, { mainAlias, model, replacements });
+    }
+
+    return `${queryGenerator.quoteIdentifier(mainAlias)}.${queryGenerator.quoteIdentifier(value)}`;
+  }
+
+  function getResultName(attribute: unknown): string {
+    if (attribute instanceof BaseSqlExpression) {
+      // The SQL of a literal ends with its alias
+      return /([\w.]+)["`\]]?\s*$/.exec(getSql(attribute))?.[1] ?? '';
+    }
+
+    return [...path, Array.isArray(attribute) ? attribute[1] : attribute].join('.');
+  }
+
+  const resultNames: string[] = attributes.map(getResultName);
+
+  const keys = getRowKeyAttributeNames(model).map(name => {
+    const columnName = modelDefinition.getColumnNameLoose(name);
+    const columnSql = [getSql(columnName)];
+    if (isRoot) {
+      columnSql.push(queryGenerator.quoteIdentifier(columnName));
+    }
+
+    const resultName = getResultName(name);
+    const selections = attributes.filter((_: unknown, i: number) => resultNames[i] === resultName);
+    const ownSelections = selections.filter((attribute: unknown) =>
+      columnSql.includes(getSql(Array.isArray(attribute) ? attribute[0] : attribute)),
+    );
+
+    return { name, columnName, columnSql, selections, ownSelections };
+  });
+
+  const replacedKeys =
+    isRoot && !query.hasMultiAssociation
+      ? []
+      : keys.filter(({ selections, ownSelections }) => ownSelections.length < selections.length);
+  // `originalAttributes` is not set if the attributes of an include come from a scope
+  const missingKeys =
+    query.hasMultiAssociation && options.originalAttributes
+      ? keys.filter(({ selections }) => selections.length === 0)
+      : [];
+  const unselectedKeys = [...replacedKeys, ...missingKeys];
+  if (unselectedKeys.length === 0) {
+    return;
+  }
+
+  const group: string[] = [query.group ?? []]
+    .flat()
+    .map(item => queryGenerator.aliasGrouping(item, query.model, query.model.name, query));
+  if (
+    group.length > 0 &&
+    !unselectedKeys.every(({ columnSql }) => columnSql.some(sql => group.includes(sql)))
+  ) {
+    // Most databases reject a selected column that is not part of the GROUP BY clause
+    options.isGroupedWithoutRowKey = true;
+
+    return;
+  }
+
+  const attributeNames: string[] = [...modelDefinition.attributes.keys()];
+  const usedNames = new Set(
+    [...resultNames, ...attributeNames.map(getResultName)].map(name => name.toLowerCase()),
+  );
+  let aliasIndex = 0;
+  for (const { name } of replacedKeys) {
+    do {
+      aliasIndex++;
+    } while (usedNames.has(getResultName(`row_key_${aliasIndex}`).toLowerCase()));
+
+    options.rowKeyAliases[name] = `row_key_${aliasIndex}`;
+  }
+
+  // A query only returns the last value that it selects under a name
+  const unusedSelections = new Set(
+    replacedKeys.flatMap(({ selections, ownSelections }) =>
+      ownSelections.filter((attribute: unknown) => attribute !== selections.at(-1)),
+    ),
+  );
+  options.originalAttributes ??= attributes;
+  options.attributes = [
+    ...attributes.filter((attribute: unknown) => !unusedSelections.has(attribute)),
+    ...unselectedKeys.map(({ name, columnName }) => {
+      const selectedName = options.rowKeyAliases[name] ?? name;
+
+      return selectedName === columnName ? columnName : [columnName, selectedName];
+    }),
+  ];
+}
+
+/**
+ * Removes what {@link selectRowKeys} added to the options of a previous query, as `reload` uses these options again.
+ *
+ * @param options
+ */
+function removeRowKeyAliases(options: any): void {
+  const aliases = Object.values(options.rowKeyAliases ?? {});
+  for (const listName of ['attributes', 'originalAttributes']) {
+    options[listName] = options[listName]?.filter(
+      (attribute: unknown) => !Array.isArray(attribute) || !aliases.includes(attribute[1]),
+    );
+  }
+
+  options.rowKeyAliases = {};
+  options.isGroupedWithoutRowKey = false;
 }
 
 export function throwInvalidInclude(include: any): never {
