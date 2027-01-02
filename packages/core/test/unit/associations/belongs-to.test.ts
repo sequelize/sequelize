@@ -159,6 +159,31 @@ describe(getTestDialectTeaser('belongsTo'), () => {
     sequelize.addModels([Post, Author]);
   });
 
+  it('allows self-associations with a hasMany inverse', () => {
+    const Employee = sequelize.define('Employee');
+
+    const association = Employee.belongsTo(Employee, {
+      as: 'manager',
+      foreignKey: 'managerId',
+      inverse: { as: 'reports', type: 'hasMany' },
+    });
+
+    expect(association.as).to.equal('manager');
+    expect(Employee.associations.reports.associationType).to.equal('HasMany');
+  });
+
+  it('allows self-associations with a hasOne inverse', () => {
+    const Employee = sequelize.define('Employee');
+
+    Employee.belongsTo(Employee, {
+      as: 'mentor',
+      foreignKey: 'mentorId',
+      inverse: { as: 'mentee', type: 'hasOne' },
+    });
+
+    expect(Employee.associations.mentee.associationType).to.equal('HasOne');
+  });
+
   it(`uses the model's singular name to generate the foreign key name`, () => {
     const Book = sequelize.define(
       'Book',

@@ -223,7 +223,7 @@ export class BelongsToAssociation<
         as: options.inverse.as,
         scope: options.inverse?.scope,
         sourceKey: options.targetKey,
-        inverse: undefined,
+        inverse: { as: options.as },
       });
 
       delete passDown.targetKey;
