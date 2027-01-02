@@ -16,18 +16,17 @@ import {
   Model,
 } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each';
+import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
 import {
   beforeEach2,
   createSequelizeInstance,
-  getTestDialectTeaser,
   resetSequelizeInstance,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
-describe(getTestDialectTeaser('belongsToMany'), () => {
+describe('belongsToMany', () => {
   beforeEach(() => {
     resetSequelizeInstance();
   });

@@ -1,11 +1,10 @@
 import { EMPTY_OBJECT, freezeDeep, getImmutablePojo, isFunction, isString } from '@sequelize/utils';
-import cloneDeep from 'lodash/cloneDeep';
-import merge from 'lodash/merge';
 import type { Class } from 'type-fest';
 import type { Sequelize } from '../sequelize.js';
 import { logger } from '../utils/logger.js';
+import { cloneDeep, merge } from '../utils/object.js';
 import type { DeepPartial } from '../utils/types.js';
-import type { AbstractConnectionManager } from './connection-manager.js';
+import type { AbstractConnection, AbstractConnectionManager } from './connection-manager.js';
 import type { AbstractDataType } from './data-types.js';
 import * as BaseDataTypes from './data-types.js';
 import type { AbstractQueryGenerator } from './query-generator.js';
@@ -75,6 +74,9 @@ export type DialectSupports = {
   /** does the dialect support topLevelOrderBy (ORDER BY clause) to get desired results */
   topLevelOrderByRequired: boolean;
 
+  /** Whether identifiers can be quoted with square brackets, in addition to the identifier delimiter of the dialect */
+  bracketQuotedIdentifiers: boolean;
+
   /** features specific to autoIncrement values */
   autoIncrement: {
     /** does the dialect require modification of insert queries when inserting auto increment fields */
@@ -106,6 +108,11 @@ export type DialectSupports = {
   isolationLevels: boolean;
   connectionTransactionMethods: boolean;
   settingIsolationLevelDuringTransaction: boolean;
+  /**
+   * Whether REPEATABLE READ transactions fail immediately when they insert a unique value
+   * that another open transaction already inserted, instead of waiting for that transaction.
+   */
+  repeatableReadFailsOnConcurrentInsert: boolean;
   startTransaction: {
     useBegin: boolean;
     readOnly: boolean;
@@ -119,6 +126,8 @@ export type DialectSupports = {
       | string /* dialect specific words for INSERT IGNORE or DO NOTHING */;
     /** whether dialect supports ON DUPLICATE KEY UPDATE */
     updateOnDuplicate: boolean | string;
+    /** Whether an unchanged duplicate needs LAST_INSERT_ID to return its generated key. */
+    requiresLastInsertIdOnDuplicate: boolean;
     /** dialect specific words for ON CONFLICT DO NOTHING */
     onConflictDoNothing: string;
     /** whether dialect supports ON CONFLICT WHERE */
@@ -205,6 +214,10 @@ export type DialectSupports = {
     INET: boolean;
     MACADDR: boolean;
     MACADDR8: boolean;
+    ENUM: {
+      /** Whether ENUMs are named types that belong to a schema, e.g. "CREATE TYPE x AS ENUM" */
+      namedType: boolean;
+    };
     DATETIME: {
       /** Whether "infinity" is a valid value in this dialect's DATETIME data type */
       infinity: boolean;
@@ -235,10 +248,21 @@ export type DialectSupports = {
   tableHints: boolean;
   searchPath: boolean;
   /**
+   * Whether Sequelize may send several queries on one connection at once.
+   * True when the driver accepts that, or when the dialect orders the queries on a connection itself.
+   * If false, Sequelize runs them one at a time.
+   */
+  concurrentQueriesPerConnection: boolean;
+  /**
    * This dialect supports E-prefixed strings, e.g. "E'foo'", which
    * enables the ability to use backslash escapes inside the string.
    */
   escapeStringConstants: boolean;
+
+  /**
+   * This dialect treats "//" as the start of a comment that runs to the end of the line.
+   */
+  doubleSlashComments: boolean;
 
   /** Whether this dialect supports changing the global timezone option */
   globalTimeZoneConfig: boolean;
@@ -278,6 +302,10 @@ export type DialectSupports = {
   renameTable: {
     changeSchema: boolean;
     changeSchemaAndTable: boolean;
+  };
+  createTable: {
+    /** Whether "CREATE TABLE" can declare the unique keys of the table */
+    uniqueKeys: boolean;
   };
   createSchema: {
     authorization: boolean;
@@ -355,6 +383,7 @@ export abstract class AbstractDialect<
     returnValues: false,
     returnIntoValues: false,
     topLevelOrderByRequired: false,
+    bracketQuotedIdentifiers: false,
     autoIncrement: {
       identityInsert: false,
       defaultValue: true,
@@ -368,6 +397,7 @@ export abstract class AbstractDialect<
     isolationLevels: true,
     connectionTransactionMethods: false,
     settingIsolationLevelDuringTransaction: true,
+    repeatableReadFailsOnConcurrentInsert: false,
     startTransaction: {
       useBegin: false,
       readOnly: false,
@@ -378,6 +408,7 @@ export abstract class AbstractDialect<
     inserts: {
       ignoreDuplicates: '',
       updateOnDuplicate: false,
+      requiresLastInsertIdOnDuplicate: false,
       onConflictDoNothing: '',
       onConflictWhere: false,
       conflictFields: false,
@@ -455,6 +486,9 @@ export abstract class AbstractDialect<
       MACADDR: false,
       MACADDR8: false,
       INET: false,
+      ENUM: {
+        namedType: false,
+      },
       JSON: false,
       JSONB: false,
       ARRAY: false,
@@ -484,7 +518,9 @@ export abstract class AbstractDialect<
     indexHints: false,
     tableHints: false,
     searchPath: false,
+    concurrentQueriesPerConnection: false,
     escapeStringConstants: false,
+    doubleSlashComments: false,
     globalTimeZoneConfig: false,
     uuidV1Generation: false,
     uuidV4Generation: false,
@@ -512,6 +548,9 @@ export abstract class AbstractDialect<
       changeSchema: true,
       changeSchemaAndTable: true,
     },
+    createTable: {
+      uniqueKeys: true,
+    },
     createSchema: {
       authorization: false,
       charset: false,
@@ -530,7 +569,7 @@ export abstract class AbstractDialect<
   });
 
   protected static extendSupport(supportsOverwrite: DeepPartial<DialectSupports>): DialectSupports {
-    return merge(cloneDeep(this.supports) ?? {}, supportsOverwrite);
+    return merge(cloneDeep(this.supports), supportsOverwrite) as DialectSupports;
   }
 
   readonly sequelize: Sequelize<this>;
@@ -702,6 +741,26 @@ export abstract class AbstractDialect<
     return this.escapeString(JSON.stringify(value));
   }
 
+  #rawDateType: BaseDataTypes.DATE | undefined;
+
+  /**
+   * Converts a value provided through the `bind` option of a query to a value the connector library binds correctly.
+   * By default, `Date` instances are converted by this dialect's `DATE` data type,
+   * so they are bound the same way as the values of model queries. Other values are returned as-is.
+   *
+   * @param value The bind parameter value.
+   */
+  toBindableRawValue(value: unknown): unknown {
+    if (value instanceof Date) {
+      this.#rawDateType ??= new BaseDataTypes.DATE(3).toDialectDataType(this);
+      this.#rawDateType.validate(value);
+
+      return this.#rawDateType.toBindableValue(value);
+    }
+
+    return value;
+  }
+
   /**
    * Whether this dialect can use \ in strings to escape string delimiters.
    *
@@ -744,6 +803,15 @@ export abstract class AbstractDialect<
 
   getParserForDatabaseDataType(databaseDataType: unknown): TypeParser | undefined {
     return this.#dataTypeParsers.get(databaseDataType);
+  }
+
+  /**
+   * Whether Sequelize may send several queries on this connection at once. If not, it runs them one at a time.
+   *
+   * @param _connection
+   */
+  canRunConcurrentQueries(_connection: AbstractConnection): boolean {
+    return this.supports.concurrentQueriesPerConnection;
   }
 
   abstract getDefaultSchema(): string;

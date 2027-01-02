@@ -53,16 +53,22 @@ export class MariaDbDialect extends AbstractDialect<
   MariaDbConnectionOptions
 > {
   static supports = AbstractDialect.extendSupport({
+    // the mariadb driver pipelines queries sent on the same connection
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 256,
+    // With NO_AUTO_VALUE_ON_ZERO, DEFAULT stores 0 in AUTO_INCREMENT columns instead of generating a value
+    DEFAULT: false,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,
     lock: true,
     forShare: 'LOCK IN SHARE MODE',
     settingIsolationLevelDuringTransaction: false,
+    repeatableReadFailsOnConcurrentInsert: true,
     schemas: true,
     inserts: {
       ignoreDuplicates: ' IGNORE',
       updateOnDuplicate: ' ON DUPLICATE KEY UPDATE',
+      requiresLastInsertIdOnDuplicate: true,
     },
     index: {
       collate: false,

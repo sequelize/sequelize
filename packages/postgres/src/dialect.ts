@@ -15,7 +15,11 @@ import {
 } from './_internal/connection-options.js';
 import { registerPostgresDbDataTypeParsers } from './_internal/data-types-db.js';
 import * as DataTypes from './_internal/data-types-overrides.js';
-import type { PgModule, PostgresConnectionOptions } from './connection-manager.js';
+import type {
+  PgModule,
+  PostgresConnection,
+  PostgresConnectionOptions,
+} from './connection-manager.js';
 import { PostgresConnectionManager } from './connection-manager.js';
 import { PostgresQueryGenerator } from './query-generator.js';
 import { PostgresQueryInterface } from './query-interface.js';
@@ -25,6 +29,9 @@ export interface PostgresDialectOptions {
   /**
    * Defines whether the native library shall be used or not.
    * If true, you need to have `pg-native` installed.
+   *
+   * Connecting fails if you use a connection option that has no effect with `pg-native`,
+   * such as `statement_timeout`. To use SSL, set `ssl: { sslmode: 'require' }`.
    *
    * @default false
    */
@@ -125,6 +132,7 @@ export class PostgresDialect extends AbstractDialect<
       MACADDR: true,
       MACADDR8: true,
       INET: true,
+      ENUM: { namedType: true },
     },
     jsonOperations: true,
     jsonExtraction: {
@@ -213,11 +221,19 @@ export class PostgresDialect extends AbstractDialect<
     return `'${value}'`;
   }
 
+  toBindableRawValue(value: unknown): unknown {
+    return value;
+  }
+
   canBackslashEscape() {
     // postgres can use \ to escape if one of these is true:
     // - standard_conforming_strings is off
     // - the string is prefixed with E (out of scope for this method)
     return this.options.standardConformingStrings === false;
+  }
+
+  canRunConcurrentQueries(connection: PostgresConnection): boolean {
+    return connection.pipeline;
   }
 
   getDefaultSchema() {

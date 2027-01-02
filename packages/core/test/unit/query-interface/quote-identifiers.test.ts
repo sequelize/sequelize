@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { sequelize } from '../../support';
+import { sequelize } from '../../support.js';
 
 describe('QueryInterface#quoteIdentifiers', () => {
   // regression test which covers https://github.com/sequelize/sequelize/issues/12627

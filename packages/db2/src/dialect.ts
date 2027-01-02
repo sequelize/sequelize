@@ -38,13 +38,13 @@ const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<Db2ConnectionOptions>({
 
 export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2ConnectionOptions> {
   static readonly supports = AbstractDialect.extendSupport({
+    // commits and rolls back through ibm_db, outside queryRaw, so the core queue would reorder queries around COMMIT
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 128,
     migrations: false,
     schemas: true,
     finalTable: true,
-    autoIncrement: {
-      defaultValue: false,
-    },
+    bulkDefault: true,
     alterColumn: {
       unique: false,
     },
@@ -69,6 +69,9 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
     },
     removeColumn: {
       cascade: true,
+    },
+    dropTable: {
+      concurrentDropConstraints: false,
     },
     renameTable: {
       changeSchema: false,

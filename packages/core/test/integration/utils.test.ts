@@ -1,10 +1,10 @@
 import { DataTypes, Op, cast, fn } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, getTestDialectTeaser, sequelize, setResetMode } from './support';
+import { beforeAll2, getTestDialect, sequelize, setResetMode } from './support.js';
 
-const dialectName = sequelize.dialect.name;
+const dialectName = getTestDialect();
 
-describe(getTestDialectTeaser('fn()'), () => {
+describe('fn()', () => {
   setResetMode('none');
 
   const vars = beforeAll2(async () => {
