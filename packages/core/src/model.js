@@ -2700,7 +2700,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
           await insertRecords(completeRecords.filter((_, i) => keys[i] !== null));
           const generated = await insertRecords(completeRecords.filter((_, i) => keys[i] === null));
-          results = keys.map(key => (key === null ? generated.shift() : undefined));
+          let generatedIndex = 0;
+          results = keys.map(key => (key === null ? generated[generatedIndex++] : undefined));
         } else {
           results = await insertRecords(records);
         }
