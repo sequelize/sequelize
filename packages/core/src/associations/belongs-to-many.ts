@@ -1,6 +1,5 @@
 import type { AllowIterable, RequiredBy } from '@sequelize/utils';
 import { EMPTY_ARRAY, EMPTY_OBJECT } from '@sequelize/utils';
-import { isDeepStrictEqual } from 'node:util';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
@@ -26,6 +25,7 @@ import type {
 } from '../model.js';
 import { Op } from '../operators.js';
 import type { Sequelize } from '../sequelize.js';
+import { isSameKeyValue } from '../utils/check.js';
 import { isModelStatic, isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
 import { camelize, singularize, upperFirst } from '../utils/string.js';
@@ -632,8 +632,7 @@ Add your own primary key to the through model, on different attributes than the 
     return targetPrimaryKeys.every(pk => {
       return associatedObjects.some(instance => {
         // instance[x] instead of instance.get() because the query output is 'raw'
-        // isDeepStrictEqual is used here because the PK can be a non-primitive value, such as a Buffer
-        return isDeepStrictEqual(instance[this.targetKey], pk);
+        return isSameKeyValue(instance[this.targetKey], pk);
       });
     });
   }
@@ -687,7 +686,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const currentRow of currentThroughRows) {
       const newTarget = newInstances.find(obj => {
         // @ts-expect-error -- the findAll call is raw, no model here
-        return currentRow[otherKey] === obj.get(targetKey);
+        return isSameKeyValue(currentRow[otherKey], obj.get(targetKey));
       });
 
       if (!newTarget) {
@@ -780,7 +779,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const newInstance of newTargets) {
       const existingThroughRow = currentThroughRows.find(throughRow => {
         // @ts-expect-error -- throughRow[] instead of .get because throughRows are loaded using 'raw'
-        return throughRow[otherKey] === newInstance.get(targetKey);
+        return isSameKeyValue(throughRow[otherKey], newInstance.get(targetKey));
       });
 
       if (!existingThroughRow) {

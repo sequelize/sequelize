@@ -55,6 +55,7 @@ import { ModelTypeScript } from './model-typescript.js';
 import { Op } from './operators.js';
 import { IsolationLevel } from './transaction.js';
 import { intersects } from './utils/array.js';
+import { isSameKeyValue } from './utils/check.js';
 import {
   noDoubleNestedGroup,
   noModelDropSchema,
@@ -4760,7 +4761,10 @@ Instead of specifying a Model, either:
     const modelDefinition = this.modelDefinition;
 
     return every(modelDefinition.primaryKeysAttributeNames, attribute => {
-      return this.get(attribute, { raw: true }) === other.get(attribute, { raw: true });
+      return isSameKeyValue(
+        this.get(attribute, { raw: true }),
+        other.get(attribute, { raw: true }),
+      );
     });
   }
 

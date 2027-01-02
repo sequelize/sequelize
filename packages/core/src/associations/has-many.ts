@@ -19,6 +19,7 @@ import type {
   UpdateValues,
 } from '../model.js';
 import { Op } from '../operators.js';
+import { isSameKeyValue } from '../utils/check.js';
 import { isSameInitialModel } from '../utils/model-utils.js';
 import { removeUndefined } from '../utils/object.js';
 import { upperFirst } from '../utils/string.js';
@@ -418,15 +419,23 @@ export class HasManyAssociation<
     const promises: Array<Promise<any>> = [];
     const obsoleteAssociations = oldAssociations.filter(old => {
       return !normalizedTargets.some(obj => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
+        return isSameKeyValue(
+          // @ts-expect-error -- TODO: what if the target has no primary key?
+          obj.get(this.target.primaryKeyAttribute),
+          // @ts-expect-error -- old is a raw result
+          old[this.target.primaryKeyAttribute],
+        );
       });
     });
 
     const unassociatedObjects = normalizedTargets.filter(obj => {
       return !oldAssociations.some(old => {
-        // @ts-expect-error -- old is a raw result
-        return obj.get(this.target.primaryKeyAttribute) === old[this.target.primaryKeyAttribute];
+        return isSameKeyValue(
+          // @ts-expect-error -- TODO: what if the target has no primary key?
+          obj.get(this.target.primaryKeyAttribute),
+          // @ts-expect-error -- old is a raw result
+          old[this.target.primaryKeyAttribute],
+        );
       });
     });
 
