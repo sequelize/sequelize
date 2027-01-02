@@ -1052,6 +1052,43 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     });
   });
 
+  it('uses the targetKey of a belongsTo association in the subquery filter', () => {
+    const Article = sequelize.define('Article', {
+      code: { type: DataTypes.INTEGER, allowNull: false, unique: true, columnName: 'article_code' },
+    });
+    const Review = sequelize.define('Review');
+    const Image = sequelize.define('Image');
+    const article = Review.belongsTo(Article, {
+      as: 'article',
+      foreignKey: 'articleCode',
+      targetKey: 'code',
+    });
+    const images = Article.hasMany(Image, { as: 'images' });
+
+    const sql = queryGenerator.selectQuery(
+      Review.table,
+      _validateIncludedElements({
+        model: Review,
+        include: [
+          {
+            association: article,
+            required: true,
+            include: [{ association: images, required: true }],
+          },
+        ],
+        limit: 5,
+      }),
+      Review,
+    );
+
+    const quote = (...identifiers: string[]) =>
+      identifiers.map(identifier => queryGenerator.quoteIdentifier(identifier)).join('.');
+
+    expect(sql).to.include(
+      `WHERE ${quote('article', 'article_code')} = ${quote('Review', 'articleCode')} )`,
+    );
+  });
+
   describe('include with a globally set schema', () => {
     const schemaVars = beforeAll2(() => {
       const schemaSequelize = createSequelizeInstance({ schema: 'mySchema' });

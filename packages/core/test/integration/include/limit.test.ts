@@ -824,6 +824,49 @@ describe('Include', () => {
       expect(result[0].name).to.equal('comment5');
     });
 
+    it('supports required many-to-one association with a custom target key and nested one-to-many association', async function () {
+      const Article = this.sequelize.define('Article', {
+        code: {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          unique: true,
+          columnName: 'article_code',
+        },
+      });
+      const Review = this.sequelize.define('Review');
+      const Image = this.sequelize.define('Image');
+      const article = Review.belongsTo(Article, { foreignKey: 'articleCode', targetKey: 'code' });
+      const images = Article.hasMany(Image);
+
+      await this.sequelize.sync({ force: true });
+
+      // The codes are also ids, but of other articles
+      const [article1] = await Article.bulkCreate([
+        { id: 1, code: 2 },
+        { id: 2, code: 3 },
+        { id: 3, code: 1 },
+      ]);
+      await Image.create({ articleId: article1.id });
+      await Review.bulkCreate([
+        { id: 1, articleCode: 1 },
+        { id: 2, articleCode: 2 },
+        { id: 3, articleCode: 3 },
+      ]);
+
+      const reviews = await Review.findAll({
+        include: [
+          {
+            association: article,
+            required: true,
+            include: [{ association: images, required: true }],
+          },
+        ],
+        limit: 5,
+      });
+
+      expect(reviews.map((review: any) => review.id)).to.deep.equal([2]);
+    });
+
     it('supports required many-to-one association with nested one-to-many association with where clause', async function () {
       await this.sequelize.sync({ force: true });
 

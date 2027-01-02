@@ -2559,7 +2559,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ? topAssociation.identifierField
         : topAssociation.sourceKeyField || topParent.model.primaryKeyField;
       const targetField = isBelongsTo
-        ? topAssociation.sourceKeyField || topInclude.model.primaryKeyField
+        ? topAssociation.targetKeyField
         : topAssociation.identifierField;
 
       const minifiedTopIncludeAs =
