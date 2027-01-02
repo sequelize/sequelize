@@ -2295,6 +2295,43 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     });
   });
 
+  it('selects the key of a join outside of a subquery under its own alias if another value has its name', () => {
+    const { Project } = vars;
+
+    const options = _validateIncludedElements({
+      model: Project,
+      attributes: ['id', ['duration', 'ownerId']],
+      include: [{ association: Project.associations.owner, attributes: ['id'] }],
+      limit: 1,
+      subQuery: true,
+    });
+
+    const getExpectedSql = (limit: string) => `
+      SELECT [Project].*, [owner].[id] AS [owner.id]
+      FROM (
+        SELECT [Project].[id], [Project].[duration] AS [ownerId], [Project].[ownerId] AS [sourceKey_ownerId]
+        FROM [Projects] AS [Project]
+        ORDER BY [Project].[id] ${limit}
+      ) AS [Project]
+      LEFT OUTER JOIN [Users] AS [owner] ON [Project].[sourceKey_ownerId] = [owner].[id];
+    `;
+
+    expectsql(queryGenerator.selectQuery(Project.table, options, Project), {
+      default: getExpectedSql('LIMIT 1'),
+      mssql: getExpectedSql('OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY'),
+      'db2 ibmi': getExpectedSql('FETCH NEXT 1 ROWS ONLY'),
+      oracle: `
+        SELECT "Project".*, "owner"."id" AS "owner.id"
+        FROM (
+          SELECT "Project"."id", "Project"."duration" AS "ownerId", "Project"."ownerId" AS "sourceKey_ownerId"
+          FROM "Projects" "Project"
+          ORDER BY "Project"."id" OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+        ) "Project"
+        LEFT OUTER JOIN "Users" "owner" ON "Project"."sourceKey_ownerId" = "owner"."id";
+      `,
+    });
+  });
+
   describe('previously supported values', () => {
     it('raw replacements for where', () => {
       expect(() => {

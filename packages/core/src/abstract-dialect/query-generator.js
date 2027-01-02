@@ -2167,32 +2167,53 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       (topLevelInfo.options.groupedLimit && parentIsTop) ||
       (topLevelInfo.subQuery && include.parent.subQuery && !include.subQuery)
     ) {
+      const keyColumn = joinOn;
+      const parentAttributes = parentIsTop ? topLevelInfo.options.attributes : parent.attributes;
+      const { isColumn, keyName, selection } = this._findJoinKey(
+        parentAttributes,
+        attrNameLeft,
+        columnNameLeft,
+        quotedAsLeft,
+        parentIsTop
+          ? topLevelInfo.options
+          : {
+              ...options,
+              model: parent.model,
+              mainAlias: minifiedAliases?.getTable(asLeft) ?? asLeft,
+            },
+      );
+
       if (parentIsTop) {
         // The main model attributes is not aliased to a prefix
         const tableName = topLevelInfo.names?.as || parent.as || parent.model.name;
-        const quotedTableName = topLevelInfo.names?.quotedAs || this.quoteIdentifier(tableName);
+        let isAliased = Array.isArray(selection);
 
-        // Check for potential aliased JOIN condition
-        const alias = minifiedAliases?.findColumn(tableName, attrNameLeft);
-        joinOn = alias
-          ? this.quoteIdentifier(alias)
-          : `${quotedTableName}.${this.quoteIdentifier(attrNameLeft)}`;
-
-        if (topLevelInfo.subQuery) {
-          const dbIdentifier = `${quotedTableName}.${this.quoteIdentifier(columnNameLeft)}`;
+        if (!topLevelInfo.subQuery) {
+          if (!selection && parentAttributes) {
+            // The queries of a grouped limit select these attributes, and not the ones that this method returns
+            topLevelInfo.options.attributes = [...parentAttributes, [columnNameLeft, keyName]];
+            isAliased = true;
+          }
+        } else if (!selection || isColumn || minifiedAliases) {
           subqueryAttributes.push(
-            dbIdentifier !== joinOn
-              ? `${dbIdentifier} AS ${this.quoteIdentifier(attrNameLeft)}`
-              : dbIdentifier,
+            isAliased || columnNameLeft !== keyName
+              ? `${keyColumn} AS ${this.quoteIdentifier(keyName)}`
+              : keyColumn,
           );
         }
-      } else {
-        const joinSource = `${asLeft.replaceAll('->', '.')}.${attrNameLeft}`;
 
-        // Check for potential aliased JOIN condition
-        joinOn = this.quoteIdentifier(
-          minifiedAliases?.findColumn(asLeft, joinSource) ?? joinSource,
-        );
+        joinOn =
+          isAliased && minifiedAliases
+            ? this.quoteIdentifier(minifiedAliases.addColumn(tableName, keyName))
+            : `${quotedAsLeft}.${this.quoteIdentifier(keyName)}`;
+      } else if (!include.on) {
+        const keyPath = `${asLeft.replaceAll('->', '.')}.${keyName}`;
+        const alias = minifiedAliases?.addColumn(asLeft, keyPath) ?? keyPath;
+        joinOn = this.quoteIdentifier(alias);
+
+        if (!selection) {
+          subqueryAttributes.push(`${keyColumn} AS ${this.quoteIdentifier(alias, true)}`);
+        }
       }
     }
 
@@ -2235,6 +2256,48 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         subQuery: subqueryAttributes,
       },
     };
+  }
+
+  /**
+   * Finds the name of a key in a subquery, for a join outside of that subquery.
+   * This is not the name of its attribute if the query selects another value under that name.
+   *
+   * @param {Array} attributes The attributes that the query selects from the table of the key
+   * @param {string} keyName
+   * @param {string} columnName
+   * @param {string} quotedTable
+   * @param {object} options The options to format the attributes with
+   * @returns {object} The name, the attribute that selects the key if there is one, and whether that is the plain column
+   */
+  _findJoinKey(attributes, keyName, columnName, quotedTable, options) {
+    const getName = attribute => String(Array.isArray(attribute) ? attribute[1] : attribute);
+    // Most databases ignore the case of column names
+    const selection = attributes?.find(
+      attribute => getName(attribute).toLowerCase() === keyName.toLowerCase(),
+    );
+    if (!selection) {
+      return { keyName };
+    }
+
+    const column = this.quoteIdentifier(columnName);
+    const value = Array.isArray(selection) ? selection[0] : selection;
+    const sql =
+      value instanceof BaseSqlExpression
+        ? this.formatSqlExpression(value, options)
+        : `${quotedTable}.${this.quoteIdentifier(value)}`;
+
+    // A query with GROUP BY can select the key as MAX(key), and may not be able to select the key itself
+    if (
+      [column, `${quotedTable}.${column}`].includes(sql.replace(/^(?:MAX|MIN)\((.*)\)$/i, '$1'))
+    ) {
+      return {
+        keyName: getName(selection),
+        selection,
+        isColumn: sql === `${quotedTable}.${column}`,
+      };
+    }
+
+    return this._findJoinKey(attributes, `sourceKey_${keyName}`, columnName, quotedTable, options);
   }
 
   /**
