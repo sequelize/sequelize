@@ -17,6 +17,7 @@ import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Col } from './expression-builders/col.js';
 import type { ModelDefinition } from './model-definition.js';
 import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
 import type { Sequelize } from './sequelize.js';
@@ -27,6 +28,33 @@ import { isModelStatic } from './utils/model-utils.js';
 // The goal of this file is to include the different private methods that are currently present on the Model class.
 // This reduces the risk of having a user implement a static method with the same name as us in their Model subclass,
 // it also prevents accessing internal methods.
+
+/**
+ * Most databases reject a selected column that is not part of the GROUP BY clause.
+ *
+ * @param include
+ */
+export function canSelectPrimaryKey(include: any): boolean {
+  const group = [include.topGroup ?? []].flat();
+  if (group.length === 0) {
+    return true;
+  }
+
+  const groupedColumns = new Set(
+    group.map(item => (item instanceof Col ? item.identifiers.join('.') : item)),
+  );
+
+  let path = include.as;
+  for (let parent = include.parent; parent.parent; parent = parent.parent) {
+    path = `${parent.as}.${path}`;
+  }
+
+  const { modelDefinition } = include.model;
+
+  return [...modelDefinition.primaryKeysAttributeNames].every(attributeName =>
+    groupedColumns.has(`${path}.${modelDefinition.getColumnName(attributeName)}`),
+  );
+}
 
 export function _validateIncludedElements(options: any, tableNames: any = {}) {
   if (!isModelStatic(options.model)) {
@@ -45,6 +73,8 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
   if (!options.parent) {
     options.topModel = options.model;
     options.topLimit = options.limit;
+    options.topBuildsInstances = !options.raw;
+    options.topGroup = options.group;
   }
 
   const isInSeparateQuery = Boolean(
@@ -55,6 +85,8 @@ export function _validateIncludedElements(options: any, tableNames: any = {}) {
     include = ModelSubclass._conformInclude(include, options.model);
     include.parent = options;
     include.topLimit = options.topLimit;
+    include.topBuildsInstances = options.topBuildsInstances;
+    include.topGroup = options.topGroup;
     include.isInSeparateQuery = isInSeparateQuery;
 
     ModelSubclass._validateIncludedElement.call(options.model, include, tableNames, options);
