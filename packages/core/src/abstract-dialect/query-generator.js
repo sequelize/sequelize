@@ -1584,6 +1584,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   aliasGrouping(field, model, tableName, options, subQuery) {
     const src = Array.isArray(field) ? field[0] : field;
 
+    if (this._isGroupedMainColumn(src, model, tableName, options)) {
+      return `${this.quoteIdentifier(tableName, tableName.startsWith('%'))}.${this.quoteIdentifier(src)}`;
+    }
+
     const alias = this._hasColumn(src, model, options, subQuery)
       ? null
       : options.minifiedAliases?.findColumn(tableName, src);
@@ -1593,6 +1597,25 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       model,
       undefined,
       this._withColumnAliasLookup(options, tableName, model, subQuery),
+    );
+  }
+
+  _isGroupedMainColumn(name, model, tableName, options) {
+    if (
+      typeof name !== 'string' ||
+      name.includes('.') ||
+      !tableName ||
+      !model ||
+      !options.include?.some(include => !include.separate) ||
+      options.attributes?.some(
+        attribute => Array.isArray(attribute) && attribute[1] === name && attribute[0] !== name,
+      )
+    ) {
+      return false;
+    }
+
+    return Array.from(model.modelDefinition.physicalAttributes.values()).some(
+      attribute => attribute.columnName === name,
     );
   }
 

@@ -286,6 +286,48 @@ describe('Model.count', () => {
       expect(count).to.be.eql(0);
     });
 
+    it('should be able to group by a column that also exists in the included model', async function () {
+      const [user1, user2] = await this.User.bulkCreate([
+        { username: 'user1' },
+        { username: 'user2' },
+      ]);
+      await this.Project.bulkCreate([
+        { name: 'project1', userId: user1.id },
+        { name: 'project2', userId: user1.id },
+        { name: 'project3', userId: user2.id },
+      ]);
+
+      const counts = await this.User.count({
+        attributes: ['id'],
+        group: ['id'],
+        include: [{ model: this.Project, required: true }],
+      });
+
+      expect(counts).to.have.deep.members([
+        { id: user1.id, count: 2 },
+        { id: user2.id, count: 1 },
+      ]);
+    });
+
+    it('should group by the column of the included model if an alias has the same name', async function () {
+      const user = await this.User.create({ username: 'user1', age: 10 });
+      await this.Project.bulkCreate([
+        { name: 'project1', userId: user.id },
+        { name: 'project2', userId: user.id },
+      ]);
+
+      const counts = await this.User.count({
+        attributes: [['age', 'name']],
+        group: ['name', 'age'],
+        include: [{ model: this.Project, attributes: [], required: true }],
+      });
+
+      expect(counts).to.deep.equal([
+        { name: 10, age: 10, count: 1 },
+        { name: 10, age: 10, count: 1 },
+      ]);
+    });
+
     it('should be able to specify column for COUNT() with includes', async function () {
       await this.User.bulkCreate([
         { username: 'ember', age: 10 },

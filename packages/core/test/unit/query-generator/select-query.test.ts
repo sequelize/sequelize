@@ -1052,6 +1052,46 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
     });
   });
 
+  it('qualifies the grouped columns of the main model if there is an include', () => {
+    const { User } = vars;
+
+    const getGroupBy = (attributes: any[], group: any) => {
+      const options = _validateIncludedElements({
+        model: User,
+        attributes,
+        include: [{ association: User.associations.projects, attributes: [], required: true }],
+        group,
+      });
+      const sql = queryGenerator.selectQuery(User.table, options, User);
+
+      return sql.slice(sql.indexOf('GROUP BY'));
+    };
+
+    expectsql(getGroupBy(['id'], ['id']), { default: 'GROUP BY [User].[id];' });
+    expectsql(getGroupBy(['id'], 'id'), { default: 'GROUP BY [User].[id];' });
+    expectsql(getGroupBy([['username', 'name']], ['name', 'username']), {
+      default: 'GROUP BY [name], [User].[username];',
+    });
+    expectsql(getGroupBy([[fn('YEAR', col('User.createdAt')), 'year']], ['year', 'projects.id']), {
+      default: 'GROUP BY [year], [projects].[id];',
+    });
+    expectsql(getGroupBy([[fn('YEAR', col('User.createdAt')), 'createdAt']], ['createdAt', 'id']), {
+      default: 'GROUP BY [createdAt], [User].[id];',
+    });
+    expectsql(getGroupBy([['id', 'username']], ['username', 'id']), {
+      default: 'GROUP BY [username], [User].[id];',
+    });
+    expectsql(getGroupBy([['username', 'username']], ['username']), {
+      default: 'GROUP BY [User].[username];',
+    });
+    expectsql(getGroupBy([['username', 'duration']], ['duration', 'username']), {
+      default: 'GROUP BY [duration], [User].[username];',
+    });
+    expectsql(getGroupBy([['username', 'projects.id']], ['projects.id', 'username']), {
+      default: 'GROUP BY [projects].[id], [User].[username];',
+    });
+  });
+
   describe('include with a globally set schema', () => {
     const schemaVars = beforeAll2(() => {
       const schemaSequelize = createSequelizeInstance({ schema: 'mySchema' });
