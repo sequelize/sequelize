@@ -148,6 +148,64 @@ if (current.dialect.supports.JSON) {
             mysql: "json_unquote(json_extract(`json`,'$')) = '{}'"
           });
         });
+
+        if (current.dialect.name === 'postgres') {
+          const jsonbFieldOptions = { field: { type: new DataTypes.JSONB() } };
+
+          it('quotes keys containing commas, backslashes, and double quotes', () => {
+            expectsql(sql.whereItemQuery('meta', { 'a,b': 2 }, jsonbFieldOptions), {
+              postgres: 'CAST(("meta"#>>\'{"a,b"}\') AS DOUBLE PRECISION) = 2'
+            });
+            expectsql(sql.whereItemQuery('meta', { 'C:\\tmp': 1 }, jsonbFieldOptions), {
+              postgres: 'CAST(("meta"#>>\'{"C:\\\\tmp"}\') AS DOUBLE PRECISION) = 1'
+            });
+            expectsql(sql.whereItemQuery('meta', { 'say "hi"': 4 }, jsonbFieldOptions), {
+              postgres: 'CAST(("meta"#>>\'{"say \\"hi\\""}\') AS DOUBLE PRECISION) = 4'
+            });
+          });
+
+          it('quotes keys containing braces and whitespace', () => {
+            expectsql(sql.jsonPathExtractionQuery('meta', ['{a}', 'b}']), {
+              postgres: '("meta"#>>\'{"{a}","b}"}\')'
+            });
+            expectsql(sql.jsonPathExtractionQuery('meta', [' foo ', 'bar baz', 'a\tb']), {
+              postgres: '("meta"#>>\'{" foo ","bar baz","a\tb"}\')'
+            });
+          });
+
+          it('quotes empty string keys while keeping empty paths as {}', () => {
+            expectsql(sql.jsonPathExtractionQuery('meta', ['']), {
+              postgres: '("meta"#>>\'{""}\')'
+            });
+            expectsql(sql.jsonPathExtractionQuery('meta', ['a', '', 'b']), {
+              postgres: '("meta"#>>\'{a,"",b}\')'
+            });
+            expectsql(sql.jsonPathExtractionQuery('meta', []), {
+              postgres: '("meta"#>>\'{}\')'
+            });
+          });
+
+          it('quotes case-insensitive NULL keys', () => {
+            expectsql(sql.jsonPathExtractionQuery('meta', ['null', 'NULL', 'Null', 'nullable']), {
+              postgres: '("meta"#>>\'{"null","NULL","Null",nullable}\')'
+            });
+          });
+
+          it('handles single quotes and combined special characters with #> and #>>', () => {
+            expectsql(sql.jsonPathExtractionQuery('meta', ["o'reilly"]), {
+              postgres: '("meta"#>>\'{o\'\'reilly}\')'
+            });
+            expectsql(sql.jsonPathExtractionQuery('meta', ['o\'reilly, "jr"\\'], true), {
+              postgres: '("meta"#>\'{"o\'\'reilly, \\"jr\\"\\\\"}\')'
+            });
+          });
+
+          it('leaves plain and numeric path keys unquoted', () => {
+            expectsql(sql.jsonPathExtractionQuery('meta', ['id', 0, '1', 'nested_key']), {
+              postgres: '("meta"#>>\'{id,0,1,nested_key}\')'
+            });
+          });
+        }
       });
 
       describe('raw json query', () => {
