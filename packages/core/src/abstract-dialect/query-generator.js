@@ -23,11 +23,7 @@ import { and } from '../expression-builders/and-or.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
 import { Literal } from '../expression-builders/literal.js';
-import {
-  _validateIncludedElements,
-  conformIndex,
-  isAttributeSelected,
-} from '../model-internals.js';
+import { _validateIncludedElements, conformIndex } from '../model-internals.js';
 import { Op } from '../operators.js';
 import { mapFinderOptions, removeNullishValuesFromHash } from '../utils/format.js';
 import { joinSQLFragments } from '../utils/join-sql-fragments.js';
@@ -2242,6 +2238,64 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   }
 
   /**
+   * Finds the name of a key in a subquery, for a join outside of that subquery.
+   * This is not the name of its attribute if the query selects another value under that name.
+   *
+   * @param {Array} attributes The attributes that the query selects from the table of the key
+   * @param {string} attributeName
+   * @param {string} columnName
+   * @param {string} quotedTable
+   * @param {object} options The options to format the attributes with
+   * @returns {object} The name, the attribute that selects the key if there is one, and whether that is the plain column
+   */
+  _findJoinKey(attributes, attributeName, columnName, quotedTable, options) {
+    const getName = attribute => {
+      if (attribute instanceof BaseSqlExpression) {
+        // The SQL of an expression can end with an alias or a column
+        return /(\w+)["`\]]?\s*$/.exec(this.formatSqlExpression(attribute, options))?.[1] ?? '';
+      }
+
+      return String(Array.isArray(attribute) ? attribute[1] : attribute);
+    };
+
+    const column = this.quoteIdentifier(columnName);
+    let keyName = attributeName;
+
+    for (let count = 1; ; count++) {
+      // Most databases ignore the case of column names
+      const selection = attributes?.find(
+        attribute => getName(attribute).toLowerCase() === keyName.toLowerCase(),
+      );
+
+      if (selection) {
+        const value = Array.isArray(selection) ? selection[0] : selection;
+        const sql =
+          value instanceof BaseSqlExpression
+            ? this.formatSqlExpression(value, options)
+            : `${quotedTable}.${this.quoteIdentifier(value)}`;
+        // A query with GROUP BY can select the key as MAX(key), and may not be able to select the key itself
+        const selectedColumn = sql.replace(/^(?:MAX|MIN)\((.*)\)$/i, '$1').trim();
+
+        if (
+          !(selection instanceof BaseSqlExpression) &&
+          [column, `${quotedTable}.${column}`].includes(selectedColumn)
+        ) {
+          return {
+            keyName: getName(selection),
+            selection,
+            isColumn: sql === `${quotedTable}.${column}`,
+          };
+        }
+      } else if (count === 1 || !options.model.modelDefinition.attributes.has(keyName)) {
+        // Another join can select an attribute of the model under its own name
+        return { keyName };
+      }
+
+      keyName = `sourceKey${count > 1 ? count : ''}_${attributeName}`;
+    }
+  }
+
+  /**
    * Returns the SQL fragments to handle returning the attributes from an insert/update query.
    *
    * @param  {object} modelAttributes An object with the model attributes.
@@ -2384,41 +2438,38 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     // Build source side of the JOIN predicate for the through association.
     if (topLevelInfo.subQuery && !include.subQuery && (isRootParent || include.parent.subQuery)) {
       // The parent is inside the subquery and this join is not, so the subquery must select the source key.
-      const parentAttributes = isRootParent
-        ? topLevelInfo.options.attributes
-        : include.parent.attributes;
-      const selection = parentAttributes?.find(
-        attribute => Array.isArray(attribute) && attribute[1] === association.sourceKey,
+      const { keyName, selection } = this._findJoinKey(
+        isRootParent ? topLevelInfo.options.attributes : include.parent.attributes,
+        association.sourceKey,
+        association.sourceKeyField,
+        quotedParentTableName,
+        isRootParent
+          ? topLevelInfo.options
+          : {
+              replacements: topLevelInfo.options.replacements,
+              minifiedAliases,
+              model: include.parent.model,
+              mainAlias: minifiedAliases?.getTable(tableSource) ?? tableSource,
+            },
       );
-      // If the query selects another value under the name of the source key, the key needs its own alias.
-      let sourceKeyName = association.sourceKey;
-      if (selection && selection[0] !== association.sourceKeyField) {
-        do {
-          sourceKeyName = `sourceKey_${sourceKeyName}`;
-        } while (isAttributeSelected(parentAttributes, sourceKeyName));
-      }
+      const keyPath = isRootParent ? keyName : `${tableSource.replaceAll('->', '.')}.${keyName}`;
+      const minifiedKey =
+        !isRootParent || Array.isArray(selection)
+          ? minifiedAliases?.addColumn(tableSource, keyPath)
+          : undefined;
 
-      const sourceKeyPath = isRootParent
-        ? sourceKeyName
-        : `${tableSource.replaceAll('->', '.')}.${sourceKeyName}`;
-      let minifiedSourceKey = minifiedAliases?.findColumn(tableSource, sourceKeyPath);
-
-      if (!minifiedSourceKey) {
-        if (!isRootParent) {
-          minifiedSourceKey = minifiedAliases?.addColumn(tableSource, sourceKeyPath);
-        }
-
-        const sourceKeyAlias = minifiedSourceKey ?? sourceKeyPath;
+      if (!selection) {
+        const keyAlias = minifiedKey ?? keyPath;
         attributes.subQuery.push(
-          !selection && sourceKeyAlias === association.sourceKeyField
+          keyAlias === association.sourceKeyField
             ? sourceKeyColumn
-            : `${sourceKeyColumn} AS ${this.quoteIdentifier(sourceKeyAlias)}`,
+            : `${sourceKeyColumn} AS ${this.quoteIdentifier(keyAlias)}`,
         );
       }
 
-      sourceJoinOn = minifiedSourceKey
-        ? `${this.quoteIdentifier(minifiedSourceKey)} = `
-        : `${topLevelInfo.names.quotedAs}.${this.quoteIdentifier(sourceKeyPath)} = `;
+      sourceJoinOn = minifiedKey
+        ? `${this.quoteIdentifier(minifiedKey)} = `
+        : `${topLevelInfo.names.quotedAs}.${this.quoteIdentifier(keyPath)} = `;
     } else {
       sourceJoinOn = `${sourceKeyColumn} = `;
     }

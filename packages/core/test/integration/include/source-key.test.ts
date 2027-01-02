@@ -3,7 +3,7 @@ import { DataTypes, col, fn } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeEach2, sequelize } from '../support.js';
 
-type QueryOptions = Pick<FindOptions, 'minifyAliases' | 'subQuery'>;
+type QueryOptions = Pick<FindOptions, 'attributes' | 'group' | 'minifyAliases' | 'subQuery'>;
 
 async function findUserIds(
   User: ModelStatic<Model>,
@@ -31,6 +31,10 @@ describe('Include', () => {
           unique: true,
           columnName: 'user_uuid',
         },
+        sourceKey_uuid: {
+          type: DataTypes.STRING,
+          unique: true,
+        },
       },
       { timestamps: false },
     );
@@ -47,20 +51,37 @@ describe('Include', () => {
       through: 'UserTags',
       sourceKey: 'uuid',
     });
+    const labels = User.belongsToMany(Tag, {
+      as: 'labels',
+      inverse: 'labeledUsers',
+      through: 'UserLabels',
+      sourceKey: 'sourceKey_uuid',
+    });
 
     await sequelize.sync({ force: true });
 
-    const user = await User.create({ uuid: 'user-1' });
-    const child = await User.create({ uuid: 'user-2' });
-    const employee = await User.create({ uuid: 'user-3' });
+    const user = await User.create({ uuid: 'user-1', sourceKey_uuid: 'key-1' });
+    const child = await User.create({ uuid: 'user-2', sourceKey_uuid: 'key-2' });
+    const employee = await User.create({ uuid: 'user-3', sourceKey_uuid: 'key-3' });
     const tag = await Tag.create();
     await parent.set(child, user);
     await manager.set(employee, child);
     await tags.add(user, tag);
+    await labels.add(user, tag);
 
     const include: Includeable[] = [
       {
         association: tags,
+        attributes: [],
+        through: { attributes: [] },
+        required: true,
+      },
+    ];
+
+    const includeWithTwoKeys: Includeable[] = [
+      ...include,
+      {
+        association: labels,
         attributes: [],
         through: { attributes: [] },
         required: true,
@@ -84,6 +105,7 @@ describe('Include', () => {
     return {
       User,
       include,
+      includeWithTwoKeys,
       optionalInclude: { association: tags, through: { attributes: [] } },
       nestedInclude,
       deeplyNestedInclude,
@@ -182,6 +204,46 @@ describe('Include', () => {
       );
 
       expect(ids).to.deep.equal(vars.expectedNestedIds);
+    });
+
+    it(`joins on the sourceKey when another value uses its name in another case, with minifyAliases ${minifyAliases}`, async () => {
+      const attributes: FindOptions['attributes'] = ['id', ['id', 'UUID']];
+      const ids = await findUserIds(vars.User, vars.include, { attributes, minifyAliases });
+
+      expect(ids).to.deep.equal(vars.expectedIds);
+
+      const nestedIds = await findUserIds(vars.User, [{ ...vars.nestedInclude, attributes }], {
+        subQuery: true,
+        minifyAliases,
+      });
+
+      expect(nestedIds).to.deep.equal(vars.expectedNestedIds);
+    });
+
+    it(`joins on the sourceKey when its alias is the name of another sourceKey, with minifyAliases ${minifyAliases}`, async () => {
+      const attributes: FindOptions['attributes'] = ['id', ['id', 'uuid']];
+      const include = vars.includeWithTwoKeys;
+      const ids = await findUserIds(vars.User, include, { attributes, minifyAliases });
+
+      expect(ids).to.deep.equal(vars.expectedIds);
+
+      const nestedIds = await findUserIds(
+        vars.User,
+        [{ ...vars.nestedInclude, attributes, include }],
+        { subQuery: true, minifyAliases },
+      );
+
+      expect(nestedIds).to.deep.equal(vars.expectedNestedIds);
+    });
+
+    it(`joins on an aggregate of the sourceKey in a grouped query, with minifyAliases ${minifyAliases}`, async () => {
+      const ids = await findUserIds(vars.User, vars.include, {
+        attributes: ['id', [fn('MAX', col('User.user_uuid')), 'uuid']],
+        group: ['User.id'],
+        minifyAliases,
+      });
+
+      expect(ids).to.deep.equal(vars.expectedIds);
     });
   }
 });
