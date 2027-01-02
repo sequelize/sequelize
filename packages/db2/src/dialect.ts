@@ -36,6 +36,9 @@ const CONNECTION_OPTION_NAMES = getSynchronizedTypeKeys<Db2ConnectionOptions>({
   username: undefined,
 });
 
+// a hexadecimal constant can have up to 32,672 digits
+const MAX_HEX_CONSTANT_BYTES = 16_336;
+
 export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2ConnectionOptions> {
   static readonly supports = AbstractDialect.extendSupport({
     // commits and rolls back through ibm_db, outside queryRaw, so the core queue would reorder queries around COMMIT
@@ -116,6 +119,11 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
       // values are returned as UTC, but the UTC Offset is left unspecified.
       return `${value}+00`;
     });
+
+    this.registerDataTypeParser(['DECIMAL'], value => {
+      // ibm_db returns DECIMAL as a JS number, which is not an appropriate type for a decimal.
+      return String(value);
+    });
   }
 
   createBindCollector() {
@@ -123,7 +131,15 @@ export class Db2Dialect extends AbstractDialect<Db2DialectOptions, Db2Connection
   }
 
   escapeBuffer(buffer: Buffer): string {
-    return `BLOB(${this.queryGenerator.escape(buffer.toString())})`;
+    const parts = [];
+    let offset = 0;
+    do {
+      const part = buffer.subarray(offset, offset + MAX_HEX_CONSTANT_BYTES);
+      parts.push(`BLOB(X'${part.toString('hex')}')`);
+      offset += MAX_HEX_CONSTANT_BYTES;
+    } while (offset < buffer.length);
+
+    return parts.join(' || ');
   }
 
   getDefaultSchema(): string {

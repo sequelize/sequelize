@@ -1097,9 +1097,13 @@ describe('DataTypes', () => {
   describe('DECIMAL (constrained)', () => {
     const decimalSupport = dialect.supports.dataTypes.DECIMAL;
     // DECIMAL (unconstrained) already tests this & constrained falls back to unconstrained
-    if (!decimalSupport || decimalSupport.constrained) {
+    if (!decimalSupport || decimalSupport.unconstrained) {
       return;
     }
+
+    // FIXME: Tedious and ibm_db parse Decimal as a JS number, which loses precision.
+    //  https://github.com/tediousjs/tedious/issues/678
+    const isParsedAsNumber = ['mssql', 'db2'].includes(dialectName);
 
     const vars = beforeAll2(async () => {
       class User extends Model<InferAttributes<User>> {
@@ -1122,23 +1126,13 @@ describe('DataTypes', () => {
     });
 
     it('accepts numbers, bigints, strings', async () => {
-      await testSimpleInOut(
-        vars.User,
-        'decimalAttr',
-        123.4,
-        dialectName === 'mssql' ? '123.4' : '123.40',
-      );
-      await testSimpleInOut(
-        vars.User,
-        'decimalAttr',
-        123n,
-        dialectName === 'mssql' ? '123' : '123.00',
-      );
+      await testSimpleInOut(vars.User, 'decimalAttr', 123.4, isParsedAsNumber ? '123.4' : '123.40');
+      await testSimpleInOut(vars.User, 'decimalAttr', 123n, isParsedAsNumber ? '123' : '123.00');
       await testSimpleInOut(
         vars.User,
         'decimalAttr',
         '123.4',
-        dialectName === 'mssql' ? '123.4' : '123.40',
+        isParsedAsNumber ? '123.4' : '123.40',
       );
       await testSimpleInOut(vars.User, 'decimalAttr', '123.451', '123.45');
     });
@@ -1153,13 +1147,7 @@ describe('DataTypes', () => {
       });
     }
 
-    it('does not lose precision', async () => {
-      // FIXME: Tedious parses Decimal as a JS number, which loses precision.
-      //  https://github.com/tediousjs/tedious/issues/678
-      if (dialectName === 'mssql') {
-        return;
-      }
-
+    (isParsedAsNumber ? it.skip : it)('does not lose precision', async () => {
       // This ensures the value is not accidentally parsed as a JS number.
       // 9007199254740993 is not representable as a JS number, and gets rounded to 9007199254740992
       await testSimpleInOut(
@@ -1196,12 +1184,7 @@ describe('DataTypes', () => {
     });
 
     it(`is deserialized as a string when DataType is not specified`, async () => {
-      await testSimpleInOutRaw(
-        vars.User,
-        'decimalAttr',
-        123n,
-        dialectName === 'mssql' ? '123' : '123.00',
-      );
+      await testSimpleInOutRaw(vars.User, 'decimalAttr', 123n, isParsedAsNumber ? '123' : '123.00');
     });
   });
 
@@ -1688,6 +1671,26 @@ describe('DataTypes', () => {
 
       await testSimpleInOut(vars.User, 'attr', Buffer.from(bytes), Buffer.from(bytes));
     });
+
+    it('preserves bytes that are not valid text with bulkCreate', async () => {
+      const bytes = Buffer.from([0x5c, 0x27, 0x34, 0x31, 0x00, 0x80, 0xff]);
+      await vars.User.bulkCreate([{ attr: bytes }]);
+      const user = await vars.User.findOne({ order: [['id', 'DESC']], rejectOnEmpty: true });
+
+      expect(user.attr).to.deep.equal(bytes);
+    });
+
+    // Oracle can't compare BLOB values
+    if (dialect.name !== 'oracle') {
+      it('finds rows by a large value', async () => {
+        const bytes = Buffer.alloc(20_000, 0xe9);
+        const user = await vars.User.create({ attr: bytes });
+        const users = await vars.User.findAll({ where: { attr: bytes } });
+
+        expect(users.map(({ attr }) => attr)).to.deep.equal([bytes]);
+        expect(users[0].get('id')).to.equal(user.get('id'));
+      });
+    }
 
     it('accepts ArrayBuffers & Uint8Arrays', async () => {
       // Uint8Arrays
