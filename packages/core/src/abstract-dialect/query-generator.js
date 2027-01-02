@@ -2270,7 +2270,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
    * @returns {object} The name, the attribute that selects the key if there is one, and whether that is the plain column
    */
   _findJoinKey(attributes, attributeName, columnName, quotedTable, options) {
-    const getName = attribute => String(Array.isArray(attribute) ? attribute[1] : attribute);
+    const getName = attribute => {
+      if (attribute instanceof BaseSqlExpression) {
+        // The SQL of an expression without a separate alias ends with its name
+        return this.formatSqlExpression(attribute, options).match(/\w+/g)?.at(-1) ?? '';
+      }
+
+      return String(Array.isArray(attribute) ? attribute[1] : attribute);
+    };
+
     const column = this.quoteIdentifier(columnName);
     let keyName = attributeName;
 

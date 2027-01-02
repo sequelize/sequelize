@@ -1,5 +1,5 @@
 import type { FindAttributeOptions, Model } from '@sequelize/core';
-import { DataTypes, col, fn } from '@sequelize/core';
+import { DataTypes, col, fn, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
@@ -51,8 +51,8 @@ describe('Include', () => {
       await Team.bulkCreate([{ name: 'a' }, { name: 'b' }]);
       const managerA = await User.create({ uuid: 'a', otherUuid: 'b', teamName: 'a' });
       const managerB = await User.create({ uuid: 'b', otherUuid: 'a', teamName: 'b' });
-      await User.create({ uuid: 'c', managerId: managerA.get('id') });
-      await User.create({ uuid: 'd', managerId: managerB.get('id') });
+      await User.create({ uuid: 'c', otherUuid: 'a', managerId: managerA.get('id') });
+      await User.create({ uuid: 'd', otherUuid: 'b', managerId: managerB.get('id') });
       await Task.bulkCreate([
         { title: 'a', userUuid: 'a' },
         { title: 'b', userUuid: 'b' },
@@ -127,6 +127,36 @@ describe('Include', () => {
             { uuid: 'b', tasks: [{ title: 'a' }], profile: { bio: 'a' }, team: { name: 'a' } },
             { uuid: 'a', tasks: [{ title: 'b' }], profile: { bio: 'b' }, team: { name: 'b' } },
           ]);
+        });
+
+        it('is not replaced by a literal that has its name', async () => {
+          const quote = (name: string) => sequelize.queryGenerator.quoteIdentifier(name);
+          const users = await vars.User.findAll({
+            attributes: [
+              'id',
+              literal(`${quote('User')}.${quote('otherUuid')} AS ${quote('uuid')}`),
+            ],
+            include: [
+              { association: vars.tasks, attributes: ['title'] },
+              {
+                association: 'manager',
+                attributes: [
+                  'id',
+                  literal(`${quote('manager')}.${quote('otherUuid')} AS ${quote('manager.uuid')}`),
+                ],
+                required: true,
+                include: [{ association: vars.tasks, attributes: ['title'] }],
+              },
+            ],
+            order: ['id'],
+            limit: 2,
+            minifyAliases,
+          });
+
+          expect(users.map(user => getRelatedValues(user).tasks)).to.deep.equal([[], []]);
+          expect(
+            users.map(user => getRelatedValues(user.get('manager') as Model).tasks),
+          ).to.deep.equal([[{ title: 'a' }], [{ title: 'b' }]]);
         });
 
         it('does not have to be selected by a nested parent', async () => {
