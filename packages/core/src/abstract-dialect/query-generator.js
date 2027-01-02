@@ -1206,10 +1206,13 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         ) {
           const attribute = mainModelAttributes.get(pkAttrName);
           attributes.main.push(
-            attribute.columnName !== pkAttrName ? [pkAttrName, attribute.columnName] : pkAttrName,
+            attribute.columnName !== pkAttrName ? [attribute.columnName, pkAttrName] : pkAttrName,
           );
         }
       }
+
+      // ORDER BY uses the names of these attributes outside of the subquery
+      options.attributes = attributes.main;
     }
 
     attributes.main = this.escapeAttributes(attributes.main, options, mainTable.as);
