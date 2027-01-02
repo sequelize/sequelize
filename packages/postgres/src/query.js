@@ -22,6 +22,28 @@ function zipFields(columnList, valueList) {
   return Object.fromEntries(columnList.split(', ').map((column, i) => [column, values[i]]));
 }
 
+/**
+ * Parses the SQL expression of a column default, as returned by `information_schema.columns`.
+ *
+ * @param {string} expression
+ * @returns {string | null} The value of the default if it is NULL or a string literal, its SQL without quotes otherwise.
+ */
+function parseDefaultValue(expression) {
+  if (/^NULL(?:::|$)/.test(expression)) {
+    return null;
+  }
+
+  const literal = /^'((?:[^']|'')*)'(?:::|$)/.exec(expression);
+  if (literal) {
+    return literal[1].replaceAll("''", "'");
+  }
+
+  const unquoted = expression.replaceAll("'", '');
+  const [value, type] = unquoted.split('::');
+
+  return type === undefined || type.toLowerCase() === 'regclass)' ? unquoted : value;
+}
+
 // pg-native sends every parameter as text, which corrupts binary values: https://github.com/brianc/node-libpq/issues/113
 function toNativeParameter(value) {
   return ArrayBuffer.isView(value)
@@ -234,14 +256,7 @@ export class PostgresQuery extends AbstractQuery {
         }
 
         if (typeof result[row.Field].defaultValue === 'string') {
-          result[row.Field].defaultValue = result[row.Field].defaultValue.replaceAll("'", '');
-
-          if (result[row.Field].defaultValue.includes('::')) {
-            const split = result[row.Field].defaultValue.split('::');
-            if (split[1].toLowerCase() !== 'regclass)') {
-              result[row.Field].defaultValue = split[0];
-            }
-          }
+          result[row.Field].defaultValue = parseDefaultValue(result[row.Field].defaultValue);
         }
       }
 
