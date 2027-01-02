@@ -33,6 +33,7 @@ describe('Sequelize#sync', () => {
     Task.belongsTo(User);
 
     const stub = sinon.stub(localSequelize, 'queryRaw').resolves([[], 0]);
+    sinon.stub(localSequelize.queryInterface, 'syncGeneratedColumnTriggers').resolves();
 
     await localSequelize.sync({ force: true, schema: 'tenant' });
 

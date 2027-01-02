@@ -1,5 +1,5 @@
 import type { DataType, Sequelize, SyncOptions } from '@sequelize/core';
-import { DataTypes } from '@sequelize/core';
+import { DataTypes, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { createSequelizeInstance, sequelize } from '../../support.js';
@@ -16,7 +16,12 @@ describe('Model#sync', () => {
       id: { type: DataTypes.INTEGER, primaryKey: true },
     });
 
-    const stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+    // a SELECT resolves to its rows, such as the lookup of the trigger functions of generated columns on postgres
+    const stub = sinon
+      .stub(sequelize, 'queryRaw')
+      .callsFake(
+        async (_sql, options) => (options?.type === QueryTypes.SELECT ? [] : [[], 0]) as any,
+      );
     try {
       await User.sync({ force: true, schema: 'tenant' });
     } finally {
@@ -58,6 +63,7 @@ describe('Sequelize#sync', () => {
     const stub = sinon.stub(instance, 'queryRaw').resolves([[], 0]);
     // @ts-expect-error -- not typed
     sinon.stub(instance.queryInterface, 'ensureEnums').resolves();
+    sinon.stub(instance.queryInterface, 'syncGeneratedColumnTriggers').resolves();
     await instance.sync(options);
 
     return stub

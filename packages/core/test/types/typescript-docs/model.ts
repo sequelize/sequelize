@@ -326,6 +326,23 @@ export function generatedAs() {
   // #endregion generated-as
 }
 
+export function generatedAsDependsOn() {
+  // #region generated-as-depends-on
+  const Customer = sequelize.define('Customer', {
+    // the most recent order of a customer
+    lastOrderId: {
+      type: DataTypes.INTEGER,
+      generatedAs: {
+        expression: sql`(SELECT max(id) FROM "Orders" WHERE "customerId" = ${sql.attribute('id')})`,
+        dependsOn: ['orders'],
+      },
+    },
+  });
+  const Order = sequelize.define('Order', {});
+  Customer.hasMany(Order, { as: 'orders', foreignKey: 'customerId' });
+  // #endregion generated-as-depends-on
+}
+
 // #region creation-attributes
 function buildModel<M extends Model>(
   modelClass: ModelStatic<M>,
