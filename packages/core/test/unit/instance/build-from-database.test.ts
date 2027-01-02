@@ -169,6 +169,14 @@ describe('Model.build from database rows', () => {
     expect(user.getDataValue('createdAt')).to.equal('2026-01-01 00:00:00+00');
   });
 
+  it('still sanitizes raw values that do not come from the database', () => {
+    const { User } = vars;
+
+    const user = User.build({ id: 1, createdAt: '2026-01-01T00:00:00Z' }, { raw: true });
+
+    expect(user.getDataValue('createdAt')).to.deep.equal(new Date('2026-01-01T00:00:00Z'));
+  });
+
   it('builds included associations as instances', () => {
     const { User, Task } = vars;
 
