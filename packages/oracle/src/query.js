@@ -714,33 +714,12 @@ export class OracleQuery extends AbstractQuery {
     return returnIndexes;
   }
 
-  handleInsertQuery(results, metaData) {
+  handleInsertQuery(results) {
     if (this.instance && results && results.length > 0) {
-      if ('pkReturnVal' in results[0]) {
-        // The PK of the table is a reserved word (ex : uuid), we have to change the name in the result for the model to find the value correctly
-        results[0][this.model.primaryKeyAttribute] = results[0].pkReturnVal;
-        delete results[0].pkReturnVal;
-      }
+      const { attributes, autoIncrementAttributeName } = this.model.modelDefinition;
+      const columnName = attributes.get(autoIncrementAttributeName)?.columnName;
 
-      // add the inserted row id to the instance
-      const modelDefinition = this.model.modelDefinition;
-      const autoIncrementField = modelDefinition.autoIncrementAttributeName;
-      let id = null;
-      let autoIncrementAlias = null;
-
-      if (
-        Object.hasOwn(modelDefinition.rawAttributes, autoIncrementField) &&
-        modelDefinition.rawAttributes[autoIncrementField].field !== undefined
-      ) {
-        autoIncrementAlias = modelDefinition.rawAttributes[autoIncrementField].field;
-      }
-
-      id = id || (results && results[0][this.getInsertIdField()]);
-      id = id || (metaData && metaData[this.getInsertIdField()]);
-      id = id || (results && results[0][autoIncrementField]);
-      id = id || (autoIncrementAlias && results && results[0][autoIncrementAlias]);
-
-      this.instance[autoIncrementField] = id;
+      this.instance[autoIncrementAttributeName] = results[0][columnName] ?? null;
     }
   }
 }
