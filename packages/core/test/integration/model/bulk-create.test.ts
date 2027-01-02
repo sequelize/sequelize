@@ -841,6 +841,74 @@ describe('Model', () => {
           });
         });
 
+        it('should keep the auto-increment keys of existing rows if a record has none', async function () {
+          const Member = this.customSequelize.define(
+            'Member',
+            {
+              id: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+                autoIncrement: true,
+                columnName: 'member_id',
+              },
+              email: { type: DataTypes.STRING, unique: true },
+              name: DataTypes.STRING,
+            },
+            { timestamps: false },
+          );
+          const Order = this.customSequelize.define('Order', {
+            memberId: {
+              type: DataTypes.INTEGER,
+              references: { model: Member, key: 'member_id' },
+              onUpdate: 'CASCADE',
+            },
+          });
+          await this.customSequelize.sync({ force: true });
+          await Member.bulkCreate([
+            { id: 50, email: 'bob', name: 'old' },
+            { id: 60, email: 'carol', name: 'old' },
+          ]);
+          await Order.create({ memberId: 50 });
+
+          const options = { updateOnDuplicate: ['id', 'email', 'name'] };
+          const [bob] = await Member.bulkCreate([{ id: null, email: 'bob', name: 'new' }], options);
+          if (dialect.supports.returnValues) {
+            expect(bob.id).to.equal(50);
+          }
+
+          await Member.bulkCreate(
+            [
+              { email: 'alice', name: 'new' },
+              { email: 'bob', name: 'newer' },
+              { id: 60, email: 'carol', name: 'new' },
+            ],
+            options,
+          );
+
+          const members = await Member.findAll({ order: ['email'], raw: true });
+          expect(members).to.have.length(3);
+          expect(members.slice(1)).to.deep.equal([
+            { id: 50, email: 'bob', name: 'newer' },
+            { id: 60, email: 'carol', name: 'new' },
+          ]);
+          expect((await Order.findOne()).memberId).to.equal(50);
+        });
+
+        if (['mysql', 'mariadb'].includes(dialectName)) {
+          it('should keep the auto-increment key of the existing row with individualHooks', async function () {
+            const { User } = this;
+            await User.create({ id: 50, uniqueName: 'Peter', data: 'old' });
+
+            await User.bulkCreate([{ id: null, uniqueName: 'Peter', data: 'new' }], {
+              individualHooks: true,
+              updateOnDuplicate: ['id', 'data'],
+            });
+
+            const users = await User.findAll({ attributes: ['id', 'data'], raw: true });
+            expect(users).to.deep.equal([{ id: 50, data: 'new' }]);
+          });
+        }
+
         it('should reject for non array updateOnDuplicate option', async function () {
           const data = [
             { uniqueName: 'Peter', secretValue: '42' },
