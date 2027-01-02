@@ -1,956 +1,1043 @@
+import type {
+  BelongsToManyAddAssociationMixin,
+  BelongsToManyAddAssociationsMixin,
+  BelongsToSetAssociationMixin,
+  CreationOptional,
+  HasManyAddAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+  NonAttribute,
+} from '@sequelize/core';
 import { DataTypes, Op } from '@sequelize/core';
 import { expect } from 'chai';
-import '../support.js';
+import { sequelize } from '../support.js';
 
-describe('Include', () => {
-  describe('LIMIT', () => {
-    /*
-     * shortcut for building simple {name: 'foo'} seed data
-     */
-    function build(...args: any[]) {
-      return args.map(arg => ({ name: arg }));
-    }
+describe('Include LIMIT', () => {
+  interface ProjectModel extends Model<
+    InferAttributes<ProjectModel>,
+    InferCreationAttributes<ProjectModel>
+  > {
+    name: string;
+    addUser: BelongsToManyAddAssociationMixin<UserModel, number>;
+    addTask: BelongsToManyAddAssociationMixin<TaskModel, number>;
+  }
 
-    /*
-     * association overview
-     * [Task]N---N[Project]N---N[User]N---N[Hobby]
-     *                            1
-     *                            |
-     *                            |
-     *                            |
-     *                            N
-     *            [Comment]N---1[Post]N---N[Tag]N---1[Color]
-     *                            1
-     *                            |
-     *                            |
-     *                            |
-     *                            N
-     *                        [Footnote]
-     */
-    beforeEach(function () {
-      this.Project = this.sequelize.define(
-        'Project',
+  let Project: ModelStatic<ProjectModel>;
+
+  interface UserModel extends Model<
+    InferAttributes<UserModel>,
+    InferCreationAttributes<UserModel>
+  > {
+    name: string;
+    addHobby: BelongsToManyAddAssociationMixin<Model, number>;
+    addHobbies: BelongsToManyAddAssociationsMixin<Model, number>;
+    hobbies?: NonAttribute<Model[]>;
+    addPost: HasManyAddAssociationMixin<PostModel, number>;
+  }
+
+  let User: ModelStatic<UserModel>;
+
+  interface TaskModel extends Model<
+    InferAttributes<TaskModel>,
+    InferCreationAttributes<TaskModel>
+  > {
+    name: string;
+    addProject: BelongsToManyAddAssociationMixin<ProjectModel, number>;
+  }
+
+  let Task: ModelStatic<TaskModel>;
+  let Hobby: ModelStatic;
+
+  interface PostModel extends Model<
+    InferAttributes<PostModel>,
+    InferCreationAttributes<PostModel>
+  > {
+    name: string;
+    addTag: BelongsToManyAddAssociationMixin<TagModel, number>;
+    addComment: HasManyAddAssociationMixin<CommentModel, number>;
+    setUser: BelongsToSetAssociationMixin<UserModel, number>;
+    addFootnote: HasManyAddAssociationMixin<Model, number>;
+    user?: NonAttribute<UserModel>;
+    tags?: NonAttribute<TagModel[]>;
+  }
+
+  let Post: ModelStatic<PostModel>;
+
+  interface CommentModel extends Model<
+    InferAttributes<CommentModel>,
+    InferCreationAttributes<CommentModel>
+  > {
+    name: string;
+    mainPostName: CreationOptional<string | null>;
+    setPost: BelongsToSetAssociationMixin<PostModel, number>;
+    post?: NonAttribute<PostModel>;
+    'main->post'?: NonAttribute<PostModel>;
+  }
+
+  let Comment: ModelStatic<CommentModel>;
+
+  interface TagModel extends Model<InferAttributes<TagModel>, InferCreationAttributes<TagModel>> {
+    name: string;
+    setColor: BelongsToSetAssociationMixin<Model, number>;
+  }
+
+  let Tag: ModelStatic<TagModel>;
+  let Color: ModelStatic;
+
+  let Footnote: ModelStatic;
+
+  /*
+   * shortcut for building simple {name: 'foo'} seed data
+   */
+  function build(...args: string[]) {
+    return args.map(arg => ({ name: arg }));
+  }
+
+  /*
+   * association overview
+   * [Task]N---N[Project]N---N[User]N---N[Hobby]
+   *                            1
+   *                            |
+   *                            |
+   *                            |
+   *                            N
+   *            [Comment]N---1[Post]N---N[Tag]N---1[Color]
+   *                            1
+   *                            |
+   *                            |
+   *                            |
+   *                            N
+   *                        [Footnote]
+   */
+  beforeEach(() => {
+    Project = sequelize.define<ProjectModel>(
+      'Project',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    User = sequelize.define<UserModel>(
+      'User',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Task = sequelize.define<TaskModel>(
+      'Task',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Hobby = sequelize.define(
+      'Hobby',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    User.belongsToMany(Project, { through: 'user_project' });
+    Project.belongsToMany(User, { through: 'user_project' });
+
+    Project.belongsToMany(Task, { through: 'task_project' });
+    Task.belongsToMany(Project, { through: 'task_project' });
+
+    User.belongsToMany(Hobby, { through: 'user_hobby' });
+    Hobby.belongsToMany(User, { through: 'user_hobby' });
+
+    Post = sequelize.define<PostModel>(
+      'Post',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Comment = sequelize.define<
+      CommentModel,
+      InferAttributes<CommentModel, { omit: 'mainPostName' }>
+    >(
+      'Comment',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Tag = sequelize.define<TagModel>(
+      'Tag',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Color = sequelize.define(
+      'Color',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Footnote = sequelize.define(
+      'Footnote',
+      {
+        name: {
+          type: DataTypes.STRING,
+          primaryKey: true,
+        },
+      },
+      { timestamps: false },
+    );
+
+    Post.hasMany(Comment);
+    Comment.belongsTo(Post);
+
+    Post.belongsToMany(Tag, { through: 'post_tag' });
+    Tag.belongsToMany(Post, { through: 'post_tag' });
+
+    Post.hasMany(Footnote);
+    Footnote.belongsTo(Post);
+
+    User.hasMany(Post);
+    Post.belongsTo(User);
+
+    Tag.belongsTo(Color);
+    Color.hasMany(Tag);
+  });
+
+  /*
+   * many-to-many
+   */
+  it('supports many-to-many association with where clause', async () => {
+    await sequelize.sync({ force: true });
+
+    const [projects, users] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob')),
+    ]);
+
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addUser(users[0]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
         {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
+          model: User,
+          where: {
+            name: 'Alice',
           },
         },
-        { timestamps: false },
-      );
-
-      this.User = this.sequelize.define(
-        'User',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Task = this.sequelize.define(
-        'Task',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Hobby = this.sequelize.define(
-        'Hobby',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.User.belongsToMany(this.Project, { through: 'user_project' });
-      this.Project.belongsToMany(this.User, { through: 'user_project' });
-
-      this.Project.belongsToMany(this.Task, { through: 'task_project' });
-      this.Task.belongsToMany(this.Project, { through: 'task_project' });
-
-      this.User.belongsToMany(this.Hobby, { through: 'user_hobby' });
-      this.Hobby.belongsToMany(this.User, { through: 'user_hobby' });
-
-      this.Post = this.sequelize.define(
-        'Post',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Comment = this.sequelize.define(
-        'Comment',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Tag = this.sequelize.define(
-        'Tag',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Color = this.sequelize.define(
-        'Color',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Footnote = this.sequelize.define(
-        'Footnote',
-        {
-          name: {
-            type: DataTypes.STRING,
-            primaryKey: true,
-          },
-        },
-        { timestamps: false },
-      );
-
-      this.Post.hasMany(this.Comment);
-      this.Comment.belongsTo(this.Post);
-
-      this.Post.belongsToMany(this.Tag, { through: 'post_tag' });
-      this.Tag.belongsToMany(this.Post, { through: 'post_tag' });
-
-      this.Post.hasMany(this.Footnote);
-      this.Footnote.belongsTo(this.Post);
-
-      this.User.hasMany(this.Post);
-      this.Post.belongsTo(this.User);
-
-      this.Tag.belongsTo(this.Color);
-      this.Color.hasMany(this.Tag);
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    /*
-     * many-to-many
-     */
-    it('supports many-to-many association with where clause', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [projects, users] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-      ]);
+  it('supports 2 levels of required many-to-many associations', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addUser(users[0]),
-      ]);
+    const [projects, users, hobbies] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            where: {
-              name: 'Alice',
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addUser(users[0]),
+      users[0].addHobby(hobbies[0]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Hobby,
+              required: true,
             },
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports 2 levels of required many-to-many associations', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [projects, users, hobbies] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
+  it('supports 2 levels of required many-to-many associations with where clause', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addUser(users[0]),
-        users[0].addHobby(hobbies[0]),
-      ]);
+    const [projects, users, hobbies] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Hobby,
-                required: true,
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addUser(users[0]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobby(hobbies[1]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Hobby,
+              where: {
+                name: 'archery',
               },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports 2 levels of required many-to-many associations with where clause', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [projects, users, hobbies] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
+  it('supports 2 levels of required many-to-many associations with through.where clause', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addUser(users[0]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobby(hobbies[1]),
-      ]);
+    const [projects, users, hobbies] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Hobby,
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addUser(users[0]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobby(hobbies[1]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Hobby,
+              required: true,
+              through: {
                 where: {
-                  name: 'archery',
+                  hobbyName: 'archery',
                 },
               },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports 2 levels of required many-to-many associations with through.where clause', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [projects, users, hobbies] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
+  it('supports 3 levels of required many-to-many associations with where clause', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addUser(users[0]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobby(hobbies[1]),
-      ]);
+    const [tasks, projects, users, hobbies] = await Promise.all([
+      Task.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob', 'Charlotte')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Hobby,
-                required: true,
-                through: {
+    await Promise.all([
+      tasks[0].addProject(projects[0]),
+      tasks[1].addProject(projects[1]),
+      tasks[2].addProject(projects[2]),
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addUser(users[0]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobby(hobbies[1]),
+    ]);
+
+    const result = await Task.findAll({
+      include: [
+        {
+          model: Project,
+          required: true,
+          include: [
+            {
+              model: User,
+              required: true,
+              include: [
+                {
+                  model: Hobby,
                   where: {
-                    hobbyName: 'archery',
+                    name: 'archery',
                   },
-                },
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
-    });
-
-    it('supports 3 levels of required many-to-many associations with where clause', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [tasks, projects, users, hobbies] = await Promise.all([
-        this.Task.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob', 'Charlotte')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
-
-      await Promise.all([
-        tasks[0].addProject(projects[0]),
-        tasks[1].addProject(projects[1]),
-        tasks[2].addProject(projects[2]),
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addUser(users[0]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobby(hobbies[1]),
-      ]);
-
-      const result = await this.Task.findAll({
-        include: [
-          {
-            model: this.Project,
-            required: true,
-            include: [
-              {
-                model: this.User,
-                required: true,
-                include: [
-                  {
-                    model: this.Hobby,
-                    where: {
-                      name: 'archery',
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
-    });
-
-    it('supports required many-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [projects, users] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-      ]);
-
-      await Promise.all([
-        // alpha
-        projects[0].addUser(users[0]), // charlie
-        projects[2].addUser(users[0]),
-      ]);
-
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
-    });
-
-    it('supports optional many-to-many association with nested required association', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [posts, tags, colors] = await Promise.all([
-        this.Post.bulkCreate(build('alpha', 'bravo')),
-        this.Tag.bulkCreate(build('atag')),
-        this.Color.bulkCreate(build('red')),
-      ]);
-
-      await Promise.all([posts[0].addTag(tags[0]), tags[0].setColor(colors[0])]);
-
-      const result = await this.Post.findAll({
-        include: [
-          {
-            model: this.Tag,
-            required: false,
-            include: [
-              {
-                model: this.Color,
-                required: true,
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 10,
-      });
-
-      expect(result.map((post: any) => post.name)).to.deep.equal(['alpha', 'bravo']);
-    });
-
-    it('supports 2 required many-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [projects, users, tasks] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie', 'delta')),
-        this.User.bulkCreate(build('Alice', 'Bob', 'David')),
-        this.Task.bulkCreate(build('a', 'c', 'd')),
-      ]);
-
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[0].addTask(tasks[0]),
-        projects[1].addUser(users[1]),
-        projects[2].addTask(tasks[1]),
-        projects[3].addUser(users[2]),
-        projects[3].addTask(tasks[2]),
-      ]);
-
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-          },
-          {
-            model: this.Task,
-            required: true,
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('delta');
-    });
-
-    /*
-     * one-to-many
-     */
-    it('supports required one-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [posts, comments] = await Promise.all([
-        this.Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.Comment.bulkCreate(build('comment0', 'comment1')),
-      ]);
-
-      await Promise.all([posts[0].addComment(comments[0]), posts[2].addComment(comments[1])]);
-
-      const result = await this.Post.findAll({
-        include: [
-          {
-            model: this.Comment,
-            required: true,
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
-    });
-
-    it('supports required one-to-many association with where clause', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [posts, comments] = await Promise.all([
-        this.Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
-      ]);
-
-      await Promise.all([
-        posts[0].addComment(comments[0]),
-        posts[1].addComment(comments[1]),
-        posts[2].addComment(comments[2]),
-      ]);
-
-      const result = await this.Post.findAll({
-        include: [
-          {
-            model: this.Comment,
-            required: true,
-            where: {
-              [Op.or]: [
-                {
-                  name: 'comment0',
-                },
-                {
-                  name: 'comment2',
                 },
               ],
             },
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('charlie');
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports required one-to-many association with where clause (findOne)', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [posts, comments] = await Promise.all([
-        this.Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
-        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
-      ]);
+  it('supports required many-to-many association', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        posts[0].addComment(comments[0]),
-        posts[1].addComment(comments[1]),
-        posts[2].addComment(comments[2]),
-      ]);
+    const [projects, users] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      User.bulkCreate(build('Alice', 'Bob')),
+    ]);
 
-      const post = await this.Post.findOne({
-        include: [
-          {
-            model: this.Comment,
-            required: true,
-            where: {
-              name: 'comment2',
+    await Promise.all([
+      // alpha
+      projects[0].addUser(users[0]), // charlie
+      projects[2].addUser(users[0]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
+
+  it('supports optional many-to-many association with nested required association', async () => {
+    await sequelize.sync({ force: true });
+
+    const [posts, tags, colors] = await Promise.all([
+      Post.bulkCreate(build('alpha', 'bravo')),
+      Tag.bulkCreate(build('atag')),
+      Color.bulkCreate(build('red')),
+    ]);
+
+    await Promise.all([posts[0].addTag(tags[0]), tags[0].setColor(colors[0])]);
+
+    const result = await Post.findAll({
+      include: [
+        {
+          model: Tag,
+          required: false,
+          include: [
+            {
+              model: Color,
+              required: true,
             },
-          },
-        ],
-      });
-
-      expect(post.name).to.equal('charlie');
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 10,
     });
 
-    it('supports 2 levels of required one-to-many associations', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.map(post => post.name)).to.deep.equal(['alpha', 'bravo']);
+  });
 
-      const [users, posts, comments] = await Promise.all([
-        this.User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
-        this.Post.bulkCreate(build('post0', 'post1', 'post2')),
-        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
-      ]);
+  it('supports 2 required many-to-many association', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        users[0].addPost(posts[0]),
-        users[1].addPost(posts[1]),
-        users[3].addPost(posts[2]),
-        posts[0].addComment(comments[0]),
-        posts[2].addComment(comments[2]),
-      ]);
+    const [projects, users, tasks] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie', 'delta')),
+      User.bulkCreate(build('Alice', 'Bob', 'David')),
+      Task.bulkCreate(build('a', 'c', 'd')),
+    ]);
 
-      const result = await this.User.findAll({
-        include: [
-          {
-            model: this.Post,
-            required: true,
-            include: [
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[0].addTask(tasks[0]),
+      projects[1].addUser(users[1]),
+      projects[2].addTask(tasks[1]),
+      projects[3].addUser(users[2]),
+      projects[3].addTask(tasks[2]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+        },
+        {
+          model: Task,
+          required: true,
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('delta');
+  });
+
+  /*
+   * one-to-many
+   */
+  it('supports required one-to-many association', async () => {
+    await sequelize.sync({ force: true });
+
+    const [posts, comments] = await Promise.all([
+      Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      Comment.bulkCreate(build('comment0', 'comment1')),
+    ]);
+
+    await Promise.all([posts[0].addComment(comments[0]), posts[2].addComment(comments[1])]);
+
+    const result = await Post.findAll({
+      include: [
+        {
+          model: Comment,
+          required: true,
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
+
+  it('supports required one-to-many association with where clause', async () => {
+    await sequelize.sync({ force: true });
+
+    const [posts, comments] = await Promise.all([
+      Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+    ]);
+
+    await Promise.all([
+      posts[0].addComment(comments[0]),
+      posts[1].addComment(comments[1]),
+      posts[2].addComment(comments[2]),
+    ]);
+
+    const result = await Post.findAll({
+      include: [
+        {
+          model: Comment,
+          required: true,
+          where: {
+            [Op.or]: [
               {
-                model: this.Comment,
-                required: true,
+                name: 'comment0',
+              },
+              {
+                name: 'comment2',
               },
             ],
           },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('David');
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    /*
-     * mixed many-to-many, one-to-many and many-to-one
-     */
-    it('supports required one-to-many association with nested required many-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('charlie');
+  });
 
-      const [users, posts, tags] = await Promise.all([
-        this.User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
-        this.Post.bulkCreate(build('alpha', 'charlie', 'delta')),
-        this.Tag.bulkCreate(build('atag', 'btag', 'dtag')),
-      ]);
+  it('supports required one-to-many association with where clause (findOne)', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        users[0].addPost(posts[0]),
-        users[2].addPost(posts[1]),
-        users[3].addPost(posts[2]),
-        posts[0].addTag([tags[0]]),
-        posts[2].addTag([tags[2]]),
-      ]);
+    const [posts, comments] = await Promise.all([
+      Post.bulkCreate(build('alpha', 'bravo', 'charlie')),
+      Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+    ]);
 
-      const result = await this.User.findAll({
-        include: [
-          {
-            model: this.Post,
-            required: true,
-            include: [
-              {
-                model: this.Tag,
-                required: true,
-              },
-            ],
+    await Promise.all([
+      posts[0].addComment(comments[0]),
+      posts[1].addComment(comments[1]),
+      posts[2].addComment(comments[2]),
+    ]);
+
+    const post = await Post.findOne({
+      include: [
+        {
+          model: Comment,
+          required: true,
+          where: {
+            name: 'comment2',
           },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('David');
+        },
+      ],
+      rejectOnEmpty: true,
     });
 
-    it('supports required many-to-many association with nested required one-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(post.name).to.equal('charlie');
+  });
 
-      const [projects, users, posts] = await Promise.all([
-        this.Project.bulkCreate(build('alpha', 'bravo', 'charlie', 'delta')),
-        this.User.bulkCreate(build('Alice', 'Bob', 'David')),
-        this.Post.bulkCreate(build('post0', 'post1', 'post2')),
-      ]);
+  it('supports 2 levels of required one-to-many associations', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        projects[0].addUser(users[0]),
-        projects[1].addUser(users[1]),
-        projects[3].addUser(users[2]),
-        users[0].addPost([posts[0]]),
-        users[2].addPost([posts[2]]),
-      ]);
+    const [users, posts, comments] = await Promise.all([
+      User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
+      Post.bulkCreate(build('post0', 'post1', 'post2')),
+      Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+    ]);
 
-      const result = await this.Project.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Post,
-                required: true,
-                duplicating: true,
+    await Promise.all([
+      users[0].addPost(posts[0]),
+      users[1].addPost(posts[1]),
+      users[3].addPost(posts[2]),
+      posts[0].addComment(comments[0]),
+      posts[2].addComment(comments[2]),
+    ]);
+
+    const result = await User.findAll({
+      include: [
+        {
+          model: Post,
+          required: true,
+          include: [
+            {
+              model: Comment,
+              required: true,
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('David');
+  });
+
+  /*
+   * mixed many-to-many, one-to-many and many-to-one
+   */
+  it('supports required one-to-many association with nested required many-to-many association', async () => {
+    await sequelize.sync({ force: true });
+
+    const [users, posts, tags] = await Promise.all([
+      User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
+      Post.bulkCreate(build('alpha', 'charlie', 'delta')),
+      Tag.bulkCreate(build('atag', 'btag', 'dtag')),
+    ]);
+
+    await Promise.all([
+      users[0].addPost(posts[0]),
+      users[2].addPost(posts[1]),
+      users[3].addPost(posts[2]),
+      posts[0].addTag(tags[0]),
+      posts[2].addTag(tags[2]),
+    ]);
+
+    const result = await User.findAll({
+      include: [
+        {
+          model: Post,
+          required: true,
+          include: [
+            {
+              model: Tag,
+              required: true,
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('David');
+  });
+
+  it('supports required many-to-many association with nested required one-to-many association', async () => {
+    await sequelize.sync({ force: true });
+
+    const [projects, users, posts] = await Promise.all([
+      Project.bulkCreate(build('alpha', 'bravo', 'charlie', 'delta')),
+      User.bulkCreate(build('Alice', 'Bob', 'David')),
+      Post.bulkCreate(build('post0', 'post1', 'post2')),
+    ]);
+
+    await Promise.all([
+      projects[0].addUser(users[0]),
+      projects[1].addUser(users[1]),
+      projects[3].addUser(users[2]),
+      users[0].addPost(posts[0]),
+      users[2].addPost(posts[2]),
+    ]);
+
+    const result = await Project.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Post,
+              required: true,
+              duplicating: true,
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('delta');
+  });
+
+  it('supports required many-to-one association with nested many-to-many association with where clause', async () => {
+    await sequelize.sync({ force: true });
+
+    const [posts, users, hobbies] = await Promise.all([
+      Post.bulkCreate(build('post0', 'post1', 'post2', 'post3')),
+      User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
+
+    await Promise.all([
+      posts[0].setUser(users[0]),
+      posts[1].setUser(users[1]),
+      posts[3].setUser(users[3]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobby(hobbies[1]),
+      users[3].addHobby(hobbies[0]),
+    ]);
+
+    const result = await Post.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Hobby,
+              where: {
+                name: 'archery',
               },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('delta');
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports required many-to-one association with nested many-to-many association with where clause', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('post3');
+  });
 
-      const [posts, users, hobbies] = await Promise.all([
-        this.Post.bulkCreate(build('post0', 'post1', 'post2', 'post3')),
-        this.User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
+  it('supports required many-to-one association with nested many-to-many association with through.where clause', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        posts[0].setUser(users[0]),
-        posts[1].setUser(users[1]),
-        posts[3].setUser(users[3]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobby(hobbies[1]),
-        users[3].addHobby(hobbies[0]),
-      ]);
+    const [posts, users, hobbies] = await Promise.all([
+      Post.bulkCreate(build('post0', 'post1', 'post2', 'post3')),
+      User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Post.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Hobby,
+    await Promise.all([
+      posts[0].setUser(users[0]),
+      posts[1].setUser(users[1]),
+      posts[3].setUser(users[3]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobby(hobbies[1]),
+      users[3].addHobby(hobbies[0]),
+    ]);
+
+    const result = await Post.findAll({
+      include: [
+        {
+          model: User,
+          required: true,
+          include: [
+            {
+              model: Hobby,
+              required: true,
+              through: {
                 where: {
-                  name: 'archery',
+                  hobbyName: 'archery',
                 },
               },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('post3');
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports required many-to-one association with nested many-to-many association with through.where clause', async function () {
-      await this.sequelize.sync({ force: true });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('post3');
+  });
 
-      const [posts, users, hobbies] = await Promise.all([
-        this.Post.bulkCreate(build('post0', 'post1', 'post2', 'post3')),
-        this.User.bulkCreate(build('Alice', 'Bob', 'Charlotte', 'David')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
+  it('supports 2 levels of required many-to-one associations with nested many-to-many association', async () => {
+    await sequelize.sync({ force: true });
 
-      await Promise.all([
-        posts[0].setUser(users[0]),
-        posts[1].setUser(users[1]),
-        posts[3].setUser(users[3]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobby(hobbies[1]),
-        users[3].addHobby(hobbies[0]),
-      ]);
+    const [comments, posts, users, hobbies] = await Promise.all([
+      Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+      Post.bulkCreate(build('post0', 'post1', 'post2')),
+      User.bulkCreate(build('Alice', 'Bob')),
+      Hobby.bulkCreate(build('archery', 'badminton')),
+    ]);
 
-      const result = await this.Post.findAll({
-        include: [
-          {
-            model: this.User,
-            required: true,
-            include: [
-              {
-                model: this.Hobby,
-                required: true,
-                through: {
-                  where: {
-                    hobbyName: 'archery',
+    await Promise.all([
+      comments[0].setPost(posts[0]),
+      comments[1].setPost(posts[1]),
+      comments[2].setPost(posts[2]),
+      posts[0].setUser(users[0]),
+      posts[2].setUser(users[1]),
+      users[0].addHobby(hobbies[0]),
+      users[1].addHobbies(hobbies),
+    ]);
+
+    const result = await Comment.findAll({
+      include: [
+        {
+          model: Post,
+          required: true,
+          include: [
+            {
+              model: User,
+              required: true,
+              include: [Hobby],
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('comment2');
+    expect(result[0].post!.user!.hobbies!.map(hobby => hobby.get('name'))).to.have.members([
+      'archery',
+      'badminton',
+    ]);
+  });
+
+  it('supports nested many-to-many associations below an association with "->" in its name', async () => {
+    Comment.belongsTo(Post, { as: 'main->post', foreignKey: 'mainPostName' });
+    await sequelize.sync({ force: true });
+
+    const [post, user, hobby, tag] = await Promise.all([
+      Post.create({ name: 'post' }),
+      User.create({ name: 'Alice' }),
+      Hobby.create({ name: 'archery' }),
+      Tag.create({ name: 'news' }),
+    ]);
+
+    await Promise.all([
+      Comment.create({ name: 'comment', mainPostName: 'post' }),
+      post.setUser(user),
+      post.addTag(tag),
+      user.addHobby(hobby),
+    ]);
+
+    const [comment] = await Comment.findAll({
+      include: [
+        {
+          association: 'main->post',
+          required: true,
+          include: [Tag, { model: User, required: true, include: [Hobby] }],
+        },
+      ],
+      limit: 1,
+    });
+
+    expect(comment['main->post']!.tags![0].name).to.equal('news');
+    expect(comment['main->post']!.user!.hobbies![0].get('name')).to.equal('archery');
+  });
+
+  it('supports required many-to-one association with multiple nested associations with where clause', async () => {
+    await sequelize.sync({ force: true });
+
+    const [comments, posts, users, tags] = await Promise.all([
+      Comment.bulkCreate(
+        build('comment0', 'comment1', 'comment2', 'comment3', 'comment4', 'comment5'),
+      ),
+      Post.bulkCreate(build('post0', 'post1', 'post2', 'post3', 'post4')),
+      User.bulkCreate(build('Alice', 'Bob')),
+      Tag.bulkCreate(build('tag0', 'tag1')),
+    ]);
+
+    await Promise.all([
+      comments[0].setPost(posts[0]),
+      comments[1].setPost(posts[1]),
+      comments[3].setPost(posts[2]),
+      comments[4].setPost(posts[3]),
+      comments[5].setPost(posts[4]),
+      posts[0].addTag(tags[0]),
+      posts[3].addTag(tags[0]),
+      posts[4].addTag(tags[0]),
+      posts[1].addTag(tags[1]),
+      posts[0].setUser(users[0]),
+      posts[2].setUser(users[0]),
+      posts[4].setUser(users[0]),
+      posts[1].setUser(users[1]),
+    ]);
+
+    const result = await Comment.findAll({
+      include: [
+        {
+          model: Post,
+          required: true,
+          include: [
+            {
+              model: User,
+              where: {
+                name: 'Alice',
+              },
+            },
+            {
+              model: Tag,
+              where: {
+                name: 'tag0',
+              },
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('comment5');
+  });
+
+  it('supports required many-to-one association with nested one-to-many association with where clause', async () => {
+    await sequelize.sync({ force: true });
+
+    const [comments, posts, footnotes] = await Promise.all([
+      Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
+      Post.bulkCreate(build('post0', 'post1', 'post2')),
+      Footnote.bulkCreate(build('footnote0', 'footnote1', 'footnote2')),
+    ]);
+
+    await Promise.all([
+      comments[0].setPost(posts[0]),
+      comments[1].setPost(posts[1]),
+      comments[2].setPost(posts[2]),
+      posts[0].addFootnote(footnotes[0]),
+      posts[1].addFootnote(footnotes[1]),
+      posts[2].addFootnote(footnotes[2]),
+    ]);
+
+    const result = await Comment.findAll({
+      include: [
+        {
+          model: Post,
+          required: true,
+          include: [
+            {
+              model: Footnote,
+              where: {
+                [Op.or]: [
+                  {
+                    name: 'footnote0',
                   },
-                },
+                  {
+                    name: 'footnote2',
+                  },
+                ],
               },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('post3');
+            },
+          ],
+        },
+      ],
+      order: ['name'],
+      limit: 1,
+      offset: 1,
     });
 
-    it('supports 2 levels of required many-to-one associations with nested many-to-many association', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [comments, posts, users, hobbies] = await Promise.all([
-        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
-        this.Post.bulkCreate(build('post0', 'post1', 'post2')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-        this.Hobby.bulkCreate(build('archery', 'badminton')),
-      ]);
-
-      await Promise.all([
-        comments[0].setPost(posts[0]),
-        comments[1].setPost(posts[1]),
-        comments[2].setPost(posts[2]),
-        posts[0].setUser(users[0]),
-        posts[2].setUser(users[1]),
-        users[0].addHobby(hobbies[0]),
-        users[1].addHobbies(hobbies),
-      ]);
-
-      const result = await this.Comment.findAll({
-        include: [
-          {
-            model: this.Post,
-            required: true,
-            include: [
-              {
-                model: this.User,
-                required: true,
-                include: [this.Hobby],
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('comment2');
-      expect(result[0].post.user.hobbies.map((hobby: any) => hobby.name)).to.have.members([
-        'archery',
-        'badminton',
-      ]);
-    });
-
-    it('supports nested many-to-many associations below an association with "->" in its name', async function () {
-      this.Comment.belongsTo(this.Post, { as: 'main->post', foreignKey: 'mainPostName' });
-      await this.sequelize.sync({ force: true });
-
-      const [post, user, hobby, tag] = await Promise.all([
-        this.Post.create({ name: 'post' }),
-        this.User.create({ name: 'Alice' }),
-        this.Hobby.create({ name: 'archery' }),
-        this.Tag.create({ name: 'news' }),
-      ]);
-
-      await Promise.all([
-        this.Comment.create({ name: 'comment', mainPostName: 'post' }),
-        post.setUser(user),
-        post.addTag(tag),
-        user.addHobby(hobby),
-      ]);
-
-      const [comment] = await this.Comment.findAll({
-        include: [
-          {
-            association: 'main->post',
-            required: true,
-            include: [this.Tag, { model: this.User, required: true, include: [this.Hobby] }],
-          },
-        ],
-        limit: 1,
-      });
-
-      expect(comment['main->post'].tags[0].name).to.equal('news');
-      expect(comment['main->post'].user.hobbies[0].name).to.equal('archery');
-    });
-
-    it('supports required many-to-one association with multiple nested associations with where clause', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [comments, posts, users, tags] = await Promise.all([
-        this.Comment.bulkCreate(
-          build('comment0', 'comment1', 'comment2', 'comment3', 'comment4', 'comment5'),
-        ),
-        this.Post.bulkCreate(build('post0', 'post1', 'post2', 'post3', 'post4')),
-        this.User.bulkCreate(build('Alice', 'Bob')),
-        this.Tag.bulkCreate(build('tag0', 'tag1')),
-      ]);
-
-      await Promise.all([
-        comments[0].setPost(posts[0]),
-        comments[1].setPost(posts[1]),
-        comments[3].setPost(posts[2]),
-        comments[4].setPost(posts[3]),
-        comments[5].setPost(posts[4]),
-        posts[0].addTag(tags[0]),
-        posts[3].addTag(tags[0]),
-        posts[4].addTag(tags[0]),
-        posts[1].addTag(tags[1]),
-        posts[0].setUser(users[0]),
-        posts[2].setUser(users[0]),
-        posts[4].setUser(users[0]),
-        posts[1].setUser(users[1]),
-      ]);
-
-      const result = await this.Comment.findAll({
-        include: [
-          {
-            model: this.Post,
-            required: true,
-            include: [
-              {
-                model: this.User,
-                where: {
-                  name: 'Alice',
-                },
-              },
-              {
-                model: this.Tag,
-                where: {
-                  name: 'tag0',
-                },
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('comment5');
-    });
-
-    it('supports required many-to-one association with nested one-to-many association with where clause', async function () {
-      await this.sequelize.sync({ force: true });
-
-      const [comments, posts, footnotes] = await Promise.all([
-        this.Comment.bulkCreate(build('comment0', 'comment1', 'comment2')),
-        this.Post.bulkCreate(build('post0', 'post1', 'post2')),
-        this.Footnote.bulkCreate(build('footnote0', 'footnote1', 'footnote2')),
-      ]);
-
-      await Promise.all([
-        comments[0].setPost(posts[0]),
-        comments[1].setPost(posts[1]),
-        comments[2].setPost(posts[2]),
-        posts[0].addFootnote(footnotes[0]),
-        posts[1].addFootnote(footnotes[1]),
-        posts[2].addFootnote(footnotes[2]),
-      ]);
-
-      const result = await this.Comment.findAll({
-        include: [
-          {
-            model: this.Post,
-            required: true,
-            include: [
-              {
-                model: this.Footnote,
-                where: {
-                  [Op.or]: [
-                    {
-                      name: 'footnote0',
-                    },
-                    {
-                      name: 'footnote2',
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        ],
-        order: ['name'],
-        limit: 1,
-        offset: 1,
-      });
-
-      expect(result.length).to.equal(1);
-      expect(result[0].name).to.equal('comment2');
-    });
+    expect(result.length).to.equal(1);
+    expect(result[0].name).to.equal('comment2');
   });
 });

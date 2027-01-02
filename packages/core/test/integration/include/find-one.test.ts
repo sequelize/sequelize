@@ -1,382 +1,462 @@
-/* eslint-disable no-await-in-loop */
+import type {
+  BelongsToManyAddAssociationMixin,
+  BelongsToSetAssociationMixin,
+  CreationOptional,
+  HasOneSetAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  NonAttribute,
+} from '@sequelize/core';
+
 import { DataTypes, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import upperFirst from 'lodash/upperFirst.js';
-import '../support.js';
+import { sequelize } from '../support.js';
+import { createChain } from './create-chain.js';
 
-describe('Include', () => {
-  describe('findOne', () => {
-    it('should include a non required model, with conditions and two includes N:M 1:M', async function () {
-      const A = this.sequelize.define('A', { name: DataTypes.STRING(40) }, { paranoid: true });
-      const B = this.sequelize.define('B', { name: DataTypes.STRING(40) }, { paranoid: true });
-      const C = this.sequelize.define('C', { name: DataTypes.STRING(40) }, { paranoid: true });
-      const D = this.sequelize.define('D', { name: DataTypes.STRING(40) }, { paranoid: true });
+describe('Include findOne', () => {
+  it('should include a non required model, with conditions and two includes N:M 1:M', async () => {
+    const A = sequelize.define('A', { name: DataTypes.STRING(40) }, { paranoid: true });
 
-      // Associations
-      A.hasMany(B);
+    const B = sequelize.define('B', { name: DataTypes.STRING(40) }, { paranoid: true });
 
-      B.belongsTo(D);
-      B.belongsToMany(C, {
-        through: 'BC',
-      });
+    const C = sequelize.define('C', { name: DataTypes.STRING(40) }, { paranoid: true });
 
-      C.belongsToMany(B, {
-        through: 'BC',
-      });
+    const D = sequelize.define('D', { name: DataTypes.STRING(40) }, { paranoid: true });
 
-      D.hasMany(B);
+    // Associations
+    A.hasMany(B);
 
-      await this.sequelize.sync({ force: true });
-
-      await A.findOne({
-        include: [
-          {
-            model: B,
-            required: false,
-            include: [{ model: C, required: false }, { model: D }],
-          },
-        ],
-      });
+    B.belongsTo(D);
+    B.belongsToMany(C, {
+      through: 'BC',
     });
 
-    it('should work with a 1:M to M:1 relation with a where on the last include', async function () {
-      const Model = this.sequelize.define('Model', {});
-      const Model2 = this.sequelize.define('Model2', {});
-      const Model4 = this.sequelize.define('Model4', { something: { type: DataTypes.INTEGER } });
-
-      Model.belongsTo(Model2);
-      Model2.hasMany(Model);
-
-      Model2.hasMany(Model4);
-      Model4.belongsTo(Model2);
-
-      await this.sequelize.sync({ force: true });
-
-      await Model.findOne({
-        include: [
-          {
-            model: Model2,
-            include: [{ model: Model4, where: { something: 2 } }],
-          },
-        ],
-      });
+    C.belongsToMany(B, {
+      through: 'BC',
     });
 
-    it('should include a model with a where condition but no required', async function () {
-      const User = this.sequelize.define('User', {}, { paranoid: false });
-      const Task = this.sequelize.define(
-        'Task',
+    D.hasMany(B);
+
+    await sequelize.sync({ force: true });
+
+    await A.findOne({
+      include: [
         {
-          deletedAt: {
-            type: DataTypes.DATE,
-          },
+          model: B,
+          required: false,
+          include: [{ model: C, required: false }, { model: D }],
         },
-        { paranoid: false },
-      );
-
-      User.hasMany(Task, { foreignKey: 'userId' });
-      Task.belongsTo(User, { foreignKey: 'userId' });
-
-      await this.sequelize.sync({
-        force: true,
-      });
-
-      const user0 = await User.create();
-
-      await Task.bulkCreate([
-        { userId: user0.get('id'), deletedAt: new Date() },
-        { userId: user0.get('id'), deletedAt: new Date() },
-        { userId: user0.get('id'), deletedAt: new Date() },
-      ]);
-
-      const user = await User.findOne({
-        include: [{ model: Task, where: { deletedAt: null }, required: false }],
-      });
-
-      expect(user).to.be.ok;
-      expect(user.tasks.length).to.equal(0);
+      ],
     });
+  });
 
-    it('should include a model with a where clause when the PK field name and attribute name are different', async function () {
-      const User = this.sequelize.define('User', {
-        id: {
-          type: DataTypes.UUID,
-          defaultValue: sql.uuidV4,
-          field: 'main_id',
-          primaryKey: true,
+  it('should work with a 1:M to M:1 relation with a where on the last include', async () => {
+    const Model = sequelize.define('Model', {});
+
+    const Model2 = sequelize.define('Model2', {});
+
+    const Model4 = sequelize.define('Model4', { something: { type: DataTypes.INTEGER } });
+
+    Model.belongsTo(Model2);
+    Model2.hasMany(Model);
+
+    Model2.hasMany(Model4);
+    Model4.belongsTo(Model2);
+
+    await sequelize.sync({ force: true });
+
+    await Model.findOne({
+      include: [
+        {
+          model: Model2,
+          include: [{ model: Model4, where: { something: 2 } }],
         },
-      });
-      const Task = this.sequelize.define('Task', {
-        searchString: { type: DataTypes.STRING },
-      });
-
-      User.hasMany(Task, { foreignKey: 'userId' });
-      Task.belongsTo(User, { foreignKey: 'userId' });
-
-      await this.sequelize.sync({
-        force: true,
-      });
-
-      const user0 = await User.create();
-
-      await Task.bulkCreate([
-        { userId: user0.get('id'), searchString: 'one' },
-        { userId: user0.get('id'), searchString: 'two' },
-      ]);
-
-      const user = await User.findOne({
-        include: [{ model: Task, where: { searchString: 'one' } }],
-      });
-
-      expect(user).to.be.ok;
-      expect(user.tasks.length).to.equal(1);
+      ],
     });
+  });
 
-    it('should include a model with a through.where and required true clause when the PK field name and attribute name are different', async function () {
-      const A = this.sequelize.define('a', {});
-      const B = this.sequelize.define('b', {});
-      const AB = this.sequelize.define('a_b', {
-        name: {
-          type: DataTypes.STRING(40),
-          field: 'name_id',
-          primaryKey: true,
+  it('should include a model with a where condition but no required', async () => {
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      tasks?: NonAttribute<Model[]>;
+    }
+
+    const User = sequelize.define<UserModel>('User', {}, { paranoid: false });
+
+    const Task = sequelize.define(
+      'Task',
+      {
+        deletedAt: {
+          type: DataTypes.DATE,
         },
-      });
+      },
+      { paranoid: false },
+    );
 
-      A.belongsToMany(B, { through: AB });
-      B.belongsToMany(A, { through: AB });
+    User.hasMany(Task, { foreignKey: 'userId' });
+    Task.belongsTo(User, { foreignKey: 'userId' });
 
-      await this.sequelize.sync({ force: true });
-
-      const [a0, b] = await Promise.all([A.create({}), B.create({})]);
-      await a0.addB(b, { through: { name: 'Foobar' } });
-
-      const a = await A.findOne({
-        include: [{ model: B, through: { where: { name: 'Foobar' } }, required: true }],
-      });
-
-      expect(a).to.not.equal(null);
-      expect(a.get('bs')).to.have.length(1);
+    await sequelize.sync({
+      force: true,
     });
 
-    it('should still pull the main record when an included model is not required and has where restrictions without matches', async function () {
-      const A = this.sequelize.define('a', {
-        name: DataTypes.STRING(40),
-      });
-      const B = this.sequelize.define('b', {
-        name: DataTypes.STRING(40),
-      });
+    const user0 = await User.create();
 
-      A.belongsToMany(B, { through: 'a_b' });
-      B.belongsToMany(A, { through: 'a_b' });
+    await Task.bulkCreate([
+      { userId: user0.get('id'), deletedAt: new Date() },
+      { userId: user0.get('id'), deletedAt: new Date() },
+      { userId: user0.get('id'), deletedAt: new Date() },
+    ]);
 
-      await this.sequelize.sync({ force: true });
-
-      await A.create({
-        name: 'Foobar',
-      });
-
-      const a = await A.findOne({
-        where: { name: 'Foobar' },
-        include: [{ model: B, where: { name: 'idontexist' }, required: false }],
-      });
-
-      expect(a).to.not.equal(null);
-      expect(a.get('bs')).to.deep.equal([]);
+    const user = await User.findOne({
+      include: [{ model: Task, where: { deletedAt: null }, required: false }],
+      rejectOnEmpty: true,
     });
 
-    it('should support a nested include (with a where)', async function () {
-      const A = this.sequelize.define('A', {
-        name: DataTypes.STRING,
-      });
+    expect(user).to.be.ok;
+    expect(user.tasks!.length).to.equal(0);
+  });
 
-      const B = this.sequelize.define('B', {
-        flag: DataTypes.BOOLEAN,
-      });
+  it('should include a model with a where clause when the PK field name and attribute name are different', async () => {
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      id: CreationOptional<string>;
+      tasks?: NonAttribute<Model[]>;
+    }
 
-      const C = this.sequelize.define('C', {
-        name: DataTypes.STRING,
-      });
-
-      A.hasOne(B);
-      B.belongsTo(A);
-
-      B.hasMany(C);
-      C.belongsTo(B);
-
-      await this.sequelize.sync({ force: true });
-
-      const a = await A.findOne({
-        include: [
-          {
-            model: B,
-            where: { flag: true },
-            include: [
-              {
-                model: C,
-              },
-            ],
-          },
-        ],
-      });
-
-      expect(a).to.not.exist;
+    const User = sequelize.define<UserModel>('User', {
+      id: {
+        type: DataTypes.UUID,
+        defaultValue: sql.uuidV4,
+        field: 'main_id',
+        primaryKey: true,
+      },
     });
 
-    it('should support a belongsTo with the targetKey option', async function () {
-      const User = this.sequelize.define('User', {
-        username: { type: DataTypes.STRING, unique: true },
-      });
-      const Task = this.sequelize.define('Task', { title: DataTypes.STRING });
-      User.removeAttribute('id');
-      Task.belongsTo(User, { foreignKey: 'user_name', targetKey: 'username' });
-
-      await this.sequelize.sync({ force: true });
-      const newUser = await User.create({ username: 'bob' });
-      const newTask = await Task.create({ title: 'some task' });
-      await newTask.setUser(newUser);
-
-      const foundTask = await Task.findOne({
-        where: { title: 'some task' },
-        include: [{ model: User }],
-      });
-
-      expect(foundTask).to.be.ok;
-      expect(foundTask.user.username).to.equal('bob');
+    const Task = sequelize.define('Task', {
+      searchString: { type: DataTypes.STRING },
     });
 
-    it('should support many levels of belongsTo (with a lower level having a where)', async function () {
-      const A = this.sequelize.define('a', {});
-      const B = this.sequelize.define('b', {});
-      const C = this.sequelize.define('c', {});
-      const D = this.sequelize.define('d', {});
-      const E = this.sequelize.define('e', {});
-      const F = this.sequelize.define('f', {});
-      const G = this.sequelize.define('g', {
-        name: DataTypes.STRING,
-      });
-      const H = this.sequelize.define('h', {
-        name: DataTypes.STRING,
-      });
+    User.hasMany(Task, { foreignKey: 'userId' });
+    Task.belongsTo(User, { foreignKey: 'userId' });
 
-      A.belongsTo(B);
-      B.belongsTo(C);
-      C.belongsTo(D);
-      D.belongsTo(E);
-      E.belongsTo(F);
-      F.belongsTo(G);
-      G.belongsTo(H);
+    await sequelize.sync({
+      force: true,
+    });
 
-      await this.sequelize.sync({ force: true });
+    const user0 = await User.create();
 
-      const [a0, b] = await Promise.all([
-        A.create({}),
-        (async function (singles) {
-          let previousInstance: any;
-          let firstInstance: any;
+    await Task.bulkCreate([
+      { userId: user0.get('id'), searchString: 'one' },
+      { userId: user0.get('id'), searchString: 'two' },
+    ]);
 
-          for (const model of singles) {
-            const values: any = {};
+    const user = await User.findOne({
+      include: [{ model: Task, where: { searchString: 'one' } }],
+      rejectOnEmpty: true,
+    });
 
-            if (model.name === 'g') {
-              values.name = 'yolo';
-            }
+    expect(user).to.be.ok;
+    expect(user.tasks!.length).to.equal(1);
+  });
 
-            const instance = await model.create(values);
-            if (previousInstance) {
-              await previousInstance[`set${upperFirst(model.name)}`](instance);
-            } else {
-              firstInstance = instance;
-            }
+  it('should include a model with a through.where and required true clause when the PK field name and attribute name are different', async () => {
+    interface AModel extends Model<InferAttributes<AModel>, InferCreationAttributes<AModel>> {
+      addB: BelongsToManyAddAssociationMixin<Model, number>;
+    }
 
-            previousInstance = instance;
-          }
+    const A = sequelize.define<AModel>('a', {});
 
-          return firstInstance;
-        })([B, C, D, E, F, G, H]),
-      ]);
+    const B = sequelize.define('b', {});
 
-      await a0.setB(b);
+    const AB = sequelize.define('a_b', {
+      name: {
+        type: DataTypes.STRING(40),
+        field: 'name_id',
+        primaryKey: true,
+      },
+    });
 
-      const a = await A.findOne({
-        include: [
-          {
-            model: B,
-            include: [
-              {
-                model: C,
-                include: [
-                  {
-                    model: D,
-                    include: [
-                      {
-                        model: E,
-                        include: [
-                          {
-                            model: F,
-                            include: [
-                              {
-                                model: G,
-                                where: {
-                                  name: 'yolo',
-                                },
-                                include: [{ model: H }],
+    A.belongsToMany(B, { through: AB });
+    B.belongsToMany(A, { through: AB });
+
+    await sequelize.sync({ force: true });
+
+    const [a0, b] = await Promise.all([A.create({}), B.create({})]);
+    await a0.addB(b, { through: { name: 'Foobar' } });
+
+    const a = await A.findOne({
+      include: [{ model: B, through: { where: { name: 'Foobar' } }, required: true }],
+      rejectOnEmpty: true,
+    });
+
+    expect(a).to.not.equal(null);
+    expect(a.get('bs')).to.have.length(1);
+  });
+
+  it('should still pull the main record when an included model is not required and has where restrictions without matches', async () => {
+    const A = sequelize.define('a', {
+      name: DataTypes.STRING(40),
+    });
+
+    const B = sequelize.define('b', {
+      name: DataTypes.STRING(40),
+    });
+
+    A.belongsToMany(B, { through: 'a_b' });
+    B.belongsToMany(A, { through: 'a_b' });
+
+    await sequelize.sync({ force: true });
+
+    await A.create({
+      name: 'Foobar',
+    });
+
+    const a = await A.findOne({
+      where: { name: 'Foobar' },
+      include: [{ model: B, where: { name: 'idontexist' }, required: false }],
+      rejectOnEmpty: true,
+    });
+
+    expect(a).to.not.equal(null);
+    expect(a.get('bs')).to.deep.equal([]);
+  });
+
+  it('should support a nested include (with a where)', async () => {
+    const A = sequelize.define('A', {
+      name: DataTypes.STRING,
+    });
+
+    const B = sequelize.define('B', {
+      flag: DataTypes.BOOLEAN,
+    });
+
+    const C = sequelize.define('C', {
+      name: DataTypes.STRING,
+    });
+
+    A.hasOne(B);
+    B.belongsTo(A);
+
+    B.hasMany(C);
+    C.belongsTo(B);
+
+    await sequelize.sync({ force: true });
+
+    const a = await A.findOne({
+      include: [
+        {
+          model: B,
+          where: { flag: true },
+          include: [
+            {
+              model: C,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(a).to.not.exist;
+  });
+
+  it('should support a belongsTo with the targetKey option', async () => {
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      username: string | null;
+    }
+
+    const User = sequelize.define<UserModel>('User', {
+      username: { type: DataTypes.STRING, unique: true },
+    });
+
+    interface TaskModel extends Model<
+      InferAttributes<TaskModel>,
+      InferCreationAttributes<TaskModel>
+    > {
+      title: string | null;
+      user_name: CreationOptional<string | null>;
+      setUser: BelongsToSetAssociationMixin<UserModel, number>;
+      user?: NonAttribute<UserModel>;
+    }
+
+    const Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'user_name' }>>(
+      'Task',
+      { title: DataTypes.STRING },
+    );
+    User.removeAttribute('id');
+    Task.belongsTo(User, { foreignKey: 'user_name', targetKey: 'username' });
+
+    await sequelize.sync({ force: true });
+    const newUser = await User.create({ username: 'bob' });
+    const newTask = await Task.create({ title: 'some task' });
+    await newTask.setUser(newUser);
+
+    const foundTask = await Task.findOne({
+      where: { title: 'some task' },
+      include: [{ model: User }],
+      rejectOnEmpty: true,
+    });
+
+    expect(foundTask).to.be.ok;
+    expect(foundTask.user!.username).to.equal('bob');
+  });
+
+  it('should support many levels of belongsTo (with a lower level having a where)', async () => {
+    interface AModel extends Model<InferAttributes<AModel>, InferCreationAttributes<AModel>> {
+      setB: HasOneSetAssociationMixin<BModel, number>;
+      b?: NonAttribute<BModel>;
+    }
+
+    const A = sequelize.define<AModel>('a', {});
+
+    interface BModel extends Model<InferAttributes<BModel>, InferCreationAttributes<BModel>> {
+      c?: NonAttribute<CModel>;
+    }
+
+    const B = sequelize.define<BModel>('b', {});
+
+    interface CModel extends Model<InferAttributes<CModel>, InferCreationAttributes<CModel>> {
+      d?: NonAttribute<DModel>;
+    }
+
+    const C = sequelize.define<CModel>('c', {});
+
+    interface DModel extends Model<InferAttributes<DModel>, InferCreationAttributes<DModel>> {
+      e?: NonAttribute<EModel>;
+    }
+
+    const D = sequelize.define<DModel>('d', {});
+
+    interface EModel extends Model<InferAttributes<EModel>, InferCreationAttributes<EModel>> {
+      f?: NonAttribute<FModel>;
+    }
+
+    const E = sequelize.define<EModel>('e', {});
+
+    interface FModel extends Model<InferAttributes<FModel>, InferCreationAttributes<FModel>> {
+      g?: NonAttribute<GModel>;
+    }
+
+    const F = sequelize.define<FModel>('f', {});
+
+    interface GModel extends Model<InferAttributes<GModel>, InferCreationAttributes<GModel>> {
+      name: string | null;
+      h?: NonAttribute<Model>;
+    }
+
+    const G = sequelize.define<GModel>('g', {
+      name: DataTypes.STRING,
+    });
+
+    const H = sequelize.define('h', {
+      name: DataTypes.STRING,
+    });
+
+    A.belongsTo(B);
+    const chain = [
+      B.belongsTo(C),
+      C.belongsTo(D),
+      D.belongsTo(E),
+      E.belongsTo(F),
+      F.belongsTo(G),
+      G.belongsTo(H),
+    ];
+
+    await sequelize.sync({ force: true });
+
+    const a0 = await A.create({});
+    const b = await B.create();
+    await createChain(b, chain, { g: { name: 'yolo' } });
+
+    await a0.setB(b);
+
+    const a = await A.findOne({
+      include: [
+        {
+          model: B,
+          include: [
+            {
+              model: C,
+              include: [
+                {
+                  model: D,
+                  include: [
+                    {
+                      model: E,
+                      include: [
+                        {
+                          model: F,
+                          include: [
+                            {
+                              model: G,
+                              where: {
+                                name: 'yolo',
                               },
-                            ],
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      });
-
-      expect(a.b.c.d.e.f.g.h).to.be.ok;
+                              include: [{ model: H }],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      rejectOnEmpty: true,
     });
 
-    it('should work with combinding a where and a scope', async function () {
-      const User = this.sequelize.define(
-        'User',
-        {
-          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-          name: DataTypes.STRING,
+    expect(a.b!.c!.d!.e!.f!.g!.h).to.be.ok;
+  });
+
+  it('should work with combinding a where and a scope', async () => {
+    const User = sequelize.define(
+      'User',
+      {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        name: DataTypes.STRING,
+      },
+      { underscored: true },
+    );
+
+    const Post = sequelize.define(
+      'Post',
+      {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, unique: true },
+        owner_id: { type: DataTypes.INTEGER, unique: 'combiIndex' },
+        owner_type: {
+          type: DataTypes.ENUM(['user', 'org']),
+          defaultValue: 'user',
+          unique: 'combiIndex',
         },
-        { underscored: true },
-      );
+        private: { type: DataTypes.BOOLEAN, defaultValue: false },
+      },
+      { underscored: true },
+    );
 
-      const Post = this.sequelize.define(
-        'Post',
-        {
-          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, unique: true },
-          owner_id: { type: DataTypes.INTEGER, unique: 'combiIndex' },
-          owner_type: {
-            type: DataTypes.ENUM(['user', 'org']),
-            defaultValue: 'user',
-            unique: 'combiIndex',
-          },
-          private: { type: DataTypes.BOOLEAN, defaultValue: false },
-        },
-        { underscored: true },
-      );
+    User.hasMany(Post, {
+      foreignKey: 'owner_id',
+      scope: { owner_type: 'user' },
+      as: 'UserPosts',
+      foreignKeyConstraints: false,
+    });
+    Post.belongsTo(User, { foreignKey: 'owner_id', as: 'Owner', foreignKeyConstraints: false });
 
-      User.hasMany(Post, {
-        foreignKey: 'owner_id',
-        scope: { owner_type: 'user' },
-        as: 'UserPosts',
-        foreignKeyConstraints: false,
-      });
-      Post.belongsTo(User, { foreignKey: 'owner_id', as: 'Owner', foreignKeyConstraints: false });
+    await sequelize.sync({ force: true });
 
-      await this.sequelize.sync({ force: true });
-
-      await User.findOne({
-        where: { id: 2 },
-        include: [{ model: Post, as: 'UserPosts', where: { private: true } }],
-      });
+    await User.findOne({
+      where: { id: 2 },
+      include: [{ model: Post, as: 'UserPosts', where: { private: true } }],
     });
   });
 });
