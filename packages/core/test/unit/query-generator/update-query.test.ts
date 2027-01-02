@@ -6,7 +6,7 @@ import {
   createSequelizeInstance,
   expectsql,
   sequelize,
-} from '../../support';
+} from '../../support.js';
 
 describe('QueryGenerator#updateQuery', () => {
   const queryGenerator = sequelize.queryGenerator;
@@ -226,7 +226,7 @@ describe('QueryGenerator#updateQuery', () => {
           sequelize_2: 2,
         },
         snowflake: {
-          sequelize_1: '2011-03-27 10:01:55.000',
+          sequelize_1: '2011-03-27 10:01:55.000 +00:00',
           sequelize_2: 2,
         },
         sqlite3: {
@@ -242,7 +242,10 @@ describe('QueryGenerator#updateQuery', () => {
           sequelize_2: 2,
         },
         oracle: {
-          sequelize_1: new Date('2011-03-27T10:01:55Z'),
+          sequelize_1: {
+            type: 'DB_TYPE_TIMESTAMP_LTZ',
+            val: new Date('2011-03-27T10:01:55Z'),
+          },
           sequelize_2: 2,
         },
       },

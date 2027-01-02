@@ -1,5 +1,3 @@
-'use strict';
-
 import { Op } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
@@ -206,8 +204,8 @@ export class MsSqlQueryGenerator extends MsSqlQueryGeneratorTypeScript {
 
     return joinSQLFragments([
       'EXEC sp_rename',
-      `'${this.quoteTable(tableName)}.${attrBefore}',`,
-      `'${newName}',`,
+      `${this.escape(`${this.quoteTable(tableName)}.${this.quoteIdentifier(attrBefore)}`)},`,
+      `${this.escape(newName)},`,
       "'COLUMN'",
       ';',
     ]);

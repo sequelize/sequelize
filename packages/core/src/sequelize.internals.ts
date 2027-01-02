@@ -80,7 +80,11 @@ export interface PersistedSequelizeOptions<Dialect extends AbstractDialect> exte
   isolationLevel?: IsolationLevel | undefined;
 
   /**
-   * A flag that defines if the default timezone is used to convert dates from the database.
+   * Set to `true` to keep the time zone that the database server gives to new connections,
+   * instead of setting it to the `timezone` option.
+   *
+   * Sequelize still uses the `timezone` option to write and read dates. If the time zone of the server is different,
+   * columns such as `TIMESTAMP` in MySQL and MariaDB contain another instant than the one you wrote.
    *
    * @default false
    */
@@ -244,18 +248,21 @@ export interface EphemeralSequelizeOptions<Dialect extends AbstractDialect> {
    * Use {@link @sequelize/core!importModels} to load models dynamically:
    *
    * @example
-   * ```ts
-   * import { User } from './models/user.js';
-   *
+   * ```ts #models
    * new Sequelize({
+   *   dialect: PostgresDialect,
    *   models: [User],
    * });
    * ```
    *
    * @example
-   * ```ts
+   * ```ts #import-models +imports
+   * import { importModels, Sequelize } from '@sequelize/core';
+   * import { PostgresDialect } from '@sequelize/postgres';
+   *
    * new Sequelize({
-   *   models: await importModels(__dirname + '/*.model.ts'),
+   *   dialect: PostgresDialect,
+   *   models: await importModels(`${import.meta.dirname}/*.model.ts`),
    * });
    * ```
    */

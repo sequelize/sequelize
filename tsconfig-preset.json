@@ -1,8 +1,12 @@
 {
   "compilerOptions": {
-    "target": "esnext",
+    "target": "es2023",
+    "lib": ["esnext"],
+    "sourceMap": true,
+    "inlineSources": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
     "allowJs": false,
     "declaration": true,
     "declarationMap": true,
@@ -17,8 +21,5 @@
     "checkJs": false,
     "stripInternal": true,
     "exactOptionalPropertyTypes": true
-  },
-  "ts-node": {
-    "transpileOnly": true
   }
 }

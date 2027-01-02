@@ -1,7 +1,7 @@
 import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
 import { DataTypes, Model, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeAll2, sequelize, setResetMode } from '../../support';
+import { beforeAll2, sequelize, setResetMode } from '../../support.js';
 
 describe('Model attributes with special characters in their name', () => {
   setResetMode('none');

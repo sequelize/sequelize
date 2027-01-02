@@ -1,4 +1,4 @@
-import { expectsql, sequelize } from '../../support';
+import { expectsql, sequelize } from '../../support.js';
 
 describe('QueryGenerator#versionQuery', () => {
   const queryGenerator = sequelize.queryGenerator;

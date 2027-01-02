@@ -1,5 +1,3 @@
-'use strict';
-
 import { DataTypes, Op, ParameterStyle } from '@sequelize/core';
 import { normalizeDataType } from '@sequelize/core/_non-semver-use-at-your-own-risk_/abstract-dialect/data-types-utils.js';
 import {
@@ -25,12 +23,6 @@ function throwMethodUndefined(methodName) {
 }
 
 export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
-  constructor(dialect, internals) {
-    super(dialect, internals);
-
-    this.autoGenValue = 1;
-  }
-
   createTableQuery(tableName, attributes, options) {
     rejectInvalidOptions(
       'createTableQuery',
@@ -199,67 +191,18 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
     return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrBefore)} TO ${this.quoteIdentifier(newName)};`;
   }
 
-  bulkInsertQuery(tableName, attrValueHashes, options, attributes) {
-    options ||= {};
-    attributes ||= {};
-    const quotedTable = this.quoteTable(tableName);
-    const tuples = [];
-    const allAttributes = [];
-    const allQueries = [];
-
-    const valuesForEmptyQuery = [];
-
-    for (const attrValueHash of attrValueHashes) {
-      // special case for empty objects with primary keys
-      const fields = Object.keys(attrValueHash);
-      const firstAttr = attributes[fields[0]];
-      if (
-        fields.length === 1 &&
-        firstAttr &&
-        firstAttr.autoIncrement &&
-        attrValueHash[fields[0]] === null
-      ) {
-        valuesForEmptyQuery.push(`(${this.autoGenValue++})`);
-
-        continue;
-      }
-
-      // normal case
-      for (const [key, value] of Object.entries(attrValueHash)) {
-        if (!allAttributes.includes(key)) {
-          if (value === null && attributes[key] && attributes[key].autoIncrement) {
-            continue;
-          }
-
-          allAttributes.push(key);
-        }
-      }
+  bulkInsertQuery(tableName, fieldValueHashes, options, fieldMappedAttributes) {
+    const query = super.bulkInsertQuery(
+      tableName,
+      fieldValueHashes,
+      options,
+      fieldMappedAttributes,
+    );
+    if (!options?.returning) {
+      return query;
     }
 
-    if (valuesForEmptyQuery.length > 0) {
-      allQueries.push(`INSERT INTO ${quotedTable} VALUES ${valuesForEmptyQuery.join(',')}`);
-    }
-
-    if (allAttributes.length > 0) {
-      for (const attrValueHash of attrValueHashes) {
-        tuples.push(
-          `(${
-            // TODO: pass type of attribute & model
-            allAttributes
-              .map(key =>
-                this.escape(attrValueHash[key] ?? null, { replacements: options.replacements }),
-              )
-              .join(',')
-          })`,
-        );
-      }
-
-      const quotedAttributes = allAttributes.map(attr => this.quoteIdentifier(attr)).join(',');
-      const insert = `INSERT INTO ${quotedTable} (${quotedAttributes}) VALUES ${tuples.join(',')}`;
-      allQueries.push(options.returning ? `SELECT * FROM FINAL TABLE (${insert});` : `${insert};`);
-    }
-
-    return allQueries.join(';');
+    return `SELECT * FROM FINAL TABLE (${removeTrailingSemicolon(query)});`;
   }
 
   updateQuery(tableName, attrValueHash, where, options, attributes) {

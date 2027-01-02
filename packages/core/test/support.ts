@@ -7,8 +7,8 @@ import { isNodeError } from '@sequelize/utils/node';
 import * as chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import chaiDatetime from 'chai-datetime';
-import defaults from 'lodash/defaults';
-import isObject from 'lodash/isObject';
+import defaults from 'lodash/defaults.js';
+import isObject from 'lodash/isObject.js';
 import type { ExclusiveTestFunction, PendingTestFunction, TestFunction } from 'mocha';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -18,18 +18,27 @@ import type { SinonFakeTimers } from 'sinon';
 import sinon from 'sinon';
 import sinonChai from 'sinon-chai';
 import type { Class } from 'type-fest';
-import { CONFIG, SQLITE_DATABASES_DIR } from './config/config';
+import { CONFIG, SQLITE_DATABASES_DIR } from './config/config.js';
 
-export { getSqliteDatabasePath } from './config/config';
+export { getSqliteDatabasePath } from './config/config.js';
 
 export type DialectName =
   'mysql' | 'postgres' | 'sqlite3' | 'mariadb' | 'mssql' | 'db2' | 'snowflake' | 'ibmi' | 'oracle';
 
 const expect = chai.expect;
 
-const packagesDir = path.resolve(__dirname, '..', '..');
+const packagesDir = path.resolve(import.meta.dirname, '..', '..');
 
-const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core']);
+/**
+ * Values of the DIALECT environment variable that share the expectations of another dialect.
+ */
+const DIALECT_VARIANTS: Record<string, DialectName> = {
+  'better-sqlite3': 'sqlite3',
+  'node-sqlite': 'sqlite3',
+  'postgres-native': 'postgres',
+};
+
+const NON_DIALECT_PACKAGES = Object.freeze(['utils', 'validator-js', 'core', 'abstract-sqlite']);
 
 chai.use(chaiDatetime);
 chai.use(chaiAsPromised);
@@ -165,13 +174,10 @@ export function getTestDialectClass(): Class<AbstractDialect> {
 }
 
 export function getTestDialect(): DialectName {
-  let envDialect = process.env.DIALECT || '';
+  const envDialect = process.env.DIALECT || '';
+  const testDialect = DIALECT_VARIANTS[envDialect] ?? envDialect;
 
-  if (envDialect === 'postgres-native') {
-    envDialect = 'postgres';
-  }
-
-  if (!getSupportedDialects().includes(envDialect)) {
+  if (!getSupportedDialects().includes(testDialect)) {
     throw new Error(
       `The DIALECT environment variable was set to ${JSON.stringify(envDialect)}, which is not a supported dialect. Set it to one of ${getSupportedDialects()
         .map(d => JSON.stringify(d))
@@ -179,17 +185,7 @@ export function getTestDialect(): DialectName {
     );
   }
 
-  return envDialect as DialectName;
-}
-
-export function getTestDialectTeaser(moduleName: string): string {
-  let dialect: string = getTestDialect();
-
-  if (process.env.DIALECT === 'postgres-native') {
-    dialect = 'postgres-native';
-  }
-
-  return `[${dialect.toUpperCase()}] ${moduleName}`;
+  return testDialect;
 }
 
 export function getPoolMax(): number {
@@ -248,8 +244,9 @@ export function expectPerDialect<Out>(
   }
 
   // Expectations are looked up by key, as null and undefined are valid expected values.
-  const isDefault = !(sequelize.dialect.name in expectations);
-  const expectationKey = isDefault ? 'default' : (sequelize.dialect.name as DialectName);
+  const dialectName = getTestDialect();
+  const isDefault = !(dialectName in expectations);
+  const expectationKey = isDefault ? 'default' : dialectName;
   if (!(expectationKey in expectations)) {
     throw new Error(
       `No expectation was defined for ${sequelize.dialect.name} and the 'default' expectation has not been defined.`,
@@ -468,8 +465,8 @@ export function expectsql(
   }
 
   const dialect = sequelize.dialect;
-  const usedExpectationName =
-    dialect.name in expectations ? (dialect.name as DialectName) : 'default';
+  const dialectName = getTestDialect();
+  const usedExpectationName = dialectName in expectations ? dialectName : 'default';
 
   let expectation = expectations[usedExpectationName];
   if (expectation == null) {
@@ -518,10 +515,7 @@ export function expectsql(
   }
 
   if ('bind' in assertions) {
-    const bind =
-      assertions.bind[sequelize.dialect.name as DialectName] ||
-      assertions.bind.default ||
-      assertions.bind;
+    const bind = assertions.bind[dialectName] || assertions.bind.default || assertions.bind;
     // @ts-expect-error -- too difficult to type, but this is safe
     expect(query.bind).to.deep.equal(bind);
   }
@@ -689,6 +683,31 @@ export function beforeAll2<T extends Record<string, any>>(cb: () => Promise<T> |
   });
 
   return out;
+}
+
+/**
+ * Sets `process.env.TZ` for the current describe block and restores the previous value afterwards.
+ * Database connections that depend on the process time zone must be opened in a `before` hook registered after this call.
+ *
+ * @param timezone
+ */
+export function useProcessTimezone(timezone: string): void {
+  let previousTimezone: string | undefined;
+  let previousEffectiveTimezone: string;
+
+  before(() => {
+    previousTimezone = process.env.TZ;
+    previousEffectiveTimezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    process.env.TZ = timezone;
+  });
+
+  after(() => {
+    // on Windows, only an assignment changes the time zone of the process: deleting TZ does not
+    process.env.TZ = previousTimezone ?? previousEffectiveTimezone;
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    }
+  });
 }
 
 export function typeTest(_name: string, _callback: () => void): void {

@@ -1,4 +1,4 @@
-import type { Hookable } from './model';
+import type { Hookable } from './model.js';
 
 // TODO: move this to "validate". "validate" should accept either ValidationOptions or a boolean
 export interface ValidationOptions extends Hookable {

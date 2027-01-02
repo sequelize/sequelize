@@ -1,7 +1,7 @@
 import { DataTypes, Model } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support';
+import { beforeAll2, sequelize } from '../../support.js';
 
 // findAll loads `separate` includes after the main query (Model._findSeparate). When no include in the tree is
 // separate it returns early; these tests pin down that both paths still behave the same.

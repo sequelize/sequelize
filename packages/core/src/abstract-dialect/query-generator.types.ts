@@ -1,14 +1,14 @@
-import type { Deferrable } from '../deferrable';
-import type { TableHints } from '../enums';
-import type { BaseSqlExpression } from '../expression-builders/base-sql-expression';
-import type { Literal } from '../expression-builders/literal';
-import type { Filterable, IndexHintable, ModelStatic, ReferentialAction } from '../model';
+import type { Deferrable } from '../deferrable.js';
+import type { TableHints } from '../enums.js';
+import type { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
+import type { Literal } from '../expression-builders/literal.js';
 import type { ModelDefinition } from '../model-definition.js';
-import type { TransactionType } from '../transaction';
+import type { Filterable, IndexHintable, ModelStatic, ReferentialAction } from '../model.js';
+import type { TransactionType } from '../transaction.js';
 import type { AddLimitOffsetOptions } from './query-generator.internal-types.js';
 import type { TableName } from './query-interface.js';
-import type { ConstraintType } from './query-interface.types';
-import type { WhereOptions } from './where-sql-builder-types';
+import type { ConstraintType } from './query-interface.types.js';
+import type { WhereOptions } from './where-sql-builder-types.js';
 
 export type TableOrModel = TableName | ModelStatic<any> | ModelDefinition<any>;
 

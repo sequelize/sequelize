@@ -2,7 +2,7 @@ import type { ModelStatic, Sequelize } from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { createSequelizeInstance, sequelize } from '../../support';
+import { createSequelizeInstance, sequelize } from '../../support.js';
 
 describe('Model options.omitNull', () => {
   afterEach(() => {
