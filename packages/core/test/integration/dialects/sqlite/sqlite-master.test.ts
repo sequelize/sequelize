@@ -1,13 +1,13 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect } from '../../support.js';
+import { getTestDialect, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
 
 if (dialect === 'sqlite3') {
   describe('[SQLITE Specific] sqlite_master raw queries', () => {
-    beforeEach(async function () {
-      this.sequelize.define(
+    beforeEach(async () => {
+      sequelize.define(
         'SomeTable',
         {
           someColumn: DataTypes.INTEGER,
@@ -18,11 +18,11 @@ if (dialect === 'sqlite3') {
         },
       );
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
     });
 
-    it('should be able to select with tbl_name filter', async function () {
-      const result = await this.sequelize.query(
+    it('should be able to select with tbl_name filter', async () => {
+      const result = await sequelize.query(
         "SELECT * FROM sqlite_master WHERE tbl_name='SomeTable'",
       );
       const rows = result[0];
@@ -34,8 +34,8 @@ if (dialect === 'sqlite3') {
       expect(row).to.have.property('sql');
     });
 
-    it('should be able to select *', async function () {
-      const result = await this.sequelize.query('SELECT * FROM sqlite_master');
+    it('should be able to select *', async () => {
+      const result = await sequelize.query('SELECT * FROM sqlite_master');
       const rows = result[0];
       expect(rows).to.have.length(2);
       for (const row of rows) {
@@ -47,8 +47,8 @@ if (dialect === 'sqlite3') {
       }
     });
 
-    it('should be able to select just "sql" column and get rows back', async function () {
-      const result = await this.sequelize.query(
+    it('should be able to select just "sql" column and get rows back', async () => {
+      const result = await sequelize.query(
         "SELECT sql FROM sqlite_master WHERE tbl_name='SomeTable'",
       );
       const rows = result[0];

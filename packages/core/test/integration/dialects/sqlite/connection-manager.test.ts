@@ -19,10 +19,11 @@ if (dialect === 'sqlite3') {
       jetpack.remove(directoryName);
     });
 
-    it('close connection and remove journal and wal files', async function () {
+    it('close connection and remove journal and wal files', async () => {
       const sequelize = createSingleTestSequelizeInstance<SqliteDialect>({
         storage: jetpack.path(fileName),
       });
+
       const User = sequelize.define('User', { username: DataTypes.STRING });
 
       await User.sync({ force: true });
@@ -51,8 +52,6 @@ if (dialect === 'sqlite3') {
       expect(jetpack.exists(fileName)).to.equal('file');
       expect(jetpack.exists(`${fileName}-shm`), 'shm file exists').to.be.false;
       expect(jetpack.exists(`${fileName}-wal`), 'wal file exists').to.be.false;
-
-      await this.sequelize.query('PRAGMA journal_mode = DELETE');
     });
 
     it('automatic path provision for `options.storage`', async () => {

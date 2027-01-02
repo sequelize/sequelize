@@ -1,44 +1,42 @@
+import type { ModelStatic } from '@sequelize/core';
 import { DataTypes, ExclusionConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import each from 'lodash/each.js';
-import { getTestDialect } from '../../support.js';
+import { getTestDialect, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
 
 if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] ExclusionConstraintError', () => {
+    let Booking: ModelStatic;
+
     const constraintName = 'overlap_period';
-    beforeEach(async function () {
-      this.Booking = this.sequelize.define('Booking', {
+    beforeEach(async () => {
+      Booking = sequelize.define('Booking', {
         roomNo: DataTypes.INTEGER,
         period: DataTypes.RANGE(DataTypes.DATE),
       });
 
-      await this.Booking.sync({ force: true });
+      await Booking.sync({ force: true });
 
-      await this.sequelize.query(
-        `ALTER TABLE "${this.Booking.tableName}" ADD CONSTRAINT ${constraintName} EXCLUDE USING gist ("roomNo" WITH =, period WITH &&)`,
+      await sequelize.query(
+        `ALTER TABLE "${Booking.tableName}" ADD CONSTRAINT ${constraintName} EXCLUDE USING gist ("roomNo" WITH =, period WITH &&)`,
       );
     });
 
     it('should contain error specific properties', () => {
-      const errDetails: any = {
+      const errDetails = {
         message: 'Exclusion constraint error',
         constraint: 'constraint_name',
-        fields: { field1: 1, field2: [123, 321] },
+        fields: { field1: 1, field2: '[123,321)' },
         table: 'table_name',
-        cause: new Error('Test error'),
+        cause: Object.assign(new Error('Test error'), { sql: '' }),
       };
-      const err: any = new ExclusionConstraintError(errDetails);
+      const err = new ExclusionConstraintError(errDetails);
 
-      each(errDetails, (value, key) => {
-        expect(err[key]).to.be.deep.equal(value, `Value for key ${key} is invalid`);
-      });
+      expect(err).to.deep.include(errDetails);
     });
 
-    it('should throw ExclusionConstraintError when "period" value overlaps existing', async function () {
-      const Booking = this.Booking;
-
+    it('should throw ExclusionConstraintError when "period" value overlaps existing', async () => {
       await Booking.create({
         roomNo: 1,
         guestName: 'Incognito Visitor',
