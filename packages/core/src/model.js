@@ -3185,6 +3185,8 @@ ${associationOwner._getAssociationDebugList()}`);
         logging: options.logging,
         benchmark: options.benchmark,
         paranoid: options.paranoid,
+        // A lagging replica can return stale rows or skip individual hooks entirely.
+        useMaster: true,
       });
 
       if (instances.length > 0) {
