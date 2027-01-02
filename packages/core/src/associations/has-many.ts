@@ -1,5 +1,6 @@
 import type { AllowIterable } from '@sequelize/utils';
 import { isAnyObject, isPlainObject } from '@sequelize/utils';
+import { getMatchingKey } from '../_model-internals/matching-keys.js';
 import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.js';
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
@@ -258,7 +259,11 @@ export class HasManyAssociation<
       instances = [instances];
     }
 
-    const findOptions: FindOptions = { ...options };
+    const {
+      sourceKeys = instances.map(instance => instance.get(this.sourceKey, { raw: true })),
+      ...otherOptions
+    }: HasManyGetAssociationsMixinOptions<T> & { sourceKeys?: unknown[] } = options;
+    const findOptions: FindOptions = otherOptions;
 
     const where = Object.create(null);
 
@@ -269,8 +274,8 @@ export class HasManyAssociation<
 
     // Several instances can share the same source key, which must then be queried only once.
     const result = new Map<any, T[]>();
-    for (const instance of instances) {
-      result.set(instance.get(this.sourceKey, { raw: true }), []);
+    for (const sourceKey of sourceKeys) {
+      result.set(sourceKey, []);
     }
 
     if (instances.length > 1) {
@@ -291,7 +296,12 @@ export class HasManyAssociation<
         delete findOptions.groupedLimit;
       }
     } else {
-      where[this.foreignKey] = instances[0].get(this.sourceKey, { raw: true });
+      where[this.foreignKey] = sourceKeys[0];
+    }
+
+    if (isManyMode) {
+      // @ts-expect-error -- internal option
+      findOptions.matchingForeignKey = this.foreignKey;
     }
 
     findOptions.where = findOptions.where ? { [Op.and]: [where, findOptions.where] } : where;
@@ -319,7 +329,7 @@ export class HasManyAssociation<
     }
 
     for (const instance of results) {
-      const value = instance.get(this.foreignKey, { raw: true });
+      const value = getMatchingKey(instance, this.foreignKey);
       result.get(value)!.push(instance);
     }
 
