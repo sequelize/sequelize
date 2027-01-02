@@ -74,7 +74,10 @@ export class OracleQuery extends AbstractQuery {
       for (const attribute of this.model.modelDefinition.physicalAttributes.values()) {
         const binding = bindings[attribute.columnName];
         const typeId = attribute.type.getDataTypeId();
-        if (binding && (typeId === 'BIGINT' || (typeId === 'DECIMAL' && this.isUpsertQuery()))) {
+        if (
+          binding &&
+          (typeId === 'BIGINT' || (typeId === 'DECIMAL' && !this.options.executeMany))
+        ) {
           bindings[attribute.columnName] = {
             ...binding,
             type: 'STRING',
@@ -200,7 +203,7 @@ export class OracleQuery extends AbstractQuery {
           autoCommit: this.autoCommit,
         });
 
-        await this._readUpsertLobs(result, oracledb);
+        await this._readReturnedLobs(result, oracledb);
 
         return this.formatResults(result);
       } catch (error) {
@@ -271,7 +274,7 @@ export class OracleQuery extends AbstractQuery {
       : this.connection.execute(this.sql, this.bindParameters, execOpts);
     try {
       const result = await executePromise;
-      await this._readUpsertLobs(result, oracledb);
+      await this._readReturnedLobs(result, oracledb);
 
       return this.formatResults(result);
     } catch (error) {
@@ -281,15 +284,18 @@ export class OracleQuery extends AbstractQuery {
     }
   }
 
-  async _readUpsertLobs(result, oracledb) {
-    if (!this.isUpsertQuery()) {
+  async _readReturnedLobs(result, oracledb) {
+    if (!this.options.outBindAttributes) {
       return;
     }
 
-    for (const [index, value] of result.outBinds.entries()) {
-      if (value instanceof oracledb.Lob) {
-        result.outBinds[index] = await value.getData();
-        value.destroy();
+    // An insert returns an array of values for each column
+    for (const values of this.isUpsertQuery() ? [result.outBinds] : result.outBinds) {
+      for (const [index, value] of values.entries()) {
+        if (value instanceof oracledb.Lob) {
+          values[index] = await value.getData();
+          value.destroy();
+        }
       }
     }
   }
@@ -464,6 +470,9 @@ export class OracleQuery extends AbstractQuery {
       }
 
       this.handleInsertQuery(insertData);
+      if (this.instance && insertData) {
+        this._setReturnedValues(insertData[0]);
+      }
 
       return [result, data.rowsAffected];
     }
