@@ -149,8 +149,10 @@ export class MySqlQuery extends AbstractQuery {
           comment: _result.Comment ? _result.Comment : null,
         };
 
-        if (_result.Extra?.endsWith(' GENERATED')) {
-          result[_result.Field].generatedAs = { stored: _result.Extra.startsWith('STORED') };
+        // INVISIBLE can follow, and MySQL reports DEFAULT_GENERATED for columns with an expression as their default
+        const generated = /\b(STORED|VIRTUAL) GENERATED\b/.exec(_result.Extra);
+        if (generated) {
+          result[_result.Field].generatedAs = { stored: generated[1] === 'STORED' };
         }
       }
 

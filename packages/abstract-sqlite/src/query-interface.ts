@@ -504,6 +504,20 @@ export class SqliteQueryInterface<
         );
       }
 
+      if (options?.transaction ?? this.sequelize.getCurrentClsTransaction()) {
+        // foreign keys cannot be turned off in a transaction, so dropping the old table would delete or block these rows
+        const { tableName } = this.queryGenerator.extractTableDetails(table);
+        const referencingTables = await this.sequelize.queryRaw<{ name: string }>(
+          `SELECT DISTINCT tables.name FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS keys, pragma_foreign_keys AS enforced WHERE tables.type = 'table' AND keys."table" = ${this.queryGenerator.escape(tableName)} COLLATE NOCASE AND enforced.foreign_keys = 1`,
+          { ...options, type: QueryTypes.SELECT },
+        );
+        if (referencingTables.length > 0) {
+          throw new Error(
+            `Cannot add the stored generated column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)} in a transaction, as SQLite must rebuild the table and other tables reference it (${referencingTables.map(({ name }) => name).join(', ')}). Add it outside of a transaction, or use a virtual column.`,
+          );
+        }
+      }
+
       for (const existingColumn of Object.values(columns)) {
         // unique columns keep their index, which alterTableInternal copies over
         delete existingColumn.unique;

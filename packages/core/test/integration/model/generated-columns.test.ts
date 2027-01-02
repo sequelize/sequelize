@@ -424,6 +424,26 @@ async function syncLineItem({
         expect(rows).to.deep.equal([{ value: 6 }]);
       });
 
+      it('refuses to add a stored generated column in a transaction to a table that others reference', async () => {
+        const Parent = sequelize.define('GeneratedParent', { a: DataTypes.INTEGER });
+        const Child = sequelize.define('GeneratedChild', {});
+        Child.belongsTo(Parent, { foreignKey: { name: 'parentId', onDelete: 'CASCADE' } });
+        await Parent.sync({ force: true });
+        await Child.sync({ force: true });
+        const parent = await Parent.create({ a: 1 });
+        await Child.create({ parentId: parent.get('id') });
+        const attribute = { type: DataTypes.INTEGER, generatedAs: sql`a + 1` };
+
+        await expect(
+          sequelize.transaction(async transaction =>
+            sequelize.queryInterface.addColumn(Parent.table, 'b', attribute, { transaction }),
+          ),
+        ).to.be.rejectedWith('other tables reference it (GeneratedChildren)');
+
+        await sequelize.queryInterface.addColumn(Parent.table, 'b', attribute);
+        expect(await Child.count()).to.equal(1);
+      });
+
       it('refuses to add a stored generated column that already exists', async () => {
         await sequelize.queryRaw(`UPDATE "tricky" SET "plain" = 'kept'`);
 
