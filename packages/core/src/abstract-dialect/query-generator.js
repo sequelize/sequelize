@@ -2630,14 +2630,15 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       outerNames.push(
         ...options.include.map(({ as }) => as).filter(as => as !== include.as),
         ...[...mainColumnsByName.keys()].filter(name => mainColumnsByName.get(name) !== name),
-        ...Object.keys(replacements).filter(
-          name => replacements[name] instanceof BaseSqlExpression,
+        ...Object.keys(replacements).filter(name =>
+          [replacements[name]].flat().some(value => value instanceof BaseSqlExpression),
         ),
       );
     }
 
     const outerWords = new Set(outerNames.join(' ').toLowerCase().match(WORD_REGEX));
     const hasOuterName = sql =>
+      sql.includes(`${include.as}->`) ||
       Array.from(sql.matchAll(RAW_SQL_NAME_REGEX)).some(([, dot, name = ''], i, matches) => {
         if (dot && matches[i - 1]?.[2] === include.as) {
           return false;
@@ -2670,15 +2671,16 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           path = expression.identifiers.join('.').split('.');
         }
 
-        const table = path.slice(0, -1).join('->');
+        const name = path.pop();
+        const table = path.join('->');
         if (table === names.as) {
-          const column = mainColumnsByName.get(path.at(-1)) ?? path.at(-1);
+          const column = mainColumnsByName.get(name) ?? name;
           if (mainColumns.has(column)) {
             return new Identifier([table, column]);
           }
         }
 
-        isUsable &&= table === include.as || !hasOuterName(path.join('.'));
+        isUsable &&= table === include.as || !hasOuterName([table, name].filter(Boolean).join('.'));
 
         return expression;
       },

@@ -2770,12 +2770,40 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         literal('projects.id = contributedProjects.id'),
         literal('projects.id = "ContributedProjects" . "id"'),
         literal('projects.id = :reference'),
+        literal('projects.id IN (:references)'),
       ]) {
         expectFilter(
           User,
           [{ association: 'contributedProjects' }, { association: 'projects', required: true, on }],
           'EXISTS ( SELECT [userId] FROM [Projects] AS [projects] WHERE [projects].[userId] = [User].[id] )',
-          { replacements: { reference: col('contributedProjects.id') } },
+          {
+            replacements: {
+              reference: col('contributedProjects.id'),
+              references: [col('contributedProjects.id')],
+            },
+          },
+        );
+      }
+    });
+
+    it('uses the keys if `on` refers to a nested include', () => {
+      const { User } = vars;
+
+      for (const on of [
+        { id: col('projects.owner.id') },
+        literal(`projects.id = "projects->owner"."id"`),
+      ]) {
+        expectFilter(
+          User,
+          [
+            {
+              association: 'projects',
+              required: true,
+              on,
+              include: [{ association: 'owner', required: false }],
+            },
+          ],
+          'EXISTS ( SELECT [userId] FROM [Projects] AS [projects] WHERE [projects].[userId] = [User].[id] )',
         );
       }
     });
