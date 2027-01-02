@@ -3667,11 +3667,11 @@ Caused by: "undefined" cannot be escaped`),
           );
 
           testSql(
-            { jsonAttr: { nested: { [Op.not]: { 'key:unquote': 0 } } } },
+            { jsonAttr: { nested: { [Op.not]: { 'key:unquote': 'a' } } } },
             {
-              postgres: `NOT ("jsonAttr"#>>ARRAY['nested','key']::VARCHAR(255)[] = 0)`,
-              mssql: `NOT (JSON_VALUE([jsonAttr], N'$.nested.key') = 0)`,
-              'mysql mariadb': `NOT (json_unquote(json_extract([jsonAttr],'$.nested.key')) = 0)`,
+              postgres: `NOT ("jsonAttr"#>>ARRAY['nested','key']::VARCHAR(255)[] = 'a')`,
+              mssql: `NOT (JSON_VALUE([jsonAttr], N'$.nested.key') = N'a')`,
+              'mysql mariadb': `NOT (json_unquote(json_extract([jsonAttr],'$.nested.key')) = 'a')`,
             },
           );
 
@@ -3679,14 +3679,17 @@ Caused by: "undefined" cannot be escaped`),
             {
               jsonAttr: {
                 nested: {
-                  [Op.or]: [{ 'a:unquote': 0 }, { [Op.and]: { 'a:unquote': 1, 'b:unquote': 2 } }],
+                  [Op.or]: [
+                    { 'a:unquote': 'x' },
+                    { [Op.and]: { 'a:unquote': 'y', 'b:unquote': 'z' } },
+                  ],
                 },
               },
             },
             {
-              postgres: `"jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 0 OR ("jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 1 AND "jsonAttr"#>>ARRAY['nested','b']::VARCHAR(255)[] = 2)`,
-              mssql: `JSON_VALUE([jsonAttr], N'$.nested.a') = 0 OR (JSON_VALUE([jsonAttr], N'$.nested.a') = 1 AND JSON_VALUE([jsonAttr], N'$.nested.b') = 2)`,
-              'mysql mariadb': `json_unquote(json_extract([jsonAttr],'$.nested.a')) = 0 OR (json_unquote(json_extract([jsonAttr],'$.nested.a')) = 1 AND json_unquote(json_extract([jsonAttr],'$.nested.b')) = 2)`,
+              postgres: `"jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 'x' OR ("jsonAttr"#>>ARRAY['nested','a']::VARCHAR(255)[] = 'y' AND "jsonAttr"#>>ARRAY['nested','b']::VARCHAR(255)[] = 'z')`,
+              mssql: `JSON_VALUE([jsonAttr], N'$.nested.a') = N'x' OR (JSON_VALUE([jsonAttr], N'$.nested.a') = N'y' AND JSON_VALUE([jsonAttr], N'$.nested.b') = N'z')`,
+              'mysql mariadb': `json_unquote(json_extract([jsonAttr],'$.nested.a')) = 'x' OR (json_unquote(json_extract([jsonAttr],'$.nested.a')) = 'y' AND json_unquote(json_extract([jsonAttr],'$.nested.b')) = 'z')`,
             },
           );
         }
