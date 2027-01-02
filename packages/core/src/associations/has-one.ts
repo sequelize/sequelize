@@ -1,4 +1,6 @@
 import { isAnyObject } from '@sequelize/utils';
+import isEqual from 'lodash/isEqual.js';
+import { BaseIntegerDataType } from '../abstract-dialect/data-types.js';
 import { AssociationError } from '../errors/index.js';
 import type {
   AttributeNames,
@@ -232,10 +234,10 @@ If having two associations does not make sense (for instance a "spouse" associat
 
     if (instances.length > 1) {
       where[this.foreignKey] = {
-        [Op.in]: instances.map(instance => instance.get(this.sourceKey)),
+        [Op.in]: instances.map(instance => instance.get(this.sourceKey, { raw: true })),
       };
     } else {
-      where[this.foreignKey] = instances[0].get(this.sourceKey);
+      where[this.foreignKey] = instances[0].get(this.sourceKey, { raw: true });
     }
 
     if (this.scope) {
@@ -299,9 +301,14 @@ This option is only available in BelongsTo associations.`);
       !oldInstance || !associatedInstanceOrPk
         ? false
         : associatedInstanceOrPk instanceof getModelClass()
-          ? associatedInstanceOrPk.equals(oldInstance)
-          : // @ts-expect-error -- TODO: what if the target has no primary key?
-            oldInstance.get(this.target.primaryKeyAttribute) === associatedInstanceOrPk;
+          ? isSameInitialModel(associatedInstanceOrPk.constructor as ModelStatic, this.target) &&
+            this.#hasSameValues(oldInstance, associatedInstanceOrPk, [
+              ...this.target.modelDefinition.primaryKeysAttributeNames,
+            ])
+          : this.#hasSameValues(oldInstance, this.#toInstance(associatedInstanceOrPk), [
+              // @ts-expect-error -- TODO: what if the target has no primary key?
+              this.target.primaryKeyAttribute,
+            ]);
 
     if (alreadyAssociated) {
       if (associatedInstanceOrPk instanceof getModelClass()) {
@@ -310,6 +317,10 @@ This option is only available in BelongsTo associations.`);
 
       return oldInstance;
     }
+
+    const associatedInstance = associatedInstanceOrPk
+      ? this.#toInstance(associatedInstanceOrPk)
+      : null;
 
     if (oldInstance) {
       const foreignKeyIsNullable =
@@ -335,27 +346,70 @@ This option is only available in BelongsTo associations.`);
       }
     }
 
-    if (associatedInstanceOrPk) {
-      let associatedInstance: T;
-      if (associatedInstanceOrPk instanceof this.target) {
-        associatedInstance = associatedInstanceOrPk;
-      } else {
-        const tmpInstance = Object.create(null);
-        // @ts-expect-error -- TODO: what if the target has no primary key?
-        tmpInstance[this.target.primaryKeyAttribute] = associatedInstanceOrPk;
-        associatedInstance = this.target.build(tmpInstance, {
-          isNewRecord: false,
-        });
-      }
-
+    if (associatedInstance) {
       Object.assign(associatedInstance, this.scope);
-      associatedInstance.set(this.foreignKey, sourceInstance.get(this.sourceKeyAttribute));
+      associatedInstance.set(
+        this.foreignKey,
+        this.getForeignKeyValue(
+          sourceInstance,
+          this.sourceKeyAttribute,
+          this.target,
+          this.foreignKey,
+        ),
+      );
 
       return associatedInstance.save(options);
     }
 
     // disassociated
     return null;
+  }
+
+  #hasSameValues(instance: T, otherInstance: T, attributeNames: string[]): boolean {
+    return attributeNames.every(attributeName => {
+      const type = this.target.modelDefinition.attributes.get(attributeName)?.type;
+      const value = instance.get(attributeName, { raw: true });
+      const otherValue = otherInstance.get(attributeName, { raw: true });
+
+      if (type instanceof BaseIntegerDataType) {
+        return String(value) === String(otherValue);
+      }
+
+      if (typeof type !== 'object' || value == null || otherValue == null) {
+        return value === otherValue;
+      }
+
+      return (
+        type.areValuesEqual(value, otherValue) ||
+        isEqual(type.toBindableValue(value), type.toBindableValue(otherValue))
+      );
+    });
+  }
+
+  #toInstance(instanceOrPk: T | T[TargetPrimaryKey]): T {
+    if (instanceOrPk instanceof this.target) {
+      return instanceOrPk;
+    }
+
+    if (instanceOrPk instanceof getModelClass()) {
+      const model = instanceOrPk.constructor as ModelStatic;
+      if (
+        isSameInitialModel(model, this.target) &&
+        model.modelDefinition.attributes.has(this.foreignKey)
+      ) {
+        return instanceOrPk as T;
+      }
+
+      throw new AssociationError(
+        `${this.source.name}#${this.accessors.set} received an instance of ${model.name} that cannot be associated, because it is not an instance of the target model ${this.target.name} or does not have the foreign key "${this.foreignKey}". Pass its primary key instead.`,
+      );
+    }
+
+    const tmpInstance = Object.create(null);
+    // @ts-expect-error -- TODO: what if the target has no primary key?
+    tmpInstance[this.target.primaryKeyAttribute] = instanceOrPk;
+
+    return this.target.build(tmpInstance, { isNewRecord: false });
   }
 
   /**
@@ -386,7 +440,12 @@ This option is only available in BelongsTo associations.`);
     }
 
     // @ts-expect-error -- implicit any, can't fix
-    values[this.foreignKey] = sourceInstance.get(this.sourceKeyAttribute);
+    values[this.foreignKey] = this.getForeignKeyValue(
+      sourceInstance,
+      this.sourceKeyAttribute,
+      this.target,
+      this.foreignKey,
+    );
     if (options.fields) {
       options.fields.push(this.foreignKey);
     }

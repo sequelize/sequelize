@@ -194,6 +194,26 @@ export abstract class Association<
   [Symbol.for('nodejs.util.inspect.custom')]() {
     return this.as;
   }
+
+  /**
+   * Returns the value of a key, in the form in which it must be assigned to a foreign key that references it.
+   * A foreign key that has its own setter receives the same value as if the user had assigned it.
+   *
+   * @param instance the instance that has the key
+   * @param key the name of the referenced attribute
+   * @param foreignKeyModel the model that has the foreign key
+   * @param foreignKey the name of the foreign key attribute
+   */
+  protected getForeignKeyValue(
+    instance: Model<any>,
+    key: string,
+    foreignKeyModel: ModelStatic<any>,
+    foreignKey: string,
+  ): any {
+    const hasSetter = Boolean(foreignKeyModel.modelDefinition.attributes.get(foreignKey)?.set);
+
+    return instance.get(key, { raw: !hasSetter });
+  }
 }
 
 /**

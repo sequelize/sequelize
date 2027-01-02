@@ -523,7 +523,7 @@ Add your own primary key to the through model, on different attributes than the 
     };
 
     let throughWhere = {
-      [this.foreignKey]: instance.get(this.sourceKey),
+      [this.foreignKey]: instance.get(this.sourceKey, { raw: true }),
     };
 
     if (through.scope) {
@@ -611,7 +611,7 @@ Add your own primary key to the through model, on different attributes than the 
         // TODO: remove eslint-disable once we drop support for < 5.2
         // eslint-disable-next-line @typescript-eslint/prefer-ts-expect-error -- TS 5.2 works, but < 5.2 does not
         // @ts-ignore
-        return instance.get(this.targetKey);
+        return instance.get(this.targetKey, { raw: true });
       }
 
       return instance as TargetModel[TargetKey];
@@ -659,7 +659,7 @@ Add your own primary key to the through model, on different attributes than the 
     const newInstances = this.toInstanceArray(newInstancesOrPrimaryKeys);
 
     const where: WhereOptions = {
-      [foreignKey]: sourceInstance.get(sourceKey),
+      [foreignKey]: sourceInstance.get(sourceKey, { raw: true }),
       ...this.through.scope,
     };
 
@@ -681,18 +681,23 @@ Add your own primary key to the through model, on different attributes than the 
         : EMPTY_ARRAY,
     });
 
-    const obsoleteTargets: Array<TargetModel | Exclude<TargetModel[TargetKey], any[]>> = [];
+    const obsoleteTargets: TargetModel[] = [];
 
     // find all obsolete targets
     for (const currentRow of currentThroughRows) {
       const newTarget = newInstances.find(obj => {
         // @ts-expect-error -- the findAll call is raw, no model here
-        return currentRow[otherKey] === obj.get(targetKey);
+        return currentRow[otherKey] === obj.get(targetKey, { raw: true });
       });
 
       if (!newTarget) {
-        // @ts-expect-error -- the findAll call is raw, no model here
-        obsoleteTargets.push(currentRow[this.otherKey]);
+        obsoleteTargets.push(
+          this.target.build(
+            // @ts-expect-error -- the findAll call is raw, no model here
+            { [targetKey]: currentRow[otherKey] },
+            { isNewRecord: false, raw: true },
+          ),
+        );
       }
     }
 
@@ -729,8 +734,10 @@ Add your own primary key to the through model, on different attributes than the 
     }
 
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
-      [this.otherKey]: newInstances.map(newInstance => newInstance.get(this.targetKey)),
+      [this.foreignKey]: sourceInstance.get(this.sourceKey, { raw: true }),
+      [this.otherKey]: newInstances.map(newInstance =>
+        newInstance.get(this.targetKey, { raw: true }),
+      ),
       ...this.through.scope,
     };
 
@@ -780,7 +787,7 @@ Add your own primary key to the through model, on different attributes than the 
     for (const newInstance of newTargets) {
       const existingThroughRow = currentThroughRows.find(throughRow => {
         // @ts-expect-error -- throughRow[] instead of .get because throughRows are loaded using 'raw'
-        return throughRow[otherKey] === newInstance.get(targetKey);
+        return throughRow[otherKey] === newInstance.get(targetKey, { raw: true });
       });
 
       if (!existingThroughRow) {
@@ -809,8 +816,18 @@ Add your own primary key to the through model, on different attributes than the 
         const throughAttributes = unassociatedTarget[this.through.model.name];
         const attributes = { ...defaultAttributes, ...throughAttributes };
 
-        attributes[foreignKey] = sourceInstance.get(sourceKey);
-        attributes[otherKey] = unassociatedTarget.get(targetKey);
+        attributes[foreignKey] = this.getForeignKeyValue(
+          sourceInstance,
+          sourceKey,
+          this.through.model,
+          foreignKey,
+        );
+        attributes[otherKey] = this.getForeignKeyValue(
+          unassociatedTarget,
+          targetKey,
+          this.through.model,
+          otherKey,
+        );
 
         Object.assign(attributes, this.through.scope);
 
@@ -830,8 +847,8 @@ Add your own primary key to the through model, on different attributes than the 
       }
 
       const where: WhereOptions = {
-        [foreignKey]: sourceInstance.get(sourceKey),
-        [otherKey]: changedTarget.get(targetKey),
+        [foreignKey]: sourceInstance.get(sourceKey, { raw: true }),
+        [otherKey]: changedTarget.get(targetKey, { raw: true }),
       };
 
       promises.push(
@@ -863,8 +880,10 @@ Add your own primary key to the through model, on different attributes than the 
     }
 
     const where: WhereOptions = {
-      [this.foreignKey]: sourceInstance.get(this.sourceKey),
-      [this.otherKey]: targetInstance.map(newInstance => newInstance.get(this.targetKey)),
+      [this.foreignKey]: sourceInstance.get(this.sourceKey, { raw: true }),
+      [this.otherKey]: targetInstance.map(newInstance =>
+        newInstance.get(this.targetKey, { raw: true }),
+      ),
       ...this.through.scope,
     };
 
