@@ -3,7 +3,7 @@ import { Logger } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/
 import { expect } from 'chai';
 import type { SinonSpy, SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, sequelize } from '../../support.js';
+import { beforeAll2, expectsql, sequelize } from '../../support.js';
 
 // _warnOnInvalidOptions is a private method that is not part of the typings
 interface PrivateModelStatic {
@@ -205,5 +205,59 @@ describe('Model.findAll', () => {
 
       expect(stub.getCall(0).args[2].attributes).to.deep.equal(['name']);
     });
+  });
+});
+
+describe('Model.findAll with another value under the name of a key', () => {
+  const vars = beforeAll2(() => {
+    const User = sequelize.define('User', { level: DataTypes.INTEGER }, { timestamps: false });
+    const Task = sequelize.define('Task', { priority: DataTypes.INTEGER }, { timestamps: false });
+    User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+    return { User };
+  });
+
+  let stub: SinonStub;
+  beforeEach(() => {
+    stub = sinon.stub(sequelize, 'queryRaw').resolves([[], 0]);
+  });
+
+  afterEach(() => {
+    stub.restore();
+  });
+
+  it('selects the key under an alias', async () => {
+    await vars.User.findAll({
+      attributes: [['level', 'id']],
+      include: [{ association: 'tasks', attributes: [['priority', 'id']] }],
+      limit: 1,
+    });
+
+    const getExpectedSql = (limit: string, as = 'AS') => `
+      SELECT [User].*, [tasks].[priority] AS [tasks.id], [tasks].[id] AS [tasks.row_key_1]
+      FROM (
+        SELECT [User].[level] AS [id], [User].[id] AS [row_key_1]
+        FROM [Users] ${as} [User]
+        ORDER BY [User].[id] ${limit}
+      ) ${as} [User]
+      LEFT OUTER JOIN [Tasks] ${as} [tasks] ON [User].[row_key_1] = [tasks].[userId];
+    `;
+
+    expectsql(stub.firstCall.args[0], {
+      default: getExpectedSql('LIMIT 1'),
+      mssql: getExpectedSql('OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY'),
+      'db2 ibmi': getExpectedSql('FETCH NEXT 1 ROWS ONLY'),
+      oracle: getExpectedSql('OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY', '').replaceAll(/[[\]]/g, '"'),
+    });
+  });
+
+  it('does not select the key in a grouped query if it is not part of the group', async () => {
+    await vars.User.findAll({
+      attributes: [['level', 'id']],
+      include: [{ association: 'tasks', attributes: [] }],
+      group: ['User.level'],
+    });
+
+    expect(stub.firstCall.args[0]).not.to.include('row_key');
   });
 });

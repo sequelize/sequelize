@@ -48,6 +48,7 @@ import {
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
+  selectRowKeys,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals.js';
@@ -144,6 +145,8 @@ const nonCascadingOptions = [
   'having',
   'subQuery',
   'hasMultiAssociation',
+  'rowKeyAliases',
+  'hasUnselectedRowKey',
 ];
 
 /**
@@ -674,6 +677,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const through = include.association.through;
 
+      // The subquery filter validates copies of this include, which must not change its through options
+      include.through = { ...include.through };
       include.through = defaultsLodash(include.through || {}, {
         model: through.model,
         // Through Models are a special case: we always want to load them as the name of the model, not the name of the association
@@ -1475,6 +1480,10 @@ ${associationOwner._getAssociationDebugList()}`);
     }
 
     mapFinderOptions(options, this);
+
+    if (options.include && !options.raw) {
+      selectRowKeys(options);
+    }
 
     options = this._paranoidClause(this, options);
 
@@ -4027,6 +4036,9 @@ Instead of specifying a Model, either:
       value = [value];
     }
 
+    // The rows of a separate query are instances already, so they are not empty
+    const isLoaded = options.raw && value[0] instanceof Model;
+
     if (value[0] instanceof Model) {
       value = value.map(instance => instance.dataValues);
     }
@@ -4044,6 +4056,7 @@ Instead of specifying a Model, either:
       attributes: include.originalAttributes,
       comesFromDatabase: options.comesFromDatabase,
     };
+    const primaryKeyName = include.rowKeyAliases?.[primaryKeyAttribute] ?? primaryKeyAttribute;
     let isEmpty;
 
     if (include.originalAttributes === undefined || include.originalAttributes.length > 0) {
@@ -4052,12 +4065,12 @@ Instead of specifying a Model, either:
           value = value[0];
         }
 
-        isEmpty = (value && value[primaryKeyAttribute] === null) || value === null;
+        isEmpty = (!isLoaded && value && value[primaryKeyName] === null) || value === null;
         this[key] = this.dataValues[key] = isEmpty
           ? null
           : include.model.build(value, childOptions);
       } else {
-        isEmpty = value[0] && value[0][primaryKeyAttribute] === null;
+        isEmpty = !isLoaded && value[0] && value[0][primaryKeyName] === null;
         this[key] = this.dataValues[key] = isEmpty
           ? []
           : include.model.bulkBuild(value, childOptions);

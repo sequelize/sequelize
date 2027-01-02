@@ -16,10 +16,13 @@
  * everything in this file is considered internal to Sequelize's query pipeline.
  */
 import isEmpty from 'lodash/isEmpty.js';
+import isEqual from 'lodash/isEqual.js';
+import pickBy from 'lodash/pickBy.js';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Association } from '../associations/index.js';
 import { QueryTypes } from '../enums.js';
+import { QueryError } from '../errors/index.js';
 import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
 import * as deprecations from '../utils/deprecations.js';
@@ -58,6 +61,14 @@ interface IncludeOptionsWithMap extends IncludeOptions {
    * Map of child include name -> include options for constant-time lookups.
    */
   includeMap?: Record<string, IncludeOptionsWithMap | undefined>;
+  /**
+   * The names under which the query selects the keys that were added to group the rows of the model.
+   */
+  rowKeyAliases?: Record<string, string> | undefined;
+  /**
+   * Whether the key of the model is not selected, because the database could reject the query.
+   */
+  hasUnselectedRowKey?: boolean | undefined;
 }
 
 /**
@@ -607,6 +618,96 @@ function getUniqueKeyAttributes(model: ModelStatic): readonly string[] {
 }
 
 /**
+ * Returns the names of the attributes whose values identify the rows of a model when joined rows are grouped.
+ *
+ * @param model - The Sequelize model to inspect.
+ * @returns The primary key attributes, or those of the first unique key if the model has no primary key.
+ */
+export function getRowKeyAttributeNames(model: ModelStatic): readonly string[] {
+  const { primaryKeyAttributes } = model;
+
+  return primaryKeyAttributes.length > 0 ? primaryKeyAttributes : getUniqueKeyAttributes(model);
+}
+
+/**
+ * Returns the row keys of the models whose keys were added to group the rows.
+ *
+ * @param include - The options of the query, or of one of its includes.
+ * @param prefix - The dotted prefix of the include, with a trailing dot.
+ * @returns For each key, its own name and the name under which the query selects it.
+ */
+function getAddedRowKeys(
+  include: IncludeOptionsWithMap,
+  prefix = '',
+): ReadonlyArray<readonly [name: string, selectedName: string]> {
+  const { includeMap = {}, model, rowKeyAliases } = include;
+  const names = !model || isEmpty(rowKeyAliases) ? [] : getRowKeyAttributeNames(model);
+
+  return [
+    ...names.map(name => {
+      return [`${prefix}${name}`, `${prefix}${rowKeyAliases?.[name] ?? name}`] as const;
+    }),
+    ...Object.entries(includeMap).flatMap(([as, child]) => {
+      return child ? getAddedRowKeys(child, `${prefix}${as}.`) : [];
+    }),
+  ];
+}
+
+/**
+ * Encodes a key to keep keys such as (1, 23) and (12, 3) apart if they are concatenated.
+ *
+ * @param value - The value of a key attribute.
+ */
+function encodeKey(value: unknown): unknown {
+  return value == null ? value : JSON.stringify(stringify(value));
+}
+
+/**
+ * Throws if rows with different values would be merged, because the query does not select their key.
+ *
+ * @param rows - The raw rows with dotted keys.
+ * @param include - The options of the query, or of one of its includes.
+ * @param prefix - The dotted prefix of the include, with a trailing dot.
+ * @param parentKeys - The row keys that identify the parent.
+ */
+function assertRowsCanBeGrouped(
+  rows: ReadonlyArray<Record<string, unknown>>,
+  include: RootIncludeOptions,
+  prefix = '',
+  parentKeys: readonly string[] = [],
+): void {
+  const keyNames = getRowKeyAttributeNames(include.model);
+  const keys = [
+    ...parentKeys,
+    ...keyNames.map(name => `${prefix}${include.rowKeyAliases?.[name] ?? name}`),
+  ];
+
+  if (include.hasUnselectedRowKey) {
+    const valuesByKey = new Map<string, Record<string, unknown>>();
+    for (const row of rows) {
+      const values = pickBy(
+        row,
+        (_, name) => name.startsWith(prefix) && !name.slice(prefix.length).includes('.'),
+      );
+      const key = JSON.stringify(keys.map(name => stringify(row[name])));
+      if (!isEqual(valuesByKey.get(key) ?? values, values)) {
+        throw new QueryError(
+          `Could not tell the rows of ${include.model.name} apart, because the query does not select its key (${keyNames.join(', ')}). Add the key to the "attributes" option, and to the "group" option if there is one, or use the "raw" option.`,
+        );
+      }
+
+      valuesByKey.set(key, values);
+    }
+  }
+
+  for (const [as, child] of Object.entries(include.includeMap ?? {})) {
+    if (child?.model) {
+      assertRowsCanBeGrouped(rows, child as RootIncludeOptions, `${prefix}${as}.`, keys);
+    }
+  }
+}
+
+/**
  * Sorts dotted keys so that shallower paths (parents) come before deeper ones (children).
  * This ordering ensures prefix metadata is computed in dependency order.
  *
@@ -825,6 +926,10 @@ export interface AbstractQueryOptions {
   includeNames?: readonly string[];
   /** Resolved include map used by parser. */
   includeMap?: IncludeMap;
+  /** The names under which the query selects the keys that were added to group the rows of the model. */
+  rowKeyAliases?: Record<string, string>;
+  /** Whether the key of the model is not selected, because the database could reject the query. */
+  hasUnselectedRowKey?: boolean;
   /** The attributes originally selected by the user. */
   originalAttributes?: readonly string[];
   /** The attributes currently selected by the query. */
@@ -1111,19 +1216,23 @@ export class AbstractQuery {
       const model = this.model;
       const includeMap = this.options.includeMap;
 
-      const joinedResults = AbstractQuery._groupJoinData(
-        processedResults,
-        {
-          model,
-          ...(includeMap !== undefined && { includeMap }),
-          ...(this.options.includeNames !== undefined && {
-            includeNames: this.options.includeNames,
-          }),
-        },
-        {
-          checkExisting: Boolean(this.options.hasMultiAssociation),
-        },
-      );
+      const includeOptions: RootIncludeOptions = {
+        model,
+        ...(includeMap !== undefined && { includeMap }),
+        ...(this.options.includeNames !== undefined && {
+          includeNames: this.options.includeNames,
+        }),
+        rowKeyAliases: this.options.rowKeyAliases,
+        hasUnselectedRowKey: this.options.hasUnselectedRowKey,
+      };
+
+      if (this.options.hasMultiAssociation) {
+        assertRowsCanBeGrouped(processedResults, includeOptions);
+      }
+
+      const joinedResults = AbstractQuery._groupJoinData(processedResults, includeOptions, {
+        checkExisting: Boolean(this.options.hasMultiAssociation),
+      });
 
       const parsedRows = this._parseDataArrayByType(joinedResults, model, includeMap);
       const buildOptions: BulkBuildOptionsInternal = {
@@ -1342,6 +1451,7 @@ export class AbstractQuery {
     let keyMeta: metaEntry[] = [];
     let prefixMeta = new Map<string, metaEntry>();
     const checkExisting = options.checkExisting;
+    const addedRowKeys = checkExisting ? getAddedRowKeys(includeOptions) : [];
 
     // eslint-disable-next-line unicorn/no-new-array -- we want a fixed length array here for optimization at scale
     const results: Array<Record<string, unknown>> = checkExisting ? [] : new Array(rowsLength);
@@ -1350,6 +1460,15 @@ export class AbstractQuery {
 
     for (let rowIndex = 0; rowIndex < rowsLength; ++rowIndex) {
       const row = rows[rowIndex];
+      const keyRow =
+        addedRowKeys.length === 0
+          ? row
+          : {
+              ...row,
+              ...Object.fromEntries(
+                addedRowKeys.map(([name, selectedName]) => [name, encodeKey(row[selectedName])]),
+              ),
+            };
       const freeList: Array<Record<string, unknown>> = [];
       let prefixHashCache: Map<string, HashEntry> | undefined;
       let topHashEntry: HashEntry | undefined;
@@ -1421,7 +1540,7 @@ export class AbstractQuery {
       let topExistsForRow = false;
 
       if (checkExisting) {
-        topHash = getHash(includeOptions.model, row);
+        topHash = getHash(includeOptions.model, keyRow);
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
         prefixHashCache.set('', rootEntry);
@@ -1442,7 +1561,7 @@ export class AbstractQuery {
           if (checkExisting) {
             const segmentResult = attachExistingSegment(
               previousMeta,
-              row,
+              keyRow,
               includeMap,
               prefixMeta,
               prefixHashCache,
@@ -1465,7 +1584,7 @@ export class AbstractQuery {
       if (checkExisting && previousMeta) {
         const finalTopExists = finalizeExistingRow(
           previousMeta,
-          row,
+          keyRow,
           includeMap,
           prefixMeta,
           prefixHashCache,

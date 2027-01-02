@@ -2120,10 +2120,11 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const left = association.source;
     const leftAttributes = left.modelDefinition.attributes;
 
-    const attrNameLeft =
+    const keyAttributeLeft =
       association instanceof BelongsToAssociation
         ? association.foreignKey
         : association.sourceKeyAttribute;
+    const attrNameLeft = parent.rowKeyAliases?.[keyAttributeLeft] ?? keyAttributeLeft;
     const columnNameLeft =
       association instanceof BelongsToAssociation
         ? association.identifierField
@@ -2462,6 +2463,20 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     const joinBody = `( ${this.quoteTable(throughTable, getQuoteTableOptions(minifiedThroughAs, topLevelInfo.options, include))} INNER JOIN ${this.quoteTable(include.model.table, getQuoteTableOptions(minifiedIncludeAs, topLevelInfo.options, include))} ON ${joinWithLogicalOperator([targetJoinOn, throughWhere], Op.and)})`;
     joinCondition = sourceJoinOn;
 
+    const sourceKeyAlias = include.parent.rowKeyAliases?.[association.sourceKey];
+    if (
+      sourceKeyAlias &&
+      ((topLevelInfo.options.groupedLimit && isRootParent) ||
+        (topLevelInfo.subQuery && !include.subQuery && (isRootParent || include.parent.subQuery)))
+    ) {
+      // The parent is selected in a subquery, and its source key has another name there
+      const sourceKeyPath = isRootParent
+        ? sourceKeyAlias
+        : `${tableSource.replaceAll('->', '.')}.${sourceKeyAlias}`;
+      const minifiedSourceKey = minifiedAliases?.getColumn(tableSource, sourceKeyPath);
+      joinCondition = `${topLevelInfo.names.quotedAs}.${this.quoteIdentifier(minifiedSourceKey ?? sourceKeyPath)} = ${quotedThroughAs}.${this.quoteIdentifier(identSource)}`;
+    }
+
     if ((include.where || include.through.where) && include.where) {
       targetWhere = this.whereItemsQuery(include.where, {
         ...topLevelInfo.options,
@@ -2671,7 +2686,8 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           }
 
           if (subQuery && associationOrderInfo?.include?.subQuery) {
-            const aliasField = `${associationOrderInfo.externalPath}.${associationOrderInfo.attribute}`;
+            const { attribute, externalPath, include } = associationOrderInfo;
+            const aliasField = `${externalPath}.${include.rowKeyAliases?.[attribute] ?? attribute}`;
             const alias =
               options.minifiedAliases?.findColumn(associationOrderInfo.internalPath, aliasField) ??
               aliasField;
