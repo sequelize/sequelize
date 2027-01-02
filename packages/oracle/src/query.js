@@ -725,15 +725,8 @@ export class OracleQuery extends AbstractQuery {
       // add the inserted row id to the instance
       const modelDefinition = this.model.modelDefinition;
       const autoIncrementField = modelDefinition.autoIncrementAttributeName;
+      const autoIncrementAlias = modelDefinition.attributes.get(autoIncrementField)?.columnName;
       let id = null;
-      let autoIncrementAlias = null;
-
-      if (
-        Object.hasOwn(modelDefinition.rawAttributes, autoIncrementField) &&
-        modelDefinition.rawAttributes[autoIncrementField].field !== undefined
-      ) {
-        autoIncrementAlias = modelDefinition.rawAttributes[autoIncrementField].field;
-      }
 
       id = id || (results && results[0][this.getInsertIdField()]);
       id = id || (metaData && metaData[this.getInsertIdField()]);

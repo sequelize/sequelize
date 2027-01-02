@@ -1340,6 +1340,23 @@ describe('Model', () => {
       expect(user0.userid).to.equal(2);
     });
 
+    it('sets auto increment fields that have a custom column name', async function () {
+      const User = this.customSequelize.define('UserWithAutoIncrementColumnName', {
+        id: {
+          type: DataTypes.INTEGER,
+          autoIncrement: true,
+          primaryKey: true,
+          columnName: 'user_id',
+        },
+      });
+
+      await User.sync({ force: true });
+      const user = await User.create({});
+      expect(user.id).to.equal(1);
+      const user0 = await User.create({});
+      expect(user0.id).to.equal(2);
+    });
+
     it('allows the usage of options as attribute', async function () {
       const User = this.customSequelize.define('UserWithNameAndOptions', {
         name: DataTypes.STRING,
