@@ -1555,6 +1555,23 @@ describe('Model', () => {
             expect((await Member.findOne({ where: { name: 'Bob' } })).age).to.equal(null);
           });
 
+          it('should keep the order of the records if they can reference each other by another unique column', async function () {
+            const Node = this.customSequelize.define('Node', {
+              id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+              code: { type: DataTypes.STRING, unique: true },
+            });
+            Node.belongsTo(Node, { as: 'parent', foreignKey: 'parentCode', targetKey: 'code' });
+            await Node.sync({ force: true });
+
+            const nodes = await Node.bulkCreate([
+              { code: 'parent' },
+              { id: 9500, code: 'child', parentCode: 'parent' },
+            ]);
+
+            const parent = await Node.findOne({ where: { code: 'parent' } });
+            expect(nodes.map((node: any) => node.id)).to.deep.equal([parent.id, 9500]);
+          });
+
           it('should not return a generated value that can belong to a record with 0 or an SQL expression', async function () {
             const Big = this.customSequelize.define('Big', {
               id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },

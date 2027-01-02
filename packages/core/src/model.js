@@ -2425,7 +2425,7 @@ ${associationOwner._getAssociationDebugList()}`);
    * and other default values in a way that can be mapped to multiple records.
    * To obtain the correct data for the newly created instance, you will need to query for them again.
    *
-   * On MySQL and MariaDB, if only some records have an auto-increment primary key, they are inserted first,
+   * On MySQL and MariaDB, if only some records have an auto-increment primary key, they can be inserted first,
    * and the other records with a second statement. Without a transaction, the first ones stay in the database
    * if the second statement fails.
    *
@@ -2688,7 +2688,14 @@ ${associationOwner._getAssociationDebugList()}`);
           // 0 and SQL expressions can generate a key too
           keys.every(key => key === null || Number(key)) &&
           !options.ignoreDuplicates &&
-          !options.updateOnDuplicate;
+          !options.updateOnDuplicate &&
+          // A record can reference a previous record by another unique column
+          ![...modelDefinition.attributes.values()].some(
+            ({ references }) =>
+              references?.key &&
+              references.key !== modelDefinition.getColumnName(model.primaryKeyAttribute) &&
+              model.queryGenerator.isSameTable(references.table, model),
+          );
 
         let results;
         if (isSplit) {
