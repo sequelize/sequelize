@@ -1,15 +1,32 @@
+import type {
+  CreationOptional,
+  HasManyCreateAssociationMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  NonAttribute,
+} from '@sequelize/core';
 import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import times from 'lodash/times.js';
 import sinon from 'sinon';
-import { getTestDialect } from '../../support.js';
+import { getTestDialect, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
 
 if (dialect.startsWith('mssql')) {
   describe('Regressions', () => {
-    it('does not duplicate columns in ORDER BY statement, #9008', async function () {
-      const LoginLog = this.sequelize.define('LoginLog', {
+    it('does not duplicate columns in ORDER BY statement, #9008', async () => {
+      interface LoginLogModel extends Model<
+        InferAttributes<LoginLogModel>,
+        InferCreationAttributes<LoginLogModel>
+      > {
+        ID: CreationOptional<number>;
+        UserID: string;
+        user?: NonAttribute<UserModel>;
+      }
+
+      const LoginLog = sequelize.define<LoginLogModel>('LoginLog', {
         ID: {
           field: 'id',
           type: DataTypes.INTEGER,
@@ -23,7 +40,16 @@ if (dialect.startsWith('mssql')) {
         },
       });
 
-      const User = this.sequelize.define('User', {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        UserID: CreationOptional<string>;
+        UserName: string;
+        createLoginLog: HasManyCreateAssociationMixin<LoginLogModel>;
+      }
+
+      const User = sequelize.define<UserModel>('User', {
         UserID: {
           field: 'userid',
           type: DataTypes.UUID,
@@ -44,7 +70,7 @@ if (dialect.startsWith('mssql')) {
         foreignKey: 'UserID',
       });
 
-      await this.sequelize.sync({ force: true });
+      await sequelize.sync({ force: true });
 
       const vyom = await User.create({ UserName: 'Vayom' });
       const shakti = await User.create({ UserName: 'Shaktimaan' });
@@ -73,8 +99,8 @@ if (dialect.startsWith('mssql')) {
       });
 
       expect(logs).to.have.length(2);
-      expect(logs[0].user.get('UserName')).to.equal('Shaktimaan');
-      expect(logs[1].user.get('UserName')).to.equal('Aryamaan');
+      expect(logs[0].user!.get('UserName')).to.equal('Shaktimaan');
+      expect(logs[1].user!.get('UserName')).to.equal('Aryamaan');
 
       // #11258 and similar
       const otherLogs = await LoginLog.findAll({
@@ -94,8 +120,8 @@ if (dialect.startsWith('mssql')) {
       });
 
       expect(otherLogs).to.have.length(2);
-      expect(otherLogs[0].user.get('UserName')).to.equal('Aryamaan');
-      expect(otherLogs[1].user.get('UserName')).to.equal('Shaktimaan');
+      expect(otherLogs[0].user!.get('UserName')).to.equal('Aryamaan');
+      expect(otherLogs[1].user!.get('UserName')).to.equal('Shaktimaan');
 
       // Separate queries can apply order freely
       const separateUsers = await User.findAll({
@@ -123,8 +149,8 @@ if (dialect.startsWith('mssql')) {
       expect(separateUsers[1].get('loginLogs')).to.have.length(1);
     });
 
-    it('allow referencing FK to different tables in a schema with onDelete, #10125', async function () {
-      const Child = this.sequelize.define(
+    it('allow referencing FK to different tables in a schema with onDelete, #10125', async () => {
+      const Child = sequelize.define(
         'Child',
         {},
         {
@@ -133,7 +159,8 @@ if (dialect.startsWith('mssql')) {
           schema: 'a',
         },
       );
-      const Toys = this.sequelize.define(
+
+      const Toys = sequelize.define(
         'Toys',
         {},
         {
@@ -142,7 +169,8 @@ if (dialect.startsWith('mssql')) {
           schema: 'a',
         },
       );
-      const Parent = this.sequelize.define(
+
+      const Parent = sequelize.define(
         'Parent',
         {},
         {
@@ -162,8 +190,8 @@ if (dialect.startsWith('mssql')) {
 
       const spy = sinon.spy();
 
-      await this.sequelize.queryInterface.createSchema('a');
-      await this.sequelize.sync({
+      await sequelize.queryInterface.createSchema('a');
+      await sequelize.sync({
         force: true,
         logging: spy,
       });
@@ -176,8 +204,8 @@ if (dialect.startsWith('mssql')) {
       expect(log.match(/ON DELETE CASCADE/g).length).to.equal(2);
     });
 
-    it('sets the varchar(max) length correctly on describeTable', async function () {
-      const Users = this.sequelize.define(
+    it('sets the varchar(max) length correctly on describeTable', async () => {
+      const Users = sequelize.define(
         '_Users',
         {
           username: DataTypes.STRING('MAX'),
@@ -186,13 +214,13 @@ if (dialect.startsWith('mssql')) {
       );
 
       await Users.sync({ force: true });
-      const metadata = await this.sequelize.queryInterface.describeTable('_Users');
+      const metadata = await sequelize.queryInterface.describeTable('_Users');
       const username = metadata.username;
       expect(username.type).to.include('(MAX)');
     });
 
-    it('sets the char(10) length correctly on describeTable', async function () {
-      const Users = this.sequelize.define(
+    it('sets the char(10) length correctly on describeTable', async () => {
+      const Users = sequelize.define(
         '_Users',
         {
           username: DataTypes.CHAR(10),
@@ -201,13 +229,20 @@ if (dialect.startsWith('mssql')) {
       );
 
       await Users.sync({ force: true });
-      const metadata = await this.sequelize.queryInterface.describeTable('_Users');
+      const metadata = await sequelize.queryInterface.describeTable('_Users');
       const username = metadata.username;
       expect(username.type).to.include('(10)');
     });
 
-    it('saves value bigger than 2147483647, #11245', async function () {
-      const BigIntTable = this.sequelize.define(
+    it('saves value bigger than 2147483647, #11245', async () => {
+      interface BigIntTableModel extends Model<
+        InferAttributes<BigIntTableModel>,
+        InferCreationAttributes<BigIntTableModel>
+      > {
+        business_id: number | string;
+      }
+
+      const BigIntTable = sequelize.define<BigIntTableModel>(
         'BigIntTable',
         {
           business_id: {
@@ -228,12 +263,19 @@ if (dialect.startsWith('mssql')) {
         business_id: bigIntValue,
       });
 
-      const record = await BigIntTable.findOne();
+      const record = await BigIntTable.findOne({ rejectOnEmpty: true });
       expect(Number(record.business_id)).to.equals(bigIntValue);
     });
 
-    it('saves boolean is true, #12090', async function () {
-      const BooleanTable = this.sequelize.define(
+    it('saves boolean is true, #12090', async () => {
+      interface BooleanTableModel extends Model<
+        InferAttributes<BooleanTableModel>,
+        InferCreationAttributes<BooleanTableModel>
+      > {
+        status: boolean;
+      }
+
+      const BooleanTable = sequelize.define<BooleanTableModel>(
         'BooleanTable',
         {
           status: {
@@ -254,13 +296,13 @@ if (dialect.startsWith('mssql')) {
         status: value,
       });
 
-      const record = await BooleanTable.findOne();
+      const record = await BooleanTable.findOne({ rejectOnEmpty: true });
       expect(record.status).to.equals(value);
     });
 
     // Fixes https://github.com/sequelize/sequelize/issues/15426
-    it('rolls back changes after inserting more than 1000 rows outside of a transaction', async function () {
-      const User = this.sequelize.define('User', {
+    it('rolls back changes after inserting more than 1000 rows outside of a transaction', async () => {
+      const User = sequelize.define('User', {
         username: {
           type: DataTypes.STRING,
           allowNull: false,

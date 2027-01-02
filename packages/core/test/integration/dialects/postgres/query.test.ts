@@ -1,4 +1,16 @@
-import type { Sequelize } from '@sequelize/core';
+import type {
+  AbstractDialect,
+  CreationOptional,
+  FindOptions,
+  IncludeOptions,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+  NonAttribute,
+  Options,
+  Sequelize,
+} from '@sequelize/core';
 import { DatabaseError, DataTypes, Op, sql } from '@sequelize/core';
 import type { PostgresDialect } from '@sequelize/postgres';
 import { expect } from 'chai';
@@ -22,23 +34,67 @@ if (dialect.startsWith('postgres')) {
     const sponsorAlias = 'AnotherVeryLongAliasThatShouldBreakthePostgresLimitOfSixtyFourCharacters';
     const reservedAlias = '%0';
 
-    const executeTest = async (options: any, test: (db: any, predicate: any) => Promise<void>) => {
+    interface UserModel extends Model {
+      name: string | null;
+      [taskAlias]?: TaskModel;
+      [reservedAlias]?: TaskModel;
+      [teamAlias]?: TeamModel[];
+    }
+
+    interface TeamModel extends Model {
+      id: number;
+      name: string | null;
+      [sponsorAlias]?: SponsorModel[];
+    }
+
+    interface SponsorModel extends Model {
+      name: string | null;
+    }
+
+    interface TaskModel extends Model {
+      id: number;
+      title: string | null;
+    }
+
+    interface TestModels {
+      User: ModelStatic<UserModel>;
+      Team: ModelStatic<TeamModel>;
+      Sponsor: ModelStatic<SponsorModel>;
+      Task: ModelStatic<TaskModel>;
+    }
+
+    const executeTest = async (
+      options: Omit<Options<AbstractDialect>, 'dialect'>,
+      test: (
+        db: TestModels,
+        predicate: Omit<FindOptions, 'include'> & { include: IncludeOptions[] },
+      ) => Promise<void>,
+    ) => {
       const sequelize = createSingleTestSequelizeInstance(options);
 
-      const User = sequelize.define<any>('User', { name: DataTypes.STRING }, { underscored: true });
-      const Team = sequelize.define<any>('Team', { name: DataTypes.STRING });
-      const Sponsor = sequelize.define('Sponsor', { name: DataTypes.STRING });
-      const Task = sequelize.define<any>('Task', { title: DataTypes.STRING });
+      const User = sequelize.define<UserModel>(
+        'User',
+        { name: DataTypes.STRING },
+        { underscored: true },
+      );
+
+      const Team = sequelize.define<TeamModel>('Team', { name: DataTypes.STRING });
+
+      const Sponsor = sequelize.define<SponsorModel>('Sponsor', { name: DataTypes.STRING });
+
+      const Task = sequelize.define<TaskModel>('Task', {
+        title: DataTypes.STRING,
+      });
 
       User.belongsTo(Task, { as: taskAlias, foreignKey: 'task_id' });
       User.belongsTo(Task, { as: reservedAlias, foreignKey: 'task_id' });
-      User.belongsToMany(Team, {
+      const userTeams = User.belongsToMany(Team, {
         as: teamAlias,
         foreignKey: 'teamId',
         otherKey: 'userId',
         through: 'UserTeam',
       });
-      Team.belongsToMany(Sponsor, {
+      const teamSponsors = Team.belongsToMany(Sponsor, {
         as: sponsorAlias,
         foreignKey: 'sponsorId',
         otherKey: 'teamId',
@@ -50,8 +106,8 @@ if (dialect.startsWith('postgres')) {
       const team = await Team.create({ name: 'rocket' });
       const task = await Task.create({ title: 'SuperTask' });
       const user = await User.create({ name: 'test', task_id: task.id, updatedAt: new Date() });
-      await user[`add${teamAlias}`](team);
-      await team[`add${sponsorAlias}`](sponsor);
+      await userTeams.add(user, team);
+      await teamSponsors.add(team, sponsor);
 
       const predicate = {
         include: [
@@ -69,55 +125,42 @@ if (dialect.startsWith('postgres')) {
       return test({ User, Team, Sponsor, Task }, predicate);
     };
 
-    it('should throw due to alias being truncated', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: false };
-
-      await executeTest(options, async (db, predicate) => {
-        expect((await db.User.findOne(predicate))[taskAlias]).to.not.exist;
+    it('should throw due to alias being truncated', async () => {
+      await executeTest({ minifyAliases: false }, async (db, predicate) => {
+        expect((await db.User.findOne(predicate))![taskAlias]).to.not.exist;
       });
     });
 
-    it('should be able to retrieve include due to alias minifying', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: true };
-
-      await executeTest(options, async (db, predicate) => {
-        expect((await db.User.findOne(predicate))[taskAlias].title).to.equal('SuperTask');
+    it('should be able to retrieve include due to alias minifying', async () => {
+      await executeTest({ minifyAliases: true }, async (db, predicate) => {
+        expect((await db.User.findOne(predicate))![taskAlias]!.title).to.equal('SuperTask');
       });
     });
 
-    it('skips user-defined generated-style aliases', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: true };
-
-      await executeTest(options, async (db, predicate) => {
+    it('skips user-defined generated-style aliases', async () => {
+      await executeTest({ minifyAliases: true }, async (db, predicate) => {
         const user = await db.User.findOne({
           include: [predicate.include[0], { model: db.Task, as: reservedAlias }],
+          rejectOnEmpty: true,
         });
 
-        expect(user[taskAlias].title).to.equal('SuperTask');
-        expect(user[reservedAlias].title).to.equal('SuperTask');
+        expect(user[taskAlias]!.title).to.equal('SuperTask');
+        expect(user[reservedAlias]!.title).to.equal('SuperTask');
       });
     });
 
-    it('should quote minified include aliases when identifier quoting is disabled', async function () {
-      const options = {
-        ...this.sequelize.options,
-        minifyAliases: true,
-        quoteIdentifiers: false,
-      };
-
-      await executeTest(options, async (db, predicate) => {
+    it('should quote minified include aliases when identifier quoting is disabled', async () => {
+      await executeTest({ minifyAliases: true, quoteIdentifiers: false }, async (db, predicate) => {
         predicate.include[0].required = true;
         predicate.include[0].on = { title: 'SuperTask' };
         predicate.include[0].where = { title: 'SuperTask' };
 
-        expect((await db.User.findOne(predicate))[taskAlias].title).to.equal('SuperTask');
+        expect((await db.User.findOne(predicate))![taskAlias]!.title).to.equal('SuperTask');
       });
     });
 
-    it('uses minified include aliases in structured query clauses', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: true };
-
-      await executeTest(options, async (db, predicate) => {
+    it('uses minified include aliases in structured query clauses', async () => {
+      await executeTest({ minifyAliases: true }, async (db, predicate) => {
         const taskReference = { model: db.Task, as: taskAlias };
         predicate.attributes = ['id'];
         predicate.include = [{ ...predicate.include[0], attributes: [] }];
@@ -130,11 +173,9 @@ if (dialect.startsWith('postgres')) {
       });
     });
 
-    it('minifies includes in grouped limits', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: true };
-
-      await executeTest(options, async (db, predicate) => {
-        const team = await db.Team.findOne();
+    it('minifies includes in grouped limits', async () => {
+      await executeTest({ minifyAliases: true }, async (db, predicate) => {
+        const team = await db.Team.findOne({ rejectOnEmpty: true });
         const users = await db.User.findAll({
           groupedLimit: {
             limit: 1,
@@ -145,14 +186,12 @@ if (dialect.startsWith('postgres')) {
         });
 
         expect(users).to.have.length(1);
-        expect(users[0][taskAlias].title).to.equal('SuperTask');
+        expect(users[0][taskAlias]!.title).to.equal('SuperTask');
       });
     });
 
-    it('preserves wildcard columns for minified include aliases', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: true };
-
-      await executeTest(options, async (db, predicate) => {
+    it('preserves wildcard columns for minified include aliases', async () => {
+      await executeTest({ minifyAliases: true }, async (db, predicate) => {
         predicate.attributes = ['id'];
         predicate.include = [{ ...predicate.include[0], attributes: [] }];
         predicate.group = ['User.id', `${taskAlias}.*`];
@@ -164,13 +203,39 @@ if (dialect.startsWith('postgres')) {
     it('does not replace root table names that match minified include aliases', async () => {
       const sequelize = createSingleTestSequelizeInstance({ minifyAliases: true });
       const longAlias = 'associationWithAnAliasLongEnoughToExceedThePostgresIdentifierLimit';
-      const Root = sequelize.define<any>(
-        'AliasRoot',
-        { name: DataTypes.STRING },
-        { tableName: longAlias, timestamps: false },
-      );
-      const Parent = sequelize.define<any>('AliasParent', {}, { timestamps: false });
+
+      interface AliasRootModel extends Model<
+        InferAttributes<AliasRootModel>,
+        InferCreationAttributes<AliasRootModel>
+      > {
+        id: CreationOptional<number>;
+        name: string | null;
+        [longAlias]?: NonAttribute<AliasParentModel>;
+      }
+
+      const Root = sequelize.define<
+        AliasRootModel,
+        InferAttributes<AliasRootModel, { omit: 'id' }>
+      >('AliasRoot', { name: DataTypes.STRING }, { tableName: longAlias, timestamps: false });
+
+      interface AliasParentModel extends Model<
+        InferAttributes<AliasParentModel>,
+        InferCreationAttributes<AliasParentModel>
+      > {
+        id: CreationOptional<number>;
+
+        rootId: CreationOptional<number | null>;
+        firstChild?: NonAttribute<Model>;
+        secondChild?: NonAttribute<Model>;
+      }
+
+      const Parent = sequelize.define<
+        AliasParentModel,
+        InferAttributes<AliasParentModel, { omit: 'id' | 'rootId' }>
+      >('AliasParent', {}, { timestamps: false });
+
       const FirstChild = sequelize.define('AliasFirstChild', {}, { timestamps: false });
+
       const SecondChild = sequelize.define('AliasSecondChild', {}, { timestamps: false });
 
       Root.hasOne(Parent, { as: longAlias, foreignKey: 'rootId' });
@@ -196,10 +261,11 @@ if (dialect.startsWith('postgres')) {
             ],
           },
         ],
+        rejectOnEmpty: true,
       });
 
-      expect(result[longAlias].firstChild).to.exist;
-      expect(result[longAlias].secondChild).to.exist;
+      expect(result[longAlias]!.firstChild).to.exist;
+      expect(result[longAlias]!.secondChild).to.exist;
     });
 
     it('quotes minified aliases in nested subquery filters', async () => {
@@ -207,14 +273,43 @@ if (dialect.startsWith('postgres')) {
         minifyAliases: true,
         quoteIdentifiers: false,
       });
-      const Root = sequelize.define<any>('FilterRoot', {}, { timestamps: false });
-      const Parent = sequelize.define<any>('FilterParent', {}, { timestamps: false });
-      const FirstChild = sequelize.define('FilterFirstChild', {}, { timestamps: false });
-      const SecondChild = sequelize.define('FilterSecondChild', {}, { timestamps: false });
       const prefix = 'associationWithAnAliasLongEnoughToExceedThePostgresIdentifierLimit';
-      const parentAlias = `${prefix}Parents`;
-      const firstAlias = `${prefix}First`;
-      const secondAlias = `${prefix}Second`;
+      const parentAlias = `${prefix}Parents` as const;
+      const firstAlias = `${prefix}First` as const;
+      const secondAlias = `${prefix}Second` as const;
+
+      interface FilterRootModel extends Model<
+        InferAttributes<FilterRootModel>,
+        InferCreationAttributes<FilterRootModel>
+      > {
+        id: CreationOptional<number>;
+        [parentAlias]?: NonAttribute<FilterParentModel[]>;
+      }
+
+      const Root = sequelize.define<
+        FilterRootModel,
+        InferAttributes<FilterRootModel, { omit: 'id' }>
+      >('FilterRoot', {}, { timestamps: false });
+
+      interface FilterParentModel extends Model<
+        InferAttributes<FilterParentModel>,
+        InferCreationAttributes<FilterParentModel>
+      > {
+        id: CreationOptional<number>;
+
+        rootId: CreationOptional<number | null>;
+        [firstAlias]?: NonAttribute<Model>;
+        [secondAlias]?: NonAttribute<Model>;
+      }
+
+      const Parent = sequelize.define<
+        FilterParentModel,
+        InferAttributes<FilterParentModel, { omit: 'id' | 'rootId' }>
+      >('FilterParent', {}, { timestamps: false });
+
+      const FirstChild = sequelize.define('FilterFirstChild', {}, { timestamps: false });
+
+      const SecondChild = sequelize.define('FilterSecondChild', {}, { timestamps: false });
 
       Root.hasMany(Parent, { as: parentAlias, foreignKey: 'rootId' });
       Parent.hasOne(FirstChild, { as: firstAlias, foreignKey: 'parentId' });
@@ -239,16 +334,15 @@ if (dialect.startsWith('postgres')) {
             ],
           },
         ],
+        rejectOnEmpty: true,
       });
 
-      expect(result[parentAlias][0][firstAlias]).to.exist;
-      expect(result[parentAlias][0][secondAlias]).to.exist;
+      expect(result[parentAlias]![0][firstAlias]).to.exist;
+      expect(result[parentAlias]![0][secondAlias]).to.exist;
     });
 
-    it('should throw due to long alias on through table', async function () {
-      const options = { ...this.sequelize.options, minifyAliases: false };
-
-      await executeTest(options, async (db, predicate) => {
+    it('should throw due to long alias on through table', async () => {
+      await executeTest({ minifyAliases: false }, async (db, predicate) => {
         predicate.include[1].required = true;
         predicate.include[1].include = [
           {
@@ -261,14 +355,8 @@ if (dialect.startsWith('postgres')) {
       });
     });
 
-    it('should quote minified aliases in nested through joins', async function () {
-      const options = {
-        ...this.sequelize.options,
-        minifyAliases: true,
-        quoteIdentifiers: false,
-      };
-
-      await executeTest(options, async (db, predicate) => {
+    it('should quote minified aliases in nested through joins', async () => {
+      await executeTest({ minifyAliases: true, quoteIdentifiers: false }, async (db, predicate) => {
         predicate.include[1].required = true;
         predicate.include[1].include = [
           {
@@ -279,7 +367,7 @@ if (dialect.startsWith('postgres')) {
             through: { where: { createdAt: { [Op.ne]: null } } },
           },
         ];
-        expect((await db.User.findOne(predicate))[teamAlias][0][sponsorAlias][0].name).to.equal(
+        expect((await db.User.findOne(predicate))![teamAlias]![0][sponsorAlias]![0].name).to.equal(
           'Company',
         );
       });
@@ -288,7 +376,19 @@ if (dialect.startsWith('postgres')) {
     it('should load nested includes of models whose names exceed the identifier length limit', async () => {
       const sequelize = createSingleTestSequelizeInstance({ minifyAliases: true });
 
-      const User = sequelize.define<any>(
+      interface CustomUserModel extends Model<
+        InferAttributes<CustomUserModel>,
+        InferCreationAttributes<CustomUserModel>
+      > {
+        id: CreationOptional<number>;
+        name: string | null;
+        email: string | null;
+      }
+
+      const User = sequelize.define<
+        CustomUserModel,
+        InferAttributes<CustomUserModel, { omit: 'id' }>
+      >(
         'user_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,
@@ -298,6 +398,7 @@ if (dialect.startsWith('postgres')) {
           tableName: 'user',
         },
       );
+
       const Project = sequelize.define(
         'project_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
@@ -307,7 +408,16 @@ if (dialect.startsWith('postgres')) {
           tableName: 'project',
         },
       );
-      const Company = sequelize.define<any>(
+
+      interface CompanyModel extends Model<
+        InferAttributes<CompanyModel>,
+        InferCreationAttributes<CompanyModel>
+      > {
+        id: CreationOptional<number>;
+        name: string | null;
+      }
+
+      const Company = sequelize.define<CompanyModel, InferAttributes<CompanyModel, { omit: 'id' }>>(
         'company_model_name_that_is_long_for_demo_but_also_surpasses_the_character_limit',
         {
           name: DataTypes.STRING,
@@ -332,10 +442,10 @@ if (dialect.startsWith('postgres')) {
       });
 
       expect(users).to.have.length(1);
-      const projects = users[0][userProjects.as];
+      const projects = users[0].get(userProjects.as) as Model[];
       expect(projects).to.have.length(1);
-      expect(projects[0].name).to.equal('Manhattan');
-      expect(projects[0][projectCompany.as].name).to.equal('Sequelize');
+      expect(projects[0].get('name')).to.equal('Manhattan');
+      expect(projects[0].get(projectCompany.as)).to.have.property('name', 'Sequelize');
     });
 
     it('supports alias minification with long model names in joins', async () => {
@@ -352,6 +462,7 @@ if (dialect.startsWith('postgres')) {
           paranoid: true,
         },
       );
+
       const modelTwo = sequelize.define(
         'modelTwo',
         {
@@ -364,6 +475,7 @@ if (dialect.startsWith('postgres')) {
           paranoid: true,
         },
       );
+
       const modelThree = sequelize.define(
         'modelThree',
         {
@@ -376,6 +488,7 @@ if (dialect.startsWith('postgres')) {
           paranoid: true,
         },
       );
+
       const modelFour = sequelize.define(
         'modelWithVeryVeryVeryVeryVeryVeryVeryVeryVeryVeryVeryLongNamessss',
         {
@@ -427,7 +540,14 @@ if (dialect.startsWith('postgres')) {
         },
       });
 
-      const Foo = sequelizeMinifyAliases.define<any>(
+      interface FooModel extends Model<
+        InferAttributes<FooModel>,
+        InferCreationAttributes<FooModel>
+      > {
+        name: string | null;
+      }
+
+      const Foo = sequelizeMinifyAliases.define<FooModel>(
         'Foo',
         {
           name: {
@@ -500,7 +620,15 @@ if (dialect.startsWith('postgres')) {
         { timestamps: false },
       );
 
-      const Route = sequelizeMinifyAliases.define(
+      interface RouteModel extends Model<
+        InferAttributes<RouteModel>,
+        InferCreationAttributes<RouteModel>
+      > {
+        id: CreationOptional<number>;
+        date: string | null;
+      }
+
+      const Route = sequelizeMinifyAliases.define<RouteModel>(
         'route',
         {
           id: {
@@ -514,7 +642,17 @@ if (dialect.startsWith('postgres')) {
         },
         { timestamps: false },
       );
-      const Load = sequelizeMinifyAliases.define(
+
+      interface LoadModel extends Model<
+        InferAttributes<LoadModel>,
+        InferCreationAttributes<LoadModel>
+      > {
+        id: CreationOptional<number>;
+        routeId: number | null;
+        route?: NonAttribute<RouteModel>;
+      }
+
+      const Load = sequelizeMinifyAliases.define<LoadModel>(
         'load',
         {
           id: {
@@ -533,7 +671,18 @@ if (dialect.startsWith('postgres')) {
         { timestamps: false },
       );
 
-      const Delivery = sequelizeMinifyAliases.define<any>(
+      interface DeliveryModel extends Model<
+        InferAttributes<DeliveryModel>,
+        InferCreationAttributes<DeliveryModel>
+      > {
+        id: CreationOptional<number>;
+        loadId: number | null;
+        customerId: number | null;
+        quantity: number | null;
+        load?: NonAttribute<LoadModel>;
+      }
+
+      const Delivery = sequelizeMinifyAliases.define<DeliveryModel>(
         'delivery',
         {
           id: {
@@ -616,8 +765,9 @@ if (dialect.startsWith('postgres')) {
         ],
         where: { quantity: { [Op.gt]: 0 } },
         order: [['load', 'route', 'date', 'ASC']],
+        rejectOnEmpty: true,
       });
-      expect(delivery.load.route.date).to.equal('2025-12-12');
+      expect(delivery.load!.route!.date).to.equal('2025-12-12');
 
       const deliveryWithSubquery = await Delivery.findOne({
         subQuery: true,
@@ -643,8 +793,9 @@ if (dialect.startsWith('postgres')) {
         ],
         where: { quantity: { [Op.gt]: 0 } },
         order: [['load', 'route', 'date', 'ASC']],
+        rejectOnEmpty: true,
       });
-      expect(deliveryWithSubquery.load.route.date).to.equal('2025-12-12');
+      expect(deliveryWithSubquery.load!.route!.date).to.equal('2025-12-12');
     });
 
     it('returns the minified aliased attributes', async () => {
@@ -704,7 +855,7 @@ if (dialect.startsWith('postgres')) {
 
       async function getConnectionPid(sequelize: Sequelize<PostgresDialect>) {
         const connection = await sequelize.pool.acquire();
-        const pid = (connection as any).processID;
+        const pid = (connection as unknown as { processID: number }).processID;
         sequelize.pool.release(connection);
 
         return pid;

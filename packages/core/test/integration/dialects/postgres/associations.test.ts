@@ -1,3 +1,17 @@
+import type {
+  BelongsToManyAddAssociationMixin,
+  BelongsToManyGetAssociationsMixin,
+  BelongsToManyRemoveAssociationMixin,
+  BelongsToManyRemoveAssociationsMixin,
+  BelongsToManySetAssociationsMixin,
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+  NonAttribute,
+  Sequelize,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import {
@@ -5,6 +19,7 @@ import {
   destroySequelizeAfterTest,
   getTestDialect,
   rand,
+  sequelize,
 } from '../../support.js';
 
 const dialect = getTestDialect();
@@ -13,47 +28,105 @@ if (dialect.startsWith('postgres')) {
   describe('[POSTGRES Specific] associations', () => {
     describe('many-to-many', () => {
       describe('where tables have the same prefix', () => {
-        it('should create a table wp_table1wp_table2s', function () {
-          const Table2 = this.sequelize.define('wp_table2', { foo: DataTypes.STRING });
-          const Table1 = this.sequelize.define('wp_table1', { foo: DataTypes.STRING });
+        it('should create a table wp_table1wp_table2s', () => {
+          const Table2 = sequelize.define('wp_table2', { foo: DataTypes.STRING });
+
+          const Table1 = sequelize.define('wp_table1', { foo: DataTypes.STRING });
 
           Table1.belongsToMany(Table2, { through: 'wp_table1swp_table2s' });
           Table2.belongsToMany(Table1, { through: 'wp_table1swp_table2s' });
 
-          expect(this.sequelize.models.get('wp_table1swp_table2s')).to.exist;
+          expect(sequelize.models.get('wp_table1swp_table2s')).to.exist;
         });
       });
 
       describe('when join table name is specified', () => {
-        beforeEach(function () {
-          const Table2 = this.sequelize.define('ms_table1', { foo: DataTypes.STRING });
-          const Table1 = this.sequelize.define('ms_table2', { foo: DataTypes.STRING });
+        beforeEach(() => {
+          const Table2 = sequelize.define('ms_table1', { foo: DataTypes.STRING });
+
+          const Table1 = sequelize.define('ms_table2', { foo: DataTypes.STRING });
 
           Table1.belongsToMany(Table2, { through: 'table1_to_table2' });
           Table2.belongsToMany(Table1, { through: 'table1_to_table2' });
         });
 
-        it('should not use a combined name', function () {
-          expect(this.sequelize.models.get('ms_table1sms_table2s')).not.to.exist;
+        it('should not use a combined name', () => {
+          expect(sequelize.models.get('ms_table1sms_table2s')).not.to.exist;
         });
 
-        it('should use the specified name', function () {
-          expect(this.sequelize.models.get('table1_to_table2')).to.exist;
+        it('should use the specified name', () => {
+          expect(sequelize.models.get('table1_to_table2')).to.exist;
         });
       });
 
       describe('correctly generates joins for nested includes', () => {
-        beforeEach(async function () {
+        let minifiedSequelize: Sequelize;
+        let CustomerLocation: ModelStatic;
+
+        interface CustomerModel extends Model<
+          InferAttributes<CustomerModel>,
+          InferCreationAttributes<CustomerModel>
+        > {
+          id: CreationOptional<number>;
+          name: string | null;
+          locations?: NonAttribute<LocationModel[]>;
+        }
+
+        let Customer: ModelStatic<CustomerModel>;
+
+        interface LocationModel extends Model<
+          InferAttributes<LocationModel>,
+          InferCreationAttributes<LocationModel>
+        > {
+          id: CreationOptional<number>;
+          name: string | null;
+          getCustomers: BelongsToManyGetAssociationsMixin<CustomerModel>;
+          customers?: NonAttribute<CustomerModel[]>;
+          systems?: NonAttribute<SystemModel[]>;
+        }
+
+        let Location: ModelStatic<LocationModel>;
+
+        interface SystemModel extends Model<
+          InferAttributes<SystemModel>,
+          InferCreationAttributes<SystemModel>
+        > {
+          id: CreationOptional<number>;
+          name: string | null;
+          locationId: number | null;
+          location?: NonAttribute<LocationModel>;
+        }
+
+        let System: ModelStatic<SystemModel>;
+
+        interface FuelDeliveryModel extends Model<
+          InferAttributes<FuelDeliveryModel>,
+          InferCreationAttributes<FuelDeliveryModel>
+        > {
+          id: CreationOptional<number>;
+          product: string | null;
+          systemId: number | null;
+          system?: NonAttribute<SystemModel>;
+        }
+
+        let FuelDelivery: ModelStatic<FuelDeliveryModel>;
+        let firstCustomer: CustomerModel;
+        let secondCustomer: CustomerModel;
+        let locationInstance: LocationModel;
+        let systemInstance: SystemModel;
+        let deliveryInstance: FuelDeliveryModel;
+
+        beforeEach(async () => {
           // Shared setup for nested include tests
-          this.minifiedSequelize = createSequelizeInstance({
+          minifiedSequelize = createSequelizeInstance({
             minifyAliases: true,
             define: {
               timestamps: false,
             },
           });
-          destroySequelizeAfterTest(this.minifiedSequelize);
+          destroySequelizeAfterTest(minifiedSequelize);
 
-          this.CustomerLocation = this.minifiedSequelize.define(
+          CustomerLocation = minifiedSequelize.define(
             'CustomerLocation',
             {
               customerId: {
@@ -81,7 +154,7 @@ if (dialect.startsWith('postgres')) {
             },
           );
 
-          this.Customer = this.minifiedSequelize.define('Customer', {
+          Customer = minifiedSequelize.define<CustomerModel>('Customer', {
             id: {
               type: DataTypes.INTEGER,
               autoIncrement: true,
@@ -90,7 +163,7 @@ if (dialect.startsWith('postgres')) {
             name: DataTypes.TEXT,
           });
 
-          this.Location = this.minifiedSequelize.define('Location', {
+          Location = minifiedSequelize.define<LocationModel>('Location', {
             id: {
               type: DataTypes.INTEGER,
               autoIncrement: true,
@@ -99,7 +172,7 @@ if (dialect.startsWith('postgres')) {
             name: DataTypes.TEXT,
           });
 
-          this.System = this.minifiedSequelize.define('System', {
+          System = minifiedSequelize.define<SystemModel>('System', {
             id: {
               type: DataTypes.INTEGER,
               autoIncrement: true,
@@ -109,7 +182,7 @@ if (dialect.startsWith('postgres')) {
             locationId: DataTypes.INTEGER,
           });
 
-          this.FuelDelivery = this.minifiedSequelize.define('FuelDelivery', {
+          FuelDelivery = minifiedSequelize.define<FuelDeliveryModel>('FuelDelivery', {
             id: {
               type: DataTypes.INTEGER,
               autoIncrement: true,
@@ -119,13 +192,13 @@ if (dialect.startsWith('postgres')) {
             systemId: DataTypes.INTEGER,
           });
 
-          this.Location.hasMany(this.System, { as: 'systems', foreignKey: 'locationId' });
-          this.System.belongsTo(this.Location, { as: 'location', foreignKey: 'locationId' });
+          Location.hasMany(System, { as: 'systems', foreignKey: 'locationId' });
+          System.belongsTo(Location, { as: 'location', foreignKey: 'locationId' });
 
-          this.Location.belongsToMany(this.Customer, {
+          Location.belongsToMany(Customer, {
             as: 'customers',
             through: {
-              model: this.CustomerLocation,
+              model: CustomerLocation,
               scope: { endAt: null },
             },
             foreignKey: 'locationId',
@@ -135,40 +208,40 @@ if (dialect.startsWith('postgres')) {
             },
           });
 
-          this.System.hasMany(this.FuelDelivery, { as: 'fuelDeliveries', foreignKey: 'systemId' });
-          this.FuelDelivery.belongsTo(this.System, { as: 'system', foreignKey: 'systemId' });
+          System.hasMany(FuelDelivery, { as: 'fuelDeliveries', foreignKey: 'systemId' });
+          FuelDelivery.belongsTo(System, { as: 'system', foreignKey: 'systemId' });
 
-          await this.minifiedSequelize.sync({ force: true });
+          await minifiedSequelize.sync({ force: true });
 
-          this.firstCustomer = await this.Customer.create({ name: 'Propane Delivery Co' });
-          this.secondCustomer = await this.Customer.create({ name: 'Kozy Operations Inc' });
-          this.locationInstance = await this.Location.create({ name: 'Fuel Depot' });
+          firstCustomer = await Customer.create({ name: 'Propane Delivery Co' });
+          secondCustomer = await Customer.create({ name: 'Kozy Operations Inc' });
+          locationInstance = await Location.create({ name: 'Fuel Depot' });
 
-          await this.CustomerLocation.create({
-            customerId: this.firstCustomer.id,
-            locationId: this.locationInstance.id,
+          await CustomerLocation.create({
+            customerId: firstCustomer.id,
+            locationId: locationInstance.id,
             relationType: 'primary',
           });
 
-          await this.CustomerLocation.create({
-            customerId: this.secondCustomer.id,
-            locationId: this.locationInstance.id,
+          await CustomerLocation.create({
+            customerId: secondCustomer.id,
+            locationId: locationInstance.id,
             relationType: 'secondary',
           });
 
-          this.systemInstance = await this.System.create({
+          systemInstance = await System.create({
             name: 'Kozy Operations Inc',
-            locationId: this.locationInstance.id,
+            locationId: locationInstance.id,
           });
 
-          this.deliveryInstance = await this.FuelDelivery.create({
+          deliveryInstance = await FuelDelivery.create({
             product: 'Propane',
-            systemId: this.systemInstance.id,
+            systemId: systemInstance.id,
           });
         });
 
-        it('loads customers from nested required includes', async function () {
-          const delivery = await this.FuelDelivery.findByPk(this.deliveryInstance.id, {
+        it('loads customers from nested required includes', async () => {
+          const delivery = await FuelDelivery.findByPk(deliveryInstance.id, {
             include: [
               {
                 association: 'system',
@@ -187,23 +260,24 @@ if (dialect.startsWith('postgres')) {
                 ],
               },
             ],
+            rejectOnEmpty: true,
           });
 
           expect(delivery).to.not.be.null;
           expect(delivery.system).to.not.be.undefined;
-          expect(delivery.system.location).to.not.be.undefined;
+          expect(delivery.system!.location).to.not.be.undefined;
 
-          const customers = delivery.system.location.customers;
+          const customers = delivery.system!.location!.customers;
           expect(customers).to.not.be.undefined;
           expect(customers).to.have.length(2);
-          expect(customers.map((customer: any) => customer.id)).to.have.members([
-            this.firstCustomer.id,
-            this.secondCustomer.id,
+          expect(customers!.map(customer => customer.id)).to.have.members([
+            firstCustomer.id,
+            secondCustomer.id,
           ]);
         });
 
-        it('loads nested customers from the inverse association tree', async function () {
-          await this.FuelDelivery.findByPk(this.deliveryInstance.id, {
+        it('loads nested customers from the inverse association tree', async () => {
+          await FuelDelivery.findByPk(deliveryInstance.id, {
             include: [
               {
                 association: 'system',
@@ -224,7 +298,7 @@ if (dialect.startsWith('postgres')) {
             ],
           });
 
-          const customer = await this.Customer.findOne({
+          const customer = await Customer.findOne({
             include: [
               {
                 association: 'locations',
@@ -236,6 +310,7 @@ if (dialect.startsWith('postgres')) {
               },
             ],
             order: [['id', 'ASC']],
+            rejectOnEmpty: true,
           });
 
           expect(customer).to.not.be.null;
@@ -245,11 +320,11 @@ if (dialect.startsWith('postgres')) {
 
           const nestedCustomers = locations[0].customers ?? [];
           expect(nestedCustomers.length).to.be.greaterThan(0);
-          expect(nestedCustomers.map((entry: any) => entry.id)).to.include(this.firstCustomer.id);
+          expect(nestedCustomers.map(entry => entry.id)).to.include(firstCustomer.id);
         });
 
-        it('supports deeply nested includes with repeated alias chains', async function () {
-          const delivery = await this.FuelDelivery.findByPk(this.deliveryInstance.id, {
+        it('supports deeply nested includes with repeated alias chains', async () => {
+          const delivery = await FuelDelivery.findByPk(deliveryInstance.id, {
             include: [
               {
                 association: 'system',
@@ -303,30 +378,31 @@ if (dialect.startsWith('postgres')) {
                 ],
               },
             ],
+            rejectOnEmpty: true,
           });
 
           expect(delivery).to.not.be.null;
           expect(delivery.system).to.not.be.undefined;
-          expect(delivery.system.location).to.not.be.undefined;
+          expect(delivery.system!.location).to.not.be.undefined;
 
-          const customers = delivery.system.location.customers ?? [];
+          const customers = delivery.system!.location!.customers ?? [];
           expect(customers).to.have.length(2);
 
-          const firstCustomer = customers[0];
-          expect(firstCustomer.locations).to.not.be.undefined;
-          const firstLocation = firstCustomer.locations?.[0];
+          const newFirstCustomer = customers[0];
+          expect(newFirstCustomer.locations).to.not.be.undefined;
+          const firstLocation = newFirstCustomer.locations?.[0];
           expect(firstLocation).to.not.be.undefined;
-          expect(firstLocation.systems).to.not.be.undefined;
-          expect(firstLocation.systems?.[0]?.name).to.equal('Kozy Operations Inc');
+          expect(firstLocation!.systems).to.not.be.undefined;
+          expect(firstLocation!.systems?.[0]?.name).to.equal('Kozy Operations Inc');
 
           const deepestSystems =
-            firstLocation.systems?.[0]?.location?.customers?.[0]?.locations?.[0]?.systems;
+            firstLocation!.systems?.[0]?.location?.customers?.[0]?.locations?.[0]?.systems;
           expect(deepestSystems).to.not.be.undefined;
           expect(deepestSystems?.[0]?.name).to.equal('Kozy Operations Inc');
         });
 
-        it('keeps nested required includes when applying a limit', async function () {
-          const delivery = await this.FuelDelivery.findByPk(this.deliveryInstance.id, {
+        it('keeps nested required includes when applying a limit', async () => {
+          const delivery = await FuelDelivery.findByPk(deliveryInstance.id, {
             include: [
               {
                 association: 'system',
@@ -380,30 +456,31 @@ if (dialect.startsWith('postgres')) {
                 ],
               },
             ],
+            rejectOnEmpty: true,
           });
 
           expect(delivery).to.not.be.null;
           expect(delivery.system).to.not.be.undefined;
-          expect(delivery.system.location).to.not.be.undefined;
+          expect(delivery.system!.location).to.not.be.undefined;
 
-          const customers = delivery.system.location.customers ?? [];
+          const customers = delivery.system!.location!.customers ?? [];
           expect(customers).to.have.length(2);
 
-          const firstCustomer = customers[0];
-          expect(firstCustomer.locations).to.not.be.undefined;
-          const firstLocation = firstCustomer.locations?.[0];
+          const newFirstCustomer = customers[0];
+          expect(newFirstCustomer.locations).to.not.be.undefined;
+          const firstLocation = newFirstCustomer.locations?.[0];
           expect(firstLocation).to.not.be.undefined;
-          expect(firstLocation.systems).to.not.be.undefined;
-          expect(firstLocation.systems?.[0]?.name).to.equal('Kozy Operations Inc');
+          expect(firstLocation!.systems).to.not.be.undefined;
+          expect(firstLocation!.systems?.[0]?.name).to.equal('Kozy Operations Inc');
 
           const deepestSystems =
-            firstLocation.systems?.[0]?.location?.customers?.[0]?.locations?.[0]?.systems;
+            firstLocation!.systems?.[0]?.location?.customers?.[0]?.locations?.[0]?.systems;
           expect(deepestSystems).to.not.be.undefined;
           expect(deepestSystems?.[0]?.name).to.equal('Kozy Operations Inc');
         });
 
-        it('should still work with nested includes and no subquery', async function () {
-          const customers = await this.locationInstance.getCustomers({
+        it('should still work with nested includes and no subquery', async () => {
+          const customers = await locationInstance.getCustomers({
             subQuery: false,
             include: [
               {
@@ -445,96 +522,66 @@ if (dialect.startsWith('postgres')) {
           });
 
           expect(customers).to.have.length(2);
-          expect(
-            customers[0].locations?.[0]?.customers?.map((customer: any) => customer.id),
-          ).to.include(this.firstCustomer.id);
-          expect(
-            customers[0].locations?.[0]?.customers?.[0]?.locations?.[0]?.customers?.map(
-              (customer: any) => customer.id,
-            ),
-          ).to.include(this.firstCustomer.id);
+          expect(customers[0].locations?.[0]?.customers?.map(customer => customer.id)).to.include(
+            firstCustomer.id,
+          );
           expect(
             customers[0].locations?.[0]?.customers?.[0]?.locations?.[0]?.customers?.map(
-              (customer: any) => customer.id,
+              customer => customer.id,
             ),
-          ).to.include(this.secondCustomer.id);
+          ).to.include(firstCustomer.id);
+          expect(
+            customers[0].locations?.[0]?.customers?.[0]?.locations?.[0]?.customers?.map(
+              customer => customer.id,
+            ),
+          ).to.include(secondCustomer.id);
         });
       });
     });
 
     describe('HasMany', () => {
-      describe('addDAO / getModel', () => {
-        beforeEach(async function () {
-          // prevent periods from occurring in the table name since they are used to delimit (table.column)
-          this.User = this.sequelize.define(`User${rand()}`, { name: DataTypes.STRING });
-          this.Task = this.sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
-          this.users = null;
-          this.tasks = null;
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        name: string | null;
+        getTasks: BelongsToManyGetAssociationsMixin<Model>;
+        setTasks: BelongsToManySetAssociationsMixin<Model, number>;
+        addTask: BelongsToManyAddAssociationMixin<Model, number>;
+        removeTask: BelongsToManyRemoveAssociationMixin<Model, number>;
+        removeTasks: BelongsToManyRemoveAssociationsMixin<Model, number>;
+      }
 
-          this.User.belongsToMany(this.Task, { as: 'Tasks', through: 'usertasks' });
-          this.Task.belongsToMany(this.User, { as: 'Users', through: 'usertasks' });
+      let user: UserModel;
+      let tasks: Model[];
 
-          const users = [];
-          const tasks = [];
+      beforeEach(async () => {
+        const User = sequelize.define<UserModel>(`User${rand()}`, { name: DataTypes.STRING });
+        const Task = sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
 
-          for (let i = 0; i < 5; ++i) {
-            users[i] = { name: `User${Math.random()}` };
-            tasks[i] = { name: `Task${Math.random()}` };
-          }
+        User.belongsToMany(Task, { as: 'Tasks', through: 'UserTasks', inverse: { as: 'Users' } });
 
-          await this.sequelize.sync({ force: true });
-          await this.User.bulkCreate(users);
-          await this.Task.bulkCreate(tasks);
-          const _users = await this.User.findAll();
-          const _tasks = await this.Task.findAll();
-          this.user = _users[0];
-          this.task = _tasks[0];
-        });
-
-        it('should correctly add an association to the dao', async function () {
-          expect(await this.user.getTasks()).to.have.length(0);
-          await this.user.addTask(this.task);
-          expect(await this.user.getTasks()).to.have.length(1);
-        });
+        await sequelize.sync({ force: true });
+        user = await User.create({ name: 'User' });
+        tasks = await Promise.all(
+          ['Task1', 'Task2', 'Task3', 'Task4', 'Task5'].map(async name => Task.create({ name })),
+        );
       });
 
-      describe('removeDAO', () => {
-        it('should correctly remove associated objects', async function () {
-          const users = [];
-          const tasks = [];
+      it('should correctly add an association to the dao', async () => {
+        expect(await user.getTasks()).to.have.length(0);
+        await user.addTask(tasks[0]);
+        expect(await user.getTasks()).to.have.length(1);
+      });
 
-          // prevent periods from occurring in the table name since they are used to delimit (table.column)
-          this.User = this.sequelize.define(`User${rand()}`, { name: DataTypes.STRING });
-          this.Task = this.sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
-          this.users = null;
-          this.tasks = null;
-
-          this.User.belongsToMany(this.Task, { as: 'Tasks', through: 'usertasks' });
-          this.Task.belongsToMany(this.User, { as: 'Users', through: 'usertasks' });
-
-          for (let i = 0; i < 5; ++i) {
-            users[i] = { id: i + 1, name: `User${Math.random()}` };
-            tasks[i] = { id: i + 1, name: `Task${Math.random()}` };
-          }
-
-          await this.sequelize.sync({ force: true });
-          await this.User.bulkCreate(users);
-          await this.Task.bulkCreate(tasks);
-          const _users = await this.User.findAll();
-          const _tasks = await this.Task.findAll();
-          this.user = _users[0];
-          this.task = _tasks[0];
-          this.users = _users;
-          this.tasks = _tasks;
-
-          expect(await this.user.getTasks()).to.have.length(0);
-          await this.user.setTasks(this.tasks);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length);
-          await this.user.removeTask(this.tasks[0]);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 1);
-          await this.user.removeTasks([this.tasks[1], this.tasks[2]]);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 3);
-        });
+      it('should correctly remove associated objects', async () => {
+        expect(await user.getTasks()).to.have.length(0);
+        await user.setTasks(tasks);
+        expect(await user.getTasks()).to.have.length(5);
+        await user.removeTask(tasks[0]);
+        expect(await user.getTasks()).to.have.length(4);
+        await user.removeTasks([tasks[1], tasks[2]]);
+        expect(await user.getTasks()).to.have.length(2);
       });
     });
   });

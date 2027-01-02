@@ -1,29 +1,41 @@
+import type {
+  BelongsToManyAddAssociationMixin,
+  BelongsToManyGetAssociationsMixin,
+  BelongsToManyRemoveAssociationMixin,
+  BelongsToManyRemoveAssociationsMixin,
+  BelongsToManySetAssociationsMixin,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+} from '@sequelize/core';
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialect } from '../../support.js';
+import { getTestDialect, rand, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
 
-if (dialect === 'mysql') {
-  describe('[MYSQL Specific] Associations', () => {
+if (dialect === 'mysql' || dialect === 'mariadb') {
+  describe('[MySQL and MariaDB Specific] Associations', () => {
     describe('many-to-many', () => {
       describe('where tables have the same prefix', () => {
-        it('should create a table wp_table1wp_table2s', async function () {
-          const Table2 = this.sequelize.define('wp_table2', { foo: DataTypes.STRING });
-          const Table1 = this.sequelize.define('wp_table1', { foo: DataTypes.STRING });
+        it('should create a table wp_table1wp_table2s', async () => {
+          const Table2 = sequelize.define('wp_table2', { foo: DataTypes.STRING });
+
+          const Table1 = sequelize.define('wp_table1', { foo: DataTypes.STRING });
 
           Table1.belongsToMany(Table2, { through: 'wp_table1swp_table2s' });
           Table2.belongsToMany(Table1, { through: 'wp_table1swp_table2s' });
           await Table1.sync({ force: true });
           await Table2.sync({ force: true });
-          expect(this.sequelize.models.get('wp_table1swp_table2s')).to.exist;
+          expect(sequelize.models.get('wp_table1swp_table2s')).to.exist;
         });
       });
 
       describe('when join table name is specified', () => {
-        beforeEach(async function () {
-          const Table2 = this.sequelize.define('ms_table1', { foo: DataTypes.STRING });
-          const Table1 = this.sequelize.define('ms_table2', { foo: DataTypes.STRING });
+        beforeEach(async () => {
+          const Table2 = sequelize.define('ms_table1', { foo: DataTypes.STRING });
+
+          const Table1 = sequelize.define('ms_table2', { foo: DataTypes.STRING });
 
           Table1.belongsToMany(Table2, { through: 'table1_to_table2' });
           Table2.belongsToMany(Table1, { through: 'table1_to_table2' });
@@ -31,79 +43,56 @@ if (dialect === 'mysql') {
           await Table2.sync({ force: true });
         });
 
-        it('should not use only a specified name', function () {
-          expect(this.sequelize.models.get('ms_table1sms_table2s')).not.to.exist;
-          expect(this.sequelize.models.get('table1_to_table2')).to.exist;
+        it('should not use only a specified name', () => {
+          expect(sequelize.models.get('ms_table1sms_table2s')).not.to.exist;
+          expect(sequelize.models.get('table1_to_table2')).to.exist;
         });
       });
     });
 
     describe('HasMany', () => {
-      beforeEach(async function () {
-        // prevent periods from occurring in the table name since they are used to delimit (table.column)
-        this.User = this.sequelize.define(`User${Math.ceil(Math.random() * 10_000_000)}`, {
-          name: DataTypes.STRING,
-        });
-        this.Task = this.sequelize.define(`Task${Math.ceil(Math.random() * 10_000_000)}`, {
-          name: DataTypes.STRING,
-        });
-        this.users = null;
-        this.tasks = null;
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        name: string | null;
+        getTasks: BelongsToManyGetAssociationsMixin<Model>;
+        setTasks: BelongsToManySetAssociationsMixin<Model, number>;
+        addTask: BelongsToManyAddAssociationMixin<Model, number>;
+        removeTask: BelongsToManyRemoveAssociationMixin<Model, number>;
+        removeTasks: BelongsToManyRemoveAssociationsMixin<Model, number>;
+      }
 
-        this.User.belongsToMany(this.Task, { as: 'Tasks', through: 'UserTasks' });
-        this.Task.belongsToMany(this.User, { as: 'Users', through: 'UserTasks' });
+      let user: UserModel;
+      let tasks: Model[];
 
-        const users = [];
-        const tasks = [];
+      beforeEach(async () => {
+        const User = sequelize.define<UserModel>(`User${rand()}`, { name: DataTypes.STRING });
+        const Task = sequelize.define(`Task${rand()}`, { name: DataTypes.STRING });
 
-        for (let i = 0; i < 5; ++i) {
-          users[i] = { name: `User${Math.random()}` };
-          tasks[i] = { name: `Task${Math.random()}` };
-        }
+        User.belongsToMany(Task, { as: 'Tasks', through: 'UserTasks', inverse: { as: 'Users' } });
 
-        await this.sequelize.sync({ force: true });
-        await this.User.bulkCreate(users);
-        await this.Task.bulkCreate(tasks);
+        await sequelize.sync({ force: true });
+        user = await User.create({ name: 'User' });
+        tasks = await Promise.all(
+          ['Task1', 'Task2', 'Task3', 'Task4', 'Task5'].map(async name => Task.create({ name })),
+        );
       });
 
-      describe('addDAO / getModel', () => {
-        beforeEach(async function () {
-          this.user = null;
-          this.task = null;
-
-          const _users = await this.User.findAll();
-          const _tasks = await this.Task.findAll();
-          this.user = _users[0];
-          this.task = _tasks[0];
-        });
-
-        it('should correctly add an association to the dao', async function () {
-          expect(await this.user.getTasks()).to.have.length(0);
-          await this.user.addTask(this.task);
-          expect(await this.user.getTasks()).to.have.length(1);
-        });
+      it('should correctly add an association to the dao', async () => {
+        expect(await user.getTasks()).to.have.length(0);
+        await user.addTask(tasks[0]);
+        expect(await user.getTasks()).to.have.length(1);
       });
 
-      describe('removeDAO', () => {
-        beforeEach(async function () {
-          this.user = null;
-          this.tasks = null;
-
-          const _users = await this.User.findAll();
-          const _tasks = await this.Task.findAll();
-          this.user = _users[0];
-          this.tasks = _tasks;
-        });
-
-        it('should correctly remove associated objects', async function () {
-          expect(await this.user.getTasks()).to.have.length(0);
-          await this.user.setTasks(this.tasks);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length);
-          await this.user.removeTask(this.tasks[0]);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 1);
-          await this.user.removeTasks([this.tasks[1], this.tasks[2]]);
-          expect(await this.user.getTasks()).to.have.length(this.tasks.length - 3);
-        });
+      it('should correctly remove associated objects', async () => {
+        expect(await user.getTasks()).to.have.length(0);
+        await user.setTasks(tasks);
+        expect(await user.getTasks()).to.have.length(5);
+        await user.removeTask(tasks[0]);
+        expect(await user.getTasks()).to.have.length(4);
+        await user.removeTasks([tasks[1], tasks[2]]);
+        expect(await user.getTasks()).to.have.length(2);
       });
     });
   });

@@ -1,90 +1,97 @@
+import type {
+  BelongsToManySetAssociationsMixin,
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import type { Class } from 'type-fest';
-import { getTestDialect } from '../../support.js';
+import { getTestDialect, sequelize } from '../../support.js';
 
 const dialect = getTestDialect();
 
-if (dialect === 'mysql') {
-  describe('[MYSQL Specific] Errors', () => {
-    const validateError = async (
+if (dialect === 'mysql' || dialect === 'mariadb') {
+  describe('[MySQL and MariaDB Specific] Errors ForeignKeyConstraintError', () => {
+    async function expectForeignKeyError(
       promise: Promise<unknown>,
-      errClass: Class<Error>,
-      errValues: Record<string, unknown>,
-    ) => {
-      const wanted = { ...errValues };
+      expected: Record<string, unknown>,
+    ) {
+      const error = await expect(promise).to.be.rejectedWith(ForeignKeyConstraintError);
 
-      await expect(promise).to.have.been.rejectedWith(errClass);
+      expect(error).to.deep.include(expected);
+    }
 
-      try {
-        return await promise;
-      } catch (error: any) {
-        for (const k of Object.keys(wanted)) {
-          expect(error[k]).to.eql(wanted[k]);
-        }
-      }
-    };
+    let Task: ModelStatic;
 
-    describe('ForeignKeyConstraintError', () => {
-      beforeEach(function () {
-        this.Task = this.sequelize.define('task', { title: DataTypes.STRING });
-        this.User = this.sequelize.define('user', { username: DataTypes.STRING });
-        this.UserTasks = this.sequelize.define('tasksusers', {
-          userId: DataTypes.INTEGER,
-          taskId: DataTypes.INTEGER,
-        });
+    interface UserModel extends Model<
+      InferAttributes<UserModel>,
+      InferCreationAttributes<UserModel>
+    > {
+      id: CreationOptional<number>;
+      username: string | null;
+      setTasks: BelongsToManySetAssociationsMixin<Model, number>;
+    }
 
-        this.User.belongsToMany(this.Task, {
-          foreignKey: { onDelete: 'RESTRICT' },
-          through: 'tasksusers',
-          otherKey: { onDelete: 'RESTRICT' },
-        });
+    let User: ModelStatic<UserModel>;
 
-        this.Task.belongsTo(this.User, { foreignKey: 'primaryUserId', as: 'primaryUsers' });
+    beforeEach(() => {
+      Task = sequelize.define('task', { title: DataTypes.STRING });
+      User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>('user', {
+        username: DataTypes.STRING,
+      });
+      sequelize.define('tasksusers', {
+        userId: DataTypes.INTEGER,
+        taskId: DataTypes.INTEGER,
       });
 
-      it('in context of DELETE restriction', async function () {
-        await this.sequelize.sync({ force: true });
-
-        const [user1, task1] = await Promise.all([
-          this.User.create({ id: 67, username: 'foo' }),
-          this.Task.create({ id: 52, title: 'task' }),
-        ]);
-
-        await user1.setTasks([task1]);
-
-        await Promise.all([
-          validateError(user1.destroy(), ForeignKeyConstraintError, {
-            fields: ['userId'],
-            table: 'users',
-            value: undefined,
-            index: 'tasksusers_ibfk_1',
-            reltype: 'parent',
-          }),
-          validateError(task1.destroy(), ForeignKeyConstraintError, {
-            fields: ['taskId'],
-            table: 'tasks',
-            value: undefined,
-            index: 'tasksusers_ibfk_2',
-            reltype: 'parent',
-          }),
-        ]);
+      User.belongsToMany(Task, {
+        foreignKey: { onDelete: 'RESTRICT' },
+        through: 'tasksusers',
+        otherKey: { onDelete: 'RESTRICT' },
       });
 
-      it('in context of missing relation', async function () {
-        await this.sequelize.sync({ force: true });
+      Task.belongsTo(User, { foreignKey: 'primaryUserId', as: 'primaryUsers' });
+    });
 
-        await validateError(
-          this.Task.create({ title: 'task', primaryUserId: 5 }),
-          ForeignKeyConstraintError,
-          {
-            fields: ['primaryUserId'],
-            table: 'users',
-            value: 5,
-            index: 'tasks_ibfk_1',
-            reltype: 'child',
-          },
-        );
+    it('in context of DELETE restriction', async () => {
+      await sequelize.sync({ force: true });
+
+      const [user1, task1] = await Promise.all([
+        User.create({ id: 67, username: 'foo' }),
+        Task.create({ id: 52, title: 'task' }),
+      ]);
+
+      await user1.setTasks([task1]);
+
+      await Promise.all([
+        expectForeignKeyError(user1.destroy(), {
+          fields: ['userId'],
+          table: 'users',
+          value: undefined,
+          index: 'tasksusers_ibfk_1',
+          reltype: 'parent',
+        }),
+        expectForeignKeyError(task1.destroy(), {
+          fields: ['taskId'],
+          table: 'tasks',
+          value: undefined,
+          index: 'tasksusers_ibfk_2',
+          reltype: 'parent',
+        }),
+      ]);
+    });
+
+    it('in context of missing relation', async () => {
+      await sequelize.sync({ force: true });
+
+      await expectForeignKeyError(Task.create({ title: 'task', primaryUserId: 5 }), {
+        fields: ['primaryUserId'],
+        table: 'users',
+        value: 5,
+        index: 'tasks_ibfk_1',
+        reltype: 'child',
       });
     });
   });
