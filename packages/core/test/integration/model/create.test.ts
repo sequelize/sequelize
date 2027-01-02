@@ -1357,6 +1357,23 @@ describe('Model', () => {
       expect(user0.id).to.equal(2);
     });
 
+    it('sets auto increment fields if another attribute uses the column name "id"', async function () {
+      const User = this.customSequelize.define('UserWithOtherIdColumn', {
+        userId: {
+          type: DataTypes.INTEGER,
+          autoIncrement: true,
+          primaryKey: true,
+          columnName: 'user_id',
+        },
+        name: { type: DataTypes.STRING, columnName: 'id' },
+      });
+
+      await User.sync({ force: true });
+      const user = await User.create({ name: 'user 1' });
+      expect(user.userId).to.equal(1);
+      expect(user.name).to.equal('user 1');
+    });
+
     it('allows the usage of options as attribute', async function () {
       const User = this.customSequelize.define('UserWithNameAndOptions', {
         name: DataTypes.STRING,
