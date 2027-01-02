@@ -39,7 +39,6 @@ export abstract class AbstractSqliteDialect<
   static supports = AbstractDialect.extendSupport({
     DEFAULT: false,
     'DEFAULT VALUES': true,
-    'UNION ALL': false,
     'RIGHT JOIN': false,
     returnValues: 'returning',
     bracketQuotedIdentifiers: true,

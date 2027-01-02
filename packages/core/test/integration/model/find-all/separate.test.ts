@@ -86,6 +86,39 @@ describe('Model', () => {
         expect(projects[0].levelTwos[0].type_ones).to.have.length(0);
         expect(projects[0].levelTwos[1].type_ones).to.have.length(0);
       });
+
+      it('returns equal rows, and sorts the rows', async () => {
+        const User = sequelize.define<any>('User');
+        const Log = sequelize.define(
+          'Log',
+          { message: DataTypes.STRING },
+          { noPrimaryKey: true, timestamps: false },
+        );
+
+        User.hasMany(Log, { as: 'logs', foreignKey: 'userId' });
+
+        await sequelize.sync({ force: true });
+        await User.bulkCreate([{ id: 1 }, { id: 2 }]);
+        await Log.bulkCreate([
+          { message: 'a', userId: 1 },
+          { message: 'b', userId: 1 },
+          { message: 'b', userId: 1 },
+          { message: 'b', userId: 2 },
+          { message: 'b', userId: 2 },
+        ]);
+
+        const users = await User.findAll({
+          include: [
+            { association: 'logs', separate: true, limit: 3, order: [['message', 'DESC']] },
+          ],
+          order: [['id', 'ASC']],
+        });
+
+        expect(users.map(user => user.logs.map((log: any) => log.message))).to.deep.equal([
+          ['b', 'b', 'a'],
+          ['b', 'b'],
+        ]);
+      });
     });
   });
 });
