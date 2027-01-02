@@ -313,6 +313,19 @@ export function inferCreationAttributes() {
   // #endregion infer-creation-attributes
 }
 
+export function generatedAs() {
+  // #region generated-as
+  sequelize.define('LineItem', {
+    price: DataTypes.INTEGER,
+    quantity: DataTypes.INTEGER,
+    total: {
+      type: DataTypes.INTEGER,
+      generatedAs: sql`${sql.attribute('price')} * ${sql.attribute('quantity')}`,
+    },
+  });
+  // #endregion generated-as
+}
+
 // #region creation-attributes
 function buildModel<M extends Model>(
   modelClass: ModelStatic<M>,

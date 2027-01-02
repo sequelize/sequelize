@@ -54,6 +54,7 @@ const numericOptions: SupportableNumericOptions = {
 
 export class MySqlDialect extends AbstractDialect<MySqlDialectOptions, MySqlConnectionOptions> {
   static supports = AbstractDialect.extendSupport({
+    generatedColumns: { stored: true, virtual: true },
     maxTableAliasLength: 256,
     // With NO_AUTO_VALUE_ON_ZERO, DEFAULT stores 0 in AUTO_INCREMENT columns instead of generating a value
     DEFAULT: false,

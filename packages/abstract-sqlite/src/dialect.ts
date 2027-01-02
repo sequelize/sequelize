@@ -37,6 +37,7 @@ export abstract class AbstractSqliteDialect<
   ConnectionOptions extends AbstractSqliteConnectionOptions = AbstractSqliteConnectionOptions,
 > extends AbstractDialect<Options, ConnectionOptions> {
   static supports = AbstractDialect.extendSupport({
+    generatedColumns: { stored: true, virtual: true },
     DEFAULT: false,
     'DEFAULT VALUES': true,
     'UNION ALL': false,

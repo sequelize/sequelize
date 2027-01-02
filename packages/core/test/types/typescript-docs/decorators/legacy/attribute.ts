@@ -1,11 +1,12 @@
-import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model } from '@sequelize/core';
+import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
+import { DataTypes, Model, sql } from '@sequelize/core';
 import {
   AllowNull,
   Attribute,
   AutoIncrement,
   ColumnName,
   Default,
+  GeneratedAs,
   NotNull,
   PrimaryKey,
   Unique,
@@ -115,4 +116,28 @@ export function columnName() {
     declare firstName: string;
   }
   // #endregion column-name
+}
+
+export function generatedAs() {
+  // #region generated-as
+  class LineItem extends Model<InferAttributes<LineItem>, InferCreationAttributes<LineItem>> {
+    @Attribute(DataTypes.INTEGER)
+    declare price: number;
+
+    @Attribute(DataTypes.INTEGER)
+    declare quantity: number;
+
+    @Attribute(DataTypes.STRING)
+    declare sku: string;
+
+    @Attribute(DataTypes.INTEGER)
+    @GeneratedAs(sql`${sql.attribute('price')} * ${sql.attribute('quantity')}`)
+    declare total: CreationOptional<number>;
+
+    // computed when read instead of stored
+    @Attribute(DataTypes.STRING)
+    @GeneratedAs({ expression: sql`lower(${sql.attribute('sku')})`, stored: false })
+    declare normalizedSku: CreationOptional<string>;
+  }
+  // #endregion generated-as
 }

@@ -4,6 +4,7 @@ import cloneDeepLodash from 'lodash/cloneDeep.js';
 import defaultsLodash from 'lodash/defaults.js';
 import difference from 'lodash/difference.js';
 import each from 'lodash/each.js';
+import escapeRegExp from 'lodash/escapeRegExp.js';
 import forEach from 'lodash/forEach.js';
 import forIn from 'lodash/forIn.js';
 import get from 'lodash/get.js';
@@ -18,6 +19,7 @@ import omitBy from 'lodash/omitBy.js';
 import pick from 'lodash/pick.js';
 import pickBy from 'lodash/pickBy.js';
 import remove from 'lodash/remove.js';
+import sortBy from 'lodash/sortBy.js';
 import union from 'lodash/union.js';
 import unionBy from 'lodash/unionBy.js';
 import uniq from 'lodash/uniq.js';
@@ -157,6 +159,9 @@ function isAttributeSelected(attributes, attributeName) {
     attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
   );
 }
+
+// Finder option that leaves out the scope of the model, including the default one
+const IGNORE_SCOPE = Symbol('ignoreScope');
 
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
@@ -924,17 +929,27 @@ ${associationOwner._getAssociationDebugList()}`);
       const foreignKeyReferences = tableInfos[1];
       const removedConstraints = {};
 
-      for (const columnName in physicalAttributes) {
-        if (!Object.hasOwn(physicalAttributes, columnName)) {
-          continue;
-        }
-
-        if (!columns[columnName] && !columns[physicalAttributes[columnName].field]) {
+      // generated columns are added last, as they can read the other ones
+      const columnNames = sortBy(
+        Object.keys(physicalAttributes),
+        columnName => physicalAttributes[columnName].generatedAs != null,
+      );
+      for (const columnName of columnNames) {
+        const existingColumn = columns[physicalAttributes[columnName].field] ?? columns[columnName];
+        if (!existingColumn) {
           await this.queryInterface.addColumn(
             tableName,
             physicalAttributes[columnName].field || columnName,
             physicalAttributes[columnName],
             options,
+          );
+        } else if (
+          physicalAttributes[columnName].generatedAs != null &&
+          !existingColumn.generatedAs
+        ) {
+          // nothing would compute the column, as sync does not alter it and Sequelize does not write it
+          throw new Error(
+            `Column ${JSON.stringify(physicalAttributes[columnName].field || columnName)} of table ${this.queryGenerator.quoteTable(tableName)} exists but is not a generated column. Use a migration to remove it and add it back.`,
           );
         }
       }
@@ -943,6 +958,12 @@ ${associationOwner._getAssociationDebugList()}`);
         options.alter === true ||
         (typeof options.alter === 'object' && options.alter.drop !== false)
       ) {
+        // Most databases refuse to alter a column that a generated column reads, even to the same type,
+        // so neither generated columns nor the columns their expression mentions are altered.
+        const generatedExpressions = [...modelDefinition.physicalAttributes.values()]
+          .map(attribute => this.queryGenerator.getGeneratedColumn(attribute)?.expression)
+          .filter(expression => expression != null);
+
         for (const columnName in columns) {
           if (!Object.hasOwn(columns, columnName)) {
             continue;
@@ -954,7 +975,13 @@ ${associationOwner._getAssociationDebugList()}`);
             continue;
           }
 
-          if (currentAttribute.primaryKey) {
+          if (
+            currentAttribute.primaryKey ||
+            currentAttribute.generatedAs != null ||
+            generatedExpressions.some(expression =>
+              new RegExp(`(?<![\\w$])${escapeRegExp(columnName)}(?![\\w$])`).test(expression),
+            )
+          ) {
             continue;
           }
 
@@ -2494,16 +2521,28 @@ ${associationOwner._getAssociationDebugList()}`);
 
       const modelDefinition = model.modelDefinition;
 
-      options.fields = options.fields || Array.from(modelDefinition.attributes.keys());
+      options.fields = without(
+        options.fields || Array.from(modelDefinition.attributes.keys()),
+        ...modelDefinition.generatedAttributeNames,
+      );
       const createdAtAttr = modelDefinition.timestampAttributeNames.createdAt;
       const updatedAtAttr = modelDefinition.timestampAttributeNames.updatedAt;
 
       if (options.updateOnDuplicate !== undefined) {
         if (Array.isArray(options.updateOnDuplicate) && options.updateOnDuplicate.length > 0) {
           options.updateOnDuplicate = intersection(
-            without(Object.keys(model.tableAttributes), createdAtAttr),
+            without(
+              Object.keys(model.tableAttributes),
+              createdAtAttr,
+              ...modelDefinition.generatedAttributeNames,
+            ),
             options.updateOnDuplicate,
           );
+          if (options.updateOnDuplicate.length === 0) {
+            throw new Error(
+              'updateOnDuplicate must include an attribute that Sequelize can update.',
+            );
+          }
         } else {
           throw new Error('updateOnDuplicate option only supports non-empty array.');
         }
@@ -3404,6 +3443,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
   // Inject _scope into options.
   static _injectScope(options) {
+    if (options[IGNORE_SCOPE]) {
+      return;
+    }
+
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
 
@@ -3939,14 +3982,19 @@ Instead of specifying a Model, either:
       if (!options.raw) {
         // If the attribute is not in model definition, return
         if (!attributeDefinition) {
-          const jsonAttributeNames = modelDefinition.jsonAttributeNames;
+          const { generatedAttributeNames, jsonAttributeNames } = modelDefinition;
+          const rootKey = key.split('.')[0];
 
-          if (key.includes('.') && jsonAttributeNames.has(key.split('.')[0])) {
+          if (
+            key.includes('.') &&
+            jsonAttributeNames.has(rootKey) &&
+            !generatedAttributeNames.has(rootKey)
+          ) {
             const path = tokenizePath(key);
             const previousNestedValue = getByPathArray(this.dataValues, path);
             if (!isEqual(previousNestedValue, value)) {
               setByPathArray(this.dataValues, path, value);
-              this.changed(key.split('.')[0], true);
+              this.changed(rootKey, true);
             }
           }
 
@@ -3963,6 +4011,11 @@ Instead of specifying a Model, either:
         // If attempting to set read only attributes, return
         const readOnlyAttributeNames = modelDefinition.readOnlyAttributeNames;
         if (!this.isNewRecord && readOnlyAttributeNames.has(key)) {
+          return this;
+        }
+
+        // The database computes generated attributes
+        if (modelDefinition.generatedAttributeNames.has(key)) {
           return this;
         }
       }
@@ -4166,11 +4219,25 @@ Instead of specifying a Model, either:
       options.defaultFields = options.fields;
     }
 
+    const generatedColumnNames = [...modelDefinition.generatedAttributeNames].map(attributeName =>
+      modelDefinition.getColumnName(attributeName),
+    );
+    const { returnValues } = this.sequelize.dialect.supports;
     if (options.returning === undefined) {
       if (options.association) {
         options.returning = false;
       } else if (this.isNewRecord) {
         options.returning = true;
+      } else if (
+        generatedColumnNames.length > 0 &&
+        returnValues &&
+        !(this.constructor.options.hasTrigger && this.sequelize.dialect.supports.tmpTableTrigger)
+      ) {
+        // the database recomputes generated attributes on every write. Only those are returned,
+        // so unsaved changes and attributes the instance was loaded without are left alone.
+        // mssql tables with triggers can only return every column, because the table that captures
+        // the output needs their types, so their generated attributes are read back instead.
+        options.returning = generatedColumnNames;
       }
     }
 
@@ -4342,6 +4409,10 @@ Instead of specifying a Model, either:
       );
     }
 
+    // the database computes generated attributes, so they are never written
+    options.fields = options.fields.filter(
+      attributeName => !modelDefinition.generatedAttributeNames.has(attributeName),
+    );
     const realFields = options.fields.filter(
       attributeName => !modelDefinition.virtualAttributeNames.has(attributeName),
     );
@@ -4415,6 +4486,45 @@ Instead of specifying a Model, either:
     Object.assign(values, result.dataValues);
 
     Object.assign(result.dataValues, values);
+
+    const returnedGeneratedAttributes =
+      returnValues &&
+      (options.returning === true ||
+        (Array.isArray(options.returning) &&
+          generatedColumnNames.every(columnName => options.returning.includes(columnName))));
+
+    // read back the generated attributes the write did not return, unless the primary key is one of them
+    if (
+      generatedColumnNames.length > 0 &&
+      !returnedGeneratedAttributes &&
+      this.constructor.primaryKeyAttributes.length > 0 &&
+      this.constructor.primaryKeyAttributes.every(
+        attributeName => this.get(attributeName, { raw: true }) != null,
+      )
+    ) {
+      // built rather than raw, so the values go through the same parsing as any other read
+      const generatedValues = await this.constructor.findOne({
+        // withoutScope() would replace the model in sequelize.models
+        [IGNORE_SCOPE]: true,
+        where: this.where(),
+        attributes: [...modelDefinition.generatedAttributeNames],
+        useMaster: true,
+        searchPath: options.searchPath,
+        connection: options.connection,
+        transaction: options.transaction,
+        logging: options.logging,
+        hooks: false,
+        paranoid: false,
+        rejectOnEmpty: false,
+      });
+
+      // an update that changes a generated primary key leaves no row with the old one.
+      // Without a key, the next save throws instead of updating nothing.
+      for (const attributeName of modelDefinition.generatedAttributeNames) {
+        result.dataValues[attributeName] = generatedValues?.dataValues[attributeName];
+      }
+    }
+
     if (wasNewRecord && this._options.include && this._options.include.length > 0) {
       await Promise.all(
         this._options.include
@@ -4505,7 +4615,7 @@ Instead of specifying a Model, either:
       await this.constructor.hooks.runAsync(`afterSave`, result, options);
     }
 
-    for (const field of options.fields) {
+    for (const field of [...options.fields, ...modelDefinition.generatedAttributeNames]) {
       result._previousDataValues[field] = result.dataValues[field];
       this.changed(field, false);
     }

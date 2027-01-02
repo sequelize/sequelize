@@ -202,6 +202,12 @@ export class MariaDbQuery extends AbstractQuery {
             Object.hasOwn(_result, 'Extra') && _result.Extra.toLowerCase() === 'auto_increment',
           comment: _result.Comment ? _result.Comment : null,
         };
+
+        // INVISIBLE can follow, and MySQL reports DEFAULT_GENERATED for columns with an expression as their default
+        const generated = /\b(STORED|VIRTUAL) GENERATED\b/.exec(_result.Extra);
+        if (generated) {
+          result[_result.Field].generatedAs = { stored: generated[1] === 'STORED' };
+        }
       }
 
       return result;

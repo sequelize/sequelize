@@ -1,4 +1,5 @@
 import type { Deferrable } from '../deferrable.js';
+import type { GeneratedColumnOptions } from '../model.js';
 import type { QueryRawOptions } from '../sequelize.js';
 import type { IsolationLevel } from '../transaction.js';
 import type {
@@ -30,6 +31,8 @@ export interface ColumnDescription {
   primaryKey: boolean;
   autoIncrement: boolean;
   comment: string | null;
+  /** Set if the column is generated. Only SQLite reports the expression. */
+  generatedAs?: Partial<GeneratedColumnOptions>;
 }
 
 export type ColumnsDescription = Record<string, ColumnDescription>;

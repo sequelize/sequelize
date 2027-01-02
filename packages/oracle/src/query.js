@@ -503,6 +503,10 @@ export class OracleQuery extends AbstractQuery {
             defaultValue: undefined,
             primaryKey: _result.CONSTRAINT_TYPE === 'P',
           };
+
+          if (_result.VIRTUAL_COLUMN === 'YES') {
+            result[key].generatedAs = {};
+          }
         }
       });
     } else if (this.isShowIndexesQuery()) {

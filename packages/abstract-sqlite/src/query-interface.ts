@@ -1,20 +1,24 @@
 import type {
+  AddColumnOptions,
   AddConstraintOptions,
   AttributeOptions,
   ConstraintDescription,
   ConstraintType,
   DataType,
   DescribeTableOptions,
+  GeneratedColumnOptions,
   QiDropAllTablesOptions,
   QueryRawOptions,
   RemoveColumnOptions,
   RemoveConstraintOptions,
   ShowConstraintsOptions,
+  TableName,
   TableOrModel,
 } from '@sequelize/core';
 import {
   AbstractQueryInterface,
   BaseError,
+  literal,
   QueryTypes,
   TransactionNestMode,
   UnknownConstraintError,
@@ -26,7 +30,11 @@ import {
 } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/deprecations.js';
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import type { AbstractSqliteDialect } from './dialect.js';
-import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
+import {
+  getGeneratedColumnExpressions,
+  isPartialIndex,
+  SqliteQueryInterfaceInternal,
+} from './query-interface.internal.js';
 import type { SqliteColumnsDescription } from './query-interface.types.js';
 
 export class SqliteQueryInterface<
@@ -79,10 +87,10 @@ export class SqliteQueryInterface<
 
     const sql = this.queryGenerator.describeTableQuery(table);
     try {
-      const data: SqliteColumnsDescription = await this.sequelize.queryRaw(sql, {
+      const data = (await this.sequelize.queryRaw(sql, {
         ...options,
         type: QueryTypes.DESCRIBE,
-      });
+      })) as SqliteColumnsDescription;
       /*
        * If no data is returned from the query, then the table name may be wrong.
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
@@ -111,6 +119,21 @@ export class SqliteQueryInterface<
         for (const field of index.fields) {
           if (index.unique !== undefined) {
             data[field.attribute].unique = index.unique;
+          }
+        }
+      }
+
+      if (Object.values(data).some(column => column.generatedAs)) {
+        const [{ sql: createTableSql }] = await this.sequelize.queryRaw<{ sql: string }>(
+          this.queryGenerator.describeCreateTableQuery(tableName),
+          { ...options, type: QueryTypes.SELECT },
+        );
+        const expressions = getGeneratedColumnExpressions(createTableSql);
+        for (const [columnName, column] of Object.entries(data)) {
+          const expression = expressions.get(columnName);
+          // without an expression, rebuilding the table throws instead of writing invalid SQL
+          if (column.generatedAs && expression != null) {
+            column.generatedAs.expression = literal(expression);
           }
         }
       }
@@ -463,6 +486,77 @@ export class SqliteQueryInterface<
     return constraintData;
   }
 
+  async addColumn(
+    table: TableName,
+    key: string,
+    attribute: AttributeOptions | DataType,
+    options?: AddColumnOptions,
+  ): Promise<void> {
+    const generatedAs = (attribute as AttributeOptions | undefined)?.generatedAs;
+
+    // SQLite cannot add a stored generated column to a table, so the table is rebuilt with it
+    if (generatedAs != null && (generatedAs as GeneratedColumnOptions).stored !== false) {
+      const columns = await this.describeTable(table, options);
+      // the rebuild would replace the existing column and lose its values, where ALTER TABLE ... ADD fails
+      if (Object.hasOwn(columns, key)) {
+        throw new Error(
+          `Cannot add column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)}, it already exists.`,
+        );
+      }
+
+      const { schema, delimiter, tableName } = this.queryGenerator.extractTableDetails(table);
+      const sqliteTableName = schema ? `${schema}${delimiter}${tableName}` : tableName;
+      const definitions = await this.sequelize.queryRaw<{ type: string; sql: string | null }>(
+        `SELECT type, sql FROM sqlite_master WHERE tbl_name = ${this.queryGenerator.escape(sqliteTableName)} COLLATE NOCASE`,
+        { ...options, type: QueryTypes.SELECT },
+      );
+      // describeTable does not report these, so the rebuilt table would not have them
+      if (
+        definitions.some(
+          ({ type, sql }) =>
+            type === 'trigger' || (type === 'table' && /\b(?:CHECK|UNIQUE)\s*\(/i.test(sql!)),
+        )
+      ) {
+        throw new Error(
+          `Cannot add the stored generated column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)}, as SQLite must rebuild the table, which would lose its triggers and its CHECK and UNIQUE constraints. Use a virtual column, or create the table again in a migration.`,
+        );
+      }
+
+      if (options?.transaction ?? this.sequelize.getCurrentClsTransaction()) {
+        // foreign keys cannot be turned off in a transaction, so dropping the old table would delete or block these rows
+        const referencingTables = await this.sequelize.queryRaw<{ name: string }>(
+          `SELECT DISTINCT tables.name FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS keys, pragma_foreign_keys AS enforced WHERE tables.type = 'table' AND keys."table" = ${this.queryGenerator.escape(sqliteTableName)} COLLATE NOCASE AND enforced.foreign_keys = 1`,
+          { ...options, type: QueryTypes.SELECT },
+        );
+        if (referencingTables.length > 0) {
+          throw new Error(
+            `Cannot add the stored generated column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)} in a transaction, as SQLite must rebuild the table and other tables reference it (${referencingTables.map(({ name }) => name).join(', ')}). Add it outside of a transaction, or use a virtual column.`,
+          );
+        }
+      }
+
+      for (const existingColumn of Object.values(columns)) {
+        // unique columns keep their index, which alterTableInternal copies over
+        delete existingColumn.unique;
+        if (
+          existingColumn.primaryKey &&
+          definitions.some(({ type, sql }) => type === 'table' && /\bAUTOINCREMENT\b/i.test(sql!))
+        ) {
+          existingColumn.autoIncrement = true;
+        }
+      }
+
+      columns[key] = this.sequelize.normalizeAttribute(
+        attribute,
+      ) as SqliteColumnsDescription[string];
+      await this.#internalQueryInterface.alterTableInternal(table, columns, options);
+
+      return;
+    }
+
+    await super.addColumn(table, key, attribute, options);
+  }
+
   /**
    * A wrapper that fixes SQLite's inability to remove columns from existing tables.
    * It will create a backup of the table, drop the table afterwards and create a
@@ -519,6 +613,8 @@ export class SqliteQueryInterface<
       unique,
       options,
     );
+    // a definition without an expression makes a generated column a plain one
+    delete columns[columnName].generatedAs;
     Object.assign(columns[columnName], attribute, addUniqueKey && { unique: true });
 
     await this.#internalQueryInterface.alterTableInternal(tableName, columns, options);
@@ -540,7 +636,11 @@ export class SqliteQueryInterface<
     attrNameAfter: string,
     options?: QueryRawOptions,
   ): Promise<void> {
-    const fields = await this.assertTableHasColumn(tableName, attrNameBefore, options);
+    const fields = (await this.assertTableHasColumn(
+      tableName,
+      attrNameBefore,
+      options,
+    )) as SqliteColumnsDescription;
 
     fields[attrNameAfter] = { ...fields[attrNameBefore] };
     delete fields[attrNameBefore];

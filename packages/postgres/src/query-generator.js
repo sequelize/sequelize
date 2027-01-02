@@ -504,7 +504,8 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
     }
 
     if (dataType.startsWith('ENUM(')) {
-      dataType = dataType.replace(/^ENUM\(.+\)/, this.pgEnumName(tableName, attr));
+      // up to the first parenthesis outside of the quoted values, as an expression can follow
+      dataType = dataType.replace(/^ENUM\((?:[^']|'[^']*')+?\)/, this.pgEnumName(tableName, attr));
     }
 
     return dataType;

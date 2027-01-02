@@ -235,6 +235,10 @@ export class MsSqlQuery extends AbstractQuery {
           comment: _result.Comment,
         };
 
+        if (_result.IsComputed) {
+          result[_result.Name].generatedAs = {};
+        }
+
         if (result[_result.Name].type.includes('CHAR') && _result.Length) {
           if (_result.Length === -1) {
             result[_result.Name].type += '(MAX)';

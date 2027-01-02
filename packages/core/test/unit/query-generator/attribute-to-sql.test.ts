@@ -1,4 +1,4 @@
-import { DataTypes, Deferrable, fn, literal } from '@sequelize/core';
+import { DataTypes, Deferrable, fn, literal, sql } from '@sequelize/core';
 import type {
   AttributeToSqlInput,
   AttributeToSqlOptions,
@@ -1068,6 +1068,159 @@ describe('QueryGenerator#attributeToSql', () => {
     const first = queryGenerator.attributeToSql(attribute);
 
     expect(queryGenerator.attributeToSql(attribute)).to.equal(first);
+  });
+
+  describe('generatedAs', () => {
+    const unsupported = new Error('dialect does not support generated columns');
+
+    testSql(
+      { type: 'INTEGER', generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b)',
+        // oracle only has virtual columns, so they are the default
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NULL',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', field: 'foo', allowNull: false, generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED NOT NULL',
+        // MariaDB does not accept NOT NULL on generated columns
+        mariadb: 'INTEGER GENERATED ALWAYS AS (a + b) STORED CHECK (`foo` IS NOT NULL)',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED NOT NULL',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b) NOT NULL',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NOT NULL',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', allowNull: true, generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED',
+        mysql: 'INTEGER GENERATED ALWAYS AS (a + b) STORED NULL',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b)',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NULL',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', generatedAs: { expression: literal('a + b'), stored: false } },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL',
+        mssql: 'AS CAST(a + b AS INTEGER)',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NULL',
+        db2: new Error('The db2 dialect does not support virtual generated columns.'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', generatedAs: { expression: literal('a + b'), stored: true } },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b)',
+        oracle: new Error('The oracle dialect does not support stored generated columns.'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      {
+        type: 'INTEGER',
+        primaryKey: true,
+        generatedAs: { expression: literal('a + b'), stored: false },
+      },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        mssql: new Error(
+          'The mssql dialect does not support virtual generated primary keys, SQL Server requires a computed primary key to be persisted.',
+        ),
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        db2: new Error('The db2 dialect does not support virtual generated columns.'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      {
+        type: sequelize.normalizeDataType(DataTypes.ENUM('a', 'b')),
+        field: 'foo',
+        generatedAs: literal('bar'),
+      },
+      {
+        'mariadb mysql postgres': "ENUM('a', 'b') GENERATED ALWAYS AS (bar) STORED",
+        sqlite3: 'TEXT GENERATED ALWAYS AS (bar) STORED',
+        mssql: `AS CAST(bar AS NVARCHAR(255)) PERSISTED CHECK ([foo] IN(N'a', N'b'))`,
+        db2: `VARCHAR(255) CHECK ("foo" IN('a', 'b')) GENERATED ALWAYS AS (bar)`,
+        oracle: `VARCHAR2(512) GENERATED ALWAYS AS (bar) VIRTUAL NULL CHECK ("foo" IN('a', 'b'))`,
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', primaryKey: true, generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED PRIMARY KEY',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED PRIMARY KEY',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b) NOT NULL PRIMARY KEY',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL PRIMARY KEY',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      // @ts-expect-error -- plain strings are rejected, they would be escaped as a string value
+      { type: 'INTEGER', generatedAs: 'a + b' },
+      {
+        default: new TypeError('The "generatedAs" option must be an SQL expression'),
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', generatedAs: literal(`length('PRIMARY KEY')`) },
+      {
+        default: new Error('cannot contain the text "PRIMARY KEY"'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    it('resolves attributes to the column names of their model', () => {
+      const LineItem = sequelize.define(
+        'LineItem',
+        {
+          unitPrice: DataTypes.INTEGER,
+          quantity: DataTypes.INTEGER,
+          total: {
+            type: DataTypes.INTEGER,
+            generatedAs: sql`${sql.attribute('unitPrice')} * ${sql.attribute('quantity')}`,
+          },
+        },
+        { underscored: true },
+      );
+
+      expectPerDialect(
+        () =>
+          sequelize.dialect.queryGenerator.attributeToSql(
+            LineItem.modelDefinition.attributes.get('total')!,
+          ),
+        {
+          default: 'INTEGER GENERATED ALWAYS AS ("unit_price" * "quantity") STORED',
+          'mariadb mysql sqlite3': 'INTEGER GENERATED ALWAYS AS (`unit_price` * `quantity`) STORED',
+          mssql: 'AS CAST([unit_price] * [quantity] AS INTEGER) PERSISTED',
+          db2: 'INTEGER GENERATED ALWAYS AS ("unit_price" * "quantity")',
+          oracle: 'INTEGER GENERATED ALWAYS AS ("unit_price" * "quantity") VIRTUAL NULL',
+          'ibmi snowflake': unsupported,
+        },
+      );
+    });
   });
 
   describe('quoteIdentifiers: false', () => {

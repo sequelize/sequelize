@@ -79,7 +79,8 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
       const owner = this.#ownerToSql(table.schema, valueToSql);
 
       return [
-        'SELECT atc.COLUMN_NAME, atc.DATA_TYPE, atc.DATA_LENGTH, atc.CHAR_LENGTH, atc.DEFAULT_LENGTH, atc.NULLABLE, ucc.constraint_type ',
+        'SELECT atc.COLUMN_NAME, atc.DATA_TYPE, atc.DATA_LENGTH, atc.CHAR_LENGTH, atc.DEFAULT_LENGTH, atc.NULLABLE, ucc.constraint_type, ',
+        '(SELECT cols.VIRTUAL_COLUMN FROM all_tab_cols cols WHERE cols.OWNER = atc.OWNER AND cols.TABLE_NAME = atc.TABLE_NAME AND cols.COLUMN_NAME = atc.COLUMN_NAME) AS VIRTUAL_COLUMN ',
         'FROM all_tab_columns atc ',
         'LEFT OUTER JOIN ',
         '(SELECT acc.column_name, acc.table_name, ac.constraint_type FROM all_cons_columns acc INNER JOIN all_constraints ac ON acc.constraint_name = ac.constraint_name) ucc ',
@@ -512,6 +513,9 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
       attribute.onDelete = '';
     }
 
+    const generated = this.getGeneratedColumn(attribute);
+    const generatedSql = generated ? ` GENERATED ALWAYS AS (${generated.expression}) VIRTUAL` : '';
+
     let template: string;
 
     // A primary key is already unique, and Oracle rejects both on the same column (ORA-02261)
@@ -541,7 +545,7 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
         checkTemplate = ` CHECK (${this.quoteIdentifier(attribute.field!)} IS JSON)`;
       }
 
-      template = attribute.type.toString();
+      template = attribute.type.toString() + generatedSql;
 
       // JSON is stored in a BLOB, which rejects a string as its default value (ORA-01465)
       if (

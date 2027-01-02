@@ -54,6 +54,7 @@ const DIALECT_OPTION_NAMES = getSynchronizedTypeKeys<MsSqlDialectOptions>({
 
 export class MsSqlDialect extends AbstractDialect<MsSqlDialectOptions, MsSqlConnectionOptions> {
   static supports = AbstractDialect.extendSupport({
+    generatedColumns: { stored: true, virtual: true },
     // Query#run already goes through the connection's own AsyncQueue
     concurrentQueriesPerConnection: true,
     maxTableAliasLength: 128,

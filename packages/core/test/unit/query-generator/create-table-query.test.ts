@@ -392,6 +392,33 @@ describe('QueryGenerator#createTableQuery', () => {
     });
   });
 
+  if (dialectName === 'postgres') {
+    it('keeps the expression of a generated enum column', () => {
+      expectsql(
+        queryGenerator.createTableQuery('myTable', {
+          myColumn: `ENUM('a)', 'b''s') GENERATED ALWAYS AS (lower('A')) STORED`,
+        }),
+        {
+          postgres: `CREATE TABLE IF NOT EXISTS "myTable" ("myColumn" "public"."enum_myTable_myColumn" GENERATED ALWAYS AS (lower('A')) STORED);`,
+        },
+      );
+    });
+  }
+
+  if (dialectName === 'sqlite3') {
+    it('keeps the expression of a generated primary key, which SQLite rejects', () => {
+      expectsql(
+        queryGenerator.createTableQuery('myTable', {
+          myColumn: 'INTEGER GENERATED ALWAYS AS (a + b) STORED PRIMARY KEY',
+        }),
+        {
+          sqlite3:
+            'CREATE TABLE IF NOT EXISTS `myTable` (`myColumn` INTEGER GENERATED ALWAYS AS (a + b) STORED PRIMARY KEY);',
+        },
+      );
+    });
+  }
+
   it('produces a query to create a table with various integer types', () => {
     expectsql(
       queryGenerator.createTableQuery('myTable', {

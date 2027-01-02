@@ -1021,7 +1021,7 @@ describe('Model', () => {
 
         let table = await this.sequelize.queryInterface.describeTable('Publics', {
           logging(query: string) {
-            if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
+            if (dialectName === 'sqlite3' && query.includes('TABLE_XINFO')) {
               test++;
               expect(query).to.not.contain('special');
             } else if (dialectName !== 'postgres') {
@@ -1040,7 +1040,7 @@ describe('Model', () => {
           { tableName: 'Publics', schema: 'special' },
           {
             logging(query: string) {
-              if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
+              if (dialectName === 'sqlite3' && query.includes('TABLE_XINFO')) {
                 test++;
                 expect(query).to.contain('special');
               } else if (dialectName !== 'postgres') {
