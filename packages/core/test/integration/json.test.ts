@@ -205,6 +205,27 @@ describe('JSON Querying', () => {
         expect(Number.parseInt(firstNumber, 10)).to.equal(42);
       });
 
+      it('should require all conditions of a key inside Op.or', async () => {
+        // There is no "json = json" operator in postgres, but there is a "jsonb = jsonb" operator
+        const Product = sequelize.define('Product', {
+          data: dialect.supports.dataTypes.JSONB ? DataTypes.JSONB : DataTypes.JSON,
+        });
+
+        await Product.sync({ force: true });
+        await Product.bulkCreate([
+          { data: { name: 'a', price: 1 } },
+          { data: { name: 'b', price: 3 } },
+          { data: { name: 'c', price: 5 } },
+          { data: { name: 'd', price: 7 } },
+        ]);
+
+        const products = await Product.findAll<any>({
+          where: { data: { [Op.or]: { price: { [Op.gt]: 1, [Op.lt]: 5 }, name: 'd' } } },
+        });
+
+        expect(products.map(product => product.data.name)).to.have.members(['b', 'd']);
+      });
+
       it('should be able to query using JSON path objects', async () => {
         // JSON requires casting to text in postgres. There is no "json = json" operator
         // No-cast version is tested higher up in this suite

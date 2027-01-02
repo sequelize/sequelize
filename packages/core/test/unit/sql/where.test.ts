@@ -3457,6 +3457,26 @@ Caused by: "undefined" cannot be escaped`),
           );
 
           testSql(
+            { jsonAttr: { [Op.or]: { nested: { [Op.gt]: 1, [Op.lt]: 5 }, other: 'a' } } },
+            {
+              postgres: `("jsonAttr"->'nested' > '1' AND "jsonAttr"->'nested' < '5') OR "jsonAttr"->'other' = '"a"'`,
+              mariadb: `(json_compact(json_extract(\`jsonAttr\`,'$.nested')) > '1' AND json_compact(json_extract(\`jsonAttr\`,'$.nested')) < '5') OR json_compact(json_extract(\`jsonAttr\`,'$.other')) = '"a"'`,
+              mysql: `(json_extract(\`jsonAttr\`,'$.nested') > CAST('1' AS JSON) AND json_extract(\`jsonAttr\`,'$.nested') < CAST('5' AS JSON)) OR json_extract(\`jsonAttr\`,'$.other') = CAST('"a"' AS JSON)`,
+              oracle: `(json_value("jsonAttr",'$.nested') > '1' AND json_value("jsonAttr",'$.nested') < '5') OR json_value("jsonAttr",'$.other') = 'a'`,
+            },
+          );
+
+          testSql(
+            { jsonAttr: { [Op.or]: { 'nested::integer': { [Op.gt]: 1, [Op.lt]: 5 } } } },
+            {
+              postgres: `CAST("jsonAttr"->'nested' AS INTEGER) > 1 AND CAST("jsonAttr"->'nested' AS INTEGER) < 5`,
+              mariadb: `CAST(json_compact(json_extract(\`jsonAttr\`,'$.nested')) AS INTEGER) > 1 AND CAST(json_compact(json_extract(\`jsonAttr\`,'$.nested')) AS INTEGER) < 5`,
+              mysql: `CAST(json_extract(\`jsonAttr\`,'$.nested') AS INTEGER) > 1 AND CAST(json_extract(\`jsonAttr\`,'$.nested') AS INTEGER) < 5`,
+              oracle: `CAST(json_value("jsonAttr",'$.nested') AS INTEGER) > 1 AND CAST(json_value("jsonAttr",'$.nested') AS INTEGER) < 5`,
+            },
+          );
+
+          testSql(
             { 'jsonAttr.nested.attribute': 4 },
             {
               postgres: `"jsonAttr"#>ARRAY['nested','attribute']::VARCHAR(255)[] = '4'`,
