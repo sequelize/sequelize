@@ -1096,11 +1096,18 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
       );
     }
 
-    return {
-      // the model resolves sql.attribute() to column names
-      expression: this.escape(expression, { model: attribute.Model as ModelStatic | undefined }),
-      stored,
-    };
+    // the model resolves sql.attribute() to column names
+    const expressionSql = this.escape(expression, {
+      model: attribute.Model as ModelStatic | undefined,
+    });
+    // createTable looks for this clause in the whole column definition, and would take it out of the expression
+    if (expressionSql.includes('PRIMARY KEY')) {
+      throw new Error(
+        'The expression of a generated column cannot contain the text "PRIMARY KEY".',
+      );
+    }
+
+    return { expression: expressionSql, stored };
   }
 
   /**

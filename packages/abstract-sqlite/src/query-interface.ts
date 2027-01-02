@@ -504,10 +504,26 @@ export class SqliteQueryInterface<
         );
       }
 
+      const { schema, delimiter, tableName } = this.queryGenerator.extractTableDetails(table);
+      const sqliteTableName = schema ? `${schema}${delimiter}${tableName}` : tableName;
+      const definitions = await this.sequelize.queryRaw<{ type: string; sql: string | null }>(
+        `SELECT type, sql FROM sqlite_master WHERE tbl_name = ${this.queryGenerator.escape(sqliteTableName)} COLLATE NOCASE`,
+        { ...options, type: QueryTypes.SELECT },
+      );
+      // describeTable does not report these, so the rebuilt table would not have them
+      if (
+        definitions.some(
+          ({ type, sql }) =>
+            type === 'trigger' || (type === 'table' && /\b(?:CHECK|UNIQUE)\s*\(/i.test(sql!)),
+        )
+      ) {
+        throw new Error(
+          `Cannot add the stored generated column ${JSON.stringify(key)} to table ${this.queryGenerator.quoteTable(table)}, as SQLite must rebuild the table, which would lose its triggers and its CHECK and UNIQUE constraints. Use a virtual column, or create the table again in a migration.`,
+        );
+      }
+
       if (options?.transaction ?? this.sequelize.getCurrentClsTransaction()) {
         // foreign keys cannot be turned off in a transaction, so dropping the old table would delete or block these rows
-        const { schema, delimiter, tableName } = this.queryGenerator.extractTableDetails(table);
-        const sqliteTableName = schema ? `${schema}${delimiter}${tableName}` : tableName;
         const referencingTables = await this.sequelize.queryRaw<{ name: string }>(
           `SELECT DISTINCT tables.name FROM sqlite_master AS tables, pragma_foreign_key_list(tables.name) AS keys, pragma_foreign_keys AS enforced WHERE tables.type = 'table' AND keys."table" = ${this.queryGenerator.escape(sqliteTableName)} COLLATE NOCASE AND enforced.foreign_keys = 1`,
           { ...options, type: QueryTypes.SELECT },
@@ -522,6 +538,12 @@ export class SqliteQueryInterface<
       for (const existingColumn of Object.values(columns)) {
         // unique columns keep their index, which alterTableInternal copies over
         delete existingColumn.unique;
+        if (
+          existingColumn.primaryKey &&
+          definitions.some(({ type, sql }) => type === 'table' && /\bAUTOINCREMENT\b/i.test(sql!))
+        ) {
+          existingColumn.autoIncrement = true;
+        }
       }
 
       columns[key] = this.sequelize.normalizeAttribute(

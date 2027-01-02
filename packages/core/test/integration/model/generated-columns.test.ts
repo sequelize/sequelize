@@ -136,6 +136,14 @@ async function syncLineItem({
 
       await Code.create({ value: 3 }, { returning: false });
       expect(await Code.findByPk(4)).to.not.equal(null);
+
+      // the update changes the key, which the instance does not know if the database does not return it
+      const code = await Code.findByPk<any>(4, { rejectOnEmpty: true });
+      await code.update({ value: 5 }, { returning: false });
+      expect(code.id).to.equal(undefined);
+      await expect(code.update({ value: 6 }, { returning: false })).to.be.rejectedWith(
+        'primary key',
+      );
     });
   }
 
@@ -151,13 +159,18 @@ async function syncLineItem({
   });
 
   it('reads the generated attributes back regardless of the default scope', async () => {
-    const LineItem = await syncLineItem();
+    const LineItem = await syncLineItem({ hasTrigger: true });
     LineItem.addScope('defaultScope', { where: { quantity: 1 } }, { override: true });
 
     const item = await LineItem.create({ unitPrice: 3, quantity: 2 });
     expect(item.total).to.equal(6);
     await item.update({ quantity: 4 });
     expect(item.total).to.equal(12);
+
+    // some dialects return the attributes that are listed, this one never is
+    await item.update({ quantity: 5 }, { returning: false });
+    expect(item.total).to.equal(15);
+    expect(sequelize.models.get(LineItem.modelDefinition.modelName)).to.equal(LineItem);
   });
 
   it('does not write generated columns in bulkCreate', async () => {
@@ -414,6 +427,53 @@ async function syncLineItem({
           { 'a, b': 'a', 'x)': 1, 'as (': 'x), AS (a1', 'e""': 6, renamed: null },
         ]);
       });
+
+      it('reads the expression whatever the quotes and comments around it', async () => {
+        await sequelize.queryRaw(
+          `CREATE TABLE \`commented\` (a INTEGER, 'it''s' INTEGER AS (a + 1), /* (note) */ c INTEGER AS /* (2) */ (a + 2))`,
+        );
+
+        const columns = await sequelize.queryInterface.describeTable('commented');
+        expect(columns["it's"].generatedAs!.expression).to.deep.equal(sql.literal('a + 1'));
+        expect(columns.c.generatedAs!.expression).to.deep.equal(sql.literal('a + 2'));
+      });
+
+      it('keeps AUTOINCREMENT when a stored generated column is added', async () => {
+        const Item = sequelize.define('AutoIncrementItem', { a: DataTypes.INTEGER });
+        await Item.sync({ force: true });
+        await sequelize.queryInterface.addColumn(Item.table, 'b', {
+          type: DataTypes.INTEGER,
+          generatedAs: sql`a + 1`,
+        });
+
+        const [[{ sql: createTableSql }]] = (await sequelize.queryRaw(
+          `SELECT sql FROM sqlite_master WHERE name = 'AutoIncrementItems'`,
+        )) as [Array<{ sql: string }>, unknown];
+        expect(createTableSql).to.include('PRIMARY KEY AUTOINCREMENT');
+      });
+
+      for (const [name, definition] of [
+        ['a CHECK constraint', '`a` INTEGER CHECK (a > 0)'],
+        ['a UNIQUE constraint', '`a` INTEGER, `b` INTEGER, UNIQUE (a, b)'],
+        ['a trigger', '`a` INTEGER'],
+      ]) {
+        it(`refuses to add a stored generated column to a table with ${name}`, async () => {
+          await sequelize.queryRaw(`CREATE TABLE \`constrained\` (${definition})`);
+          if (name === 'a trigger') {
+            await sequelize.queryRaw(
+              'CREATE TRIGGER constrained_trigger AFTER INSERT ON `constrained` BEGIN SELECT 1; END',
+            );
+          }
+
+          const addColumn = async (isStored: boolean) =>
+            sequelize.queryInterface.addColumn('constrained', 'c', {
+              type: DataTypes.INTEGER,
+              generatedAs: { expression: sql`a + 1`, stored: isStored },
+            });
+          await expect(addColumn(true)).to.be.rejectedWith('which would lose its triggers');
+          await addColumn(false);
+        });
+      }
 
       it('makes a generated column a plain one with changeColumn', async () => {
         await sequelize.queryInterface.changeColumn('tricky', 'e""', DataTypes.INTEGER);
