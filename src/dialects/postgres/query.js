@@ -172,7 +172,7 @@ class Query extends AbstractQuery {
         let attribute;
 
         // Indkey is the order of attributes in the index, specified by a string of attribute indexes
-        row.fields = row.indkey.split(' ').map((indKey, index) => {
+        row.fields = row.indkey.split(' ').slice(0, row.indnkeyatts ? Number(row.indnkeyatts) : undefined).map((indKey, index) => {
           field = columns[indKey];
           // for functional indices indKey = 0
           if (!field) {
@@ -187,6 +187,7 @@ class Query extends AbstractQuery {
           };
         }).filter(n => n !== null);
         delete row.columns;
+        delete row.indnkeyatts;
       }
       return rows;
     }
