@@ -146,7 +146,7 @@ const nonCascadingOptions = [
   'subQuery',
   'hasMultiAssociation',
   'rowKeyAliases',
-  'isGroupedWithoutRowKey',
+  'hasUnselectedRowKey',
 ];
 
 /**

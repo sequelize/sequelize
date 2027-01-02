@@ -67,9 +67,9 @@ interface IncludeOptionsWithMap extends IncludeOptions {
    */
   rowKeyAliases?: Record<string, string> | undefined;
   /**
-   * Whether the key of the model is not selected because it is not part of the GROUP BY clause.
+   * Whether the key of the model is not selected, because the database could reject the query.
    */
-  isGroupedWithoutRowKey?: boolean | undefined;
+  hasUnselectedRowKey?: boolean | undefined;
 }
 
 /**
@@ -653,14 +653,14 @@ function getDelimitedKey(value: unknown): unknown {
 }
 
 /**
- * Throws if the rows of a query with GROUP BY cannot be told apart by their keys, and have different values.
+ * Throws if rows with different values would be merged, because the query does not select their key.
  *
  * @param rows - The raw rows with dotted keys.
  * @param include - The options of the query, or of one of its includes.
  * @param prefix - The dotted prefix of the include, with a trailing dot.
  * @param parentKeys - The row keys that identify the parent.
  */
-function assertGroupedRowsAreDistinct(
+function assertRowsCanBeGrouped(
   rows: ReadonlyArray<Record<string, unknown>>,
   include: RootIncludeOptions,
   prefix = '',
@@ -672,7 +672,7 @@ function assertGroupedRowsAreDistinct(
     ...getSelectedKeyNames(include, keyNames).map(name => `${prefix}${name}`),
   ];
 
-  if (include.isGroupedWithoutRowKey) {
+  if (include.hasUnselectedRowKey) {
     const valuesByKey = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
       const values = pickBy(
@@ -682,7 +682,7 @@ function assertGroupedRowsAreDistinct(
       const key = JSON.stringify(keys.map(name => stringify(row[name])));
       if (!isEqual(valuesByKey.get(key) ?? values, values)) {
         throw new QueryError(
-          `Could not tell the rows of ${include.model.name} apart, because the query does not select its key (${keyNames.join(', ')}). Add the key to the "group" option, or use the "raw" option.`,
+          `Could not tell the rows of ${include.model.name} apart, because the query does not select its key (${keyNames.join(', ')}). Add the key to the "attributes" option, and to the "group" option if there is one, or use the "raw" option.`,
         );
       }
 
@@ -692,7 +692,7 @@ function assertGroupedRowsAreDistinct(
 
   for (const [as, child] of Object.entries(include.includeMap ?? {})) {
     if (child?.model) {
-      assertGroupedRowsAreDistinct(rows, child as RootIncludeOptions, `${prefix}${as}.`, keys);
+      assertRowsCanBeGrouped(rows, child as RootIncludeOptions, `${prefix}${as}.`, keys);
     }
   }
 }
@@ -918,8 +918,8 @@ export interface AbstractQueryOptions {
   includeMap?: IncludeMap;
   /** The names under which the query selects the keys that were added to group the rows of the model. */
   rowKeyAliases?: Record<string, string>;
-  /** Whether the key of the model is not selected because it is not part of the GROUP BY clause. */
-  isGroupedWithoutRowKey?: boolean;
+  /** Whether the key of the model is not selected, because the database could reject the query. */
+  hasUnselectedRowKey?: boolean;
   /** The attributes originally selected by the user. */
   originalAttributes?: readonly string[];
   /** The attributes currently selected by the query. */
@@ -1213,11 +1213,11 @@ export class AbstractQuery {
           includeNames: this.options.includeNames,
         }),
         rowKeyAliases: this.options.rowKeyAliases,
-        isGroupedWithoutRowKey: this.options.isGroupedWithoutRowKey,
+        hasUnselectedRowKey: this.options.hasUnselectedRowKey,
       };
 
-      if (this.options.hasMultiAssociation && this.options.group) {
-        assertGroupedRowsAreDistinct(processedResults, includeOptions);
+      if (this.options.hasMultiAssociation) {
+        assertRowsCanBeGrouped(processedResults, includeOptions);
       }
 
       const joinedResults = AbstractQuery._groupJoinData(processedResults, includeOptions, {

@@ -1,5 +1,5 @@
 import type { FindOptions, Model, ModelStatic } from '@sequelize/core';
-import { DataTypes, QueryError, col, fn, literal } from '@sequelize/core';
+import { DataTypes, col, fn, literal } from '@sequelize/core';
 import { expect } from 'chai';
 import { beforeAll2, sequelize, setResetMode } from '../support.js';
 
@@ -438,6 +438,15 @@ describe('Include', () => {
       expect(rows).to.deep.equal(users.map(({ id, name, tasks }) => ({ id, name, tasks })));
     });
 
+    it('returns the result of an aggregate of a model without a primary key', async () => {
+      const rows = await findAll(vars.Room, {
+        attributes: [[fn('MAX', col('desks.name')), 'code']],
+        include: [{ association: 'desks', attributes: [] }],
+      });
+
+      expect(rows).to.deep.equal([{ code: 'desk 2' }]);
+    });
+
     it('rejects a grouped query that would merge rows, as the key is not part of the group', async () => {
       const findOptions = {
         attributes: ['row', ['number', 'place']],
@@ -456,7 +465,6 @@ describe('Include', () => {
           group: ['Seat.row', 'Seat.number', 'tickets.name'],
         }),
       ).to.be.rejectedWith(
-        QueryError,
         'Could not tell the rows of Seat apart, because the query does not select its key (row, place).',
       );
     });

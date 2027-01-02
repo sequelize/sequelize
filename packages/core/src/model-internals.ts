@@ -264,12 +264,17 @@ export function selectRowKeys(options: any, query: any = options, path: string[]
   const group: string[] = [query.group ?? []]
     .flat()
     .map(item => queryGenerator.aliasGrouping(item, query.model, query.model.name, query));
-  if (
-    group.length > 0 &&
-    !unselectedKeys.every(({ columnSql }) => columnSql.some(sql => group.includes(sql)))
-  ) {
-    // Most databases reject a selected column that is not part of the GROUP BY clause
-    options.isGroupedWithoutRowKey = true;
+  // Without a group, most databases reject a column next to an aggregate. The primary key has already been added.
+  const canAddKeys =
+    group.length > 0
+      ? unselectedKeys.every(({ columnSql }) => columnSql.some(sql => group.includes(sql)))
+      : model.primaryKeyAttributes.length > 0 ||
+        !attributes.every(
+          (attribute: unknown) =>
+            (Array.isArray(attribute) ? attribute[0] : attribute) instanceof BaseSqlExpression,
+        );
+  if (!canAddKeys) {
+    options.hasUnselectedRowKey = true;
 
     return;
   }
@@ -323,7 +328,7 @@ function removeRowKeyAliases(options: any): void {
   }
 
   options.rowKeyAliases = {};
-  options.isGroupedWithoutRowKey = false;
+  options.hasUnselectedRowKey = false;
 }
 
 export function throwInvalidInclude(include: any): never {
