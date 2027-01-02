@@ -72,11 +72,11 @@ export class MinifiedAliases {
     }
 
     const names = [column, column.replaceAll('->', '.'), column.replaceAll('.', '->')];
-    if (column.includes('.')) {
-      names.push(column.slice(column.lastIndexOf('.') + 1));
-    }
-
     const paths = tableAlias ? [tableAlias, tableAlias.replaceAll('->', '.')] : [];
+    const columnPath = paths.find(path => column.startsWith(`${path}.`));
+    if (columnPath) {
+      names.push(column.slice(columnPath.length + 1));
+    }
 
     for (const candidate of [
       ...names,

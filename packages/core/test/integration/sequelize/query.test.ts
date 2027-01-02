@@ -455,6 +455,21 @@ describe('Sequelize', () => {
       expect(users[0].email).to.equal('john@gmail.com');
     });
 
+    it('supports a fieldMap that swaps field names', async function () {
+      await this.sequelize.query(this.insertQuery);
+
+      const users = await this.sequelize.query(
+        `SELECT * FROM ${queryGenerator.quoteIdentifier(this.User.tableName)};`,
+        {
+          type: 'SELECT',
+          fieldMap: { username: 'email_address', email_address: 'username' },
+        },
+      );
+
+      expect(users[0].username).to.equal('john@gmail.com');
+      expect(users[0].email_address).to.equal('john');
+    });
+
     describe('stacktraces', () => {
       beforeEach(async function () {
         this.UserVisit = this.sequelize.define(
