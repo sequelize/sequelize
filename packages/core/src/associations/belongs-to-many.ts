@@ -426,8 +426,17 @@ Add your own primary key to the through model, on different attributes than the 
         uniqueKey = [this.through.model.table.tableName, ...keys, 'unique'].join('_');
       }
 
-      throughRawAttributes[this.foreignKey].unique = [{ name: uniqueKey }];
-      throughRawAttributes[this.otherKey].unique = [{ name: uniqueKey }];
+      for (const attributeName of [this.foreignKey, this.otherKey]) {
+        const attribute = throughRawAttributes[attributeName];
+        const uniqueIndexes = [attribute.unique || []].flat();
+        const isInIndex = uniqueIndexes.some(
+          index => (typeof index === 'object' ? index.name : index) === uniqueKey,
+        );
+
+        if (!isInIndex) {
+          attribute.unique = [...uniqueIndexes, { name: uniqueKey }];
+        }
+      }
     }
 
     throughModelDefinition.refreshAttributes();

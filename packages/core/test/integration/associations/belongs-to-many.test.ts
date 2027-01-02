@@ -7,6 +7,7 @@ import {
   IsolationLevel,
   Op,
   sql,
+  UniqueConstraintError,
   ValidationError,
 } from '@sequelize/core';
 import { expect } from 'chai';
@@ -2758,6 +2759,46 @@ describe('BelongsToMany', () => {
       this.Task.belongsToMany(this.User, { through: this.UserTasks });
 
       expect(Object.keys(this.UserTasks.primaryKeys).sort()).to.deep.equal(['taskId', 'userId']);
+    });
+
+    it('allows several associations to share a foreign key of a through model that has its own primary key', async function () {
+      const Label = this.sequelize.define('Label', {}, { tableName: 'labels' });
+      const UserItem = this.sequelize.define('UserItem', {
+        id: {
+          type: DataTypes.INTEGER,
+          autoIncrement: true,
+          primaryKey: true,
+        },
+      });
+
+      this.User.belongsToMany(this.Task, {
+        through: UserItem,
+        foreignKey: { name: 'userId', allowNull: true },
+        otherKey: { name: 'taskId', allowNull: true },
+      });
+      this.User.belongsToMany(Label, {
+        through: UserItem,
+        foreignKey: { name: 'userId', allowNull: true },
+        otherKey: { name: 'labelId', allowNull: true },
+      });
+
+      await this.sequelize.sync({ force: true });
+
+      const [user1, user2, task] = await Promise.all([
+        this.User.create({ username: 'user1' }),
+        this.User.create({ username: 'user2' }),
+        this.Task.create({ title: 'task' }),
+      ]);
+
+      await user1.addTask(task);
+      await user2.addTask(task);
+
+      expect(await user1.countTasks()).to.equal(1);
+      expect(await user2.countTasks()).to.equal(1);
+
+      await expect(UserItem.create({ userId: user1.id, taskId: task.id })).to.be.rejectedWith(
+        UniqueConstraintError,
+      );
     });
 
     it('keeps the primary key if it was added by the user', function () {

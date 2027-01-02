@@ -1257,6 +1257,119 @@ describe('belongsToMany', () => {
       expect(Through.getAttributes().id_group_very_long_field.unique).to.be.undefined;
     });
 
+    it('creates one unique index per association when a foreign key of the through model is shared', () => {
+      const Question = sequelize.define('Question', {}, { timestamps: false });
+      const Ticket = sequelize.define('Ticket', {}, { timestamps: false });
+      const Addon = sequelize.define('Addon', {}, { timestamps: false });
+      const QuestionMap = sequelize.define(
+        'QuestionMap',
+        {
+          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        },
+        { tableName: 'question_map', timestamps: false },
+      );
+
+      Question.belongsToMany(Ticket, {
+        through: { model: QuestionMap, unique: 'question_ticket_unique' },
+        foreignKey: 'questionId',
+        otherKey: 'ticketId',
+      });
+      Question.belongsToMany(Addon, {
+        through: { model: QuestionMap, unique: 'question_addon_unique' },
+        foreignKey: 'questionId',
+        otherKey: 'addonId',
+      });
+      Ticket.belongsToMany(Addon, {
+        through: QuestionMap,
+        foreignKey: 'ticketId',
+        otherKey: 'addonId',
+      });
+
+      const indexes = QuestionMap.getIndexes().map(({ name, unique, fields }) => ({
+        name,
+        unique,
+        fields,
+      }));
+
+      expect(indexes).to.have.deep.members([
+        { name: 'question_ticket_unique', unique: true, fields: ['ticketId', 'questionId'] },
+        { name: 'question_addon_unique', unique: true, fields: ['questionId', 'addonId'] },
+        {
+          name: 'question_map_addonId_ticketId_unique',
+          unique: true,
+          fields: ['ticketId', 'addonId'],
+        },
+      ]);
+    });
+
+    it('does not repeat the foreign keys in the unique index when they are used by two associations', () => {
+      const User = sequelize.define('User', {}, { timestamps: false });
+      const Group = sequelize.define('Group', {}, { timestamps: false });
+      const Membership = sequelize.define(
+        'Membership',
+        {
+          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        },
+        { tableName: 'memberships', timestamps: false },
+      );
+
+      for (const role of ['admin', 'member']) {
+        User.belongsToMany(Group, {
+          as: `${role}Groups`,
+          inverse: { as: `${role}Users` },
+          through: Membership,
+          foreignKey: 'userId',
+          otherKey: 'groupId',
+          throughAssociations: {
+            fromSource: `${role}UserMemberships`,
+            toSource: `${role}User`,
+            fromTarget: `${role}GroupMemberships`,
+            toTarget: `${role}Group`,
+          },
+        });
+      }
+
+      const indexes = Membership.getIndexes();
+      expect(indexes).to.have.length(1);
+      expect(indexes[0].name).to.equal('memberships_groupId_userId_unique');
+      expect(indexes[0].fields).to.deep.equal(['groupId', 'userId']);
+    });
+
+    it('keeps the unique indexes that the through model defines on its foreign keys', () => {
+      const User = sequelize.define('User', {}, { timestamps: false });
+      const Group = sequelize.define('Group', {}, { timestamps: false });
+      const Membership = sequelize.define(
+        'Membership',
+        {
+          id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+          userId: { type: DataTypes.INTEGER, unique: 'user_position_unique' },
+          position: { type: DataTypes.INTEGER, unique: 'user_position_unique' },
+        },
+        { tableName: 'memberships', timestamps: false },
+      );
+
+      User.belongsToMany(Group, {
+        through: Membership,
+        foreignKey: 'userId',
+        otherKey: 'groupId',
+      });
+
+      const indexes = Membership.getIndexes().map(({ name, unique, fields }) => ({
+        name,
+        unique,
+        fields,
+      }));
+
+      expect(indexes).to.have.deep.members([
+        { name: 'user_position_unique', unique: true, fields: ['userId', 'position'] },
+        {
+          name: 'memberships_groupId_userId_unique',
+          unique: true,
+          fields: ['userId', 'groupId'],
+        },
+      ]);
+    });
+
     it('generates unique identifier with custom name', () => {
       const User = sequelize.define('User', {}, { tableName: 'table_user_with_very_long_name' });
       const Group = sequelize.define('Group', {}, { tableName: 'table_group_with_very_long_name' });
