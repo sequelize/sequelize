@@ -2213,6 +2213,10 @@ export interface ModelOptions<M extends Model = Model> {
    * - If string: Uses the named attribute.
    * - If boolean: Uses `version`.
    *
+   * An instance whose version is not loaded (for instance because the attribute was not selected) is saved
+   * without checking whether it is stale. Its version is still incremented in the database.
+   * Destroying or restoring such an instance throws an error.
+   *
    * @default false
    */
   version?: boolean | string | undefined;

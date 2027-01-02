@@ -330,6 +330,19 @@ Either add a primary key to this model, or use one of the following alternatives
   }
 }
 
+export function assertVersionIsKnown(instance: Model, methodName: string) {
+  const { modelName, versionAttributeName } = instance.modelDefinition;
+
+  if (
+    versionAttributeName &&
+    instance.get(versionAttributeName as any, { raw: true }) === undefined
+  ) {
+    throw new Error(
+      `"${methodName}" cannot check whether this instance of ${modelName} is stale, because its version attribute "${versionAttributeName}" is not loaded. Include it in the attributes you load.`,
+    );
+  }
+}
+
 export function assertHasWhereOptions(options: Filterable | undefined): void {
   if (options?.where == null) {
     throw new Error(

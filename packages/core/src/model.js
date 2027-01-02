@@ -39,11 +39,13 @@ import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
+import { sql } from './expression-builders/sql.js';
 import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
+  assertVersionIsKnown,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
@@ -4305,15 +4307,18 @@ Instead of specifying a Model, either:
     }
 
     const versionColumnName = versionAttr && modelDefinition.getColumnName(versionAttr);
+    const isVersionKnown = versionAttr && this.get(versionAttr, { raw: true }) !== undefined;
     const values = mapValueFieldNames(this.dataValues, options.fields, this.constructor);
     let query;
     let args;
     let where;
 
     if (!this.isNewRecord) {
-      where = this.where(true);
+      where = this.where(isVersionKnown);
       if (versionAttr) {
-        values[versionColumnName] = Number.parseInt(values[versionColumnName], 10) + 1;
+        values[versionColumnName] = isVersionKnown
+          ? Number.parseInt(values[versionColumnName], 10) + 1
+          : sql`${sql.identifier(versionColumnName)} + 1`;
       }
 
       query = 'update';
@@ -4339,8 +4344,10 @@ Instead of specifying a Model, either:
           values,
           where,
         });
-      } else {
+      } else if (wasNewRecord || isVersionKnown) {
         result.dataValues[versionAttr] = values[versionColumnName];
+      } else {
+        delete values[versionColumnName];
       }
     }
 
@@ -4570,6 +4577,8 @@ Instead of specifying a Model, either:
       await modelDefinition.hooks.runAsync('beforeDestroy', this, options);
     }
 
+    assertVersionIsKnown(this, 'destroy');
+
     let result;
     if (modelDefinition.timestampAttributeNames.deletedAt && options.force === false) {
       const attributeName = modelDefinition.timestampAttributeNames.deletedAt;
@@ -4655,6 +4664,8 @@ Instead of specifying a Model, either:
     if (options.hooks) {
       await this.constructor.hooks.runAsync('beforeRestore', this, options);
     }
+
+    assertVersionIsKnown(this, 'restore');
 
     const deletedAtAttribute = modelDefinition.attributes.get(deletedAtAttributeName);
     const deletedAtDefaultValue = deletedAtAttribute.defaultValue ?? null;
