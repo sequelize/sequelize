@@ -330,5 +330,23 @@ describe('Utils', () => {
         ).attributes,
       ).to.eql([['created_at', 'createdAt']]);
     });
+
+    it('keeps the last of the attributes that have the same name', () => {
+      const User = sequelize.define('User', {
+        name: { type: DataTypes.STRING, columnName: 'user_name' },
+        nickname: DataTypes.STRING,
+        label: DataTypes.VIRTUAL(DataTypes.STRING),
+      });
+
+      expect(
+        mapFinderOptions(
+          {
+            // @ts-expect-error -- TODO: improve mapFinderOptions typing
+            attributes: ['name', 'nickname', ['nickname', 'name'], ['nickname', 'label'], 'label'],
+          },
+          User,
+        ).attributes,
+      ).to.eql([['nickname', 'name'], 'nickname', ['nickname', 'label']]);
+    });
   });
 });

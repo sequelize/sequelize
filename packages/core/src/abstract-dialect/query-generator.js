@@ -2625,6 +2625,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           }
 
           order[0] = this._minifyOrderedAlias(order[0], mainTableAs, options);
+          const [attributeName] = order;
 
           const associationOrderInfo = this._getAssociationOrderInfo(order, model, options);
 
@@ -2683,7 +2684,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           // see https://github.com/sequelize/sequelize/issues/8739
           // need to check if either of the attribute options match the order
           if (options.attributes && model) {
-            const aliasedAttribute = this._getAliasForFieldFromQueryOptions(order[0], options);
+            // `quote` may have replaced the attribute name in `order` by the column name
+            const aliasedAttribute =
+              this._getAliasForFieldFromQueryOptions(order[0], options) ??
+              this._getAliasForFieldFromQueryOptions(attributeName, options);
 
             if (aliasedAttribute) {
               const alias = options.minifiedAliases?.findColumn(model.name, aliasedAttribute[1]);

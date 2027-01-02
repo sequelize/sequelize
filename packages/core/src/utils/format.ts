@@ -36,6 +36,16 @@ export function mapFinderOptions<M extends Model, T extends FinderOptions<Attrib
     options.attributes = options.attributes.filter(
       attributeName => !modelDefinition.virtualAttributeNames.has(attributeName),
     );
+
+    // Databases handle columns with the same name differently, so only the last one is selected
+    options.attributes = [
+      ...new Map(
+        options.attributes.map(attribute => [
+          Array.isArray(attribute) ? attribute[1] : attribute,
+          attribute,
+        ]),
+      ).values(),
+    ];
   }
 
   mapOptionFieldNames(options, Model);
