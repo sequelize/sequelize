@@ -224,6 +224,26 @@ describe('[ABSTRACT]', () => {
       }
     });
 
+    it('keeps the rows of two associations apart when one name starts with the other', () => {
+      const User = current.define('user', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const Address = current.define('address', { id: { primaryKey: true, type: current.Sequelize.STRING } });
+      const Place = current.define('place', {
+        x: { primaryKey: true, type: current.Sequelize.STRING },
+        y: { primaryKey: true, type: current.Sequelize.STRING }
+      });
+      const address = User.hasOne(Address, { as: 'address', foreignKey: 'userId' });
+      const address1 = User.hasOne(Place, { as: 'address1', foreignKey: 'userId' });
+
+      expect(Query._groupJoinData([
+        { id: 1, 'address.id': 'x8:yyyyyyyy', 'address1.x': 'x', 'address1.y': 'yyyyyyyy' }
+      ], {
+        model: User,
+        includeMap: { address: { model: Address, association: address }, address1: { model: Place, association: address1 } }
+      }, { checkExisting: true })).to.deep.equal([
+        { id: 1, address: { id: 'x8:yyyyyyyy' }, address1: { x: 'x', y: 'yyyyyyyy' } }
+      ]);
+    });
+
     it('should hash parents correctly, when has multiple primary keys and one is a Buffer', () => {
       const Team = current.define('team', {
         uuid: {

@@ -605,7 +605,7 @@ class AbstractQuery {
             if (length) {
               for (i = 0; i < length; i++) {
                 prefix = $parent ? `${$parent}.${$prevKeyPrefix[i]}` : $prevKeyPrefix[i];
-                itemHash = prefix + getKeyHash(includeMap[prefix].model, `${prefix}.`);
+                itemHash = `${prefix.length}:${prefix}${getKeyHash(includeMap[prefix].model, `${prefix}.`)}`;
                 if (!parentHash) {
                   parentHash = topHash;
                 }
@@ -676,7 +676,7 @@ class AbstractQuery {
         if (length) {
           for (i = 0; i < length; i++) {
             prefix = $parent ? `${$parent}.${$prevKeyPrefix[i]}` : $prevKeyPrefix[i];
-            itemHash = prefix + getKeyHash(includeMap[prefix].model, `${prefix}.`);
+            itemHash = `${prefix.length}:${prefix}${getKeyHash(includeMap[prefix].model, `${prefix}.`)}`;
             if (!parentHash) {
               parentHash = topHash;
             }
