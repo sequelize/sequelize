@@ -1,6 +1,7 @@
 import type {
   BelongsToCreateAssociationMixin,
   CreationOptional,
+  ForeignKey,
   IncludeOptions,
   InferAttributes,
   InferCreationAttributes,
@@ -32,10 +33,7 @@ if (sequelize.dialect.supports.groupedLimit) {
         updatedAt: CreationOptional<Date>;
       }
 
-      const Task = sequelize.define<
-        TaskModel,
-        InferAttributes<TaskModel, { omit: 'createdAt' | 'updatedAt' }>
-      >('Task', {});
+      const Task = sequelize.define<TaskModel>('Task', {});
       const sqlSpy = sinon.spy();
 
       const UserTasks = User.hasMany(Task, { as: 'tasks' });
@@ -425,10 +423,7 @@ if (sequelize.dialect.supports.groupedLimit) {
         tasks?: NonAttribute<Model[]>;
       }
 
-      const Project = sequelize.define<ProjectModel, InferAttributes<ProjectModel, { omit: 'id' }>>(
-        'Project',
-        {},
-      );
+      const Project = sequelize.define<ProjectModel>('Project', {});
 
       const Task = sequelize.define('Task', {});
       const sqlSpy = sinon.spy();
@@ -596,10 +591,7 @@ if (sequelize.dialect.supports.groupedLimit) {
         company?: NonAttribute<CompanyModel>;
       }
 
-      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
-        'User',
-        {},
-      );
+      const User = sequelize.define<UserModel>('User', {});
 
       interface TaskModel extends Model<
         InferAttributes<TaskModel>,
@@ -611,10 +603,7 @@ if (sequelize.dialect.supports.groupedLimit) {
         user?: NonAttribute<UserModel>;
       }
 
-      const Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'id' }>>(
-        'Task',
-        {},
-      );
+      const Task = sequelize.define<TaskModel>('Task', {});
 
       interface CompanyModel extends Model<
         InferAttributes<CompanyModel>,
@@ -623,10 +612,7 @@ if (sequelize.dialect.supports.groupedLimit) {
         id: CreationOptional<number>;
       }
 
-      const Company = sequelize.define<CompanyModel, InferAttributes<CompanyModel, { omit: 'id' }>>(
-        'Company',
-        {},
-      );
+      const Company = sequelize.define<CompanyModel>('Company', {});
 
       const TaskUser = Task.belongsTo(User);
       const UserTasks = User.hasMany(Task);
@@ -753,13 +739,10 @@ if (sequelize.dialect.supports.groupedLimit) {
       > {
         id: CreationOptional<number>;
         position: number | null;
-        userId: CreationOptional<number | null>;
+        userId: ForeignKey<number | null>;
       }
 
-      const Task = sequelize.define<
-        TaskModel,
-        InferAttributes<TaskModel, { omit: 'id' | 'userId' }>
-      >('Task', { position: DataTypes.INTEGER });
+      const Task = sequelize.define<TaskModel>('Task', { position: DataTypes.INTEGER });
 
       User.hasMany(Task, { as: 'tasks' });
 
@@ -931,13 +914,10 @@ if (sequelize.dialect.supports.groupedLimit) {
       > {
         id: CreationOptional<number>;
 
-        companyId: CreationOptional<number | null>;
+        companyId: ForeignKey<number | null>;
       }
 
-      const Task = sequelize.define<
-        TaskModel,
-        InferAttributes<TaskModel, { omit: 'id' | 'companyId' }>
-      >('Task', {});
+      const Task = sequelize.define<TaskModel>('Task', {});
 
       User.belongsTo(Company, { as: 'company' });
       Company.hasMany(Task, { as: 'tasks' });

@@ -3,6 +3,7 @@ import type {
   BelongsToManySetAssociationsMixin,
   BelongsToSetAssociationMixin,
   CreationOptional,
+  ForeignKey,
   HasManySetAssociationsMixin,
   HasOneSetAssociationMixin,
   InferAttributes,
@@ -43,11 +44,7 @@ describe('Includes with schemas', () => {
         setProducts: HasManySetAssociationsMixin<ProductModel, number>;
       }
 
-      const AccUser = sequelize.define<AccUserModel, InferAttributes<AccUserModel, { omit: 'id' }>>(
-        'AccUser',
-        {},
-        { schema: 'account' },
-      );
+      const AccUser = sequelize.define<AccUserModel>('AccUser', {}, { schema: 'account' });
 
       interface CompanyModel extends Model {
         name: string | null;
@@ -75,7 +72,7 @@ describe('Includes with schemas', () => {
         tags?: NonAttribute<TagModel[]>;
       }
 
-      const Product = sequelize.define<ProductModel, InferAttributes<ProductModel, { omit: 'id' }>>(
+      const Product = sequelize.define<ProductModel>(
         'Product',
         {
           title: DataTypes.STRING,
@@ -123,7 +120,7 @@ describe('Includes with schemas', () => {
         name: string | null;
       }
 
-      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
+      const Group = sequelize.define<GroupModel>(
         'Group',
         {
           name: DataTypes.STRING,
@@ -144,7 +141,7 @@ describe('Includes with schemas', () => {
         canPost: CreationOptional<number | null>;
       }
 
-      const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>(
+      const Rank = sequelize.define<RankModel>(
         'Rank',
         {
           name: DataTypes.STRING,
@@ -285,11 +282,7 @@ describe('Includes with schemas', () => {
         products?: NonAttribute<ProductModel[]>;
       }
 
-      const AccUser = sequelize.define<AccUserModel, InferAttributes<AccUserModel, { omit: 'id' }>>(
-        'AccUser',
-        {},
-        { schema: 'account' },
-      );
+      const AccUser = sequelize.define<AccUserModel>('AccUser', {}, { schema: 'account' });
 
       interface ProductModel extends Model<
         InferAttributes<ProductModel>,
@@ -304,7 +297,7 @@ describe('Includes with schemas', () => {
         prices?: NonAttribute<Model[]>;
       }
 
-      const Product = sequelize.define<ProductModel, InferAttributes<ProductModel, { omit: 'id' }>>(
+      const Product = sequelize.define<ProductModel>(
         'Product',
         {
           title: DataTypes.STRING,
@@ -336,7 +329,7 @@ describe('Includes with schemas', () => {
         name: string | null;
       }
 
-      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
+      const Group = sequelize.define<GroupModel>(
         'Group',
         {
           name: DataTypes.STRING,
@@ -366,7 +359,7 @@ describe('Includes with schemas', () => {
         canRemove: CreationOptional<number | null>;
       }
 
-      const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>(
+      const Rank = sequelize.define<RankModel>(
         'Rank',
         {
           name: DataTypes.STRING,
@@ -588,16 +581,13 @@ describe('Includes with schemas', () => {
         setItemA: BelongsToSetAssociationMixin<ItemModel, number>;
         setItemB: BelongsToSetAssociationMixin<ItemModel, number>;
         setOrder: BelongsToSetAssociationMixin<OrderModel, number>;
-        itemA_id: CreationOptional<number | null>;
-        itemB_id: CreationOptional<number | null>;
+        itemA_id: ForeignKey<number | null>;
+        itemB_id: ForeignKey<number | null>;
         itemA?: NonAttribute<ItemModel>;
         order?: NonAttribute<OrderModel>;
       }
 
-      const User = sequelize.define<
-        SpecialUserModel,
-        InferAttributes<SpecialUserModel, { omit: 'itemA_id' | 'itemB_id' }>
-      >('SpecialUser', {}, { schema: 'account' });
+      const User = sequelize.define<SpecialUserModel>('SpecialUser', {}, { schema: 'account' });
 
       interface ItemModel extends Model<
         InferAttributes<ItemModel>,
@@ -1236,7 +1226,7 @@ describe('Includes with schemas', () => {
         products?: NonAttribute<ProductModel[]>;
       }
 
-      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
+      const User = sequelize.define<UserModel>(
         'User',
         {
           name: DataTypes.STRING,
@@ -1255,7 +1245,7 @@ describe('Includes with schemas', () => {
         prices?: NonAttribute<Model[]>;
       }
 
-      const Product = sequelize.define<ProductModel, InferAttributes<ProductModel, { omit: 'id' }>>(
+      const Product = sequelize.define<ProductModel>(
         'Product',
         {
           title: DataTypes.STRING,
@@ -1287,7 +1277,7 @@ describe('Includes with schemas', () => {
         name: string | null;
       }
 
-      const Group = sequelize.define<GroupModel, InferAttributes<GroupModel, { omit: 'id' }>>(
+      const Group = sequelize.define<GroupModel>(
         'Group',
         {
           name: DataTypes.STRING,
@@ -1318,7 +1308,7 @@ describe('Includes with schemas', () => {
         canRemove: CreationOptional<number | null>;
       }
 
-      const Rank = sequelize.define<RankModel, InferAttributes<RankModel, { omit: 'id' }>>(
+      const Rank = sequelize.define<RankModel>(
         'Rank',
         {
           name: DataTypes.STRING,
@@ -1571,7 +1561,7 @@ describe('Includes with schemas', () => {
         groups?: NonAttribute<GroupModel[]>;
       }
 
-      const User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
+      const User = sequelize.define<UserModel>(
         'user',
         {
           dateField: DataTypes.DATE,

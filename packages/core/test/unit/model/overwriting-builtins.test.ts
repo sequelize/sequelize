@@ -1,5 +1,6 @@
 import type {
   CreationOptional,
+  ForeignKey,
   InferAttributes,
   InferCreationAttributes,
   NonAttribute,
@@ -114,7 +115,7 @@ describe('Model', () => {
     }
 
     class Profile extends Model<InferAttributes<Profile>, InferCreationAttributes<Profile>> {
-      userId: number = 10;
+      userId: ForeignKey<number> = 10;
     }
 
     User.init({}, { sequelize });

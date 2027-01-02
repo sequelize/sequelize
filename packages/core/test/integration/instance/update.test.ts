@@ -39,7 +39,7 @@ describe('Model#update', () => {
   let User: ModelStatic<UserModel>;
 
   beforeEach(async () => {
-    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'updatedAt' }>>('User', {
+    User = sequelize.define<UserModel>('User', {
       username: { type: DataTypes.STRING },
       uuidv1: { type: DataTypes.UUID, defaultValue: sql.uuidV1 },
       uuidv4: { type: DataTypes.UUID, defaultValue: sql.uuidV4 },
@@ -153,10 +153,7 @@ describe('Model#update', () => {
         updatedAt: CreationOptional<Date>;
       }
 
-      const CustomUser = sequelize.define<
-        CustomUserModel,
-        InferAttributes<CustomUserModel, { omit: 'createdAt' | 'updatedAt' }>
-      >(`User${rand()}`, {
+      const CustomUser = sequelize.define<CustomUserModel>(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         identifier: { type: DataTypes.STRING, primaryKey: true },

@@ -6,6 +6,7 @@ import type {
   Fn,
   InferAttributes,
   Literal,
+  ModelInitAttributes,
   Range,
   WhereOperators,
   WhereOptions,
@@ -120,7 +121,7 @@ describe('SQL', () => {
         }),
 
         uuidAttr: DataTypes.UUID,
-      },
+      } as ModelInitAttributes<TestModel>,
       { sequelize },
     );
   });
@@ -4412,7 +4413,7 @@ Caused by: "undefined" cannot be escaped`),
             "a'; DROP TABLE users; --": DataTypes.INTEGER,
             mappedToHostileColumn: { type: DataTypes.INTEGER, columnName: 'x"y`z]' },
             ...(dialectSupportsJson() && { 'j"son': DataTypes.JSON }),
-          },
+          } as ModelInitAttributes<SpecialNamesModel>,
           { sequelize, noPrimaryKey: true, timestamps: false },
         );
       });

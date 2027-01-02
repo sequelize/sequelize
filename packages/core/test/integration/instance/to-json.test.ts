@@ -1,5 +1,6 @@
 import type {
   CreationOptional,
+  ForeignKey,
   HasManySetAssociationsMixin,
   InferAttributes,
   InferCreationAttributes,
@@ -33,14 +34,14 @@ describe('Instance toJSON', () => {
   > {
     id: CreationOptional<number>;
     title: string | null;
-    lovelyUserId: CreationOptional<number | null>;
+    lovelyUserId: ForeignKey<number | null>;
     LovelyUser?: NonAttribute<UserModel>;
   }
 
   let Project: ModelStatic<NiceProjectModel>;
 
   beforeEach(async () => {
-    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>(
+    User = sequelize.define<UserModel>(
       'User',
       {
         username: { type: DataTypes.STRING },
@@ -57,10 +58,11 @@ describe('Instance toJSON', () => {
       },
     );
 
-    Project = sequelize.define<
-      NiceProjectModel,
-      InferAttributes<NiceProjectModel, { omit: 'id' | 'lovelyUserId' }>
-    >('NiceProject', { title: DataTypes.STRING }, { timestamps: false });
+    Project = sequelize.define<NiceProjectModel>(
+      'NiceProject',
+      { title: DataTypes.STRING },
+      { timestamps: false },
+    );
 
     User.hasMany(Project, { as: 'Projects', foreignKey: 'lovelyUserId' });
     Project.belongsTo(User, { as: 'LovelyUser', foreignKey: 'lovelyUserId' });

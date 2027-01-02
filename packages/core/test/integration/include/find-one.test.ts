@@ -2,6 +2,7 @@ import type {
   BelongsToManyAddAssociationMixin,
   BelongsToSetAssociationMixin,
   CreationOptional,
+  ForeignKey,
   HasOneSetAssociationMixin,
   InferAttributes,
   InferCreationAttributes,
@@ -282,15 +283,12 @@ describe('Include findOne', () => {
       InferCreationAttributes<TaskModel>
     > {
       title: string | null;
-      user_name: CreationOptional<string | null>;
+      user_name: ForeignKey<string | null>;
       setUser: BelongsToSetAssociationMixin<UserModel, number>;
       user?: NonAttribute<UserModel>;
     }
 
-    const Task = sequelize.define<TaskModel, InferAttributes<TaskModel, { omit: 'user_name' }>>(
-      'Task',
-      { title: DataTypes.STRING },
-    );
+    const Task = sequelize.define<TaskModel>('Task', { title: DataTypes.STRING });
     User.removeAttribute('id');
     Task.belongsTo(User, { foreignKey: 'user_name', targetKey: 'username' });
 

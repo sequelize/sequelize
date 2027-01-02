@@ -42,10 +42,7 @@ describe('Instance destroy', () => {
       deletedAt: Date | null;
     }
 
-    const UserDestroy = sequelize.define<
-      UserDestroyModel,
-      InferAttributes<UserDestroyModel, { omit: 'deletedAt' }>
-    >(
+    const UserDestroy = sequelize.define<UserDestroyModel>(
       'UserDestroy',
       {
         name: DataTypes.STRING,
@@ -124,10 +121,7 @@ describe('Instance destroy', () => {
       deletedAt: Date | null;
     }
 
-    const ParanoidUser = sequelize.define<
-      ParanoidUserModel,
-      InferAttributes<ParanoidUserModel, { omit: 'deletedAt' }>
-    >(
+    const ParanoidUser = sequelize.define<ParanoidUserModel>(
       'ParanoidUser',
       {
         username: DataTypes.STRING,
@@ -171,10 +165,7 @@ describe('Instance destroy', () => {
       deletedAt: Date | null;
     }
 
-    const ParanoidUser = sequelize.define<
-      ParanoidUserModel,
-      InferAttributes<ParanoidUserModel, { omit: 'deletedAt' }>
-    >(
+    const ParanoidUser = sequelize.define<ParanoidUserModel>(
       'ParanoidUser',
       {
         username: DataTypes.STRING,
@@ -297,10 +288,7 @@ describe('Instance destroy', () => {
       deletedAt: Date | null;
     }
 
-    const ParanoidUser = sequelize.define<
-      ParanoidUserModel,
-      InferAttributes<ParanoidUserModel, { omit: 'deletedAt' }>
-    >(
+    const ParanoidUser = sequelize.define<ParanoidUserModel>(
       'ParanoidUser',
       {
         username: DataTypes.STRING,

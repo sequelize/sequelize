@@ -1,4 +1,3 @@
-import type { PartialBy } from '@sequelize/utils';
 import { isPlainObject } from '@sequelize/utils';
 import { inspect } from 'node:util';
 import { isDecoratedModel } from './decorators/shared/model.js';
@@ -16,13 +15,11 @@ import type {
   Association,
   AttributeOptions,
   Attributes,
-  BrandedKeysOf,
   BuiltModelOptions,
   FindByPkOptions,
-  ForeignKeyBrand,
   IndexOptions,
   InitOptions,
-  ModelAttributes,
+  ModelInitAttributes,
   ModelStatic,
   NonNullFindByPkOptions,
   NormalizedAttributeOptions,
@@ -329,14 +326,10 @@ export class ModelTypeScript {
    *   DataType, a string or a type-description object.
    * @param options These options are merged with the default define options provided to the Sequelize constructor
    */
-  static init<M extends Model, MS extends ModelStatic<M>>(
+  static init<MS extends ModelStatic>(
     this: MS,
-    attributes: ModelAttributes<
-      M,
-      // 'foreign keys' are optional in Model.init as they are added by association declaration methods
-      PartialBy<Attributes<M>, BrandedKeysOf<Attributes<M>, typeof ForeignKeyBrand>>
-    >,
-    options: InitOptions<M>,
+    attributes: ModelInitAttributes<InstanceType<MS>>,
+    options: InitOptions<InstanceType<MS>>,
   ): MS {
     if (isDecoratedModel(this)) {
       throw new Error(
@@ -350,7 +343,7 @@ export class ModelTypeScript {
       );
     }
 
-    initModel(this, attributes, options);
+    initModel(this as ModelStatic<InstanceType<MS>>, attributes, options);
 
     return this;
   }
@@ -551,7 +544,7 @@ export class ModelTypeScript {
 
 export function initModel<M extends Model>(
   model: ModelStatic<M>,
-  attributes: ModelAttributes<M>,
+  attributes: ModelInitAttributes<M>,
   options: InitOptions<M>,
 ): void {
   options.modelName ||= model.name;

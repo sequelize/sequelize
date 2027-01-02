@@ -55,7 +55,7 @@ describe('[POSTGRES Specific] DAO', () => {
   }
 
   beforeEach(async () => {
-    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>('User', {
+    User = sequelize.define<UserModel>('User', {
       username: DataTypes.STRING,
       email: { type: DataTypes.ARRAY(DataTypes.TEXT) },
       settings: DataTypes.HSTORE,

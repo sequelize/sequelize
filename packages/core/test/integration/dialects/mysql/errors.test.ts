@@ -38,7 +38,7 @@ if (dialect === 'mysql' || dialect === 'mariadb') {
 
     beforeEach(() => {
       Task = sequelize.define('task', { title: DataTypes.STRING });
-      User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' }>>('user', {
+      User = sequelize.define<UserModel>('user', {
         username: DataTypes.STRING,
       });
       sequelize.define('tasksusers', {

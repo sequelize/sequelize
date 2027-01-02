@@ -52,40 +52,37 @@ describe('Instance', () => {
   });
 
   beforeEach(async () => {
-    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'id' | 'createdAt' }>>(
-      'User',
-      {
-        username: { type: DataTypes.STRING },
-        uuidv1: { type: DataTypes.UUID, defaultValue: sql.uuidV1 },
-        uuidv4: { type: DataTypes.UUID, defaultValue: sql.uuidV4 },
-        uuidv7: { type: DataTypes.UUID, defaultValue: sql.uuidV7 },
-        touchedAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
-        aNumber: { type: DataTypes.INTEGER },
-        bNumber: { type: DataTypes.INTEGER },
-        aDate: { type: DataTypes.DATE },
+    User = sequelize.define<UserModel>('User', {
+      username: { type: DataTypes.STRING },
+      uuidv1: { type: DataTypes.UUID, defaultValue: sql.uuidV1 },
+      uuidv4: { type: DataTypes.UUID, defaultValue: sql.uuidV4 },
+      uuidv7: { type: DataTypes.UUID, defaultValue: sql.uuidV7 },
+      touchedAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+      aNumber: { type: DataTypes.INTEGER },
+      bNumber: { type: DataTypes.INTEGER },
+      aDate: { type: DataTypes.DATE },
 
-        validateTest: {
-          type: DataTypes.INTEGER,
-          allowNull: true,
-          validate: { isInt: true },
-        },
-        validateCustom: {
-          type: DataTypes.STRING,
-          allowNull: true,
-          validate: { len: { msg: 'Length failed.', args: [1, 20] } },
-        },
-
-        dateAllowNullTrue: {
-          type: DataTypes.DATE,
-          allowNull: true,
-        },
-
-        isSuperUser: {
-          type: DataTypes.BOOLEAN,
-          defaultValue: false,
-        },
+      validateTest: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        validate: { isInt: true },
       },
-    );
+      validateCustom: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        validate: { len: { msg: 'Length failed.', args: [1, 20] } },
+      },
+
+      dateAllowNullTrue: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+
+      isSuperUser: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+      },
+    });
 
     await User.sync({ force: true });
   });
@@ -315,10 +312,7 @@ describe('Instance', () => {
     let ParanoidUser: ModelStatic<ParanoidUserModel>;
 
     beforeEach(async () => {
-      ParanoidUser = sequelize.define<
-        ParanoidUserModel,
-        InferAttributes<ParanoidUserModel, { omit: 'deletedAt' }>
-      >(
+      ParanoidUser = sequelize.define<ParanoidUserModel>(
         'ParanoidUser',
         {
           username: { type: DataTypes.STRING },
@@ -724,10 +718,7 @@ describe('Instance', () => {
         deletedAt: Date | null;
       }
 
-      const ParanoidUser = sequelize.define<
-        ParanoidUserModel,
-        InferAttributes<ParanoidUserModel, { omit: 'deletedAt' }>
-      >(
+      const ParanoidUser = sequelize.define<ParanoidUserModel>(
         'ParanoidUser',
         {
           username: DataTypes.STRING,

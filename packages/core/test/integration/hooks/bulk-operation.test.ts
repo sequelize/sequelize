@@ -103,10 +103,7 @@ describe('Hooks', () => {
       let CustomUser: ModelStatic<CustomUserModel>;
 
       beforeEach(async () => {
-        CustomUser = sequelize.define<
-          CustomUserModel,
-          InferAttributes<CustomUserModel, { omit: 'id' }>
-        >('User', {
+        CustomUser = sequelize.define<CustomUserModel>('User', {
           username: {
             type: DataTypes.STRING,
             defaultValue: '',
@@ -241,10 +238,7 @@ describe('Hooks', () => {
       let CustomUser: ModelStatic<CustomUserModel>;
 
       beforeEach(async () => {
-        CustomUser = sequelize.define<
-          CustomUserModel,
-          InferAttributes<CustomUserModel, { omit: 'id' }>
-        >('User', {
+        CustomUser = sequelize.define<CustomUserModel>('User', {
           username: {
             type: DataTypes.STRING,
             defaultValue: '',
