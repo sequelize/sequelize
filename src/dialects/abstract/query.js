@@ -425,6 +425,7 @@ class AbstractQuery {
    * @param {object} options
    * @private
    */
+  /* eslint-disable max-depth */
   static _groupJoinData(rows, includeOptions, options) {
 
     /*
@@ -446,8 +447,6 @@ class AbstractQuery {
     // Generic looping
     let i;
     let length;
-    let $i;
-    let $length;
     // Row specific looping
     let rowsI;
     let row;
@@ -540,9 +539,21 @@ class AbstractQuery {
 
       return uniqueKeyAttributes;
     };
-    const stringify = obj => obj instanceof Buffer ? obj.toString('hex') : obj;
-    let primaryKeyAttributes;
-    let uniqueKeyAttributes;
+    const stringify = obj => obj instanceof Buffer ? obj.toString('hex') : `${obj}`;
+    // Each value is preceded by its length. Otherwise, different keys such as ('ab', 'c') and ('a', 'bc') would have the same hash.
+    const getKeyHash = (model, keyPrefix) => {
+      let keyAttributes = model.primaryKeyAttributes;
+      if (!keyAttributes.length && !_.isEmpty(model.uniqueKeys)) {
+        keyAttributes = getUniqueKeyAttributes(model);
+      }
+
+      let hash = '';
+      for (const attribute of keyAttributes) {
+        const value = stringify(row[keyPrefix + attribute]);
+        hash += `${value.length}:${value}`;
+      }
+      return hash;
+    };
     let prefix;
 
     for (rowsI = 0; rowsI < rowsLength; rowsI++) {
@@ -558,22 +569,7 @@ class AbstractQuery {
         topExists = false;
 
         // Compute top level hash key (this is usually just the primary key values)
-        $length = includeOptions.model.primaryKeyAttributes.length;
-        topHash = '';
-        if ($length === 1) {
-          topHash = stringify(row[includeOptions.model.primaryKeyAttributes[0]]);
-        }
-        else if ($length > 1) {
-          for ($i = 0; $i < $length; $i++) {
-            topHash += stringify(row[includeOptions.model.primaryKeyAttributes[$i]]);
-          }
-        }
-        else if (!_.isEmpty(includeOptions.model.uniqueKeys)) {
-          uniqueKeyAttributes = getUniqueKeyAttributes(includeOptions.model);
-          for ($i = 0; $i < uniqueKeyAttributes.length; $i++) {
-            topHash += row[uniqueKeyAttributes[$i]];
-          }
-        }
+        topHash = getKeyHash(includeOptions.model, '');
       }
 
       topValues = values = {};
@@ -609,23 +605,7 @@ class AbstractQuery {
             if (length) {
               for (i = 0; i < length; i++) {
                 prefix = $parent ? `${$parent}.${$prevKeyPrefix[i]}` : $prevKeyPrefix[i];
-                primaryKeyAttributes = includeMap[prefix].model.primaryKeyAttributes;
-                $length = primaryKeyAttributes.length;
-                itemHash = prefix;
-                if ($length === 1) {
-                  itemHash += stringify(row[`${prefix}.${primaryKeyAttributes[0]}`]);
-                }
-                else if ($length > 1) {
-                  for ($i = 0; $i < $length; $i++) {
-                    itemHash += stringify(row[`${prefix}.${primaryKeyAttributes[$i]}`]);
-                  }
-                }
-                else if (!_.isEmpty(includeMap[prefix].model.uniqueKeys)) {
-                  uniqueKeyAttributes = getUniqueKeyAttributes(includeMap[prefix].model);
-                  for ($i = 0; $i < uniqueKeyAttributes.length; $i++) {
-                    itemHash += row[`${prefix}.${uniqueKeyAttributes[$i]}`];
-                  }
-                }
+                itemHash = prefix + getKeyHash(includeMap[prefix].model, `${prefix}.`);
                 if (!parentHash) {
                   parentHash = topHash;
                 }
@@ -696,23 +676,7 @@ class AbstractQuery {
         if (length) {
           for (i = 0; i < length; i++) {
             prefix = $parent ? `${$parent}.${$prevKeyPrefix[i]}` : $prevKeyPrefix[i];
-            primaryKeyAttributes = includeMap[prefix].model.primaryKeyAttributes;
-            $length = primaryKeyAttributes.length;
-            itemHash = prefix;
-            if ($length === 1) {
-              itemHash += stringify(row[`${prefix}.${primaryKeyAttributes[0]}`]);
-            }
-            else if ($length > 0) {
-              for ($i = 0; $i < $length; $i++) {
-                itemHash += stringify(row[`${prefix}.${primaryKeyAttributes[$i]}`]);
-              }
-            }
-            else if (!_.isEmpty(includeMap[prefix].model.uniqueKeys)) {
-              uniqueKeyAttributes = getUniqueKeyAttributes(includeMap[prefix].model);
-              for ($i = 0; $i < uniqueKeyAttributes.length; $i++) {
-                itemHash += row[`${prefix}.${uniqueKeyAttributes[$i]}`];
-              }
-            }
+            itemHash = prefix + getKeyHash(includeMap[prefix].model, `${prefix}.`);
             if (!parentHash) {
               parentHash = topHash;
             }
@@ -758,6 +722,7 @@ class AbstractQuery {
 
     return results;
   }
+  /* eslint-enable max-depth */
 }
 
 module.exports = AbstractQuery;
