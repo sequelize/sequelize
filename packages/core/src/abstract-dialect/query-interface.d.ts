@@ -282,7 +282,7 @@ export class AbstractQueryInterface<
    * Renames a column
    */
   renameColumn(
-    tableName: TableName,
+    tableName: TableOrModel,
     attrNameBefore: string,
     attrNameAfter: string,
     options?: QiOptionsWithReplacements,

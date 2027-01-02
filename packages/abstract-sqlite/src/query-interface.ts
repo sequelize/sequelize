@@ -5,6 +5,7 @@ import type {
   ConstraintType,
   DataType,
   DescribeTableOptions,
+  NormalizedAttributeReferencesOptions,
   QiDropAllTablesOptions,
   QueryRawOptions,
   RemoveColumnOptions,
@@ -16,7 +17,6 @@ import {
   AbstractQueryInterface,
   BaseError,
   QueryTypes,
-  TransactionNestMode,
   UnknownConstraintError,
 } from '@sequelize/core';
 import { isErrorWithStringCode } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/check.js';
@@ -27,7 +27,11 @@ import {
 import { withSqliteForeignKeysOff } from '@sequelize/core/_non-semver-use-at-your-own-risk_/utils/sql.js';
 import type { AbstractSqliteDialect } from './dialect.js';
 import { isPartialIndex, SqliteQueryInterfaceInternal } from './query-interface.internal.js';
-import type { SqliteColumnsDescription } from './query-interface.types.js';
+import type {
+  SqliteColumnDescription,
+  SqliteColumnsDescription,
+  SqliteForeignKey,
+} from './query-interface.types.js';
 
 export class SqliteQueryInterface<
   Dialect extends AbstractSqliteDialect = AbstractSqliteDialect,
@@ -115,24 +119,32 @@ export class SqliteQueryInterface<
         }
       }
 
+      // This throws if the SQL of the table cannot be parsed, as recreating the table could lose its other constraints
+      await this.showConstraints(tableName, options);
+
       // Sqlite requires the foreign keys added to the column definitions
       // when describing a table as this is required in the replaceTableQuery
-      const foreignKeys = await this.showConstraints(tableName, {
-        ...options,
-        constraintType: 'FOREIGN KEY',
-      });
-      for (const foreignKey of foreignKeys) {
-        for (const [index, columnName] of foreignKey.columnNames!.entries()) {
-          // Add constraints to column definition
-          Object.assign(data[columnName], {
-            references: {
-              table: foreignKey.referencedTableName,
-              key: foreignKey.referencedColumnNames!.at(index),
-            },
-            onUpdate: foreignKey.updateAction,
-            onDelete: foreignKey.deleteAction,
-          });
+      const foreignKeys = await this.#getForeignKeys(tableName, options);
+      // SQLite lists the foreign key that was declared last first
+      for (const foreignKey of foreignKeys.toReversed()) {
+        // Generated columns are not part of the description, and a reference needs a target column
+        if (!Object.hasOwn(data, foreignKey.from) || !foreignKey.to) {
+          continue;
         }
+
+        // Add constraints to column definition
+        const column = data[foreignKey.from];
+        const { on_update: onUpdate, on_delete: onDelete } = foreignKey;
+        // An action also applies if another foreign key with the same target has no action
+        const sameForeignKey = hasSameTarget(foreignKey, column) ? column : undefined;
+        Object.assign(column, {
+          references: {
+            table: foreignKey.table,
+            key: foreignKey.to,
+          },
+          onUpdate: onUpdate === 'NO ACTION' ? (sameForeignKey?.onUpdate ?? '') : onUpdate,
+          onDelete: onDelete === 'NO ACTION' ? (sameForeignKey?.onDelete ?? '') : onDelete,
+        });
       }
 
       return data;
@@ -149,6 +161,75 @@ export class SqliteQueryInterface<
 
       throw error;
     }
+  }
+
+  /**
+   * Returns the column that a foreign key references if it does not name one.
+   *
+   * @param foreignKey
+   * @param options
+   */
+  async #getPrimaryKey(
+    foreignKey: SqliteForeignKey,
+    options?: QueryRawOptions,
+  ): Promise<string | null> {
+    const columns = await this.sequelize.queryRaw<{ name: string; pk: number }>(
+      // This is the full name from the database, so it must not get the default schema
+      `PRAGMA TABLE_INFO(${this.queryGenerator.quoteIdentifier(foreignKey.table)})`,
+      { ...options, raw: true, type: QueryTypes.SELECT },
+    );
+
+    // "pk" is the position of the column in the primary key, starting at 1
+    return columns.find(column => column.pk === foreignKey.seq + 1)?.name ?? null;
+  }
+
+  /**
+   * Describes a table that will be recreated from its description.
+   * Throws if that would lose a foreign key, as a description has one foreign key per column, and no generated columns.
+   *
+   * @param tableName
+   * @param options
+   * @param removedColumn A column that will not be recreated
+   */
+  async #describeTableToRecreate(
+    tableName: TableOrModel,
+    options?: QueryRawOptions,
+    removedColumn?: string,
+  ): Promise<SqliteColumnsDescription> {
+    const columns = await this.describeTable(tableName, options);
+    const foreignKeys = await this.#getForeignKeys(tableName, options);
+    const lostForeignKey = foreignKeys.find(
+      foreignKey =>
+        foreignKey.seq > 0 ||
+        (foreignKey.from !== removedColumn && !isDescribed(foreignKey, columns[foreignKey.from])),
+    );
+    if (lostForeignKey) {
+      const table = this.queryGenerator.extractTableDetails(tableName);
+      throw new Error(
+        `Table ${table.tableName} cannot be recreated without losing a foreign key of column ${lostForeignKey.from}. Composite foreign keys, foreign keys of generated columns, different foreign keys of one column and foreign keys without a known target column are not supported.`,
+      );
+    }
+
+    return columns;
+  }
+
+  async #getForeignKeys(
+    tableName: TableOrModel,
+    options?: QueryRawOptions,
+  ): Promise<SqliteForeignKey[]> {
+    const foreignKeys = await this.sequelize.queryRaw<SqliteForeignKey>(
+      this.queryGenerator.foreignKeyListQuery(tableName),
+      { ...options, raw: true, type: QueryTypes.SELECT },
+    );
+
+    for (const foreignKey of foreignKeys) {
+      if (foreignKey.to === null) {
+        // eslint-disable-next-line no-await-in-loop
+        foreignKey.to = await this.#getPrimaryKey(foreignKey, options);
+      }
+    }
+
+    return foreignKeys;
   }
 
   async addConstraint(tableName: TableOrModel, options: AddConstraintOptions): Promise<void> {
@@ -177,9 +258,10 @@ export class SqliteQueryInterface<
 
     let { sql: createTableSql } = describeCreateTable[0] as { sql: string };
     // Replace double quotes with backticks and ending ')' with constraint snippet
-    createTableSql = createTableSql
-      .replaceAll('"', '`')
-      .replace(/\);?$/, `, ${constraintSnippet})`);
+    createTableSql = normalizeIdentifierQuotes(createTableSql).replace(
+      /\);?$/,
+      () => `, ${constraintSnippet})`,
+    );
 
     const fields = await this.describeTable(tableName, options);
     const sql = this.queryGenerator._replaceTableQuery(tableName, fields, createTableSql);
@@ -244,7 +326,7 @@ export class SqliteQueryInterface<
     const sql = this.queryGenerator._replaceTableQuery(
       tableName,
       fields,
-      createTableSql.replaceAll('"', '`').replace(constraintSnippet, ''),
+      normalizeIdentifierQuotes(createTableSql).replace(constraintSnippet, ''),
     );
     await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
   }
@@ -273,7 +355,9 @@ export class SqliteQueryInterface<
       const keys = [];
       const attributes = [];
       const constraints = [];
-      const sqlAttributes = attributeSQL.split(/,(?![^(]*\))/).map(attr => attr.trim());
+      const sqlAttributes = splitDefinitions(attributeSQL).map(attr =>
+        normalizeColumnQuotes(attr.trim()),
+      );
       for (const attribute of sqlAttributes) {
         if (attribute.startsWith('CONSTRAINT')) {
           constraints.push(attribute);
@@ -285,21 +369,29 @@ export class SqliteQueryInterface<
       }
 
       for (const attribute of attributes) {
-        const [, column, type] = attribute.match(/`(\S+)` (.+)/) || [];
-        if (/\bPRIMARY KEY\b/.test(type)) {
+        const [, rawColumnName, type] =
+          attribute.match(/^(?:\/\*.*?\*\/\s*)*(`(?:[^`]|``)*`) (.+)/) || [];
+        if (!type) {
+          continue;
+        }
+
+        const keywords = maskQuotedSql(type);
+        if (/\bPRIMARY KEY\b/.test(keywords)) {
           data.push({
             constraintSchema: '',
             constraintName: 'PRIMARY',
             constraintType: 'PRIMARY KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: [column],
+            columnNames: parseColumnNames(rawColumnName),
           });
-        } else if (/\bREFERENCES\b/.test(type)) {
-          const deleteAction = type.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = type.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
-          const [, referencedTableName, referencedColumnNames] =
-            type.match(/REFERENCES `(\S+)` \(`(\S+)`\)/) || [];
+        } else if (/\bREFERENCES\b/.test(keywords)) {
+          const deleteAction = keywords.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
+          const updateAction = keywords.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
+          const [, referencedTableName, rawReferencedColumnNames] =
+            type
+              .slice(keywords.search(/\bREFERENCES\b/))
+              .match(/^REFERENCES `(\S+)` \((`(?:[^`]|``)*`)\)/) || [];
 
           data.push({
             constraintSchema: '',
@@ -307,24 +399,24 @@ export class SqliteQueryInterface<
             constraintType: 'FOREIGN KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: [column],
+            columnNames: parseColumnNames(rawColumnName),
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
-            referencedColumnNames: [referencedColumnNames],
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames ?? ''),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
-        } else if (/\bUNIQUE\b/.test(type)) {
+        } else if (/\bUNIQUE\b/.test(keywords)) {
           data.push({
             constraintSchema: '',
             constraintName: 'UNIQUE',
             constraintType: 'UNIQUE',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: [column],
+            columnNames: parseColumnNames(rawColumnName),
           });
-        } else if (/\bCHECK\b/.test(type)) {
-          const definition = type.match(/CHECK (.+)/);
+        } else if (/\bCHECK\b/.test(keywords)) {
+          const definition = type.slice(keywords.search(/\bCHECK\b/)).match(/^CHECK (.+)/);
 
           data.push({
             constraintSchema: '',
@@ -332,7 +424,7 @@ export class SqliteQueryInterface<
             constraintType: 'CHECK',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: [column],
+            columnNames: parseColumnNames(rawColumnName),
             definition: definition ? (definition[1] ?? '') : '',
           });
         }
@@ -341,26 +433,22 @@ export class SqliteQueryInterface<
       for (const constraint of constraints) {
         const [, constraintName, constraintType, definition] =
           constraint.match(/CONSTRAINT (?:`|'|")(\S+)(?:`|'|") (\w+(?: \w+)?) (.+)/) || [];
-        if (/\bPRIMARY KEY\b/.test(constraint)) {
-          const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
-
+        const keywords = maskQuotedSql(constraint);
+        if (/\bPRIMARY KEY\b/.test(keywords)) {
           data.push({
             constraintSchema: '',
             constraintName,
             constraintType: 'PRIMARY KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: columnsMatch.map(col => col[1]),
+            columnNames: parseColumnNames(definition),
           });
-        } else if (/\bREFERENCES\b/.test(constraint)) {
-          const deleteAction = definition.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = definition.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
+        } else if (/\bREFERENCES\b/.test(keywords)) {
+          const deleteAction = keywords.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
+          const updateAction = keywords.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, rawColumnNames, referencedTableName, rawReferencedColumnNames] =
-            definition.match(
-              /\(([^\s,]+(?:,\s?[^\s,]+)*)\) REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/,
-            ) || [];
-          const columnsMatch = [...rawColumnNames.matchAll(/`(\S+)`/g)];
-          const referencedColumnNames = [...rawReferencedColumnNames.matchAll(/`(\S+)`/g)];
+            definition.match(new RegExp(`${COLUMN_LIST} REFERENCES \`(\\S+)\` ${COLUMN_LIST}`)) ||
+            [];
 
           data.push({
             constraintSchema: '',
@@ -368,23 +456,21 @@ export class SqliteQueryInterface<
             constraintType: 'FOREIGN KEY',
             tableSchema: '',
             tableName: constraintTableName,
-            columnNames: columnsMatch.map(col => col[1]),
+            columnNames: parseColumnNames(rawColumnNames),
             referencedTableSchema: '',
             referencedTableName: referencedTableName ?? '',
-            referencedColumnNames: referencedColumnNames.map(col => col[1]),
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
         } else if (['CHECK', 'DEFAULT', 'UNIQUE'].includes(constraintType)) {
-          const columnsMatch = [...definition.matchAll(/`(\S+)`/g)];
-
           data.push({
             constraintSchema: '',
             constraintName,
             constraintType: constraintType as ConstraintType,
             tableSchema: '',
             tableName: constraintTableName,
-            ...(constraintType !== 'CHECK' && { columnNames: columnsMatch.map(col => col[1]) }),
+            ...(constraintType !== 'CHECK' && { columnNames: parseColumnNames(definition) }),
             ...(constraintType !== 'UNIQUE' && { definition }),
           });
         }
@@ -392,9 +478,9 @@ export class SqliteQueryInterface<
 
       for (const key of keys) {
         const [, constraintType, rawColumnNames] =
-          key.match(/(\w+(?: \w+)?)\s?\(([^\s,]+(?:,\s?[^\s,]+)*)\)/) || [];
-        const columnsMatch = [...rawColumnNames.matchAll(/`(\S+)`/g)];
-        const columnNames = columnsMatch.map(col => col[1]);
+          key.match(new RegExp(`(\\w+(?: \\w+)?)\\s?${COLUMN_LIST}`)) || [];
+        const columnNames = parseColumnNames(rawColumnNames);
+        const keywords = maskQuotedSql(key);
 
         if (constraintType === 'PRIMARY KEY') {
           data.push({
@@ -406,11 +492,12 @@ export class SqliteQueryInterface<
             columnNames,
           });
         } else if (constraintType === 'FOREIGN KEY') {
-          const deleteAction = key.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
-          const updateAction = key.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
+          const deleteAction = keywords.match(/ON DELETE (\w+(?: (?!ON UPDATE)\w+)?)/);
+          const updateAction = keywords.match(/ON UPDATE (\w+(?: (?!ON DELETE)\w+)?)/);
           const [, referencedTableName, rawReferencedColumnNames] =
-            key.match(/REFERENCES `(\S+)` \(([^\s,]+(?:,\s?[^\s,]+)*)\)/) || [];
-          const referencedColumnNames = [...rawReferencedColumnNames.matchAll(/`(\S+)`/g)];
+            key
+              .slice(keywords.search(/\bREFERENCES\b/))
+              .match(new RegExp(`^REFERENCES \`(\\S+)\` ${COLUMN_LIST}`)) || [];
 
           data.push({
             constraintSchema: '',
@@ -421,7 +508,7 @@ export class SqliteQueryInterface<
             columnNames,
             referencedTableSchema: '',
             referencedTableName,
-            referencedColumnNames: referencedColumnNames.map(col => col[1]),
+            referencedColumnNames: parseColumnNames(rawReferencedColumnNames),
             deleteAction: deleteAction?.at(1) ?? '',
             updateAction: updateAction?.at(1) ?? '',
           });
@@ -477,7 +564,7 @@ export class SqliteQueryInterface<
     removeColumn: string,
     options?: RemoveColumnOptions,
   ): Promise<void> {
-    const fields = await this.describeTable(tableName, options);
+    const fields = await this.#describeTableToRecreate(tableName, options, removeColumn);
     delete fields[removeColumn];
 
     await this.#internalQueryInterface.alterTableInternal(tableName, fields, options);
@@ -499,7 +586,7 @@ export class SqliteQueryInterface<
     dataTypeOrOptions: DataType | AttributeOptions,
     options?: QueryRawOptions,
   ): Promise<void> {
-    const columns = await this.describeTable(tableName, options);
+    const columns = await this.#describeTableToRecreate(tableName, options);
     if (!Object.hasOwn(columns, columnName)) {
       const table = this.queryGenerator.extractTableDetails(tableName);
       throw new Error(`Table ${table.tableName} doesn't have the column ${columnName}`);
@@ -519,83 +606,153 @@ export class SqliteQueryInterface<
       unique,
       options,
     );
-    Object.assign(columns[columnName], attribute, addUniqueKey && { unique: true });
+    const column = columns[columnName];
+    if (attribute.references) {
+      // Like the query generator, this only supports references with a table, and uses "id" if there is no key
+      const { table, key } = attribute.references as NormalizedAttributeReferencesOptions;
+      attribute.references = {
+        table: this.queryGenerator._getFullTableName(table),
+        key: key || 'id',
+      };
+      // The actions belong to the old foreign key
+      column.onUpdate = '';
+      column.onDelete = '';
+    }
+
+    Object.assign(column, attribute, addUniqueKey && { unique: true });
 
     await this.#internalQueryInterface.alterTableInternal(tableName, columns, options);
   }
+}
 
-  /**
-   * A wrapper that fixes SQLite's inability to rename columns from existing tables.
-   * It will create a backup of the table, drop the table afterwards and create a
-   * new table with the same name but with a renamed version of the respective column.
-   *
-   * @param tableName
-   * @param attrNameBefore
-   * @param attrNameAfter
-   * @param options
-   */
-  async renameColumn(
-    tableName: TableOrModel,
-    attrNameBefore: string,
-    attrNameAfter: string,
-    options?: QueryRawOptions,
-  ): Promise<void> {
-    const fields = await this.assertTableHasColumn(tableName, attrNameBefore, options);
+/**
+ * Strings, comments and quoted identifiers. The group is the content of a double-quoted identifier.
+ */
+const QUOTED_SQL = /'(?:[^']|'')*'|`(?:[^`]|``)*`|\[[^\]]*\]|--.*|\/\*[^]*?\*\/|"((?:[^"]|"")*)"/g;
 
-    fields[attrNameAfter] = { ...fields[attrNameBefore] };
-    delete fields[attrNameBefore];
+const COLUMN = '(?:`(?:[^`]|``)*`(?!`)|[^\\s,`])+';
+const COLUMN_LIST = `\\((${COLUMN}(?:,\\s?${COLUMN})*)\\)`;
 
-    const sql = this.queryGenerator._replaceColumnQuery(
-      tableName,
-      attrNameBefore,
-      attrNameAfter,
-      fields,
-    );
+/**
+ * Splits the SQL between the parentheses of CREATE TABLE into the definitions of its columns and constraints.
+ *
+ * @param sql
+ */
+function splitDefinitions(sql: string): string[] {
+  const definitions = [''];
+  let depth = 0;
 
-    const savepoint = this.queryGenerator.quoteIdentifier('sequelize_rename_column');
-
-    const recreateTable = async (queryOptions?: QueryRawOptions) => {
-      const rawQueryOptions = { ...queryOptions, raw: true };
-
-      await this.sequelize.queryRaw(`SAVEPOINT ${savepoint}`, rawQueryOptions);
-      try {
-        const indexes = await this.showIndex(tableName, queryOptions);
-        if (indexes.some(isPartialIndex)) {
-          // Let SQLite rename the column in the SQL of the indexes, then undo the rename
-          await this.sequelize.queryRaw(
-            `ALTER TABLE ${this.queryGenerator.quoteTable(tableName)} RENAME COLUMN ${this.queryGenerator.quoteIdentifier(attrNameBefore)} TO ${this.queryGenerator.quoteIdentifier(attrNameAfter)}`,
-            rawQueryOptions,
-          );
-          const partialIndexSql = await this.#internalQueryInterface.getPartialIndexSql(
-            tableName,
-            queryOptions,
-          );
-          await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
-
-          sql.push(...partialIndexSql.values());
-        }
-
-        await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
-      } catch (error) {
-        await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
-
-        throw error;
-      } finally {
-        await this.sequelize.queryRaw(`RELEASE ${savepoint}`, rawQueryOptions);
-      }
-    };
-
-    if (
-      options?.connection ||
-      options?.transaction ||
-      (options?.transaction === undefined && this.sequelize.getCurrentClsTransaction())
-    ) {
-      await recreateTable(options);
-    } else {
-      await this.sequelize.transaction(
-        { nestMode: TransactionNestMode.separate },
-        async transaction => recreateTable({ ...options, transaction }),
-      );
+  for (const [token] of sql.matchAll(new RegExp(`${QUOTED_SQL.source}|[^]`, 'g'))) {
+    if (token === ',' && depth === 0) {
+      definitions.push('');
+      continue;
     }
+
+    if (token === '(') {
+      depth++;
+    } else if (token === ')') {
+      depth--;
+    }
+
+    definitions[definitions.length - 1] += token;
   }
+
+  return definitions;
+}
+
+/**
+ * Replaces the double quotes around identifiers with backticks. Strings, comments and other identifiers are left as they are.
+ * SQLite uses double quotes for the names it changes in the SQL of a table when a column or table is renamed.
+ *
+ * @param sql
+ */
+function normalizeIdentifierQuotes(sql: string): string {
+  return sql.replaceAll(QUOTED_SQL, (match, identifier?: string) => {
+    if (identifier === undefined) {
+      return match;
+    }
+
+    return `\`${identifier.replaceAll('""', '"').replaceAll('`', '``')}\``;
+  });
+}
+
+/**
+ * Replaces the double quotes around the columns in a part of the SQL of a table.
+ * Foreign keys are only changed if they come from Sequelize, and the name of the referenced table is left as it is.
+ *
+ * @param sql
+ */
+function normalizeColumnQuotes(sql: string): string {
+  const referencesIndex = maskQuotedSql(sql).search(/\bREFERENCES\b/);
+  if (referencesIndex === -1) {
+    return normalizeIdentifierQuotes(sql);
+  }
+
+  if (!sql.includes('`')) {
+    return sql;
+  }
+
+  const end = sql.startsWith('REFERENCES "', referencesIndex) ? referencesIndex : sql.length;
+
+  return normalizeIdentifierQuotes(sql.slice(0, end)) + sql.slice(end);
+}
+
+/**
+ * Replaces strings, comments and quoted identifiers with spaces, so that only keywords and names without quotes are left.
+ *
+ * @param sql
+ */
+function maskQuotedSql(sql: string): string {
+  return sql.replaceAll(QUOTED_SQL, match => ' '.repeat(match.length));
+}
+
+/**
+ * Returns the names in a list of columns that are quoted with backticks.
+ *
+ * @param columnNames
+ */
+function parseColumnNames(columnNames: string): string[] {
+  return [...columnNames.matchAll(/`((?:[^`]|``)*)`/g)].map(([, name]) =>
+    name.replaceAll('``', '`'),
+  );
+}
+
+/**
+ * Checks whether a table that is recreated from the description of its columns still has the foreign key.
+ *
+ * @param foreignKey
+ * @param column
+ */
+function isDescribed(foreignKey: SqliteForeignKey, column?: SqliteColumnDescription): boolean {
+  return (
+    hasSameTarget(foreignKey, column) &&
+    ['NO ACTION', column?.onUpdate].includes(foreignKey.on_update) &&
+    ['NO ACTION', column?.onDelete].includes(foreignKey.on_delete)
+  );
+}
+
+function hasSameTarget(
+  { table, to }: Pick<SqliteForeignKey, 'table' | 'to'>,
+  column?: SqliteColumnDescription,
+): boolean {
+  return (
+    column?.references !== undefined &&
+    to !== null &&
+    isSameIdentifier(table, column.references.table) &&
+    isSameIdentifier(to, column.references.key)
+  );
+}
+
+/**
+ * SQLite ignores the case of the ASCII letters in identifiers.
+ *
+ * @param a
+ * @param b
+ */
+function isSameIdentifier(a: string, b: string): boolean {
+  const [first, second] = [a, b].map(name =>
+    name.replaceAll(/[A-Z]/g, letter => letter.toLowerCase()),
+  );
+
+  return first === second;
 }

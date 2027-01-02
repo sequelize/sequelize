@@ -38,6 +38,14 @@ const TRUNCATE_TABLE_QUERY_SUPPORTED_OPTIONS = new Set<keyof TruncateTableQueryO
   'restartIdentity',
 ]);
 
+interface SqliteAttributeToSqlOptions extends AttributeToSqlOptions {
+  /**
+   * Whether references have the full table name from the database.
+   * With the `schema` option, quoting that name as a table would add the schema a second time.
+   */
+  hasFullTableNames?: boolean;
+}
+
 /**
  * Temporary class to ease the TypeScript migration
  */
@@ -108,12 +116,13 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
   }
 
   renameColumnQuery(
-    _tableName: TableOrModel,
-    _attrNameBefore: string,
-    _attrNameAfter: string,
-    _attributes: SqliteColumnsDescription,
+    tableName: TableOrModel,
+    attrNameBefore: string,
+    attributes: Record<string, string>,
   ): string {
-    throw new Error(`renameColumnQuery is not supported in ${this.dialect.name}.`);
+    const [attrNameAfter] = Object.keys(attributes);
+
+    return `ALTER TABLE ${this.quoteTable(tableName)} RENAME COLUMN ${this.quoteIdentifier(attrNameBefore)} TO ${this.quoteIdentifier(attrNameAfter)};`;
   }
 
   removeColumnQuery(
@@ -152,43 +161,6 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     ]);
   }
 
-  // SQLite does not support renaming columns. The following is a workaround.
-  _replaceColumnQuery(
-    tableName: TableOrModel,
-    attrNameBefore: string,
-    attrNameAfter: string,
-    attributes: SqliteColumnsDescription,
-  ) {
-    const table = this.extractTableDetails(tableName);
-    const backupTable = this.extractTableDetails(
-      `${table.tableName}_${randomBytes(8).toString('hex')}`,
-      table,
-    );
-    const quotedTableName = this.quoteTable(table);
-    const quotedBackupTableName = this.quoteTable(backupTable);
-
-    const tableAttributes = this.attributesToSql(attributes);
-    const attributeNamesImport = Object.keys(tableAttributes)
-      .map(attr => {
-        return attrNameAfter === attr
-          ? `${this.quoteIdentifier(attrNameBefore)} AS ${this.quoteIdentifier(attr)}`
-          : this.quoteIdentifier(attr);
-      })
-      .join(', ');
-    const attributeNamesExport = Object.keys(tableAttributes)
-      .map(attr => this.quoteIdentifier(attr))
-      .join(', ');
-
-    return [
-      this.createTableQuery(backupTable, tableAttributes),
-      `INSERT INTO ${quotedBackupTableName} SELECT ${attributeNamesImport} FROM ${quotedTableName};`,
-      `DROP TABLE ${quotedTableName};`,
-      this.createTableQuery(table, tableAttributes),
-      `INSERT INTO ${quotedTableName} SELECT ${attributeNamesExport} FROM ${quotedBackupTableName};`,
-      `DROP TABLE ${quotedBackupTableName};`,
-    ];
-  }
-
   // SQLite has limited ALTER TABLE capapibilites which requires the below workaround involving recreating tables.
   // This leads to issues with losing data or losing foreign key references.
   _replaceTableQuery(
@@ -204,7 +176,8 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     const quotedTableName = this.quoteTable(table);
     const quotedBackupTableName = this.quoteTable(backupTable);
 
-    const tableAttributes = this.attributesToSql(attributes);
+    const options: SqliteAttributeToSqlOptions = { hasFullTableNames: true };
+    const tableAttributes = this.attributesToSql(attributes, options);
     const attributeNames = Object.keys(tableAttributes)
       .map(attr => this.quoteIdentifier(attr))
       .join(', ');
@@ -215,20 +188,25 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
 
     return [
       backupTableSql,
-      `INSERT INTO ${quotedBackupTableName} SELECT ${attributeNames} FROM ${quotedTableName};`,
+      `INSERT INTO ${quotedBackupTableName} (${attributeNames}) SELECT ${attributeNames} FROM ${quotedTableName};`,
       `DROP TABLE ${quotedTableName};`,
       `ALTER TABLE ${quotedBackupTableName} RENAME TO ${quotedTableName};`,
     ];
   }
 
   private escapeTable(tableName: TableOrModel): string {
+    return this.escape(this._getFullTableName(tableName));
+  }
+
+  /**
+   * Returns the name of a table in the database, which starts with its schema.
+   *
+   * @param tableName
+   */
+  _getFullTableName(tableName: TableOrModel): string {
     const table = this.extractTableDetails(tableName);
 
-    if (table.schema) {
-      return this.escape(`${table.schema}${table.delimiter}${table.tableName}`);
-    }
-
-    return this.escape(table.tableName);
+    return table.schema ? `${table.schema}${table.delimiter}${table.tableName}` : table.tableName;
   }
 
   versionQuery() {
@@ -246,6 +224,11 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
    */
   foreignKeyCheckQuery(tableName: TableOrModel) {
     return `PRAGMA foreign_key_check(${this.quoteTable(tableName)});`;
+  }
+
+  foreignKeyListQuery(tableName: TableOrModel) {
+    // Unlike this function, the PRAGMA statement can miss a foreign key that was added by another connection
+    return `SELECT * FROM pragma_foreign_key_list(${this.escapeTable(tableName)});`;
   }
 
   setIsolationLevelQuery(isolationLevel: IsolationLevel): string {
@@ -323,7 +306,7 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     return '((RANDOM() + 9223372036854775808.0) / 18446744073709551616.0)';
   }
 
-  attributeToSql(column: AttributeToSqlInput, options?: AttributeToSqlOptions): string {
+  attributeToSql(column: AttributeToSqlInput, options?: SqliteAttributeToSqlOptions): string {
     const attribute = normalizeAttributeToSqlColumn(column);
 
     let sql = attributeTypeToSql(attribute.type);
@@ -352,7 +335,11 @@ export class SqliteQueryGeneratorTypeScript extends AbstractQueryGenerator {
     }
 
     if (!options?.withoutForeignKeyConstraints && attribute.references) {
-      const referencesTable = this.quoteTable(attribute.references.table);
+      const { table } = attribute.references;
+      const referencesTable =
+        options?.hasFullTableNames && typeof table === 'string'
+          ? this.quoteIdentifier(table)
+          : this.quoteTable(table);
 
       let referencesKey: string;
       if (attribute.references.key) {

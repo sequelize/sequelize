@@ -960,7 +960,8 @@ ${associationOwner._getAssociationDebugList()}`);
 
           // Check foreign keys. If it's a foreign key, it should remove constraint first.
           const references = currentAttribute.references;
-          if (currentAttribute.references) {
+          // Dialects that can't remove constraints replace the foreign key in changeColumn.
+          if (references && this.sequelize.dialect.supports.constraints.remove) {
             const schema = tableName.schema;
             const database = this.sequelize.options.replication.write.database;
             const foreignReferenceSchema = currentAttribute.references.table.schema;
