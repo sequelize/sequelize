@@ -1,8 +1,10 @@
 import type {
   CreationOptional,
+  IncludeOptions,
   InferAttributes,
   InferCreationAttributes,
   Model,
+  ModelStatic,
 } from '@sequelize/core';
 import { DataTypes, IndexHints, Op, TableHints, or, sql as sqlTag } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
@@ -2703,6 +2705,89 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         expect(sql).to.not.include('%0');
       });
     }
+  });
+
+  describe('subquery filter of a required include with a custom `on`', () => {
+    function expectFilter(model: ModelStatic, include: IncludeOptions[], filter: string) {
+      const options = _validateIncludedElements({ model, include, limit: 5 });
+      const sql = queryGenerator.selectQuery(model.table, options, model);
+
+      expectsql(sql.slice(sql.indexOf('EXISTS'), sql.indexOf(' ORDER BY')), {
+        default: filter,
+        oracle: filter.replaceAll('[', '"').replaceAll(']', '"').replaceAll(' AS ', ' '),
+      });
+    }
+
+    it('uses `on` instead of the keys', () => {
+      const { User } = vars;
+
+      expectFilter(
+        User,
+        [{ association: 'projects', required: true, on: { duration: col('User.id') } }],
+        `EXISTS (
+          SELECT [userId] FROM [Projects] AS [projects] WHERE [projects].[duration] = [User].[id]
+        )`,
+      );
+    });
+
+    it('combines `on` and `where` like the join', () => {
+      const { User } = vars;
+
+      expectFilter(
+        User,
+        [
+          {
+            association: 'projects',
+            required: true,
+            on: { duration: col('User.id') },
+            where: { id: 1 },
+            or: true,
+          },
+        ],
+        `EXISTS (
+          SELECT [userId] FROM [Projects] AS [projects]
+          WHERE [projects].[id] = 1 OR [projects].[duration] = [User].[id]
+        )`,
+      );
+    });
+
+    it('uses the keys if `on` refers to an include that is joined outside of the subquery', () => {
+      const { User } = vars;
+
+      for (const on of [
+        { id: col('contributedProjects.id') },
+        { id: col('contributedProjects.ProjectContributor.contributedProjectId') },
+        { '$contributedProjects.id$': 1 },
+        literal('projects.id = contributedProjects.id'),
+      ]) {
+        expectFilter(
+          User,
+          [{ association: 'contributedProjects' }, { association: 'projects', required: true, on }],
+          'EXISTS ( SELECT [userId] FROM [Projects] AS [projects] WHERE [projects].[userId] = [User].[id] )',
+        );
+      }
+    });
+
+    it('uses the keys if `on` refers to the main table by the name of an attribute', () => {
+      const Owner = sequelize.define(
+        'Owner',
+        { tenantId: { type: DataTypes.INTEGER, columnName: 'tenant_id' } },
+        { timestamps: false },
+      );
+      const Pet = sequelize.define('Pet', { tenantId: DataTypes.INTEGER }, { timestamps: false });
+      Owner.hasMany(Pet, { as: 'pets', foreignKey: 'ownerId' });
+
+      expectFilter(
+        Owner,
+        [{ association: 'pets', required: true, on: { tenantId: col('Owner.tenantId') } }],
+        'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[ownerId] = [Owner].[id] )',
+      );
+      expectFilter(
+        Owner,
+        [{ association: 'pets', required: true, on: { tenantId: col('Owner.tenant_id') } }],
+        'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[tenantId] = [Owner].[tenant_id] )',
+      );
+    });
   });
 
   describe('optimizer hints', () => {

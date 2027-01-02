@@ -97,6 +97,9 @@ const VALID_ORDER_OPTIONS = [
   'NULLS LAST',
 ];
 
+const QUALIFIED_COLUMN_REGEX =
+  /("[^"]+"|`[^`]+`|\[[^\]]+\]|[\w$]+)\.("[^"]+"|`[^`]+`|\[[^\]]+\]|[\w$]+)/g;
+
 function isOrderDirection(value) {
   return typeof value === 'string' && VALID_ORDER_OPTIONS.includes(value.toUpperCase());
 }
@@ -2575,9 +2578,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           attributes: [targetField],
           include: _validateIncludedElements(topInclude).include,
           model: topInclude.model,
-          where: {
-            [Op.and]: [topInclude.where, new Literal(join)],
-          },
+          where: this._canUseOnInSubQueryFilter(topInclude, topLevelInfo)
+            ? { [topInclude.or ? Op.or : Op.and]: [topInclude.where, topInclude.on] }
+            : { [Op.and]: [topInclude.where, new Literal(join)] },
           tableAs: minifiedTopIncludeAs,
           includeIgnoreAttributes: false,
           minifiedAliases: topLevelInfo.options.minifiedAliases,
@@ -2590,6 +2593,33 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       topLevelInfo.options.where,
       new Literal(['EXISTS (', query.replace(/;$/, ''), ')'].join(' ')),
     );
+  }
+
+  /*
+   * The subQueryFilter cannot use an `on` that refers to an include that is joined outside of the subquery,
+   * or to an attribute of the main table by a name that only the outer query knows.
+   */
+  _canUseOnInSubQueryFilter(include, { names, options }) {
+    if (!include.on) {
+      return false;
+    }
+
+    const getOuterAliases = (includes, path = '') =>
+      includes.flatMap(({ as, include: children = [], subQuery }) => {
+        return subQuery ? getOuterAliases(children, `${path}${as}->`) : `${path}${as}`;
+      });
+    const outerAliases = getOuterAliases(options.include.filter(({ as }) => as !== include.as));
+    const { modelDefinition } = options.model;
+    const sql = this.whereItemsQuery(include.on, { mainAlias: include.as, model: include.model });
+
+    return Array.from(sql.matchAll(QUALIFIED_COLUMN_REGEX)).every(match => {
+      const [table, column] = match.slice(1).map(name => name.replaceAll(/["`[\]]/g, ''));
+
+      return table === names.as
+        ? modelDefinition.columns.has(column) &&
+            modelDefinition.getColumnNameLoose(column) === column
+        : !outerAliases.some(alias => table === alias || table.startsWith(`${alias}->`));
+    });
   }
 
   /*
