@@ -183,7 +183,7 @@ export class SqliteQueryInterface<
 
     const fields = await this.describeTable(tableName, options);
     const sql = this.queryGenerator._replaceTableQuery(tableName, fields, createTableSql);
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    await this.#replaceTable(tableName, sql, options);
   }
 
   async removeConstraint(
@@ -246,7 +246,34 @@ export class SqliteQueryInterface<
       fields,
       createTableSql.replaceAll('"', '`').replace(constraintSnippet, ''),
     );
-    await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+    await this.#replaceTable(tableName, sql, options);
+  }
+
+  async #replaceTable(
+    tableName: TableOrModel,
+    sql: string[],
+    options?: QueryRawOptions,
+  ): Promise<void> {
+    const transaction =
+      options?.transaction === undefined
+        ? this.sequelize.getCurrentClsTransaction()
+        : options.transaction;
+
+    if (!transaction) {
+      await this.#internalQueryInterface.executeQueriesSequentially(sql, { ...options, raw: true });
+
+      return;
+    }
+
+    await this.sequelize.transaction(
+      { nestMode: TransactionNestMode.savepoint, transaction },
+      async savepoint =>
+        this.#internalQueryInterface.replaceTable(tableName, sql, {
+          ...options,
+          transaction: savepoint,
+          raw: true,
+        }),
+    );
   }
 
   async showConstraints(
@@ -575,7 +602,7 @@ export class SqliteQueryInterface<
           sql.push(...partialIndexSql.values());
         }
 
-        await this.#internalQueryInterface.executeQueriesSequentially(sql, rawQueryOptions);
+        await this.#internalQueryInterface.replaceTable(tableName, sql, rawQueryOptions);
       } catch (error) {
         await this.sequelize.queryRaw(`ROLLBACK TO ${savepoint}`, rawQueryOptions);
 

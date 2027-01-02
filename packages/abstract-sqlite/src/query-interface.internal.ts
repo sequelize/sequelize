@@ -72,6 +72,48 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
   }
 
   /**
+   * Replaces a table with a changed copy of it.
+   * Call this in a transaction or savepoint that is rolled back if it throws.
+   *
+   * @param tableName
+   * @param queries The queries of _replaceTableQuery or _replaceColumnQuery, which start with creating and filling the copy
+   * @param options
+   */
+  async replaceTable(
+    tableName: TableOrModel,
+    queries: string[],
+    options: QueryRawOptions,
+  ): Promise<void> {
+    await this.executeQueriesSequentially(queries.slice(0, 2), options);
+
+    const foreignKeys = await this.#sequelize.queryRaw<{ name: string; condition: string }>(
+      this.#queryGenerator._onDeleteActionsQuery(tableName),
+      { ...options, type: QueryTypes.SELECT },
+    );
+    const quotedTableName = this.#queryGenerator.quoteTable(tableName);
+    const affectedTables = new Set<string>();
+    for (const { name, condition } of foreignKeys) {
+      // eslint-disable-next-line no-await-in-loop
+      const affectedRows = await this.#sequelize.queryRaw(
+        `SELECT 1 FROM ${this.#queryGenerator.quoteIdentifier(name)} AS child JOIN ${quotedTableName} AS parent ON ${condition} LIMIT 1`,
+        { ...options, type: QueryTypes.SELECT },
+      );
+      if (affectedRows.length > 0) {
+        // The copy references the table if the table references itself
+        affectedTables.add(name.replace(/_[\da-f]{16}$/, ''));
+      }
+    }
+
+    if (affectedTables.size > 0) {
+      throw new Error(
+        `Cannot rebuild table ${quotedTableName} in a transaction while foreign keys are on, as SQLite would delete or change the rows that reference it in: ${[...affectedTables].join(', ')}. Turn foreign keys off before the transaction starts, with PRAGMA foreign_keys = OFF.`,
+      );
+    }
+
+    await this.executeQueriesSequentially(queries.slice(2), options);
+  }
+
+  /**
    * Alters a table in sqlite.
    * Workaround for sqlite's limited alter table support.
    *
@@ -121,7 +163,7 @@ export class SqliteQueryInterfaceInternal extends AbstractQueryInterfaceInternal
           }
 
           const sql = this.#queryGenerator._replaceTableQuery(tableName, columns);
-          await this.executeQueriesSequentially(sql, { ...options, transaction, raw: true });
+          await this.replaceTable(tableName, sql, { ...options, transaction, raw: true });
 
           // Run a foreign keys integrity check
           const foreignKeyCheckResult = await this.#sequelize.queryRaw(
