@@ -1,4 +1,4 @@
-import { DataTypes, sql } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { expectsql, sequelize } from '../../support.js';
 
 const queryGenerator = sequelize.dialect.queryGenerator;
@@ -129,7 +129,7 @@ describe('QueryGenerator#updateQuery', () => {
           db2: 'SELECT * FROM FINAL TABLE (UPDATE (SELECT * FROM "Users" WHERE "username" = $sequelize_2 FETCH NEXT 1 ROWS ONLY) SET "username"=$sequelize_1);',
           snowflake:
             'UPDATE "Users" SET "username"=$sequelize_1 WHERE "username" = $sequelize_2 LIMIT 1',
-          oracle: `UPDATE "Users" SET "username"=$sequelize_1 WHERE "username" = $sequelize_2 AND rownum <= 1`,
+          oracle: `UPDATE "Users" SET "username"=$sequelize_1 WHERE ("username" = $sequelize_2) AND rownum <= 1`,
           default: 'UPDATE [Users] SET [username]=$sequelize_1 WHERE [username] = $sequelize_2',
         },
         bind: {
@@ -138,6 +138,32 @@ describe('QueryGenerator#updateQuery', () => {
       },
     );
   });
+
+  if (sequelize.dialect.name === 'oracle') {
+    it('applies the limit to the whole condition if it includes a top-level OR', () => {
+      const User = sequelize.define(
+        'User',
+        {
+          username: DataTypes.STRING,
+        },
+        {
+          timestamps: false,
+        },
+      );
+
+      const { query } = queryGenerator.updateQuery(
+        User.table,
+        { username: 'new.username' },
+        { [Op.or]: [{ username: 'a' }, { username: 'b' }] },
+        { limit: 1 },
+      );
+
+      expectsql(query, {
+        oracle:
+          'UPDATE "Users" SET "username"=$sequelize_1 WHERE ("username" = $sequelize_2 OR "username" = $sequelize_3) AND rownum <= 1',
+      });
+    });
+  }
 
   if (sequelize.dialect.supports.dataTypes.JSON) {
     it('escapes the values interpolated in a literal with the type of the attribute they are written to', () => {

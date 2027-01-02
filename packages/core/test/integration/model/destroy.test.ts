@@ -1,5 +1,5 @@
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from '@sequelize/core';
-import { DataTypes, Model, Op } from '@sequelize/core';
+import { DataTypes, Model, Op, sql } from '@sequelize/core';
 import { Attribute, Table } from '@sequelize/core/decorators-legacy';
 import { expect } from 'chai';
 import {
@@ -140,6 +140,36 @@ describe('destroy', () => {
       const users = await ParanoidUser.findAll();
       expect(users).to.have.length(1);
       expect(users[0].username).to.equal('foo');
+    });
+
+    it('supports sql expressions in the where option if paranoid is true', async () => {
+      const { ParanoidUser } = vars;
+
+      await ParanoidUser.bulkCreate([{ username: 'foo' }, { username: 'bar' }]);
+      const affectedRows = await ParanoidUser.destroy({
+        where: sql.where(sql.attribute('username'), 'bar'),
+      });
+
+      expect(affectedRows).to.equal(1);
+      const users = await ParanoidUser.findAll();
+      expect(users.map(user => user.username)).to.deep.equal(['foo']);
+
+      await ParanoidUser.destroy({ where: sql`1 = 1` });
+      expect(await ParanoidUser.count()).to.equal(0);
+      expect(await ParanoidUser.count({ paranoid: false })).to.equal(2);
+    });
+
+    it('supports arrays in the where option if paranoid is true', async () => {
+      const { ParanoidUser } = vars;
+
+      await ParanoidUser.bulkCreate([{ username: 'foo' }, { username: 'bar' }]);
+      const affectedRows = await ParanoidUser.destroy({
+        where: [{ username: 'bar' }, sql`1 = 1`],
+      });
+
+      expect(affectedRows).to.equal(1);
+      const users = await ParanoidUser.findAll();
+      expect(users.map(user => user.username)).to.deep.equal(['foo']);
     });
   });
 
