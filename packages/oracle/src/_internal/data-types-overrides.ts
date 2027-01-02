@@ -36,7 +36,12 @@ export class STRING extends BaseTypes.STRING {
       return { type: oracledb.DB_TYPE_RAW, maxSize: this.options.length || 255 };
     }
 
-    return { type: oracledb.DB_TYPE_VARCHAR, maxSize: this.options.length || 255 };
+    // NVARCHAR2(length) counts characters, but node-oracledb counts
+    // maxSize in bytes. A character needs up to 4 bytes in UTF-8, so
+    // size the bind for the longest value the column can hold;
+    // otherwise a fitting multi-byte value fails with NJS-016/NJS-058
+    // (on create, after the row was already inserted).
+    return { type: oracledb.DB_TYPE_VARCHAR, maxSize: (this.options.length || 255) * 4 };
   }
 }
 
