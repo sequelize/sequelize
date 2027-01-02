@@ -1973,6 +1973,26 @@ describe('DataTypes', () => {
       expect(({} as any).__proto__).to.equal(Object.prototype);
     });
 
+    it('finds rows by their value, and does not replace keys that are attribute names', async () => {
+      const Equipment = sequelize.define('Equipment', {
+        grapplingHook: { type: DataTypes.STRING, columnName: 'grappling_hook' },
+        utilityBelt: DataTypes.HSTORE,
+      });
+
+      await Equipment.sync({ force: true });
+      await Equipment.bulkCreate([
+        { utilityBelt: { grapplingHook: 'true' } },
+        { utilityBelt: { grapplingHook: 'false' } },
+      ]);
+
+      const equipment = await Equipment.findAll({
+        where: { utilityBelt: { grapplingHook: 'true' } },
+      });
+      expect(equipment.map(item => item.get('utilityBelt'))).to.deep.equal([
+        { grapplingHook: 'true' },
+      ]);
+    });
+
     it('rejects hstores that contain non-string values', async () => {
       await expect(
         vars.User.create({
@@ -2106,6 +2126,27 @@ describe('DataTypes', () => {
           booleanArray: 1,
         }),
       ).to.be.rejected;
+    });
+
+    it('rejects values that are not part of the enum', async () => {
+      await expect(
+        // @ts-expect-error -- 'fail' is not a valid value for this enum.
+        vars.User.create({ enumArray: [TestEnum.A, 'fail'] }),
+      ).to.be.rejectedWith(`'fail' is not a valid choice for enum [ 'A', 'B', 'C', 'D,E' ]`);
+    });
+
+    it('finds rows by their value', async () => {
+      const Article = sequelize.define('Article', { tags: DataTypes.ARRAY(DataTypes.TEXT) });
+
+      await Article.sync({ force: true });
+      await Article.bulkCreate([
+        { tags: ['hello', 'world'] },
+        { tags: ['hello'] },
+        { tags: ['world', 'hello'] },
+      ]);
+
+      const articles = await Article.findAll({ where: { tags: ['hello', 'world'] } });
+      expect(articles.map(article => article.get('tags'))).to.deep.equal([['hello', 'world']]);
     });
 
     // Regression test for https://github.com/sequelize/sequelize/issues/15860
