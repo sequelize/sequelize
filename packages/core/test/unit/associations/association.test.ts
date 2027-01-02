@@ -1,8 +1,8 @@
 import { AssociationError } from '@sequelize/core';
 import { expect } from 'chai';
-import { getTestDialectTeaser, sequelize } from '../../support.js';
+import { sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('belongsTo'), () => {
+describe('belongsTo', () => {
   it('should throw an AssociationError when two associations have the same alias', () => {
     const User = sequelize.define('User');
     const Task = sequelize.define('Task');

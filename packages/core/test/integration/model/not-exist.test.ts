@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   beforeEach(async function () {
     this.Order = this.sequelize.define('Order', {
       id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },

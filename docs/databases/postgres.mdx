@@ -61,6 +61,7 @@ The following options are accepted by the PostgreSQL dialect:
 | `options`                             | Configures [the `options` libpq option](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-OPTIONS) for the connection.                                                                                                                              |
 | `keepAlive`                           | Configures [the libpq `keepalives` option](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-KEEPALIVES). Must be a boolean.                                                                                                                                |
 | `keepAliveInitialDelayMillis`         | Configures [the libpq `keepalives_idle` option](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-KEEPALIVES-IDLE), but in milliseconds (will be rounded down to the nearest second).                                                                       |
+| `pipeline`                            | If true, queries are sent without waiting for the results of the previous queries on the same connection. Not supported by `pg-native`. Default is `false`.                                                                                                                |
 
 :::info
 

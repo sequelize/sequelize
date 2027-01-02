@@ -157,6 +157,14 @@ sequelize.transaction(t1 => {
 });
 ```
 
+### Parallel queries in one transaction
+
+All queries of a transaction use the same connection. If you start several of them at once, for instance with `Promise.all`,
+most databases run them one after the other. That is safe, but it is not faster than awaiting them one by one.
+
+Connections that pipeline queries are the exception: they send all queries without waiting for the previous results.
+MariaDB does this by default, and PostgreSQL does it if you enable the `pipeline` option.
+
 ### Escaping the transaction
 
 :::warning

@@ -1,17 +1,15 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import { sequelize } from '../../support.js';
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('findAll', () => {
     describe('separate with limit', () => {
       it('should not throw syntax error (union)', async () => {
         // #9813 testcase
-        const Project = current.define<any>('Project', { name: DataTypes.STRING });
-        const LevelTwo = current.define('LevelTwo', { name: DataTypes.STRING });
-        const LevelThree = current.define('LevelThree', { type: DataTypes.INTEGER });
+        const Project = sequelize.define<any>('Project', { name: DataTypes.STRING });
+        const LevelTwo = sequelize.define('LevelTwo', { name: DataTypes.STRING });
+        const LevelThree = sequelize.define('LevelThree', { type: DataTypes.INTEGER });
 
         Project.hasMany(LevelTwo);
         LevelTwo.belongsTo(Project);
@@ -20,7 +18,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         LevelTwo.hasMany(LevelThree, { as: 'type_twos' });
         LevelThree.belongsTo(LevelTwo);
 
-        await current.sync({ force: true });
+        await sequelize.sync({ force: true });
 
         const [project, level21, level22] = await Promise.all([
           Project.create({ name: 'testProject' }),

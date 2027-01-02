@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { useFakeTimers } from '../support.js';
 
-describe(Support.getTestDialectTeaser('Paranoid'), () => {
+describe('Paranoid', () => {
   beforeEach(async function () {
     const S = this.sequelize;
     const DT = DataTypes;
@@ -29,7 +29,7 @@ describe(Support.getTestDialectTeaser('Paranoid'), () => {
   });
 
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   after(function () {

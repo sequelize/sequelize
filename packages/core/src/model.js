@@ -4,7 +4,6 @@ import cloneDeepLodash from 'lodash/cloneDeep.js';
 import defaultsLodash from 'lodash/defaults.js';
 import difference from 'lodash/difference.js';
 import each from 'lodash/each.js';
-import flattenDepth from 'lodash/flattenDepth.js';
 import forEach from 'lodash/forEach.js';
 import forIn from 'lodash/forIn.js';
 import get from 'lodash/get.js';
@@ -153,6 +152,12 @@ const nonCascadingOptions = [
  */
 const CONSTRUCTOR_SECRET = Symbol('model-constructor-secret');
 
+function isAttributeSelected(attributes, attributeName) {
+  return attributes.some(
+    attribute => (Array.isArray(attribute) ? attribute[1] : attribute) === attributeName,
+  );
+}
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -205,9 +210,7 @@ export class Model extends ModelTypeScript {
       model: this.constructor,
     };
 
-    // _validateIncludedElements, called below, can push to this list, so that case needs a copy
-    const validatesIncludes = options.include && !options.includeValidated;
-    if (options.attributes && (validatesIncludes || options.attributes.some(Array.isArray))) {
+    if (options.attributes?.some(Array.isArray)) {
       options.attributes = options.attributes.map(attribute => {
         return Array.isArray(attribute) ? attribute[1] : attribute;
       });
@@ -735,18 +738,18 @@ ${associationOwner._getAssociationDebugList()}`);
 
       include.duplicating = false;
 
-      if (
-        options.attributes &&
-        options.attributes.length > 0 &&
-        !flattenDepth(options.attributes, 2).includes(association.sourceKey)
-      ) {
-        options.attributes.push(association.sourceKey);
+      // "attributes" is used for the query, and "originalAttributes" to build the instances
+      for (const listName of ['attributes', 'originalAttributes']) {
+        const attributes = options[listName];
+        if (attributes?.length > 0 && !isAttributeSelected(attributes, association.sourceKey)) {
+          options[listName] = [...attributes, association.sourceKey];
+        }
       }
 
       if (
         include.attributes &&
         include.attributes.length > 0 &&
-        !flattenDepth(include.attributes, 2).includes(association.foreignKey)
+        !isAttributeSelected(include.attributes, association.foreignKey)
       ) {
         include.attributes.push(association.foreignKey);
       }
@@ -1942,20 +1945,21 @@ ${associationOwner._getAssociationDebugList()}`);
    * @param {object}  [options] Instance build options
    */
   static bulkBuild(valueSets, options) {
-    options = { isNewRecord: true, ...options };
+    options = { isNewRecord: true, ...options, model: this };
+
+    if (options.attributes?.some(Array.isArray)) {
+      options.attributes = options.attributes.map(attribute => {
+        return Array.isArray(attribute) ? attribute[1] : attribute;
+      });
+    }
 
     if (!options.includeValidated) {
       this._conformIncludes(options, this);
       if (options.include) {
         this._expandIncludeAll(options);
         _validateIncludedElements(options);
+        options.includeValidated = true;
       }
-    }
-
-    if (options.attributes) {
-      options.attributes = options.attributes.map(attribute => {
-        return Array.isArray(attribute) ? attribute[1] : attribute;
-      });
     }
 
     return valueSets.map(values => this.build(values, options));
@@ -2378,6 +2382,14 @@ ${associationOwner._getAssociationDebugList()}`);
     ) {
       delete insertValues[this.primaryKeyField];
       delete updateValues[this.primaryKeyField];
+    }
+
+    if (modelDefinition.autoIncrementAttributeName) {
+      const field = modelDefinition.getColumnName(modelDefinition.autoIncrementAttributeName);
+      if (updateValues[field] == null) {
+        // Setting it to null changes the key of the existing row, to 0 in MySQL
+        delete updateValues[field];
+      }
     }
 
     const result = await this.queryInterface.upsert(
@@ -3781,6 +3793,27 @@ Instead of specifying a Model, either:
         // If raw, .changed() shouldn't be true
         this._previousDataValues = { ...this.dataValues };
       } else {
+        // For a row that comes straight from the database (raw + comesFromDatabase), calling `set` per key
+        // would only end up assigning the value: custom setters, primary key and read-only checks,
+        // sanitizing and change tracking are all skipped for it. So assign directly, and only send
+        // includes through `_setInclude`, like `set` does. A model that overrides `set` keeps getting called.
+        const setOne =
+          options.raw && options.comesFromDatabase && this.set === originalSet
+            ? (k, v) => {
+                if (
+                  this._options &&
+                  this._options.include &&
+                  this._options.includeNames.includes(k)
+                ) {
+                  this._setInclude(k, v, options);
+                } else {
+                  this.dataValues[k] = v;
+                }
+              }
+            : (k, v) => {
+                this.set(k, v, options);
+              };
+
         // Loop and call set
         if (options.attributes) {
           const setKeys = data => {
@@ -3789,7 +3822,7 @@ Instead of specifying a Model, either:
                 continue;
               }
 
-              this.set(k, values[k], options);
+              setOne(k, values[k]);
             }
           };
 
@@ -3805,7 +3838,7 @@ Instead of specifying a Model, either:
           }
         } else {
           for (const key in values) {
-            this.set(key, values[key], options);
+            setOne(key, values[key]);
           }
         }
 
@@ -4843,6 +4876,10 @@ Instead of specifying a Model, either:
     return BelongsToAssociation.associate(AssociationSecret, this, target, options);
   }
 }
+
+// Captured once: if something replaces Model.prototype.set later (a plugin, an APM shim, a spy),
+// rows built from the database keep going through the replacement instead of being assigned directly.
+const originalSet = Model.prototype.set;
 
 setModelClass(Model);
 

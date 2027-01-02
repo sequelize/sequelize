@@ -111,6 +111,8 @@ export class SnowflakeDialect extends AbstractDialect<
   SnowflakeConnectionOptions
 > {
   static supports = AbstractDialect.extendSupport({
+    // snowflake-sdk sends each statement as its own request
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 255,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,

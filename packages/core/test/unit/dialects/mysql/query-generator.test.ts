@@ -1,10 +1,9 @@
 import { MySqlQueryGenerator } from '@sequelize/mysql';
 import { expect } from 'chai';
 import each from 'lodash/each.js';
-import * as Support from '../../../support.js';
-import { createSequelizeInstance } from '../../../support.js';
+import { createSequelizeInstance, getTestDialect } from '../../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 if (dialect === 'mysql') {
   describe('[MYSQL Specific] QueryGenerator', () => {

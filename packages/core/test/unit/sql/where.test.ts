@@ -22,7 +22,6 @@ import {
   createTester,
   expectPerDialect,
   expectsql,
-  getTestDialectTeaser,
   sequelize,
 } from '../../support.js';
 
@@ -85,7 +84,7 @@ class TestModel extends Model<InferAttributes<TestModel>> {
 
 type TestModelWhere = WhereOptions<Attributes<TestModel>>;
 
-describe(getTestDialectTeaser('SQL'), () => {
+describe('SQL', () => {
   before(() => {
     TestModel.init(
       {

@@ -3,11 +3,9 @@ import { expect } from 'chai';
 import noop from 'lodash/noop.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import * as Support from '../support.js';
+import { createSequelizeInstance, sequelize } from '../support.js';
 
-const sequelize = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('Hooks'), () => {
+describe('Hooks', () => {
   beforeEach(function () {
     this.Model = sequelize.define('m');
   });
@@ -255,7 +253,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
 
     it('registers both the global define hook, and the local hook', async () => {
       const globalHook = sinon.spy();
-      const customSequelize = Support.createSequelizeInstance({
+      const customSequelize = createSequelizeInstance({
         define: {
           hooks: {
             beforeCreate: globalHook,
@@ -406,7 +404,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       Sequelize.addHook('afterInit', 'h3', this.hook3);
       Sequelize.addHook('afterInit', 'h4', this.hook4);
 
-      Support.createSequelizeInstance();
+      createSequelizeInstance();
 
       expect(this.hook1).to.have.been.calledOnce;
       expect(this.hook2).to.have.been.calledOnce;
@@ -419,7 +417,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
       Sequelize.removeHook('afterInit', 'h3');
       Sequelize.removeHook('afterInit', 'h4');
 
-      Support.createSequelizeInstance();
+      createSequelizeInstance();
 
       // check if hooks were removed
       expect(this.hook1).to.have.been.calledOnce;
@@ -429,7 +427,7 @@ describe(Support.getTestDialectTeaser('Hooks'), () => {
     });
 
     it('runs all beforDefine/afterDefine hooks', function () {
-      const customSequelize = Support.createSequelizeInstance();
+      const customSequelize = createSequelizeInstance();
       customSequelize.addHook('beforeDefine', this.hook1);
       customSequelize.addHook('beforeDefine', this.hook2);
       customSequelize.addHook('afterDefine', this.hook3);

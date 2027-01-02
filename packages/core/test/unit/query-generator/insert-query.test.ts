@@ -351,7 +351,7 @@ describe('QueryGenerator#insertQuery', () => {
 
     expectsql(query, {
       default: 'INSERT INTO [AutoIncrementModels] ([id]) VALUES (DEFAULT);',
-      sqlite3: 'INSERT INTO `AutoIncrementModels` (`id`) VALUES (NULL);',
+      'mysql mariadb sqlite3': 'INSERT INTO `AutoIncrementModels` (`id`) VALUES (NULL);',
       mssql: 'INSERT INTO [AutoIncrementModels] DEFAULT VALUES;',
       db2: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT));',
       ibmi: 'SELECT * FROM FINAL TABLE (INSERT INTO "AutoIncrementModels" ("id") VALUES (DEFAULT))',
