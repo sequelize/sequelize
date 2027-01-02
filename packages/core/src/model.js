@@ -24,6 +24,11 @@ import uniq from 'lodash/uniq.js';
 import without from 'lodash/without.js';
 import assert from 'node:assert';
 import NodeUtil from 'node:util';
+import {
+  getMatchingKey,
+  selectMatchingKeys,
+  storeAliasedKeys,
+} from './_model-internals/matching-keys.js';
 import { AbstractDataType } from './abstract-dialect/data-types.js';
 import { PojoWhere } from './abstract-dialect/where-sql-builder.js';
 import { AssociationSecret } from './associations/helpers.js';
@@ -135,6 +140,8 @@ const nonCascadingOptions = [
   'include',
   'attributes',
   'originalAttributes',
+  'keyAliases',
+  'matchingForeignKey',
   'order',
   'where',
   'limit',
@@ -247,6 +254,10 @@ export class Model extends ModelTypeScript {
 
   _initValues(values, options) {
     values = { ...values };
+
+    if (options.keyAliases) {
+      storeAliasedKeys(this, values, options.keyAliases);
+    }
 
     if (options.isNewRecord) {
       const modelDefinition = this.modelDefinition;
@@ -1469,6 +1480,10 @@ ${associationOwner._getAssociationDebugList()}`);
       }
     }
 
+    if (!options.raw) {
+      selectMatchingKeys(options);
+    }
+
     if (!options.attributes) {
       options.attributes = Array.from(modelDefinition.attributes.keys());
       options.originalAttributes = this._injectDependentVirtualAttributes(options.attributes);
@@ -1607,18 +1622,20 @@ ${associationOwner._getAssociationDebugList()}`);
           );
         }
 
+        const sourceKeys = results.map(result =>
+          getMatchingKey(result, include.association.sourceKey),
+        );
         const map = await include.association.get(results, {
           ...omit(options, nonCascadingOptions),
           ...omit(include, ['parent', 'association', 'as', 'originalAttributes']),
           // The scope of the included model has already been merged into the include options,
           // so the association must not apply the default scope of its target on top of it.
           scope: false,
+          sourceKeys,
         });
 
-        for (const result of results) {
-          result.set(include.association.as, map.get(result.get(include.association.sourceKey)), {
-            raw: true,
-          });
+        for (const [index, result] of results.entries()) {
+          result.set(include.association.as, map.get(sourceKeys[index]), { raw: true });
         }
       }),
     );
@@ -4039,6 +4056,7 @@ Instead of specifying a Model, either:
       include: include.include,
       includeNames: include.includeNames,
       includeMap: include.includeMap,
+      keyAliases: include.keyAliases,
       includeValidated: true,
       raw: options.raw,
       attributes: include.originalAttributes,

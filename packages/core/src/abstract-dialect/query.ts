@@ -89,6 +89,8 @@ interface BulkBuildOptionsInternal extends BuildOptions {
   includeValidated?: boolean | undefined;
   /** Attributes that were originally requested (pre-alias). */
   attributes?: readonly string[] | undefined;
+  /** Map from the name of a key to the alias under which it was selected. */
+  keyAliases?: ReadonlyMap<string, string> | undefined;
   /** Hints that data originates from the DB rather than user input. */
   comesFromDatabase?: boolean | undefined;
 }
@@ -829,6 +831,8 @@ export interface AbstractQueryOptions {
   originalAttributes?: readonly string[];
   /** The attributes currently selected by the query. */
   attributes?: readonly string[];
+  /** Map from the name of a key to the alias under which the query selects it. */
+  keyAliases?: ReadonlyMap<string, string>;
   /** If `true`, skip error wrapping and re-throw database errors as-is. */
   rawErrors?: boolean;
   [key: string]: unknown;
@@ -1132,6 +1136,7 @@ export class AbstractQuery {
         includeMap,
         includeValidated: true,
         attributes: this.options.originalAttributes ?? this.options.attributes,
+        keyAliases: this.options.keyAliases,
         raw: true,
         comesFromDatabase: true,
       };
@@ -1155,6 +1160,7 @@ export class AbstractQuery {
         raw: true,
         comesFromDatabase: true,
         attributes: this.options.originalAttributes ?? this.options.attributes,
+        keyAliases: this.options.keyAliases,
       };
 
       result = model.bulkBuild(parsedRows, buildOptions);
