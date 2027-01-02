@@ -904,6 +904,33 @@ describe('QueryInterface#changeColumn', () => {
 
     expect(userRows).to.have.length(users.length, 'user records should be unaffected');
   });
+
+  if (dialect === 'sqlite3') {
+    it('keeps the default values of the other columns when the table is recreated', async () => {
+      await sequelize.queryRaw(
+        "CREATE TABLE `events` (`id` INTEGER PRIMARY KEY, `title` TEXT DEFAULT 'it''s on', `keyword` TEXT DEFAULT 'CURRENT_TIMESTAMP', `status` TEXT DEFAULT \"draft\", `place` TEXT DEFAULT café, `kind` TEXT DEFAULT [public], `createdAt` TEXT DEFAULT CURRENT_TIMESTAMP, `year` INTEGER DEFAULT (1000 + 1000), `active` TINYINT(1) DEFAULT 1, `price` INTEGER, `obsolete` INTEGER)",
+      );
+
+      await queryInterface.changeColumn('events', 'price', { type: DataTypes.STRING });
+      await queryInterface.removeColumn('events', 'obsolete');
+      await queryInterface.bulkInsert('events', [{ id: 1 }]);
+
+      const events: Array<Record<string, any>> = await queryInterface.select(null, 'events', {});
+      const [{ createdAt, ...event }] = events;
+      expect(createdAt).to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      expect(event).to.deep.equal({
+        id: 1,
+        title: "it's on",
+        keyword: 'CURRENT_TIMESTAMP',
+        status: 'draft',
+        place: 'café',
+        kind: 'public',
+        year: 2000,
+        active: 1,
+        price: null,
+      });
+    });
+  }
 });
 
 /**

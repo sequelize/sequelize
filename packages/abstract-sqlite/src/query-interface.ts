@@ -15,6 +15,7 @@ import type {
 import {
   AbstractQueryInterface,
   BaseError,
+  literal,
   QueryTypes,
   TransactionNestMode,
   UnknownConstraintError,
@@ -149,6 +150,40 @@ export class SqliteQueryInterface<
 
       throw error;
     }
+  }
+
+  /**
+   * describeTable returns default values without their quotes, so a string cannot be told apart
+   * from an expression such as CURRENT_TIMESTAMP. Recreating a table requires the original SQL.
+   *
+   * @param tableName
+   * @param options
+   */
+  async #describeTableWithRawDefaults(
+    tableName: TableOrModel,
+    options?: QueryRawOptions,
+  ): Promise<SqliteColumnsDescription> {
+    const columns = await this.describeTable(tableName, options);
+    const rawColumns = await this.sequelize.queryRaw<{ name: string; dflt_value: string | null }>(
+      this.queryGenerator.describeTableQuery(tableName),
+      { ...options, type: QueryTypes.SELECT },
+    );
+
+    for (const { name, dflt_value: defaultSql } of rawColumns) {
+      if (defaultSql !== null) {
+        // SQLite omits the parentheses that expressions require. Names and quoted text can't have them:
+        // DEFAULT "a" is the string 'a', DEFAULT ("a") is an error.
+        const isExpression =
+          !/^(?:[+-]?[\w.$\u0080-\uFFFF]+|\[[^\]]*\]|(["'`])(?:(?!\1).|\1\1)*\1)$/s.test(
+            defaultSql,
+          );
+        Object.assign(columns[name], {
+          defaultValue: literal(isExpression ? `(${defaultSql})` : defaultSql),
+        });
+      }
+    }
+
+    return columns;
   }
 
   async addConstraint(tableName: TableOrModel, options: AddConstraintOptions): Promise<void> {
@@ -477,7 +512,7 @@ export class SqliteQueryInterface<
     removeColumn: string,
     options?: RemoveColumnOptions,
   ): Promise<void> {
-    const fields = await this.describeTable(tableName, options);
+    const fields = await this.#describeTableWithRawDefaults(tableName, options);
     delete fields[removeColumn];
 
     await this.#internalQueryInterface.alterTableInternal(tableName, fields, options);
@@ -499,7 +534,7 @@ export class SqliteQueryInterface<
     dataTypeOrOptions: DataType | AttributeOptions,
     options?: QueryRawOptions,
   ): Promise<void> {
-    const columns = await this.describeTable(tableName, options);
+    const columns = await this.#describeTableWithRawDefaults(tableName, options);
     if (!Object.hasOwn(columns, columnName)) {
       const table = this.queryGenerator.extractTableDetails(tableName);
       throw new Error(`Table ${table.tableName} doesn't have the column ${columnName}`);
