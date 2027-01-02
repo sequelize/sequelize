@@ -16,6 +16,7 @@
  * everything in this file is considered internal to Sequelize's query pipeline.
  */
 import isEmpty from 'lodash/isEmpty.js';
+import mapKeys from 'lodash/mapKeys.js';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
 import type { Association } from '../associations/index.js';
@@ -1060,9 +1061,12 @@ export class AbstractQuery {
     let processedResults: Array<Record<string, unknown>> = results;
     let result: unknown = null;
 
-    if (this.options.aliasesMapping?.size) {
-      const aliasesMapping = Object.fromEntries(this.options.aliasesMapping);
-      processedResults = processedResults.map(row => remapRowFields(row, aliasesMapping));
+    const { aliasesMapping } = this.options;
+    if (aliasesMapping?.size) {
+      // Joined rows can only be grouped if the columns keep their order
+      processedResults = processedResults.map(row =>
+        mapKeys(row, (_, alias) => aliasesMapping.get(alias) ?? alias),
+      );
     }
 
     if (this.options.fieldMap && typeof this.options.fieldMap === 'object') {
