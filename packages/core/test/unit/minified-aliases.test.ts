@@ -49,6 +49,14 @@ describe('MinifiedAliases', () => {
       expect(aliases.findColumn('tasks', 'label')).to.equal(undefined);
       expect(aliases.findColumn('tasks->tags', { label: true })).to.equal(undefined);
     });
+
+    it('does not find the alias of a column of another table', () => {
+      const aliases = new MinifiedAliases(10);
+      aliases.addColumn('User', 'id');
+
+      expect(aliases.findColumn('User', 'User.id')).to.equal('_0');
+      expect(aliases.findColumn('User', 'tasks.id')).to.equal(undefined);
+    });
   });
 
   describe('tables', () => {

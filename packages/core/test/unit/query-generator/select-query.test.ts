@@ -2606,6 +2606,35 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       });
     });
 
+    it('groups by a column of an include that has the same name as a selected alias', () => {
+      const User = sequelize.define(
+        'User',
+        { id: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'user_id' } },
+        { timestamps: false },
+      );
+      const Task = sequelize.define('Task', {}, { timestamps: false });
+      const tasks = User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+      const options = _validateIncludedElements({
+        model: User,
+        attributes: [['user_id', 'id']],
+        include: [{ association: tasks, attributes: [] }],
+        group: ['User.user_id', 'tasks.id'],
+        minifyAliases: true,
+      });
+
+      expectsql(queryGenerator.selectQuery(User.table, options, User), {
+        default: `
+          SELECT [User].[user_id] AS [_0] FROM [Users] AS [User]
+          LEFT OUTER JOIN [Tasks] AS [tasks] ON [User].[user_id] = [tasks].[userId]
+          GROUP BY [User].[user_id], [tasks].[id];`,
+        oracle: `
+          SELECT "User"."user_id" AS "_0" FROM "Users" "User"
+          LEFT OUTER JOIN "Tasks" "tasks" ON "User"."user_id" = "tasks"."userId"
+          GROUP BY "User"."user_id", "tasks"."id";`,
+      });
+    });
+
     it('minifies references to selected aliases', () => {
       const { Project } = vars;
 

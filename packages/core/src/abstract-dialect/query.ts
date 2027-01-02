@@ -176,21 +176,21 @@ function remapRowFields(
 ): Record<string, unknown> {
   const output: Record<string, unknown> = { ...row };
 
-  const fields = Object.keys(fieldMap);
+  const fields = Object.keys(fieldMap).filter(
+    field => Object.hasOwn(row, field) && fieldMap[field] !== field,
+  );
 
-  for (let index = 0; index < fields.length; ++index) {
-    const field = fields[index];
-    const name = fieldMap[field];
+  for (const field of fields) {
+    delete output[field];
+  }
 
-    if (Object.hasOwn(output, field) && name !== field) {
-      Object.defineProperty(output, name, {
-        configurable: true,
-        enumerable: true,
-        value: output[field],
-        writable: true,
-      });
-      delete output[field];
-    }
+  for (const field of fields) {
+    Object.defineProperty(output, fieldMap[field], {
+      configurable: true,
+      enumerable: true,
+      value: row[field],
+      writable: true,
+    });
   }
 
   return output;

@@ -66,3 +66,15 @@ describe('OracleQueryGenerator#bulkInsertQuery', () => {
     });
   });
 });
+
+describe('OracleQueryGenerator#quoteIdentifier', () => {
+  it('only omits the quotes of valid identifiers with quoteIdentifiers: false', () => {
+    const { queryGenerator } = new Sequelize({ dialect: OracleDialect, quoteIdentifiers: false });
+
+    expect(queryGenerator.quoteIdentifier('userName_1')).to.equal('userName_1');
+    expect(queryGenerator.quoteIdentifier('_0')).to.equal('"_0"');
+    expect(queryGenerator.quoteIdentifier('1st')).to.equal('"1st"');
+    expect(queryGenerator.quoteIdentifier('user name')).to.equal('"user name"');
+    expect(queryGenerator.quoteIdentifier('table')).to.equal('"table"');
+  });
+});

@@ -1108,7 +1108,7 @@ export class OracleQueryGenerator extends OracleQueryGeneratorTypeScript {
   quoteIdentifier(identifier, force = false) {
     const optForceQuote = force;
     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
-    const regExp = /^(([\w][\w\d_]*))$/g;
+    const regExp = /^[a-z]\w*$/i;
 
     if (
       optForceQuote !== true &&
