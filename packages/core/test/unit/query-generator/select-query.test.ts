@@ -3,6 +3,7 @@ import type {
   InferAttributes,
   InferCreationAttributes,
   Model,
+  WhereOptions,
 } from '@sequelize/core';
 import { DataTypes, IndexHints, Op, TableHints, or, sql as sqlTag } from '@sequelize/core';
 import { _validateIncludedElements } from '@sequelize/core/_non-semver-use-at-your-own-risk_/model-internals.js';
@@ -2411,7 +2412,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
   describe('minifyAliases', () => {
     const { maxTableAliasLength } = sequelize.dialect.supports;
 
-    function selectWithAliasOfLength(length: number): string {
+    function selectWithAliasOfLength(length: number, whereOptions: WhereOptions = {}): string {
       const localSequelize = createSequelizeInstance({ minifyAliases: true });
       const Project = localSequelize.define('Project', {}, { timestamps: false });
       const User = localSequelize.define('User', { age: DataTypes.INTEGER }, { timestamps: false });
@@ -2427,6 +2428,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             model: Project,
             include: [{ association: Project.associations[as], attributes: [] }],
           }).include,
+          where: whereOptions,
           order: [[Project.associations[as], 'age', 'ASC']],
           minifyAliases: true,
         },
@@ -2695,6 +2697,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         expect(sql).to.not.include('a'.repeat(maxTableAliasLength + 1));
         expect(sql).to.include('%0');
       });
+
+      for (const operator of [Op.any, Op.all] as const) {
+        it(`uses the minified table alias inside Op.${operator.description}`, () => {
+          const as = 'a'.repeat(maxTableAliasLength + 1);
+          const sql = selectWithAliasOfLength(as.length, {
+            id: { [operator]: { [Op.values]: [attribute(`$${as}.age$`)] } },
+          });
+
+          expect(sql).to.not.include(as);
+          expect(sql).to.match(/VALUES \(.%0.\..age.\)/);
+        });
+      }
     } else {
       it('never minifies table aliases when the dialect has no limit', () => {
         const sql = selectWithAliasOfLength(1000);
