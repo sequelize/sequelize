@@ -239,6 +239,9 @@ await queryInterface.addColumn('LineItems', 'total', {
 });
 ```
 
+In SQLite, adding a stored column to an existing table rebuilds the table. Sequelize throws if that would lose something:
+triggers, `CHECK` and `UNIQUE` constraints, or, in a transaction, the rows of tables that reference it. Virtual columns do not have this limit.
+
 Migrations are not tied to a model, so use `sql.identifier()` with the column names instead of `sql.attribute()`.
 
 [`@GeneratedAs`]: pathname:///api/v7/variables/_sequelize_core.decorators_legacy.GeneratedAs.html

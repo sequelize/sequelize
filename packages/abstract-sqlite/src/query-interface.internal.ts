@@ -246,27 +246,35 @@ export function getGeneratedColumnExpressions(createTableSql: string): Map<strin
     return false;
   });
 
+  // the generation clause is "[GENERATED ALWAYS] AS (expression)"
+  const generationClause = /^as(?:\s|\/\*.*?\*\/|--.*?\n)*\(/is;
   const expressions = new Map<string, string>();
   for (const definition of definitions) {
-    const name = /^\s*(?:"((?:[^"]|"")*)"|`((?:[^`]|``)*)`|\[([^\]]*)]|(\S+))/.exec(definition)!;
+    const name =
+      /^(?:\s|\/\*.*?\*\/|--.*?\n)*(?:"((?:[^"]|"")*)"|`((?:[^`]|``)*)`|'((?:[^']|'')*)'|\[([^\]]*)]|(\S+))/s.exec(
+        definition,
+      )!;
 
-    // the generation clause is "[GENERATED ALWAYS] AS (expression)"
     const asIndex = scanSql(
       definition,
       name[0].length,
       (char, index, depth) =>
         depth === 0 &&
         /[\s)]/.test(definition[index - 1]) &&
-        /^as\s*\(/i.test(definition.slice(index)),
+        generationClause.test(definition.slice(index)),
     );
     if (asIndex === -1) {
       continue;
     }
 
-    const open = definition.indexOf('(', asIndex);
+    const open = asIndex + generationClause.exec(definition.slice(asIndex))![0].length - 1;
     const close = scanSql(definition, open, (char, _index, depth) => char === ')' && depth === 0);
     expressions.set(
-      name[1]?.replaceAll('""', '"') ?? name[2]?.replaceAll('``', '`') ?? name[3] ?? name[4],
+      name[1]?.replaceAll('""', '"') ??
+        name[2]?.replaceAll('``', '`') ??
+        name[3]?.replaceAll("''", "'") ??
+        name[4] ??
+        name[5],
       definition.slice(open + 1, close),
     );
   }

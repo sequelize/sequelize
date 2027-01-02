@@ -1184,6 +1184,14 @@ describe('QueryGenerator#attributeToSql', () => {
       },
     );
 
+    testSql(
+      { type: 'INTEGER', generatedAs: literal(`length('PRIMARY KEY')`) },
+      {
+        default: new Error('cannot contain the text "PRIMARY KEY"'),
+        'ibmi snowflake': unsupported,
+      },
+    );
+
     it('resolves attributes to the column names of their model', () => {
       const LineItem = sequelize.define(
         'LineItem',

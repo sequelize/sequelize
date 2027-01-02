@@ -160,6 +160,9 @@ function isAttributeSelected(attributes, attributeName) {
   );
 }
 
+// Finder option that leaves out the scope of the model, including the default one
+const IGNORE_SCOPE = Symbol('ignoreScope');
+
 /**
  * A Model represents a table in the database. Instances of this class represent a database row.
  *
@@ -3382,6 +3385,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
   // Inject _scope into options.
   static _injectScope(options) {
+    if (options[IGNORE_SCOPE]) {
+      return;
+    }
+
     const scope = cloneDeep(this._scope) ?? {};
     this._normalizeIncludes(scope, this);
 
@@ -4166,7 +4173,7 @@ Instead of specifying a Model, either:
       } else if (
         generatedColumnNames.length > 0 &&
         returnValues &&
-        !this.constructor.options.hasTrigger
+        !(this.constructor.options.hasTrigger && this.sequelize.dialect.supports.tmpTableTrigger)
       ) {
         // the database recomputes generated attributes on every write. Only those are returned,
         // so unsaved changes and attributes the instance was loaded without are left alone.
@@ -4438,7 +4445,9 @@ Instead of specifying a Model, either:
       )
     ) {
       // built rather than raw, so the values go through the same parsing as any other read
-      const generatedValues = await this.constructor.withoutScope().findOne({
+      const generatedValues = await this.constructor.findOne({
+        // withoutScope() would replace the model in sequelize.models
+        [IGNORE_SCOPE]: true,
         where: this.where(),
         attributes: [...modelDefinition.generatedAttributeNames],
         useMaster: true,
@@ -4451,7 +4460,11 @@ Instead of specifying a Model, either:
         rejectOnEmpty: false,
       });
 
-      Object.assign(result.dataValues, generatedValues?.dataValues);
+      // an update that changes a generated primary key leaves no row with the old one.
+      // Without a key, the next save throws instead of updating nothing.
+      for (const attributeName of modelDefinition.generatedAttributeNames) {
+        result.dataValues[attributeName] = generatedValues?.dataValues[attributeName];
+      }
     }
 
     if (wasNewRecord && this._options.include && this._options.include.length > 0) {
