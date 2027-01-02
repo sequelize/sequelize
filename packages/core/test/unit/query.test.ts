@@ -502,6 +502,32 @@ describe('AbstractQuery', () => {
       ]);
     });
 
+    it('does not merge a top level row with an included row when its key contains the name of the association', () => {
+      const User = sequelize.define('user', {
+        id: { primaryKey: true, type: DataTypes.STRING },
+      });
+      const Post = sequelize.define('post', {
+        id: { primaryKey: true, type: DataTypes.INTEGER },
+      });
+      const association = User.hasMany(Post, { foreignKey: 'userId' });
+
+      for (const id of ['bobposts1', 'bobposts1:1', '3:bobposts1:1']) {
+        const result = AbstractQuery._groupJoinData(
+          [
+            { id: 'bob', 'posts.id': 1 },
+            { id, 'posts.id': 2 },
+          ],
+          { model: User, includeMap: { posts: { model: Post, association } } },
+          { checkExisting: true },
+        );
+
+        expect(result).to.deep.equal([
+          { id: 'bob', posts: [{ id: 1 }] },
+          { id, posts: [{ id: 2 }] },
+        ]);
+      }
+    });
+
     it('does not merge included rows whose composite primary keys concatenate to the same string', () => {
       const Building = sequelize.define('building', {
         id: { primaryKey: true, type: DataTypes.INTEGER },

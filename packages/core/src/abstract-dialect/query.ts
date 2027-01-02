@@ -629,14 +629,19 @@ function stringify(obj: unknown) {
 
 /**
  * Combines the stringified key values of a row into a single string.
- * Composite keys are serialized as JSON to keep the boundaries between their values.
+ * Each value is preceded by its length to keep the boundaries between the values, and between a row and its includes.
  * Otherwise, (1, 11) and (11, 1) would both become "111" and be treated as the same row.
  *
  * @param keyValues - The stringified values of the attributes that identify the row.
  * @returns A string that identifies the row.
  */
 function combineKeyValues(keyValues: readonly string[]): string {
-  return keyValues.length > 1 ? JSON.stringify(keyValues) : keyValues.join('');
+  let result = '';
+  for (const value of keyValues) {
+    result += `${value.length}:${value}`;
+  }
+
+  return result;
 }
 
 /**
