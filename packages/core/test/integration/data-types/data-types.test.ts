@@ -765,6 +765,7 @@ describe('DataTypes', () => {
 
       it('accepts numbers, bigints, strings', async () => {
         await testSimpleInOut(vars.User, 'bigintAttr', 123, '123');
+        await testSimpleInOut(vars.User, 'bigintAttr', 2_147_483_648, '2147483648');
         await testSimpleInOut(vars.User, 'bigintAttr', 123n, '123');
         await testSimpleInOut(vars.User, 'bigintAttr', '123', '123');
 

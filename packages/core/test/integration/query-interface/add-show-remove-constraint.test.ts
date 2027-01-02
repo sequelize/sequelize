@@ -666,6 +666,35 @@ describe('QueryInterface#{add,show,removeConstraint}', () => {
           });
         });
 
+        // Oracle needs a grant before a table can reference another schema
+        if (dialect !== 'oracle') {
+          it('should show a foreign key that references a table in another schema', async () => {
+            await queryInterface.createTable('roles', { level_id: DataTypes.INTEGER });
+            await queryInterface.addConstraint('roles', {
+              name: 'roles_level_fk',
+              type: 'FOREIGN KEY',
+              fields: ['level_id'],
+              references: { table: { tableName: 'levels', schema }, field: 'id' },
+            });
+
+            const foreignKeys = await queryInterface.showConstraints('roles', {
+              constraintType: 'FOREIGN KEY',
+            });
+
+            expect(foreignKeys).to.have.length(1);
+            expect(foreignKeys[0]).to.deep.include({
+              constraintSchema: sequelize.dialect.getDefaultSchema(),
+              constraintName: 'roles_level_fk',
+              tableSchema: sequelize.dialect.getDefaultSchema(),
+              tableName: 'roles',
+              columnNames: ['level_id'],
+              referencedTableSchema: schema,
+              referencedTableName: 'levels',
+              referencedColumnNames: ['id'],
+            });
+          });
+        }
+
         it('should show only foreign key constraints for the table in the default schema', async () => {
           const foreignKeys = await queryInterface.showConstraints('actors', {
             columnName: 'level_id',

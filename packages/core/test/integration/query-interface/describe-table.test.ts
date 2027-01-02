@@ -131,6 +131,21 @@ describe('QueryInterface#describeTable', () => {
     );
   });
 
+  if (dialect === 'mssql') {
+    it('reads the length of text columns', async () => {
+      const User = sequelize.define('User', {
+        username: DataTypes.STRING('MAX'),
+        code: DataTypes.CHAR(10),
+      });
+
+      await User.sync({ force: true });
+      const { username, code } = await queryInterface.describeTable(User);
+
+      expect(username.type).to.equal('NVARCHAR(MAX)');
+      expect(code.type).to.equal('CHAR(10)');
+    });
+  }
+
   const { HSTORE, RANGE } = sequelize.dialect.supports.dataTypes;
   if (HSTORE && RANGE) {
     it('reads the type of HSTORE and RANGE columns', async () => {

@@ -911,6 +911,28 @@ describe('Model.sync & Sequelize#sync', () => {
       expect(await getForeignKeyColumns(Settings)).to.deep.eq(['team_id']);
     });
 
+    it('supports cascading foreign keys to different tables (#10125)', async () => {
+      const schema = sequelize.dialect.supports.schemas ? 'special_schema' : undefined;
+      if (schema) {
+        await sequelize.createSchema(schema);
+      }
+
+      const Child = sequelize.define('Child', {}, { schema });
+      const Parent = sequelize.define('Parent', {}, { schema });
+      const Toy = sequelize.define('Toy', {}, { schema });
+      Child.hasOne(Toy, { foreignKey: { name: 'childId', onDelete: 'CASCADE' } });
+      Parent.hasOne(Toy, { foreignKey: { name: 'parentId', onDelete: 'CASCADE' } });
+      await sequelize.sync({ force: true });
+
+      const foreignKeys = await sequelize.queryInterface.showConstraints(Toy, {
+        constraintType: 'FOREIGN KEY',
+      });
+      expect(foreignKeys.map(({ deleteAction }) => deleteAction)).to.deep.equal([
+        'CASCADE',
+        'CASCADE',
+      ]);
+    });
+
     it('supports a cascading foreign key to the same table', async () => {
       const { User } = defineCyclicModels();
       User.belongsTo(User, {

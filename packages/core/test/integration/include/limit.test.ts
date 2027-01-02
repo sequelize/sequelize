@@ -2,6 +2,7 @@ import type {
   BelongsToManyAddAssociationMixin,
   BelongsToManyAddAssociationsMixin,
   BelongsToSetAssociationMixin,
+  CreationOptional,
   ForeignKey,
   HasManyAddAssociationMixin,
   InferAttributes,
@@ -10,7 +11,7 @@ import type {
   ModelStatic,
   NonAttribute,
 } from '@sequelize/core';
-import { DataTypes, Op } from '@sequelize/core';
+import { DataTypes, Op, sql } from '@sequelize/core';
 import { expect } from 'chai';
 import { sequelize } from '../support.js';
 
@@ -1036,5 +1037,97 @@ describe('Include LIMIT', () => {
 
     expect(result.length).to.equal(1);
     expect(result[0].name).to.equal('comment2');
+  });
+
+  // Regression tests for https://github.com/sequelize/sequelize/issues/9008 and https://github.com/sequelize/sequelize/issues/11258
+  describe('with custom column names and a UUID as foreign key', () => {
+    interface AuthorModel extends Model<
+      InferAttributes<AuthorModel>,
+      InferCreationAttributes<AuthorModel>
+    > {
+      authorId: CreationOptional<string>;
+      fullName: string;
+      books?: NonAttribute<BookModel[]>;
+    }
+
+    interface BookModel extends Model<
+      InferAttributes<BookModel>,
+      InferCreationAttributes<BookModel>
+    > {
+      bookId: CreationOptional<number>;
+      authorId: string;
+      author?: NonAttribute<AuthorModel>;
+    }
+
+    const where = { fullName: { [Op.like]: '%maan%' } };
+
+    let Author: ModelStatic<AuthorModel>;
+    let Book: ModelStatic<BookModel>;
+
+    beforeEach(async () => {
+      Author = sequelize.define<AuthorModel>('Author', {
+        authorId: {
+          type: DataTypes.UUID,
+          primaryKey: true,
+          defaultValue: sql.uuidV4,
+          columnName: 'author_id',
+        },
+        fullName: { type: DataTypes.STRING, allowNull: false, columnName: 'full_name' },
+      });
+      Book = sequelize.define<BookModel>('Book', {
+        bookId: {
+          type: DataTypes.INTEGER,
+          primaryKey: true,
+          autoIncrement: true,
+          columnName: 'book_id',
+        },
+        authorId: { type: DataTypes.UUID, allowNull: false, columnName: 'author_id' },
+      });
+      Author.hasMany(Book, { as: 'books', foreignKey: 'authorId', inverse: 'author' });
+
+      await Author.sync({ force: true });
+      await Book.sync({ force: true });
+      for (const fullName of ['Vayom', 'Shaktimaan', 'Nikita', 'Aryamaan']) {
+        // eslint-disable-next-line no-await-in-loop -- the ids must be in this order
+        const author = await Author.create({ fullName });
+        // eslint-disable-next-line no-await-in-loop
+        await Book.create({ authorId: author.authorId });
+      }
+    });
+
+    it('supports ordering by an attribute of a filtered include', async () => {
+      const books = await Book.findAll({
+        include: [{ association: 'author', where }],
+        order: [['author', 'fullName', 'DESC']],
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(books.map(book => book.author!.fullName)).to.deep.equal(['Shaktimaan', 'Aryamaan']);
+    });
+
+    it('supports ordering by the primary key with a filtered include', async () => {
+      const books = await Book.findAll({
+        include: [{ association: 'author', where }],
+        order: [['bookId', 'DESC']],
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(books.map(book => book.author!.fullName)).to.deep.equal(['Aryamaan', 'Shaktimaan']);
+    });
+
+    it('supports ordering a separate include', async () => {
+      const authors = await Author.findAll({
+        include: [{ association: 'books', separate: true, order: ['bookId'] }],
+        where,
+        order: ['fullName', ['authorId', 'DESC']],
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(authors.map(author => author.fullName)).to.deep.equal(['Aryamaan', 'Shaktimaan']);
+      expect(authors.map(author => author.books!.length)).to.deep.equal([1, 1]);
+    });
   });
 });
