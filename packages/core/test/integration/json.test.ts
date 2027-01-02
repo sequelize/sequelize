@@ -139,6 +139,22 @@ describe('JSON Querying', () => {
     expect(user.stringJsonAttr).to.eq(JSON_STRING);
   });
 
+  // FIXME: Oracle does not parse the values of included rows
+  if (dialectName !== 'oracle') {
+    for (const minifyAliases of [false, true]) {
+      it(`parses JSON values of included models with minifyAliases: ${minifyAliases}`, async () => {
+        const order = await vars.Order.findOne({
+          include: ['user'],
+          minifyAliases,
+          rejectOnEmpty: true,
+        });
+
+        expect(order.user.objectJsonAttr).to.deep.eq(JSON_OBJECT);
+        expect(order.user.stringJsonAttr).to.eq(JSON_STRING);
+      });
+    }
+  }
+
   if (dialectSupportsJsonEquality) {
     it('should be able to compare JSON to JSON directly', async () => {
       const user = await vars.User.findOne({
