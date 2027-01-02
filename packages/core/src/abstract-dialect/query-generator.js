@@ -2612,6 +2612,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
 
     const { columns } = include.model.modelDefinition;
     const { columns: mainColumns, physicalAttributes } = options.model.modelDefinition;
+    const replacements = options.replacements ?? {};
     const mainColumnsByName = new Map();
     const outerNames = [];
 
@@ -2629,6 +2630,9 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       outerNames.push(
         ...options.include.map(({ as }) => as).filter(as => as !== include.as),
         ...[...mainColumnsByName.keys()].filter(name => mainColumnsByName.get(name) !== name),
+        ...Object.keys(replacements).filter(
+          name => replacements[name] instanceof BaseSqlExpression,
+        ),
       );
     }
 

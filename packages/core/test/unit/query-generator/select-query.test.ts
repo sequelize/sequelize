@@ -1,6 +1,6 @@
 import type {
   CreationOptional,
-  FindAttributeOptions,
+  FindOptions,
   IncludeOptions,
   InferAttributes,
   InferCreationAttributes,
@@ -2713,9 +2713,9 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       model: ModelStatic,
       include: IncludeOptions[],
       filter: string,
-      attributes?: FindAttributeOptions,
+      findOptions?: FindOptions,
     ) {
-      const options = _validateIncludedElements({ model, include, limit: 5, attributes });
+      const options = _validateIncludedElements({ model, include, limit: 5, ...findOptions });
       const sql = queryGenerator.selectQuery(model.table, options, model);
 
       expectsql(sql.slice(sql.indexOf('EXISTS'), sql.indexOf(' ORDER BY')), {
@@ -2769,11 +2769,13 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         sqlTag`${attribute('id')} = ${sqlTag.identifier('contributedProjects', 'id')}`,
         literal('projects.id = contributedProjects.id'),
         literal('projects.id = "ContributedProjects" . "id"'),
+        literal('projects.id = :reference'),
       ]) {
         expectFilter(
           User,
           [{ association: 'contributedProjects' }, { association: 'projects', required: true, on }],
           'EXISTS ( SELECT [userId] FROM [Projects] AS [projects] WHERE [projects].[userId] = [User].[id] )',
+          { replacements: { reference: col('contributedProjects.id') } },
         );
       }
     });
@@ -2837,7 +2839,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
           models.Owner,
           [{ association: 'pets', required: true, on: { tenantId: col('Owner.id') } }],
           'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[tenantId] = [Owner].[tenant_id] )',
-          [['tenant_id', 'id']],
+          { attributes: [['tenant_id', 'id']] },
         );
       });
 
@@ -2852,7 +2854,7 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
             models.Owner,
             [{ association: 'pets', required: true, on }],
             'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[ownerId] = [Owner].[id] )',
-            ['id', [literal('1'), 'one']],
+            { attributes: ['id', [literal('1'), 'one']] },
           );
         }
       });
