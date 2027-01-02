@@ -56,3 +56,27 @@ declare const AnyModel: ModelStatic;
 AnyModel.beforeCreate(instance => {
   expectTypeOf(instance).toEqualTypeOf<Model>();
 });
+
+declare const AbstractModel: typeof Model;
+AbstractModel.beforeCreate('named', instance => {
+  expectTypeOf(instance).toEqualTypeOf<Model>();
+});
+AbstractModel.removeHook('beforeCreate', 'named');
+
+abstract class BaseModel<M extends BaseModel<M>> extends Model<
+  InferAttributes<M>,
+  InferCreationAttributes<M>
+> {
+  declare name: string;
+
+  static registerHooks() {
+    this.beforeCreate(instance => {
+      expectTypeOf(instance.name).toEqualTypeOf<string>();
+    });
+    this.addHook('beforeSave', instance => {
+      expectTypeOf(instance.name).toEqualTypeOf<string>();
+    });
+  }
+}
+
+BaseModel.registerHooks();
