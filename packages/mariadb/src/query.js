@@ -189,28 +189,34 @@ export class MariaDbQuery extends AbstractQuery {
   }
 
   handleJsonSelectQuery(rows) {
-    if (!this.model || !this.model.fieldRawAttributesMap) {
+    if (!this.model) {
       return;
     }
 
-    const meta = rows.meta;
-    const tableName = this.model.table.tableName;
     const minifiedAliases = new Map(
       Array.from(this.options.aliasesMapping ?? [], ([alias, name]) => [name, alias]),
     );
 
-    for (const field of Object.keys(this.model.fieldRawAttributesMap)) {
-      const modelField = this.model.fieldRawAttributesMap[field];
-      if (!(modelField.type instanceof DataTypes.JSON)) {
+    this._parseJsonColumns(rows, minifiedAliases, this.model, this.options.includeMap);
+  }
+
+  _parseJsonColumns(rows, minifiedAliases, model, includeMap, prefix = '') {
+    const { attributes, table } = model.modelDefinition;
+
+    for (const { attributeName, columnName, type } of attributes.values()) {
+      if (!(type instanceof DataTypes.JSON)) {
         continue;
       }
 
-      const key = minifiedAliases.get(modelField.fieldName) ?? modelField.fieldName;
+      const name = `${prefix}${attributeName}`;
+      const key = minifiedAliases.get(name) ?? name;
 
       const metaEntry =
-        meta?.find(column => column.name() === key || column.name() === modelField.field) ??
-        meta?.find(
-          column => column.orgName() === modelField.field && column.orgTable() === tableName,
+        rows.meta?.find(
+          column => column.name() === key || (!prefix && column.name() === columnName),
+        ) ??
+        rows.meta?.find(
+          column => column.orgName() === columnName && column.orgTable() === table.tableName,
         );
 
       // JSON columns on MariaDB 10.5.2+ are already decoded by the driver
@@ -223,6 +229,16 @@ export class MariaDbQuery extends AbstractQuery {
           row[key] = JSON.parse(row[key]);
         }
       }
+    }
+
+    for (const [as, include] of Object.entries(includeMap ?? {})) {
+      this._parseJsonColumns(
+        rows,
+        minifiedAliases,
+        include.model,
+        include.includeMap,
+        `${prefix}${as}.`,
+      );
     }
   }
 

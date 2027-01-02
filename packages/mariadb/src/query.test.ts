@@ -137,6 +137,80 @@ describe('MariaDbQuery#handleJsonSelectQuery', () => {
     expect(rows[0]).to.deep.equal({ _0: { a: 1 }, _1: '"a string that is itself valid json"' });
   });
 
+  describe('with includes', () => {
+    const Profile = sequelize.define('Profile', {
+      data: DataTypes.JSON,
+      settings: { type: DataTypes.JSON, columnName: 'settings_json' },
+    });
+
+    function handleIncludes(
+      row: Record<string, unknown>,
+      meta: Array<ReturnType<typeof metaColumn>>,
+      aliasesMapping?: Map<string, string>,
+    ) {
+      const query = new MariaDbQuery({}, sequelize, {
+        model: User,
+        plain: false,
+        raw: false,
+        includeMap: {
+          profile: { model: Profile, includeMap: { owner: { model: User } } },
+        },
+        aliasesMapping,
+      } as any);
+
+      query.handleJsonSelectQuery(Object.assign([row], { meta }));
+
+      return row;
+    }
+
+    it('parses the JSON columns of included models', () => {
+      const row = handleIncludes(
+        {
+          id: 1,
+          data: '{"a":1}',
+          'profile.data': '{"b":2}',
+          'profile.settings': '[3]',
+          'profile.owner.data': '{"c":4}',
+        },
+        [
+          metaColumn({ name: 'id' }),
+          metaColumn({ name: 'data' }),
+          metaColumn({ name: 'profile.data', orgName: 'data', orgTable: 'Profiles' }),
+          metaColumn({ name: 'profile.settings', orgName: 'settings_json', orgTable: 'Profiles' }),
+          metaColumn({ name: 'profile.owner.data', orgName: 'data' }),
+        ],
+      );
+
+      expect(row).to.deep.equal({
+        id: 1,
+        data: { a: 1 },
+        'profile.data': { b: 2 },
+        'profile.settings': [3],
+        'profile.owner.data': { c: 4 },
+      });
+    });
+
+    it('does not parse included columns that the driver already parsed', () => {
+      const text = '"a string that is itself valid json"';
+      const row = handleIncludes({ id: 1, 'profile.data': text }, [
+        metaColumn({ name: 'id' }),
+        metaColumn({ name: 'profile.data', orgName: 'data', orgTable: 'Profiles', json: true }),
+      ]);
+
+      expect(row['profile.data']).to.equal(text);
+    });
+
+    it('finds included columns by their minified alias', () => {
+      const row = handleIncludes(
+        { id: 1, _1: '{"b":2}' },
+        [metaColumn({ name: 'id' }), metaColumn({ name: '_1' })],
+        new Map([['_1', 'profile.data']]),
+      );
+
+      expect(row._1).to.deep.equal({ b: 2 });
+    });
+  });
+
   it('ignores queries that are not tied to a model', () => {
     const rows = [{ data: '{"a":1}' }];
     const query = new MariaDbQuery({}, sequelize, { plain: false, raw: false });
