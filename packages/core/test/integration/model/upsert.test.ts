@@ -495,45 +495,45 @@ describe('Model', () => {
       });
 
       it('restores a soft-deleted row of a paranoid model', async function () {
-        const User = this.sequelize.define(      
-          'ParanoidUser',      
-          { username: DataTypes.STRING },      
-          { paranoid: true },      
-        );      
-        await User.sync({ force: true });      
-      
+        const User = this.sequelize.define(
+          'ParanoidUser',
+          { username: DataTypes.STRING },
+          { paranoid: true },
+        );
+        await User.sync({ force: true });
+
         await User.create({ id: 42, username: 'john' });
-        await User.destroy({ where: { id: 42 } });      
-        expect(await User.count()).to.equal(0);      
-      
-        await User.upsert({ id: 42, username: 'doe' });      
-      
-        expect(await User.count()).to.equal(1);      
-        const user = await User.findByPk(42);      
-        expect(user.username).to.equal('doe');      
-        expect(user.deletedAt).to.be.null;      
-      });      
-      
+        await User.destroy({ where: { id: 42 } });
+        expect(await User.count()).to.equal(0);
+
+        await User.upsert({ id: 42, username: 'doe' });
+
+        expect(await User.count()).to.equal(1);
+        const user = await User.findByPk(42);
+        expect(user.username).to.equal('doe');
+        expect(user.deletedAt).to.be.null;
+      });
+
       it('does not restore a soft-deleted row when deletedAt is explicitly provided', async function () {
-        const User = this.sequelize.define(      
-          'ParanoidUser',      
-          { username: DataTypes.STRING },      
-          { paranoid: true },      
-        );      
-        await User.sync({ force: true });      
-      
+        const User = this.sequelize.define(
+          'ParanoidUser',
+          { username: DataTypes.STRING },
+          { paranoid: true },
+        );
+        await User.sync({ force: true });
+
         await User.create({ id: 42, username: 'john' });
-        await User.destroy({ where: { id: 42 } });      
-      
-        const deletedAt = new Date('2020-01-01T12:00:00.000Z');      
-        await User.upsert({ id: 42, username: 'doe', deletedAt });      
-      
-        expect(await User.count()).to.equal(0);      
-        const user = await User.findByPk(42, { paranoid: false });      
-        expect(user.username).to.equal('doe');      
-        expect(user.deletedAt).to.deep.equal(deletedAt);      
-      });      
-      
+        await User.destroy({ where: { id: 42 } });
+
+        const deletedAt = new Date('2020-01-01T12:00:00.000Z');
+        await User.upsert({ id: 42, username: 'doe', deletedAt });
+
+        expect(await User.count()).to.equal(0);
+        const user = await User.findByPk(42, { paranoid: false });
+        expect(user.username).to.equal('doe');
+        expect(user.deletedAt).to.deep.equal(deletedAt);
+      });
+
       it('falls back to a noop if no update values are found in the upsert data', async function () {
         const User = this.sequelize.define(
           'user',
