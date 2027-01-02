@@ -13,6 +13,20 @@ type TransactionCallback = (transaction: Transaction) => void | Promise<void>;
  */
 export const COMPLETES_TRANSACTION = Symbol('completesTransaction');
 
+// Transactions whose COMMIT or ROLLBACK has run, or failed. `finished` is set as soon as one is called, before it runs.
+const endedTransactions = new WeakSet<Transaction>();
+
+// This transaction, or the one it is nested in, if its COMMIT or ROLLBACK has run.
+export function findEndedTransaction(transaction: Transaction): Transaction | undefined {
+  for (let current: Transaction | null = transaction; current; current = current.parent) {
+    if (endedTransactions.has(current)) {
+      return current;
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * The transaction object is used to identify a running transaction.
  * It is created by calling `Sequelize.transaction()`.
@@ -99,7 +113,11 @@ export class Transaction {
     }
 
     try {
-      await this.sequelize.queryInterface._commitTransaction(this, this.options);
+      try {
+        await this.sequelize.queryInterface._commitTransaction(this, this.options);
+      } finally {
+        endedTransactions.add(this);
+      }
 
       await this.#dispatchHooks(this.#afterCommitHooks);
       await this.#dispatchHooks(this.#afterHooks);
@@ -133,13 +151,17 @@ export class Transaction {
 
     this.#finished = 'rollback';
     try {
-      if (this.parent) {
-        await this.sequelize.queryInterface._rollbackSavepoint(this.parent, {
-          ...this.options,
-          savepointName: this.#name,
-        });
-      } else {
-        await this.sequelize.queryInterface._rollbackTransaction(this, this.options);
+      try {
+        if (this.parent) {
+          await this.sequelize.queryInterface._rollbackSavepoint(this.parent, {
+            ...this.options,
+            savepointName: this.#name,
+          });
+        } else {
+          await this.sequelize.queryInterface._rollbackTransaction(this, this.options);
+        }
+      } finally {
+        endedTransactions.add(this);
       }
 
       await this.#dispatchHooks(this.#afterRollbackHooks);

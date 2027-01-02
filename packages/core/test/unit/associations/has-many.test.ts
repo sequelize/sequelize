@@ -370,6 +370,31 @@ describe(getTestDialectTeaser('hasMany'), () => {
         findAll.restore();
       }
     });
+
+    it('should query a source key shared by several instances only once', async () => {
+      const { Task, User } = getModels();
+
+      const UserTasks = User.hasMany(Task, { foreignKey });
+      const users = [User.build({ id: idA }), User.build({ id: idA }), User.build({ id: idB })];
+
+      const findAll = sinon.stub(Task, 'findAll').resolves([]);
+
+      try {
+        await UserTasks.get(users);
+        await UserTasks.get(users, { limit: 2 });
+
+        expect(findAll.firstCall.args[0]?.where).to.deep.equal({
+          [foreignKey]: { [Op.in]: [idA, idB] },
+        });
+        expect(findAll.secondCall.args[0]?.groupedLimit).to.deep.equal({
+          limit: 2,
+          on: UserTasks,
+          values: [idA, idB],
+        });
+      } finally {
+        findAll.restore();
+      }
+    });
   });
 
   describe('association hooks', () => {

@@ -88,6 +88,35 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
           expect(otherSchema.username.comment).to.equal('test_meta schema comment');
         }
       });
+
+      if (Support.sequelize.dialect.supports.dataTypes.ENUM.namedType) {
+        it('reads the enum values of the requested schema when two schemas share a table name', async function () {
+          const MyTable1 = this.sequelize.define('my_enum_table', {
+            state: DataTypes.ENUM('one', 'two'),
+          });
+
+          const MyTable2 = this.sequelize.define(
+            'my_enum_table',
+            {
+              state: DataTypes.ENUM('three', 'four', 'five'),
+            },
+            { schema: 'test_meta' },
+          );
+
+          await this.sequelize.createSchema('test_meta');
+          await MyTable1.sync({ force: true });
+          await MyTable2.sync({ force: true });
+
+          const defaultSchema = await this.queryInterface.describeTable('my_enum_tables');
+          const otherSchema = await this.queryInterface.describeTable({
+            tableName: 'my_enum_tables',
+            schema: 'test_meta',
+          });
+
+          expect(defaultSchema.state.special).to.deep.equal(['one', 'two']);
+          expect(otherSchema.state.special).to.deep.equal(['three', 'four', 'five']);
+        });
+      }
     }
 
     it('rejects when no data is available', async function () {
