@@ -1,9 +1,7 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { beforeAll2, createSequelizeInstance, getTestDialect, sequelize } from '../../support';
-
-const dialectName = getTestDialect();
+import { beforeAll2, createSequelizeInstance, sequelize } from '../../support';
 
 describe('Model', () => {
   describe('define', () => {
@@ -338,7 +336,7 @@ describe('Model', () => {
           },
         });
 
-        if (!['mysql', 'mariadb'].includes(dialectName)) {
+        if (!newSequelize.dialect.supports.dataTypes.FLOAT.scaleAndPrecision) {
           // @ts-expect-error -- only used in testing
           expect(console.warn.called).to.eq(true, 'console.warn was not called');
 
@@ -364,7 +362,7 @@ describe('Model', () => {
     describe('with defaultTimestampPrecision', () => {
       describe('not specified', () => {
         it('should add the automatic timestamp columns with the default precision of 6', async () => {
-          if (dialectName === 'hana') {
+          if (sequelize.dialect.name === 'hana') {
             // HANA does not support timestamp precision
             return;
           }
@@ -390,7 +388,7 @@ describe('Model', () => {
 
       describe('set to a number', () => {
         it('should add the automatic timestamp columns with the specified precision', async () => {
-          if (dialectName === 'hana') {
+          if (sequelize.dialect.name === 'hana') {
             // HANA does not support timestamp precision
             return;
           }
