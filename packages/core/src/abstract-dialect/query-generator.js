@@ -2660,7 +2660,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             // we need to ensure that the parent is null if we use the subquery alias, else we'll get an exception since
             // "model_name"."alias" doesn't exist - only "alias" does. we also need to ensure that we preserve order direction
             // by pushing order[1] to the subQueryOrder as well - in case it doesn't exist, we want to push "ASC"
-            if (!subQueryAlias) {
+            if (!subQueryAlias || addedKeys.has(columnName)) {
               orderToQuote = order;
               parent = model;
             } else {
@@ -2681,6 +2681,17 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
             order.splice(0, associationOrderInfo.replaceCount, aliasLiteral);
           }
 
+          const addedKey = addedKeys.get(order[0]);
+          if (addedKey) {
+            const alias = options.minifiedAliases?.findColumn(model.name, addedKey);
+
+            order[0] = new Literal(
+              alias
+                ? this.quoteIdentifier(alias)
+                : `${this.quoteIdentifier(mainTableAs)}.${this.quoteIdentifier(addedKey)}`,
+            );
+          }
+
           // Handle case where renamed attributes are used to order by,
           // see https://github.com/sequelize/sequelize/issues/8739
           // need to check if either of the attribute options match the order
@@ -2694,17 +2705,6 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
                 ? new Literal(this.quoteIdentifier(alias))
                 : new Col(aliasedAttribute[1]);
             }
-          }
-
-          const addedKey = addedKeys.get(order[0]);
-          if (addedKey) {
-            const alias = options.minifiedAliases?.findColumn(model.name, addedKey);
-
-            order[0] = new Literal(
-              alias
-                ? this.quoteIdentifier(alias)
-                : `${this.quoteIdentifier(mainTableAs)}.${this.quoteIdentifier(addedKey)}`,
-            );
           }
 
           mainQueryOrder.push(this.quote(order, model, '->', quoteOptions));

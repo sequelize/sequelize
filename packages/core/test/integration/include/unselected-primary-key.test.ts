@@ -13,7 +13,11 @@ describe('Include', () => {
       const title = DataTypes.STRING;
       const User = sequelize.define(
         'User',
-        { id: { ...id, columnName: 'user_id' }, name: DataTypes.STRING },
+        {
+          id: { ...id, columnName: 'user_id' },
+          name: DataTypes.STRING,
+          position: DataTypes.INTEGER,
+        },
         options,
       );
       const Member = sequelize.define(
@@ -52,7 +56,9 @@ describe('Include', () => {
       }));
       await Team.bulkCreate(children);
       await Group.bulkCreate(children);
-      await User.bulkCreate(keys.map(key => ({ id: key, name: `user ${key}`, teamId: key })));
+      await User.bulkCreate(
+        keys.map(key => ({ id: key, name: `user ${key}`, position: -key, teamId: key })),
+      );
       await Member.bulkCreate(keys.map(key => ({ region: 1, number: key, name: `member ${key}` })));
       await Task.bulkCreate(children);
       await Profile.bulkCreate(children);
@@ -86,6 +92,22 @@ describe('Include', () => {
             }
           });
         }
+
+        it('orders by the key if another value is selected under the name of its column', async () => {
+          const rows = await vars.User.findAll({
+            attributes: ['name', ['position', 'user_id']],
+            include: [{ association: 'tasks', attributes: ['title'] }],
+            order: [['id', 'DESC']],
+            limit: 2,
+            minifyAliases,
+            raw: true,
+          });
+
+          expect(rows).to.deep.equal([
+            { id: 3, name: 'user 3', user_id: -3, 'tasks.title': 'child of 3' },
+            { id: 2, name: 'user 2', user_id: -2, 'tasks.title': 'child of 2' },
+          ]);
+        });
 
         it('returns instances if the primary key is composite', async () => {
           const members = await vars.Member.findAll({
