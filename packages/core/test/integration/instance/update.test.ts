@@ -1,4 +1,10 @@
-import type { Model } from '@sequelize/core';
+import type {
+  CreationOptional,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  ModelStatic,
+} from '@sequelize/core';
 import { DataTypes, sql, ValidationError } from '@sequelize/core';
 import { expect } from 'chai';
 import sinon from 'sinon';
@@ -10,8 +16,30 @@ import {
 } from '../support.js';
 
 describe('Model#update', () => {
-  beforeEach(async function () {
-    this.User = this.sequelize.define('User', {
+  interface UserModel extends Model<
+    InferAttributes<UserModel>,
+    InferCreationAttributes<UserModel>
+  > {
+    username: string | null;
+    uuidv1: CreationOptional<string | null>;
+    uuidv4: CreationOptional<string | null>;
+    uuidv7: CreationOptional<string | null>;
+    touchedAt: CreationOptional<Date | null>;
+    aNumber: number | null;
+    bNumber: number | null;
+    aDate: Date | null;
+    validateTest: number | null;
+    validateCustom: string | null;
+    validateSideEffect: unknown;
+    validateSideAffected: number | null;
+    dateAllowNullTrue: Date | null;
+    updatedAt: CreationOptional<Date>;
+  }
+
+  let User: ModelStatic<UserModel>;
+
+  beforeEach(async () => {
+    User = sequelize.define<UserModel, InferAttributes<UserModel, { omit: 'updatedAt' }>>('User', {
       username: { type: DataTypes.STRING },
       uuidv1: { type: DataTypes.UUID, defaultValue: sql.uuidV1 },
       uuidv4: { type: DataTypes.UUID, defaultValue: sql.uuidV4 },
@@ -35,7 +63,7 @@ describe('Model#update', () => {
         type: DataTypes.VIRTUAL,
         allowNull: true,
         validate: { isInt: true },
-        set(this: Model, val: any) {
+        set(this: Model, val) {
           this.setDataValue('validateSideEffect', val);
           this.setDataValue('validateSideAffected', val * 2);
         },
@@ -51,20 +79,22 @@ describe('Model#update', () => {
         allowNull: true,
       },
     });
-    await this.User.sync({ force: true });
+    await User.sync({ force: true });
   });
 
   context('Fake Timers Suite', () => {
-    before(function () {
-      this.clock = useFakeTimers();
+    let clock: sinon.SinonFakeTimers;
+
+    before(() => {
+      clock = useFakeTimers();
     });
 
-    after(function () {
-      this.clock.restore();
+    after(() => {
+      clock.restore();
     });
 
-    it('should update timestamps with milliseconds', async function () {
-      const User = this.sequelize.define(
+    it('should update timestamps with milliseconds', async () => {
+      const CustomUser = sequelize.define(
         `User${rand()}`,
         {
           name: DataTypes.STRING,
@@ -76,11 +106,11 @@ describe('Model#update', () => {
         },
       );
 
-      this.clock.tick(2100); // move the clock forward 2100 ms.
+      clock.tick(2100); // move the clock forward 2100 ms.
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user0 = await User.create({
+      const user0 = await CustomUser.create({
         name: 'snafu',
         email: 'email',
       });
@@ -93,11 +123,11 @@ describe('Model#update', () => {
       expect(user.get('createdAt')).to.equalTime(testDate);
     });
 
-    it('does not update timestamps when option "silent=true" is used', async function () {
-      const user = await this.User.create({ username: 'user' });
+    it('does not update timestamps when option "silent=true" is used', async () => {
+      const user = await User.create({ username: 'user' });
       const updatedAt = user.updatedAt;
 
-      this.clock.tick(1000);
+      clock.tick(1000);
 
       await user.update(
         {
@@ -111,16 +141,30 @@ describe('Model#update', () => {
       expect(user.updatedAt).to.equalTime(updatedAt);
     });
 
-    it(`doesn't update primary keys or timestamps`, async function () {
-      const User = this.sequelize.define(`User${rand()}`, {
+    it(`doesn't update primary keys or timestamps`, async () => {
+      interface CustomUserModel extends Model<
+        InferAttributes<CustomUserModel>,
+        InferCreationAttributes<CustomUserModel>
+      > {
+        name: string | null;
+        bio: string | null;
+        identifier: string;
+        createdAt: CreationOptional<Date>;
+        updatedAt: CreationOptional<Date>;
+      }
+
+      const CustomUser = sequelize.define<
+        CustomUserModel,
+        InferAttributes<CustomUserModel, { omit: 'createdAt' | 'updatedAt' }>
+      >(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         identifier: { type: DataTypes.STRING, primaryKey: true },
       });
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user = await User.create({
+      const user = await CustomUser.create({
         name: 'snafu',
         identifier: 'identifier',
       });
@@ -129,7 +173,7 @@ describe('Model#update', () => {
       const oldUpdatedAt = user.updatedAt;
       const oldIdentifier = user.identifier;
 
-      this.clock.tick(1000);
+      clock.tick(1000);
 
       const user0 = await user.update({
         name: 'foobar',
@@ -144,32 +188,41 @@ describe('Model#update', () => {
   });
 
   if (sequelize.dialect.supports.transactions) {
-    it('supports transactions', async function () {
-      const customSequelize = await createSingleTransactionalTestSequelizeInstance(this.sequelize);
-      const User = customSequelize.define<any>('User', { username: DataTypes.STRING });
+    it('supports transactions', async () => {
+      const customSequelize = await createSingleTransactionalTestSequelizeInstance(sequelize);
+      interface CustomUserModel extends Model<
+        InferAttributes<CustomUserModel>,
+        InferCreationAttributes<CustomUserModel>
+      > {
+        username: string | null;
+      }
 
-      await User.sync({ force: true });
-      const user = await User.create({ username: 'foo' });
+      const CustomUser = customSequelize.define<CustomUserModel>('User', {
+        username: DataTypes.STRING,
+      });
+
+      await CustomUser.sync({ force: true });
+      const user = await CustomUser.create({ username: 'foo' });
       const t = await customSequelize.startUnmanagedTransaction();
       await user.update({ username: 'bar' }, { transaction: t });
-      const users1 = await User.findAll();
-      const users2 = await User.findAll({ transaction: t });
+      const users1 = await CustomUser.findAll();
+      const users2 = await CustomUser.findAll({ transaction: t });
       expect(users1[0].username).to.equal('foo');
       expect(users2[0].username).to.equal('bar');
       await t.rollback();
     });
   }
 
-  it('should update fields that are not specified on create', async function () {
-    const User = this.sequelize.define(`User${rand()}`, {
+  it('should update fields that are not specified on create', async () => {
+    const CustomUser = sequelize.define(`User${rand()}`, {
       name: DataTypes.STRING,
       bio: DataTypes.TEXT,
       email: DataTypes.STRING,
     });
 
-    await User.sync({ force: true });
+    await CustomUser.sync({ force: true });
 
-    const user1 = await User.create(
+    const user1 = await CustomUser.create(
       {
         name: 'snafu',
         email: 'email',
@@ -186,8 +239,8 @@ describe('Model#update', () => {
     expect(user.get('bio')).to.equal('swag');
   });
 
-  it('should succeed in updating when values are unchanged (without timestamps)', async function () {
-    const User = this.sequelize.define(
+  it('should succeed in updating when values are unchanged (without timestamps)', async () => {
+    const CustomUser = sequelize.define(
       `User${rand()}`,
       {
         name: DataTypes.STRING,
@@ -199,9 +252,9 @@ describe('Model#update', () => {
       },
     );
 
-    await User.sync({ force: true });
+    await CustomUser.sync({ force: true });
 
-    const user1 = await User.create(
+    const user1 = await CustomUser.create(
       {
         name: 'snafu',
         email: 'email',
@@ -221,8 +274,8 @@ describe('Model#update', () => {
     expect(user.get('email')).to.equal('email');
   });
 
-  it('should only save passed attributes', async function () {
-    const user = this.User.build();
+  it('should only save passed attributes', async () => {
+    const user = User.build();
     await user.save();
     user.set('validateTest', 5);
     expect(user.changed('validateTest')).to.be.ok;
@@ -237,8 +290,8 @@ describe('Model#update', () => {
     expect(user.validateTest).to.not.be.equal(5);
   });
 
-  it('should save attributes affected by setters', async function () {
-    const user = await this.User.create();
+  it('should save attributes affected by setters', async () => {
+    const user = await User.create({});
     await user.update({ validateSideEffect: 5 });
     expect(user.validateSideEffect).to.equal(5);
     await user.reload();
@@ -246,8 +299,8 @@ describe('Model#update', () => {
     expect(user.validateSideEffect).not.to.be.ok;
   });
 
-  it('fails if the update was made to a new record which is not persisted', async function () {
-    const Foo = this.sequelize.define(
+  it('fails if the update was made to a new record which is not persisted', async () => {
+    const Foo = sequelize.define(
       'Foo',
       {
         name: { type: DataTypes.STRING },
@@ -257,26 +310,27 @@ describe('Model#update', () => {
     await Foo.sync({ force: true });
 
     const instance = Foo.build({ name: 'FooBar' }, { isNewRecord: true });
+    // @ts-expect-error -- testing that the first check is whether the instance is persisted
     await expect(instance.update()).to.be.rejectedWith(
       'You attempted to update an instance that is not persisted.',
     );
   });
 
   describe('hooks', () => {
-    it('should update attributes added in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${rand()}`, {
+    it('should update attributes added in hooks when default fields are used', async () => {
+      const CustomUser = sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: DataTypes.STRING,
       });
 
-      User.beforeUpdate((instance: any) => {
+      CustomUser.beforeUpdate(instance => {
         instance.set('email', 'B');
       });
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user0 = await User.create({
+      const user0 = await CustomUser.create({
         name: 'A',
         bio: 'A',
         email: 'A',
@@ -287,26 +341,26 @@ describe('Model#update', () => {
         bio: 'B',
       });
 
-      const user = await User.findOne({});
+      const user = await CustomUser.findOne({ rejectOnEmpty: true });
       expect(user.get('name')).to.equal('B');
       expect(user.get('bio')).to.equal('B');
       expect(user.get('email')).to.equal('B');
     });
 
-    it('should update attributes changed in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${rand()}`, {
+    it('should update attributes changed in hooks when default fields are used', async () => {
+      const CustomUser = sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: DataTypes.STRING,
       });
 
-      User.beforeUpdate((instance: any) => {
+      CustomUser.beforeUpdate(instance => {
         instance.set('email', 'C');
       });
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user0 = await User.create({
+      const user0 = await CustomUser.create({
         name: 'A',
         bio: 'A',
         email: 'A',
@@ -318,14 +372,14 @@ describe('Model#update', () => {
         email: 'B',
       });
 
-      const user = await User.findOne({});
+      const user = await CustomUser.findOne({ rejectOnEmpty: true });
       expect(user.get('name')).to.equal('B');
       expect(user.get('bio')).to.equal('B');
       expect(user.get('email')).to.equal('C');
     });
 
-    it('should work on a model with an attribute named length', async function () {
-      const Box = this.sequelize.define('box', {
+    it('should work on a model with an attribute named length', async () => {
+      const Box = sequelize.define('box', {
         length: DataTypes.INTEGER,
         width: DataTypes.INTEGER,
         height: DataTypes.INTEGER,
@@ -345,15 +399,16 @@ describe('Model#update', () => {
         height: 6,
       });
 
-      const box = await Box.findOne({});
+      const box = await Box.findOne({ rejectOnEmpty: true });
       expect(box.get('length')).to.equal(4);
       expect(box.get('width')).to.equal(5);
       expect(box.get('height')).to.equal(6);
     });
 
-    it('runs validation', async function () {
-      const user = await this.User.create({ aNumber: 0 });
+    it('runs validation', async () => {
+      const user = await User.create({ aNumber: 0 });
 
+      // @ts-expect-error -- testing an invalid value
       const error = await expect(user.update({ validateTest: 'hello' })).to.be.rejectedWith(
         ValidationError,
       );
@@ -368,8 +423,8 @@ describe('Model#update', () => {
       );
     });
 
-    it('should validate attributes added in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${rand()}`, {
+    it('should validate attributes added in hooks when default fields are used', async () => {
+      const CustomUser = sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: {
@@ -380,13 +435,13 @@ describe('Model#update', () => {
         },
       });
 
-      User.beforeUpdate((instance: any) => {
+      CustomUser.beforeUpdate(instance => {
         instance.set('email', 'B');
       });
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user0 = await User.create({
+      const user0 = await CustomUser.create({
         name: 'A',
         bio: 'A',
         email: 'valid.email@gmail.com',
@@ -398,12 +453,12 @@ describe('Model#update', () => {
         }),
       ).to.be.rejectedWith(ValidationError);
 
-      const user = await User.findOne({});
+      const user = await CustomUser.findOne({ rejectOnEmpty: true });
       expect(user.get('email')).to.equal('valid.email@gmail.com');
     });
 
-    it('should validate attributes changed in hooks when default fields are used', async function () {
-      const User = this.sequelize.define(`User${rand()}`, {
+    it('should validate attributes changed in hooks when default fields are used', async () => {
+      const CustomUser = sequelize.define(`User${rand()}`, {
         name: DataTypes.STRING,
         bio: DataTypes.TEXT,
         email: {
@@ -414,13 +469,13 @@ describe('Model#update', () => {
         },
       });
 
-      User.beforeUpdate((instance: any) => {
+      CustomUser.beforeUpdate(instance => {
         instance.set('email', 'B');
       });
 
-      await User.sync({ force: true });
+      await CustomUser.sync({ force: true });
 
-      const user0 = await User.create({
+      const user0 = await CustomUser.create({
         name: 'A',
         bio: 'A',
         email: 'valid.email@gmail.com',
@@ -433,21 +488,21 @@ describe('Model#update', () => {
         }),
       ).to.be.rejectedWith(ValidationError);
 
-      const user = await User.findOne({});
+      const user = await CustomUser.findOne({ rejectOnEmpty: true });
       expect(user.get('email')).to.equal('valid.email@gmail.com');
     });
   });
 
-  it('should not set attributes that are not specified by fields', async function () {
-    const User = this.sequelize.define(`User${rand()}`, {
+  it('should not set attributes that are not specified by fields', async () => {
+    const CustomUser = sequelize.define(`User${rand()}`, {
       name: DataTypes.STRING,
       bio: DataTypes.TEXT,
       email: DataTypes.STRING,
     });
 
-    await User.sync({ force: true });
+    await CustomUser.sync({ force: true });
 
-    const user0 = await User.create({
+    const user0 = await CustomUser.create({
       name: 'snafu',
       email: 'email',
     });
@@ -467,30 +522,39 @@ describe('Model#update', () => {
     expect(user.get('bio')).to.equal('heyo');
   });
 
-  it('updates attributes in the database', async function () {
-    const user = await this.User.create({ username: 'user' });
+  it('updates attributes in the database', async () => {
+    const user = await User.create({ username: 'user' });
     expect(user.username).to.equal('user');
     const user0 = await user.update({ username: 'person' });
     expect(user0.username).to.equal('person');
   });
 
-  it('ignores unknown attributes', async function () {
-    const user = await this.User.create({ username: 'user' });
+  it('ignores unknown attributes', async () => {
+    const user = await User.create({ username: 'user' });
+    // @ts-expect-error -- not an attribute of the model
     const user0 = await user.update({ username: 'person', foo: 'bar' });
     expect(user0.username).to.equal('person');
-    expect(user0.foo).not.to.exist;
+    expect(user0).to.not.have.property('foo');
   });
 
-  it('ignores undefined attributes', async function () {
-    await this.User.sync({ force: true });
-    const user = await this.User.create({ username: 'user' });
+  it('ignores undefined attributes', async () => {
+    await User.sync({ force: true });
+    const user = await User.create({ username: 'user' });
     const user0 = await user.update({ username: undefined });
     expect(user0.username).to.equal('user');
   });
 
   // NOTE: This is a regression test for https://github.com/sequelize/sequelize/issues/12717
-  it('updates attributes for model with date pk (#12717)', async function () {
-    const Event = this.sequelize.define('Event', {
+  it('updates attributes for model with date pk (#12717)', async () => {
+    interface EventModel extends Model<
+      InferAttributes<EventModel>,
+      InferCreationAttributes<EventModel>
+    > {
+      date: Date;
+      name: string | null;
+    }
+
+    const Event = sequelize.define<EventModel>('Event', {
       date: { type: DataTypes.DATE, allowNull: false, primaryKey: true },
       name: { type: DataTypes.STRING },
     });
@@ -504,12 +568,21 @@ describe('Model#update', () => {
     expect(event.name).to.equal('event');
     await event.update({ name: 'event updated' });
 
-    const event0 = await Event.findOne({ where: { date: event.date } });
+    const event0 = await Event.findOne({ where: { date: event.date }, rejectOnEmpty: true });
     expect(event0.name).to.equal('event updated');
   });
 
-  it('stores and restores null values', async function () {
-    const Download = this.sequelize.define('download', {
+  it('stores and restores null values', async () => {
+    interface DownloadModel extends Model<
+      InferAttributes<DownloadModel>,
+      InferCreationAttributes<DownloadModel>
+    > {
+      startedAt: Date | null;
+      canceledAt: Date | null;
+      finishedAt: Date | null;
+    }
+
+    const Download = sequelize.define<DownloadModel>('download', {
       startedAt: DataTypes.DATE,
       canceledAt: DataTypes.DATE,
       finishedAt: DataTypes.DATE,
@@ -544,16 +617,24 @@ describe('Model#update', () => {
     }
   });
 
-  it('should support logging', async function () {
+  it('should support logging', async () => {
     const spy = sinon.spy();
 
-    const user = await this.User.create({});
+    const user = await User.create({});
     await user.update({ username: 'yolo' }, { logging: spy });
     expect(spy.called).to.be.ok;
   });
 
   it('supports falsy primary keys', async () => {
-    const Book = sequelize.define<any>('Book', {
+    interface BookModel extends Model<
+      InferAttributes<BookModel>,
+      InferCreationAttributes<BookModel>
+    > {
+      id: CreationOptional<number>;
+      title: string | null;
+    }
+
+    const Book = sequelize.define<BookModel>('Book', {
       id: {
         type: DataTypes.INTEGER,
         // must have autoIncrement disabled, as mysql treats 0 as "generate next value"
