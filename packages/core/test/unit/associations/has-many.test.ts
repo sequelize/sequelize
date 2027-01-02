@@ -4,9 +4,9 @@ import { expect } from 'chai';
 import each from 'lodash/each.js';
 import type { SinonStub } from 'sinon';
 import sinon from 'sinon';
-import { beforeAll2, getTestDialectTeaser, sequelize } from '../../support.js';
+import { beforeAll2, sequelize } from '../../support.js';
 
-describe(getTestDialectTeaser('hasMany'), () => {
+describe('hasMany', () => {
   it('throws when invalid model is passed', () => {
     const User = sequelize.define('User');
 
@@ -366,6 +366,31 @@ describe(getTestDialectTeaser('hasMany'), () => {
         expect(result.get(idA)?.length).to.equal(3);
         expect(result.get(idB)?.length).to.equal(1);
         expect(result.get(idC)?.length).to.equal(0);
+      } finally {
+        findAll.restore();
+      }
+    });
+
+    it('should query a source key shared by several instances only once', async () => {
+      const { Task, User } = getModels();
+
+      const UserTasks = User.hasMany(Task, { foreignKey });
+      const users = [User.build({ id: idA }), User.build({ id: idA }), User.build({ id: idB })];
+
+      const findAll = sinon.stub(Task, 'findAll').resolves([]);
+
+      try {
+        await UserTasks.get(users);
+        await UserTasks.get(users, { limit: 2 });
+
+        expect(findAll.firstCall.args[0]?.where).to.deep.equal({
+          [foreignKey]: { [Op.in]: [idA, idB] },
+        });
+        expect(findAll.secondCall.args[0]?.groupedLimit).to.deep.equal({
+          limit: 2,
+          on: UserTasks,
+          values: [idA, idB],
+        });
       } finally {
         findAll.restore();
       }

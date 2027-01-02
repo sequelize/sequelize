@@ -54,7 +54,11 @@ export class MariaDbDialect extends AbstractDialect<
 > {
   static supports = AbstractDialect.extendSupport({
     generatedColumns: { stored: true, virtual: true },
+    // the mariadb driver pipelines queries sent on the same connection
+    concurrentQueriesPerConnection: true,
     maxTableAliasLength: 256,
+    // With NO_AUTO_VALUE_ON_ZERO, DEFAULT stores 0 in AUTO_INCREMENT columns instead of generating a value
+    DEFAULT: false,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,
     lock: true,

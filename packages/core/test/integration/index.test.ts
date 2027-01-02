@@ -1,10 +1,10 @@
 import { DataTypes, DatabaseError } from '@sequelize/core';
 import { expect } from 'chai';
-import { expectPerDialect, getTestDialect, getTestDialectTeaser, sequelize } from './support.js';
+import { expectPerDialect, getTestDialect, sequelize } from './support.js';
 
 const dialect = getTestDialect();
 
-describe(getTestDialectTeaser('Indexes'), () => {
+describe('Indexes', () => {
   describe('Indexes with include', () => {
     it('creates unique index', async () => {
       const User = sequelize.define(

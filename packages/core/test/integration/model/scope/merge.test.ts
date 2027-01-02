@@ -1,6 +1,6 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import '../../support.js';
 
 function toSortedJson(foo: any) {
   const json = foo.toJSON();
@@ -17,7 +17,7 @@ function toSortedJson(foo: any) {
   return json;
 }
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('scope', () => {
     describe('simple merge', () => {
       beforeEach(async function () {

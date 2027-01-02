@@ -4,7 +4,7 @@ import type { Sequelize } from '../sequelize.js';
 import { logger } from '../utils/logger.js';
 import { cloneDeep, merge } from '../utils/object.js';
 import type { DeepPartial } from '../utils/types.js';
-import type { AbstractConnectionManager } from './connection-manager.js';
+import type { AbstractConnection, AbstractConnectionManager } from './connection-manager.js';
 import type { AbstractDataType } from './data-types.js';
 import * as BaseDataTypes from './data-types.js';
 import type { AbstractQueryGenerator } from './query-generator.js';
@@ -214,6 +214,10 @@ export type DialectSupports = {
     INET: boolean;
     MACADDR: boolean;
     MACADDR8: boolean;
+    ENUM: {
+      /** Whether ENUMs are named types that belong to a schema, e.g. "CREATE TYPE x AS ENUM" */
+      namedType: boolean;
+    };
     DATETIME: {
       /** Whether "infinity" is a valid value in this dialect's DATETIME data type */
       infinity: boolean;
@@ -243,6 +247,12 @@ export type DialectSupports = {
   indexHints: boolean;
   tableHints: boolean;
   searchPath: boolean;
+  /**
+   * Whether Sequelize may send several queries on one connection at once.
+   * True when the driver accepts that, or when the dialect orders the queries on a connection itself.
+   * If false, Sequelize runs them one at a time.
+   */
+  concurrentQueriesPerConnection: boolean;
   /**
    * This dialect supports E-prefixed strings, e.g. "E'foo'", which
    * enables the ability to use backslash escapes inside the string.
@@ -483,6 +493,9 @@ export abstract class AbstractDialect<
       MACADDR: false,
       MACADDR8: false,
       INET: false,
+      ENUM: {
+        namedType: false,
+      },
       JSON: false,
       JSONB: false,
       ARRAY: false,
@@ -512,6 +525,7 @@ export abstract class AbstractDialect<
     indexHints: false,
     tableHints: false,
     searchPath: false,
+    concurrentQueriesPerConnection: false,
     escapeStringConstants: false,
     doubleSlashComments: false,
     globalTimeZoneConfig: false,
@@ -801,6 +815,15 @@ export abstract class AbstractDialect<
 
   getParserForDatabaseDataType(databaseDataType: unknown): TypeParser | undefined {
     return this.#dataTypeParsers.get(databaseDataType);
+  }
+
+  /**
+   * Whether Sequelize may send several queries on this connection at once. If not, it runs them one at a time.
+   *
+   * @param _connection
+   */
+  canRunConcurrentQueries(_connection: AbstractConnection): boolean {
+    return this.supports.concurrentQueriesPerConnection;
   }
 
   abstract getDefaultSchema(): string;

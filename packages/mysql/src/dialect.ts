@@ -15,7 +15,11 @@ import {
 } from './_internal/connection-options.js';
 import { registerMySqlDbDataTypeParsers } from './_internal/data-types-db.js';
 import * as DataTypes from './_internal/data-types-overrides.js';
-import type { MySql2Module, MySqlConnectionOptions } from './connection-manager.js';
+import type {
+  MySql2Module,
+  MySqlConnection,
+  MySqlConnectionOptions,
+} from './connection-manager.js';
 import { MySqlConnectionManager } from './connection-manager.js';
 import { MySqlQueryGenerator } from './query-generator.js';
 import { MySqlQueryInterface } from './query-interface.js';
@@ -52,6 +56,8 @@ export class MySqlDialect extends AbstractDialect<MySqlDialectOptions, MySqlConn
   static supports = AbstractDialect.extendSupport({
     generatedColumns: { stored: true, virtual: true },
     maxTableAliasLength: 256,
+    // With NO_AUTO_VALUE_ON_ZERO, DEFAULT stores 0 in AUTO_INCREMENT columns instead of generating a value
+    DEFAULT: false,
     'VALUES ()': true,
     'LIMIT ON UPDATE': true,
     lock: true,
@@ -145,6 +151,10 @@ export class MySqlDialect extends AbstractDialect<MySqlDialectOptions, MySqlConn
 
   canBackslashEscape() {
     return true;
+  }
+
+  canRunConcurrentQueries(connection: MySqlConnection): boolean {
+    return Boolean(connection.config?.pipelining);
   }
 
   getDefaultSchema(): string {

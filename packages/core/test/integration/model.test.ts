@@ -5,16 +5,16 @@ import dayjs from 'dayjs';
 import afterLodash from 'lodash/after.js';
 import once from 'lodash/once.js';
 import sinon from 'sinon';
-import * as Support from './support.js';
+import { dropTestSchemas, getTestDialect, sequelize, useFakeTimers } from './support.js';
 
-const dialectName = Support.getTestDialect();
-const dialect = Support.sequelize.dialect;
+const dialectName = getTestDialect();
+const dialect = sequelize.dialect;
 
 // ⚠️ Do not add tests to this file. Tests should be added to the new test suite in test/integration/model/<method-name>.ts
 
-describe(Support.getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   after(function () {
@@ -996,7 +996,7 @@ describe(Support.getTestDialectTeaser('Model'), () => {
           age: DataTypes.INTEGER,
         });
 
-        await Support.dropTestSchemas(this.sequelize);
+        await dropTestSchemas(this.sequelize);
         await this.sequelize.createSchema('schema_test');
         await this.sequelize.createSchema('special');
         this.UserSpecialSync = await this.UserSpecial.withSchema('special').sync({ force: true });

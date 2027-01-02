@@ -7,9 +7,9 @@ import {
   getSqliteDatabasePath,
   unlinkIfExists,
 } from '../../../support.js';
-import * as Support from '../../support.js';
+import { getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 const dbFile = getSqliteDatabasePath('dao.sqlite');
 
 describe('[SQLITE Specific] DAOFactory', () => {

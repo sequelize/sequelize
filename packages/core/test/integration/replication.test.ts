@@ -12,12 +12,11 @@ import {
   destroySequelizeAfterTest,
   getSqliteDatabasePath,
   getTestDialect,
-  getTestDialectTeaser,
   setResetMode,
 } from './support.js';
 
 const dialectName = getTestDialect();
-describe(getTestDialectTeaser('Replication'), () => {
+describe('Replication', () => {
   if (dialectName === 'ibmi') {
     return;
   }

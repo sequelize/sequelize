@@ -1,10 +1,10 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from './support.js';
+import { sequelize } from './support.js';
 
-const dialect = Support.sequelize.dialect;
+const dialect = sequelize.dialect;
 
-describe(Support.getTestDialectTeaser('Schema'), () => {
+describe('Schema', () => {
   if (!dialect.supports.schemas) {
     return false;
   }

@@ -9,7 +9,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, GeoJsonType, Model } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, getTestDialectTeaser, sequelize } from '../support.js';
+import { beforeEach2, sequelize } from '../support.js';
 
 async function createUserModelWithGeography(type?: GeoJsonType, srid?: number) {
   class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
@@ -34,7 +34,7 @@ async function createUserModelWithGeography(type?: GeoJsonType, srid?: number) {
   return User;
 }
 
-describe(getTestDialectTeaser('DataTypes'), () => {
+describe('DataTypes', () => {
   if (!sequelize.dialect.supports.dataTypes.GEOGRAPHY) {
     return;
   }

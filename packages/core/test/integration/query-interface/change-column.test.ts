@@ -3,17 +3,17 @@ import type { AbstractQueryInterface } from '@sequelize/core';
 import { AggregateError, DatabaseError, DataTypes, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
 import isEqual from 'lodash/isEqual.js';
-import * as Support from '../support.js';
+import { getTestDialect, sequelize } from '../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('QueryInterface'), () => {
+describe('QueryInterface', () => {
   beforeEach(async function () {
     this.queryInterface = this.sequelize.queryInterface;
   });
 
   describe('changeColumn', () => {
-    if (Support.sequelize.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('should support schemas', async function () {
         await this.sequelize.createSchema('archive');
 
@@ -130,7 +130,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
       });
 
-      if (Support.sequelize.dialect.supports.dataTypes.ARRAY) {
+      if (sequelize.dialect.supports.dataTypes.ARRAY) {
         it('should work with arrays of enums', async function () {
           await this.queryInterface.createTable('users', {
             id: {
@@ -182,7 +182,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         });
       });
 
-      if (Support.sequelize.dialect.supports.schemas) {
+      if (sequelize.dialect.supports.schemas) {
         it('should work with enums with schemas', async function () {
           await this.sequelize.createSchema('archive');
 

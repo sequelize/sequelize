@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { createSingleTransactionalTestSequelizeInstance, sequelize } from '../support.js';
 
-const dialect = Support.sequelize.dialect;
+const dialect = sequelize.dialect;
 
 describe('Model', () => {
   beforeEach(async function () {
@@ -60,15 +60,15 @@ describe('Model', () => {
         await this.UserWithAge.sync({ force: true });
       });
 
-      if (Support.sequelize.dialect.supports.transactions) {
+      if (sequelize.dialect.supports.transactions) {
         it('supports transactions', async function () {
-          const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+          const customSequelize = await createSingleTransactionalTestSequelizeInstance(
             this.sequelize,
           );
-          const User = sequelize.define('User', { age: DataTypes.INTEGER });
+          const User = customSequelize.define('User', { age: DataTypes.INTEGER });
 
           await User.sync({ force: true });
-          const t = await sequelize.startUnmanagedTransaction();
+          const t = await customSequelize.startUnmanagedTransaction();
           await User.bulkCreate([{ age: 2 }, { age: 5 }, { age: 3 }], { transaction: t });
           const val1 = await User[methodName]('age');
           const val2 = await User[methodName]('age', { transaction: t });

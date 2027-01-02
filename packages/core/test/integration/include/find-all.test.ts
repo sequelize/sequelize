@@ -4,13 +4,13 @@ import { expect } from 'chai';
 import partition from 'lodash/partition.js';
 import upperFirst from 'lodash/upperFirst.js';
 import promiseProps from 'p-props';
-import * as Support from '../support.js';
+import '../support.js';
 
 function sortById(a: any, b: any) {
   return a.id < b.id ? -1 : 1;
 }
 
-describe(Support.getTestDialectTeaser('Include'), () => {
+describe('Include', () => {
   describe('findAll', () => {
     beforeEach(function () {
       this.fixtureA = async function () {
