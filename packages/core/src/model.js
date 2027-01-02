@@ -1779,7 +1779,10 @@ ${associationOwner._getAssociationDebugList()}`);
 
     let col = options.col || '*';
     if (options.include) {
-      col = `${this.name}.${options.col || this.primaryKeyField}`;
+      const columnName = options.col
+        ? this.modelDefinition.getColumnNameLoose(options.col)
+        : this.primaryKeyField;
+      col = `${this.name}.${columnName}`;
     }
 
     if (options.distinct && col === '*') {

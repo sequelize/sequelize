@@ -310,6 +310,24 @@ describe('Model.count', () => {
       expect(count).to.be.eql(2);
     });
 
+    it('supports attributes with a custom column name in `col` with includes', async function () {
+      const Player = this.sequelize.define('Player', {
+        nickName: { type: DataTypes.STRING, columnName: 'nick_name' },
+      });
+      Player.hasMany(this.Project);
+
+      await this.sequelize.sync({ force: true });
+      await Player.bulkCreate([{ nickName: 'ember' }, { nickName: 'ember' }, { nickName: 'vue' }]);
+
+      const options = { col: 'nickName', distinct: true, include: [this.Project] };
+
+      expect(await Player.count(options)).to.equal(2);
+
+      const { count, rows } = await Player.findAndCountAll(options);
+      expect(count).to.equal(2);
+      expect(rows).to.have.lengthOf(3);
+    });
+
     it('should work correctly with include and whichever raw option', async function () {
       const Post = this.sequelize.define('Post', {});
       this.User.hasMany(Post);
