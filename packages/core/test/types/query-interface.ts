@@ -161,6 +161,16 @@ async function test() {
     'sig',
   );
 
+  await queryInterface.createFunction(
+    'add_offset',
+    [{ type: 'integer', name: 'param' }],
+    'integer',
+    'plpgsql',
+    'RETURN param + offset_value;',
+    ['IMMUTABLE'],
+    { force: true, variables: [{ type: 'integer', name: 'offset_value', default: 100 }] },
+  );
+
   // This example will create the index person_firstname_lastname
   await queryInterface.addIndex('Person', ['firstname', 'lastname']);
   await queryInterface.addIndex({ schema: '<schema>', tableName: 'Person' }, [
