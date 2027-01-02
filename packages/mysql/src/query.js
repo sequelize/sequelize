@@ -148,6 +148,10 @@ export class MySqlQuery extends AbstractQuery {
             Object.hasOwn(_result, 'Extra') && _result.Extra.toLowerCase() === 'auto_increment',
           comment: _result.Comment ? _result.Comment : null,
         };
+
+        if (_result.Extra?.endsWith(' GENERATED')) {
+          result[_result.Field].generatedAs = { stored: _result.Extra.startsWith('STORED') };
+        }
       }
 
       return result;

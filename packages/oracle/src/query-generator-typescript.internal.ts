@@ -79,7 +79,8 @@ export class OracleQueryGeneratorTypeScript extends AbstractQueryGenerator {
       const owner = this.#ownerToSql(table.schema, valueToSql);
 
       return [
-        'SELECT atc.COLUMN_NAME, atc.DATA_TYPE, atc.DATA_LENGTH, atc.CHAR_LENGTH, atc.DEFAULT_LENGTH, atc.NULLABLE, ucc.constraint_type ',
+        'SELECT atc.COLUMN_NAME, atc.DATA_TYPE, atc.DATA_LENGTH, atc.CHAR_LENGTH, atc.DEFAULT_LENGTH, atc.NULLABLE, ucc.constraint_type, ',
+        '(SELECT cols.VIRTUAL_COLUMN FROM all_tab_cols cols WHERE cols.OWNER = atc.OWNER AND cols.TABLE_NAME = atc.TABLE_NAME AND cols.COLUMN_NAME = atc.COLUMN_NAME) AS VIRTUAL_COLUMN ',
         'FROM all_tab_columns atc ',
         'LEFT OUTER JOIN ',
         '(SELECT acc.column_name, acc.table_name, ac.constraint_type FROM all_cons_columns acc INNER JOIN all_constraints ac ON acc.constraint_name = ac.constraint_name) ucc ',

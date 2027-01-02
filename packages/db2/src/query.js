@@ -244,6 +244,11 @@ export class Db2Query extends AbstractQuery {
           autoIncrement: _result.IsIdentity === 'Y',
           comment: _result.Comment,
         };
+
+        // identity columns are "generated always" too
+        if (_result.Generated === 'A' && _result.IsIdentity !== 'Y') {
+          result[_result.Name].generatedAs = {};
+        }
       }
     } else if (this.isShowIndexesQuery()) {
       result = this.handleShowIndexesQuery(data);

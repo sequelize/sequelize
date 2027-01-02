@@ -109,6 +109,7 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
       `COLUMN_DEFAULT AS 'Default',`,
       `pk.CONSTRAINT_TYPE AS 'Constraint',`,
       `COLUMNPROPERTY(OBJECT_ID('[' + c.TABLE_SCHEMA + '].[' + c.TABLE_NAME + ']'), c.COLUMN_NAME, 'IsIdentity') as 'IsIdentity',`,
+      `sc.is_computed AS 'IsComputed',`,
       `CAST(prop.value AS NVARCHAR) AS 'Comment'`,
       'FROM',
       'INFORMATION_SCHEMA.TABLES t',

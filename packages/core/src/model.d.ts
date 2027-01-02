@@ -1899,7 +1899,8 @@ export interface AttributeOptions<M extends Model = Model> {
    * Pass the expression to get a stored column, or {@link GeneratedColumnOptions} to choose how it is stored.
    *
    * Supported in postgres (12+, virtual columns 18+), mysql, mariadb, sqlite3, mssql, oracle (virtual only) and db2 (stored only).
-   * `sync({ alter: true })` does not alter generated columns, nor the columns their expression reads, as most databases refuse it.
+   * `sync({ alter: true })` does not alter generated columns, nor the columns their expression reads, as most databases refuse it,
+   * and throws if the table has a regular column of that name.
    * Use a migration to change them.
    *
    * After `save()`, the instance holds the value computed by the database. The expression can only read columns of the same row,

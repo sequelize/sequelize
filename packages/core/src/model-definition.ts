@@ -677,6 +677,12 @@ Timestamp attributes are managed automatically by Sequelize, and their nullabili
         this.#columns.set(builtAttribute.columnName, builtAttribute);
 
         if (builtAttribute.generatedAs != null) {
+          if (builtAttribute.type instanceof DataTypes.VIRTUAL) {
+            throw new TypeError(
+              `Attribute "${this.modelName}.${attributeName}" cannot use both DataTypes.VIRTUAL, which has no column, and "generatedAs". To compute the column when it is read, use "stored: false" with the data type of the column.`,
+            );
+          }
+
           this.#generatedAttributeNames.add(attributeName);
         }
 

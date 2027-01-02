@@ -31,8 +31,8 @@ export interface ColumnDescription {
   primaryKey: boolean;
   autoIncrement: boolean;
   comment: string | null;
-  /** Only reported by sqlite3 */
-  generatedAs?: GeneratedColumnOptions;
+  /** Set if the column is generated. Only SQLite reports the expression. */
+  generatedAs?: Partial<GeneratedColumnOptions>;
 }
 
 export type ColumnsDescription = Record<string, ColumnDescription>;

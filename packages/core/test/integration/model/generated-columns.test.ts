@@ -183,6 +183,14 @@ async function syncLineItem({
 
       await item.reload();
       expect(item.total).to.equal(4);
+
+      await expect(
+        LineItem.bulkCreate([{ id: item.id, unitPrice: 5, quantity: 1 }], {
+          updateOnDuplicate: ['total'],
+        }),
+      ).to.be.rejectedWith(
+        'updateOnDuplicate must include an attribute that Sequelize can update.',
+      );
     });
   }
 
@@ -224,6 +232,65 @@ async function syncLineItem({
 
     await Note.create({ lineItemId: item.id });
     expect(await Note.count()).to.equal(2);
+  });
+
+  it('adds generated columns after the columns they read with sync({ alter: true })', async () => {
+    const options = { tableName: 'line_items', timestamps: false };
+    await sequelize
+      .define('OldLineItem', { quantity: DataTypes.INTEGER }, options)
+      .sync({ force: true });
+    const LineItem = sequelize.define<any>(
+      'LineItem',
+      {
+        quantity: DataTypes.INTEGER,
+        total: {
+          type: DataTypes.INTEGER,
+          generatedAs: sql`${sql.attribute('quantity')} * ${sql.attribute('price')}`,
+        },
+        price: DataTypes.INTEGER,
+      },
+      options,
+    );
+    await LineItem.sync({ alter: true });
+
+    const item = await LineItem.create({ quantity: 2, price: 3 });
+    expect(item.total).to.equal(6);
+  });
+
+  it('refuses to make an existing column generated with sync({ alter: true })', async () => {
+    await sequelize
+      .define(
+        'OldLineItem',
+        {
+          unitPrice: DataTypes.INTEGER,
+          quantity: DataTypes.INTEGER,
+          total: DataTypes.INTEGER,
+        },
+        { tableName: 'line_items', underscored: true, timestamps: false },
+      )
+      .sync({ force: true });
+
+    await expect(syncLineItem({ alter: true })).to.be.rejectedWith('Column "total" of table');
+  });
+
+  it('enforces allowNull: false', async () => {
+    const Item = sequelize.define<any>(
+      'NullableItem',
+      {
+        quantity: DataTypes.INTEGER,
+        total: {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          generatedAs: sql`${sql.attribute('quantity')} * 2`,
+        },
+      },
+      { timestamps: false },
+    );
+    await Item.sync({ force: true });
+
+    const item = await Item.create({ quantity: 2 });
+    expect(item.total).to.equal(4);
+    await expect(Item.create({ quantity: null })).to.be.rejected;
   });
 
   it('supports generated foreign keys, and foreign keys to generated columns', async () => {
@@ -346,6 +413,15 @@ async function syncLineItem({
         expect(rows).to.deep.equal([
           { 'a, b': 'a', 'x)': 1, 'as (': 'x), AS (a1', 'e""': 6, renamed: null },
         ]);
+      });
+
+      it('makes a generated column a plain one with changeColumn', async () => {
+        await sequelize.queryInterface.changeColumn('tricky', 'e""', DataTypes.INTEGER);
+
+        const columns = await sequelize.queryInterface.describeTable('tricky');
+        expect(columns['e""'].generatedAs).to.be.undefined;
+        const [rows] = await sequelize.queryRaw(`SELECT [e""] AS "value" FROM "tricky"`);
+        expect(rows).to.deep.equal([{ value: 6 }]);
       });
 
       it('refuses to add a stored generated column that already exists', async () => {

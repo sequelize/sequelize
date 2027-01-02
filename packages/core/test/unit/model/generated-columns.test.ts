@@ -55,6 +55,27 @@ describe('Model generated attributes', () => {
     expect(item.changed()).to.deep.equal(['price']);
   });
 
+  if (sequelize.dialect.supports.dataTypes.JSON) {
+    it('ignores nested values set on generated JSON attributes', () => {
+      const Item = sequelize.define<any>('JsonItem', {
+        price: DataTypes.INTEGER,
+        details: { type: DataTypes.JSON, generatedAs: sql`${sql.attribute('price')}` },
+      });
+      const item = Item.build({ details: { a: 1 } }, { raw: true });
+
+      item.set('details.a', 2);
+      expect(item.details).to.deep.equal({ a: 1 });
+    });
+  }
+
+  it('rejects generatedAs on a DataTypes.VIRTUAL attribute', () => {
+    expect(() =>
+      sequelize.define('VirtualItem', {
+        total: { type: DataTypes.VIRTUAL(DataTypes.INTEGER), generatedAs: sql`1` },
+      }),
+    ).to.throwWithCause('cannot use both DataTypes.VIRTUAL');
+  });
+
   it('keeps values loaded from the database', () => {
     const item = vars.LineItem.build({ price: 1, doublePrice: 2 }, { raw: true });
 

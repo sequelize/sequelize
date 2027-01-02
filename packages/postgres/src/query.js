@@ -223,6 +223,10 @@ export class PostgresQuery extends AbstractQuery {
           primaryKey: row.Constraint === 'PRIMARY KEY',
         };
 
+        if (row.Generated === 'ALWAYS') {
+          result[row.Field].generatedAs = {};
+        }
+
         if (result[row.Field].type === 'BOOLEAN') {
           result[row.Field].defaultValue = { false: false, true: true }[
             result[row.Field].defaultValue

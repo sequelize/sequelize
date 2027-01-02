@@ -87,10 +87,10 @@ export class SqliteQueryInterface<
 
     const sql = this.queryGenerator.describeTableQuery(table);
     try {
-      const data: SqliteColumnsDescription = await this.sequelize.queryRaw(sql, {
+      const data = (await this.sequelize.queryRaw(sql, {
         ...options,
         type: QueryTypes.DESCRIBE,
-      });
+      })) as SqliteColumnsDescription;
       /*
        * If no data is returned from the query, then the table name may be wrong.
        * Query generators that use information_schema for retrieving table info will just return an empty result set,
@@ -576,6 +576,8 @@ export class SqliteQueryInterface<
       unique,
       options,
     );
+    // a definition without an expression makes a generated column a plain one
+    delete columns[columnName].generatedAs;
     Object.assign(columns[columnName], attribute, addUniqueKey && { unique: true });
 
     await this.#internalQueryInterface.alterTableInternal(tableName, columns, options);
@@ -597,7 +599,11 @@ export class SqliteQueryInterface<
     attrNameAfter: string,
     options?: QueryRawOptions,
   ): Promise<void> {
-    const fields = await this.assertTableHasColumn(tableName, attrNameBefore, options);
+    const fields = (await this.assertTableHasColumn(
+      tableName,
+      attrNameBefore,
+      options,
+    )) as SqliteColumnsDescription;
 
     fields[attrNameAfter] = { ...fields[attrNameBefore] };
     delete fields[attrNameBefore];

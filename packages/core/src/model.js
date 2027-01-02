@@ -19,6 +19,7 @@ import omitBy from 'lodash/omitBy.js';
 import pick from 'lodash/pick.js';
 import pickBy from 'lodash/pickBy.js';
 import remove from 'lodash/remove.js';
+import sortBy from 'lodash/sortBy.js';
 import union from 'lodash/union.js';
 import unionBy from 'lodash/unionBy.js';
 import uniq from 'lodash/uniq.js';
@@ -925,17 +926,27 @@ ${associationOwner._getAssociationDebugList()}`);
       const foreignKeyReferences = tableInfos[1];
       const removedConstraints = {};
 
-      for (const columnName in physicalAttributes) {
-        if (!Object.hasOwn(physicalAttributes, columnName)) {
-          continue;
-        }
-
-        if (!columns[columnName] && !columns[physicalAttributes[columnName].field]) {
+      // generated columns are added last, as they can read the other ones
+      const columnNames = sortBy(
+        Object.keys(physicalAttributes),
+        columnName => physicalAttributes[columnName].generatedAs != null,
+      );
+      for (const columnName of columnNames) {
+        const existingColumn = columns[columnName] ?? columns[physicalAttributes[columnName].field];
+        if (!existingColumn) {
           await this.queryInterface.addColumn(
             tableName,
             physicalAttributes[columnName].field || columnName,
             physicalAttributes[columnName],
             options,
+          );
+        } else if (
+          physicalAttributes[columnName].generatedAs != null &&
+          !existingColumn.generatedAs
+        ) {
+          // nothing would compute the column, as sync does not alter it and Sequelize does not write it
+          throw new Error(
+            `Column ${JSON.stringify(columnName)} of table ${this.queryGenerator.quoteTable(tableName)} exists but is not a generated column. Use a migration to remove it and add it back.`,
           );
         }
       }
@@ -2517,6 +2528,11 @@ ${associationOwner._getAssociationDebugList()}`);
             ),
             options.updateOnDuplicate,
           );
+          if (options.updateOnDuplicate.length === 0) {
+            throw new Error(
+              'updateOnDuplicate must include an attribute that Sequelize can update.',
+            );
+          }
         } else {
           throw new Error('updateOnDuplicate option only supports non-empty array.');
         }
@@ -3901,14 +3917,19 @@ Instead of specifying a Model, either:
       if (!options.raw) {
         // If the attribute is not in model definition, return
         if (!attributeDefinition) {
-          const jsonAttributeNames = modelDefinition.jsonAttributeNames;
+          const { generatedAttributeNames, jsonAttributeNames } = modelDefinition;
+          const rootKey = key.split('.')[0];
 
-          if (key.includes('.') && jsonAttributeNames.has(key.split('.')[0])) {
+          if (
+            key.includes('.') &&
+            jsonAttributeNames.has(rootKey) &&
+            !generatedAttributeNames.has(rootKey)
+          ) {
             const path = tokenizePath(key);
             const previousNestedValue = getByPathArray(this.dataValues, path);
             if (!isEqual(previousNestedValue, value)) {
               setByPathArray(this.dataValues, path, value);
-              this.changed(key.split('.')[0], true);
+              this.changed(rootKey, true);
             }
           }
 
@@ -4421,6 +4442,7 @@ Instead of specifying a Model, either:
         where: this.where(),
         attributes: [...modelDefinition.generatedAttributeNames],
         useMaster: true,
+        searchPath: options.searchPath,
         connection: options.connection,
         transaction: options.transaction,
         logging: options.logging,

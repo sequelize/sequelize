@@ -89,6 +89,7 @@ export class Db2QueryGeneratorTypeScript extends AbstractQueryGenerator {
       'DEFAULT AS "Default",',
       'COLNO AS "Colno",',
       'IDENTITY AS "IsIdentity",',
+      'GENERATED AS "Generated",',
       'KEYSEQ AS "KeySeq",',
       'REMARKS AS "Comment"',
       'FROM SYSCAT.COLUMNS',

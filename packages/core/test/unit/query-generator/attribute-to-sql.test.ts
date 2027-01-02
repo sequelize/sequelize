@@ -1086,12 +1086,26 @@ describe('QueryGenerator#attributeToSql', () => {
     );
 
     testSql(
-      { type: 'INTEGER', allowNull: false, generatedAs: literal('a + b') },
+      { type: 'INTEGER', field: 'foo', allowNull: false, generatedAs: literal('a + b') },
       {
         default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED NOT NULL',
+        // MariaDB does not accept NOT NULL on generated columns
+        mariadb: 'INTEGER GENERATED ALWAYS AS (a + b) STORED CHECK (`foo` IS NOT NULL)',
         mssql: 'AS CAST(a + b AS INTEGER) PERSISTED NOT NULL',
         db2: 'INTEGER GENERATED ALWAYS AS (a + b) NOT NULL',
         oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NOT NULL',
+        'ibmi snowflake': unsupported,
+      },
+    );
+
+    testSql(
+      { type: 'INTEGER', allowNull: true, generatedAs: literal('a + b') },
+      {
+        default: 'INTEGER GENERATED ALWAYS AS (a + b) STORED',
+        mysql: 'INTEGER GENERATED ALWAYS AS (a + b) STORED NULL',
+        mssql: 'AS CAST(a + b AS INTEGER) PERSISTED',
+        db2: 'INTEGER GENERATED ALWAYS AS (a + b)',
+        oracle: 'INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL NULL',
         'ibmi snowflake': unsupported,
       },
     );
