@@ -2373,6 +2373,10 @@ ${associationOwner._getAssociationDebugList()}`);
       if (!explicitlySet) {
         const deletedAtAttribute = modelDefinition.attributes.get(deletedAtAttr);
         updateValues[field] = deletedAtAttribute.defaultValue ?? null;
+        insertValues[field] = updateValues[field];
+        // The restore value must be written even when omitNull is enabled,
+        // mirroring Model.restore / Model.bulkRestore.
+        options.allowNull = [...(options.allowNull ?? []), field];
       }
     }
 
