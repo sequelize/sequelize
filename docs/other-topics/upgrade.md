@@ -47,6 +47,7 @@ These changes can give other results:
 | [Some hooks do not run, or run in another order](#changes-to-when-hooks-run)                                                           | `Model.truncate`, `beforeSave` and `afterSave`                                     |
 | [The `deferrable` option of transactions is ignored](#the-deferrable-option-of-transactions-has-been-renamed)                          | `deferrable` in the options of a transaction                                       |
 | [SQLite uses a file by default](#sqlite-uses-a-file-by-default)                                                                        | SQLite without the `storage` option, for instance in tests                         |
+| [`create` returns the values of the row in Oracle](#create-returns-the-values-of-the-row-in-oracle)                                    | The result of `create`, if you use Oracle                                          |
 
 ## Main Breaking Changes
 
@@ -1507,6 +1508,20 @@ Setting `unique` to `false` does not remove existing unique keys. Use `queryInte
 In Db2, adding the unique key can require reorganizing the table (`REORG TABLE`), which commits the current transaction.
 If that is the case, `changeColumn` throws instead when it is called inside a transaction.
 
+### `create` returns the values of the row in Oracle
+
+_Pull Request [#18913]_
+
+In Sequelize 6, only the id was updated on the instance that `create` returns in Oracle. The other attributes kept the values that you passed.
+
+In Sequelize 7, they have the values that are in the row, as in PostgreSQL and SQL Server. These can differ from what you passed:
+
+- SQL expressions, such as `sql.fn('upper', 'a')`, are replaced with their result.
+- Attributes without a value, and empty strings, are `null`.
+- `DataTypes.DECIMAL` values are strings, and `DataTypes.FLOAT` values have the precision of the column.
+
+Oracle needs an extra request for each `TEXT`, `BLOB` and `JSON` value. Use `returning: ['id']` if you do not need them.
+
 ## Deprecations & Removals
 
 ### Removal of previously deprecated APIs
@@ -1590,3 +1605,4 @@ stop working in a future major release.
 [#18863]: https://github.com/sequelize/sequelize/pull/18863
 [#18864]: https://github.com/sequelize/sequelize/pull/18864
 [#18865]: https://github.com/sequelize/sequelize/pull/18865
+[#18913]: https://github.com/sequelize/sequelize/pull/18913

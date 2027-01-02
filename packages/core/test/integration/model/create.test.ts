@@ -1711,7 +1711,7 @@ describe('Model', () => {
     expect(spy.called).to.be.ok;
   });
 
-  if (sequelize.dialect.supports.returnValues) {
+  if (sequelize.dialect.supports.returnValues || sequelize.dialect.supports.returnIntoValues) {
     it('should return default value set by the database (create)', async function () {
       const User = this.customSequelize.define('User', {
         name: DataTypes.STRING,
@@ -1724,6 +1724,40 @@ describe('Model', () => {
 
       expect(user.name).to.equal('FooBar');
       expect(user.code).to.equal(2020);
+    });
+
+    it('returns the same values as a query (create)', async function () {
+      const Article = this.customSequelize.define(
+        'Article',
+        {
+          title: { type: DataTypes.STRING, columnName: 'article_title' },
+          body: DataTypes.TEXT,
+          cover: DataTypes.BLOB,
+          published: DataTypes.BOOLEAN,
+          publishedAt: DataTypes.DATE,
+          day: DataTypes.DATEONLY,
+          ...(dialect.supports.dataTypes.DECIMAL && { price: DataTypes.DECIMAL(20, 2) }),
+          ...(dialect.supports.dataTypes.JSON && { metadata: DataTypes.JSON }),
+        },
+        { timestamps: false },
+      );
+
+      await Article.sync({ force: true });
+
+      const article = await Article.create({
+        title: sql.fn('upper', 'a'),
+        body: 'text',
+        cover: Buffer.from('image'),
+        published: true,
+        publishedAt: new Date('2022-07-01T12:34:56.789Z'),
+        day: '2022-07-01',
+        price: '900719925474099.25',
+        metadata: { tags: ['a'] },
+      });
+      const found = await Article.findOne({ rejectOnEmpty: true });
+
+      expect(article.get('title')).to.equal('A');
+      expect(article.get()).to.deep.equal(found.get());
     });
   }
 });
