@@ -1,4 +1,5 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -512,4 +513,55 @@ export function alignRowsWithRecords(model: ModelStatic, records: any[], rows: a
   }
 
   return alignedRows;
+}
+
+interface PrimaryKeyReplacementScope {
+  canReplace: boolean;
+  instance: Model;
+  parent: PrimaryKeyReplacementScope | undefined;
+}
+
+const primaryKeyReplacementStorage = new AsyncLocalStorage<PrimaryKeyReplacementScope>();
+
+export function canReplacePrimaryKey(instance: Model): boolean {
+  let scope = primaryKeyReplacementStorage.getStore();
+  while (scope && scope.instance !== instance) {
+    scope = scope.parent;
+  }
+
+  return instance.isNewRecord && scope !== undefined && scope.canReplace;
+}
+
+/**
+ * Runs hooks that can replace the primary key of the instance, if it is a new instance.
+ *
+ * @param instance
+ * @param runHooks
+ */
+export async function runWithReplaceablePrimaryKey(
+  instance: Model,
+  runHooks: () => Promise<void>,
+): Promise<void> {
+  const parent = primaryKeyReplacementStorage.getStore();
+  const scope: PrimaryKeyReplacementScope = { canReplace: true, instance, parent };
+  try {
+    await primaryKeyReplacementStorage.run(scope, runHooks);
+  } finally {
+    scope.canReplace = false;
+  }
+}
+
+/**
+ * Runs a callback that cannot replace the primary key of the instance, even inside of a hook that can.
+ *
+ * @param instance
+ * @param callback
+ */
+export async function runWithoutReplaceablePrimaryKey<T>(
+  instance: Model,
+  callback: () => Promise<T>,
+): Promise<T> {
+  const parent = primaryKeyReplacementStorage.getStore();
+
+  return primaryKeyReplacementStorage.run({ canReplace: false, instance, parent }, callback);
 }

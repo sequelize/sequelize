@@ -44,10 +44,12 @@ import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
+  canReplacePrimaryKey,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
+  runWithReplaceablePrimaryKey,
   setTransactionFromCls,
   throwInvalidInclude,
 } from './model-internals.js';
@@ -3900,7 +3902,7 @@ Instead of specifying a Model, either:
 
         // If attempting to set primary key and primary key is already defined, return
         const primaryKeyNames = modelDefinition.primaryKeysAttributeNames;
-        if (originalValue && primaryKeyNames.has(key)) {
+        if (originalValue && primaryKeyNames.has(key) && !canReplacePrimaryKey(this)) {
           return this;
         }
 
@@ -4233,8 +4235,10 @@ Instead of specifying a Model, either:
         ignoreChanged = without(ignoreChanged, updatedAtAttr);
       }
 
-      await this.constructor.hooks.runAsync(`before${hook}`, this, options);
-      await this.constructor.hooks.runAsync(`beforeSave`, this, options);
+      await runWithReplaceablePrimaryKey(this, async () => {
+        await this.constructor.hooks.runAsync(`before${hook}`, this, options);
+        await this.constructor.hooks.runAsync(`beforeSave`, this, options);
+      });
       if (options.defaultFields && !this.isNewRecord) {
         afterHookValues = pick(this.dataValues, difference(this.changed(), ignoreChanged));
 

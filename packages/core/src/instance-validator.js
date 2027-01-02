@@ -4,6 +4,10 @@ import { AbstractDataType } from './abstract-dialect/data-types.js';
 import { BelongsToAssociation } from './associations/belongs-to.js';
 import * as SequelizeError from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import {
+  runWithReplaceablePrimaryKey,
+  runWithoutReplaceablePrimaryKey,
+} from './model-internals.js';
 import { getAllOwnKeys } from './utils/object.js';
 import { Validator } from './utils/validator-extras.js';
 
@@ -72,7 +76,9 @@ export class InstanceValidator {
 
     this.inProgress = true;
 
-    await Promise.all([this._perAttributeValidators(), this._customValidators()]);
+    await runWithoutReplaceablePrimaryKey(this.modelInstance, async () =>
+      Promise.all([this._perAttributeValidators(), this._customValidators()]),
+    );
 
     if (this.errors.length > 0) {
       throw new SequelizeError.ValidationError(null, this.errors);
@@ -104,28 +110,34 @@ export class InstanceValidator {
    * @private
    */
   async _validateAndRunHooks() {
-    await this.modelInstance.constructor.hooks.runAsync(
-      'beforeValidate',
-      this.modelInstance,
-      this.options,
+    await runWithReplaceablePrimaryKey(this.modelInstance, async () =>
+      this.modelInstance.constructor.hooks.runAsync(
+        'beforeValidate',
+        this.modelInstance,
+        this.options,
+      ),
     );
 
     try {
       await this._validate();
     } catch (error) {
-      const newError = await this.modelInstance.constructor.hooks.runAsync(
-        'validationFailed',
-        this.modelInstance,
-        this.options,
-        error,
+      const newError = await runWithoutReplaceablePrimaryKey(this.modelInstance, async () =>
+        this.modelInstance.constructor.hooks.runAsync(
+          'validationFailed',
+          this.modelInstance,
+          this.options,
+          error,
+        ),
       );
       throw newError || error;
     }
 
-    await this.modelInstance.constructor.hooks.runAsync(
-      'afterValidate',
-      this.modelInstance,
-      this.options,
+    await runWithReplaceablePrimaryKey(this.modelInstance, async () =>
+      this.modelInstance.constructor.hooks.runAsync(
+        'afterValidate',
+        this.modelInstance,
+        this.options,
+      ),
     );
 
     return this.modelInstance;
