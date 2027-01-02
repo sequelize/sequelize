@@ -906,7 +906,7 @@ export class AbstractQueryInterface extends AbstractQueryInterfaceTypeScript {
    * @param {Array}   optionsArray  Extra-options for creation
    * @param {object}  [options]     query options
    * @param {boolean} options.force If force is true, any existing functions with the same parameters will be replaced. For postgres, this means using `CREATE OR REPLACE FUNCTION` instead of `CREATE FUNCTION`. Default is false
-   * @param {Array<object>}   options.variables List of declared variables. Each variable should be an object with string fields `type` and `name`, and optionally having a `default` field as well.
+   * @param {Array<object>}   options.variables List of declared variables. Each variable should be an object with string fields `type` and `name`, and optionally having a `default` field as well. A string in `default` is used as an SQL expression.
    *
    * @returns {Promise}
    */

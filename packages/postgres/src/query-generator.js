@@ -322,7 +322,7 @@ export class PostgresQueryGenerator extends PostgresQueryGeneratorTypeScript {
       }
 
       let variableDefinition = `DECLARE ${variable.name} ${variable.type}`;
-      if (variable.default) {
+      if (variable.default != null) {
         variableDefinition += ` := ${variable.default}`;
       }
 

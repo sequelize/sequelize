@@ -53,6 +53,12 @@ export interface QiUpsertOptions<M extends Model>
 export interface FunctionVariable {
   type: string;
   name: string;
+
+  /**
+   * The initial value of the variable. A string is used as an SQL expression, so a text value needs its own quotes: `"'hello'"`.
+   *
+   * @default NULL
+   */
   default?: string | number | boolean;
 }
 

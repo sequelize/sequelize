@@ -6,6 +6,7 @@ import {
   allowDeprecationsInSuite,
   createSequelizeInstance,
   getTestDialect,
+  sequelize,
 } from '../../../support.js';
 
 const dialect = getTestDialect();
@@ -44,6 +45,23 @@ if (dialect.startsWith('postgres')) {
           ),
         ).to.equal(
           `CREATE FUNCTION my_func(x integer) RETURNS integer AS $func$  select x; $func$ language 'sql';`,
+        );
+      });
+
+      it('declares variables with a default value, including falsy ones', () => {
+        const queryGenerator: any = sequelize.queryGenerator;
+
+        expect(
+          queryGenerator.createFunction('my_func', [], 'integer', 'plpgsql', 'return 1;', [], {
+            variables: [
+              { type: 'integer', name: 'a' },
+              { type: 'integer', name: 'b', default: 0 },
+              { type: 'boolean', name: 'c', default: false },
+              { type: 'text', name: 'd', default: `'hello'` },
+            ],
+          }),
+        ).to.equal(
+          `CREATE FUNCTION my_func() RETURNS integer AS $func$ DECLARE a integer; DECLARE b integer := 0; DECLARE c boolean := false; DECLARE d text := 'hello'; BEGIN return 1; END; $func$ language 'plpgsql';`,
         );
       });
     });
