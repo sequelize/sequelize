@@ -54,4 +54,28 @@ if (dialect.startsWith('postgres')) {
       ).to.eventually.be.rejectedWith(ExclusionConstraintError);
     });
   });
+
+  describe('[POSTGRES Specific] UniqueConstraintError', () => {
+    it('lets findOrCreate find the row of a concurrent transaction if the value contains a comma', async function () {
+      const Tag = this.sequelize.define('Tag', {
+        label: { type: DataTypes.STRING, unique: true },
+      });
+      await Tag.sync({ force: true });
+
+      const transaction = await this.sequelize.startUnmanagedTransaction();
+      await Tag.create({ label: 'red, green (dark)' }, { transaction });
+
+      // The other transaction commits right after findOrCreate looked for the row.
+      const removeHook = Tag.hooks.addListener('afterFind', async (found: unknown) => {
+        removeHook();
+        expect(found).to.equal(null);
+        await transaction.commit();
+      });
+
+      const [tag, created] = await Tag.findOrCreate({ where: { label: 'red, green (dark)' } });
+
+      expect(tag.label).to.equal('red, green (dark)');
+      expect(created).to.equal(false);
+    });
+  });
 }
