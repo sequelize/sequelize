@@ -44,6 +44,7 @@ import { InstanceValidator } from './instance-validator.js';
 import {
   _validateIncludedElements,
   alignRowsWithRecords,
+  canSelectPrimaryKey,
   combineIncludes,
   getIndexColumnNames,
   getModelPkWhere,
@@ -726,7 +727,8 @@ ${associationOwner._getAssociationDebugList()}`);
       include.attributes &&
       !hasExplicitAttributes &&
       !include.separate &&
-      options.topBuildsInstances
+      options.topBuildsInstances &&
+      canSelectPrimaryKey(include)
     ) {
       include = this._mapIncludeAttributes(include);
       include.hasScopeAttributes = true;

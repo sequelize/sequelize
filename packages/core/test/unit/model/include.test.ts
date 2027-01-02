@@ -226,6 +226,18 @@ describe('_validateIncludedElements', () => {
       }
     });
 
+    it('adds the primary key to the attributes from a scoped model if it is part of the group', () => {
+      for (const group of [[], ['id', 'projects.id', 'projects.baz']]) {
+        const options = _validateIncludedElements({
+          model: vars.User,
+          include: [{ model: scopeVars.Project.withScope('attr'), as: 'projects' }],
+          group,
+        });
+
+        expect(options.include[0]).to.have.property('attributes').which.deep.equals(['id', 'baz']);
+      }
+    });
+
     it('merges where with the where from a scoped model', () => {
       const options = _validateIncludedElements({
         model: vars.User,

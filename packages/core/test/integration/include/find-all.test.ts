@@ -2123,6 +2123,69 @@ describe('Include', () => {
       ]);
     });
 
+    it('returns all the rows of an include whose scope does not select the primary key in a grouped query', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
+      const Task = this.sequelize.define(
+        'Task',
+        {
+          id: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'task_id' },
+          title: DataTypes.STRING,
+        },
+        { timestamps: false, defaultScope: { attributes: ['title'] } },
+      );
+      const Comment = this.sequelize.define(
+        'Comment',
+        { text: DataTypes.STRING },
+        { timestamps: false, defaultScope: { attributes: ['text'] } },
+      );
+
+      User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+      Task.hasMany(Comment, { as: 'comments', foreignKey: 'taskId' });
+
+      await this.sequelize.sync({ force: true });
+
+      const user = await User.create({ name: 'User 1' });
+      await Task.bulkCreate([
+        { id: 1, title: 'Task 1', userId: user.id },
+        { id: 2, title: 'Task 2', userId: user.id },
+      ]);
+      await Comment.bulkCreate([
+        { text: 'Comment 1', taskId: 1 },
+        { text: 'Comment 2', taskId: 1 },
+      ]);
+
+      const findTasks = async (options: any) => {
+        const users = await User.findAll({ attributes: ['id'], include: ['tasks'], ...options });
+        expect(users).to.have.length(1);
+
+        return users[0].get({ plain: true }).tasks;
+      };
+
+      const tasks = [{ title: 'Task 1' }, { title: 'Task 2' }];
+      expect(await findTasks({ group: [] })).to.have.deep.members(tasks);
+      expect(
+        await findTasks({ group: ['User.id', 'tasks.task_id', 'tasks.title'] }),
+      ).to.have.deep.members(tasks);
+      expect(
+        await findTasks({ group: ['User.id', sql.col('tasks.task_id'), 'tasks.title'] }),
+      ).to.have.deep.members(tasks);
+
+      const nestedTasks = await findTasks({
+        include: [{ association: 'tasks', include: ['comments'] }],
+        group: [
+          'User.id',
+          'tasks.task_id',
+          'tasks.title',
+          'tasks.comments.id',
+          'tasks.comments.text',
+        ],
+      });
+      expect(nestedTasks).to.have.length(2);
+      expect(
+        nestedTasks.find((task: any) => task.title === 'Task 1').comments,
+      ).to.have.deep.members([{ text: 'Comment 1' }, { text: 'Comment 2' }]);
+    });
+
     it('does not expose the primary key of an include with limited attributes after a reload', async function () {
       const User = this.sequelize.define('User', { name: DataTypes.STRING }, { timestamps: false });
       const Task = this.sequelize.define(
