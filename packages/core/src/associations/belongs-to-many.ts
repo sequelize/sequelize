@@ -5,6 +5,7 @@ import type { WhereOptions } from '../abstract-dialect/where-sql-builder-types.j
 import { AssociationError } from '../errors/index.js';
 import { col } from '../expression-builders/col.js';
 import { fn } from '../expression-builders/fn.js';
+import { SKIP_VERSION_INCREMENT } from '../model-internals.js';
 import type {
   AttributeNames,
   Attributes,
@@ -838,6 +839,8 @@ Add your own primary key to the through model, on different attributes than the 
         this.through.model.update(attributes, {
           ...options,
           where,
+          // @ts-expect-error -- internal option
+          [SKIP_VERSION_INCREMENT]: true,
         }),
       );
     }

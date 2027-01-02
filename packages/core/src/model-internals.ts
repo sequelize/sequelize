@@ -28,6 +28,14 @@ import { isModelStatic } from './utils/model-utils.js';
 // This reduces the risk of having a user implement a static method with the same name as us in their Model subclass,
 // it also prevents accessing internal methods.
 
+/**
+ * Option of `Model.update` that prevents it from incrementing the version used by optimistic locking.
+ *
+ * It is used by the associations that receive the updated instances as a parameter:
+ * the version of these instances would be outdated, and saving them would be rejected.
+ */
+export const SKIP_VERSION_INCREMENT = Symbol('skipVersionIncrement');
+
 export function _validateIncludedElements(options: any, tableNames: any = {}) {
   if (!isModelStatic(options.model)) {
     throw new TypeError('options.model must be provided, and a Model subclass.');

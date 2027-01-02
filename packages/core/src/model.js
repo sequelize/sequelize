@@ -39,9 +39,11 @@ import { QueryTypes } from './enums.js';
 import * as SequelizeErrors from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
 import { Col } from './expression-builders/col.js';
+import { sql } from './expression-builders/sql.js';
 import { Where } from './expression-builders/where.js';
 import { InstanceValidator } from './instance-validator.js';
 import {
+  SKIP_VERSION_INCREMENT,
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
@@ -3231,6 +3233,12 @@ ${associationOwner._getAssociationDebugList()}`);
           // Hooks do not change values or change them uniformly
           if (keys.length > 0) {
             // Hooks change values - record changes in valuesUse so they are executed
+            const { versionAttributeName } = modelDefinition;
+            if (versionAttributeName != null && Object.hasOwn(values, versionAttributeName)) {
+              // Always write a version that was provided, the row may have a newer one by now
+              changedValues[versionAttributeName] ??= values[versionAttributeName];
+            }
+
             valuesUse = changedValues;
             options.fields = union(options.fields, keys);
           }
@@ -3263,7 +3271,19 @@ ${associationOwner._getAssociationDebugList()}`);
       // only updatedAt is being passed, then skip update
       result = [0];
     } else {
+      const { versionAttributeName } = modelDefinition;
+      const mustIncrementVersion =
+        versionAttributeName != null &&
+        !options[SKIP_VERSION_INCREMENT] &&
+        !Object.hasOwn(valuesUse, versionAttributeName);
+
       valuesUse = mapValueFieldNames(valuesUse, options.fields, this);
+
+      if (mustIncrementVersion) {
+        const versionColumnName = modelDefinition.getColumnName(versionAttributeName);
+        valuesUse[versionColumnName] = sql`${sql.identifier(versionColumnName)} + 1`;
+      }
+
       options = mapOptionFieldNames(options, this);
       options.hasTrigger = this.options ? this.options.hasTrigger : false;
 
@@ -3279,6 +3299,17 @@ ${associationOwner._getAssociationDebugList()}`);
         instances = affectedRows;
       } else {
         result = [affectedRows];
+
+        // If some of the instances were not updated, we don't know which ones.
+        // They keep their version, so that saving an outdated instance is rejected instead of overwriting the row.
+        if (mustIncrementVersion && instances?.length === affectedRows) {
+          for (const instance of instances) {
+            const version = instance.get(versionAttributeName, { raw: true });
+            if (version !== undefined) {
+              instance.set(versionAttributeName, version + 1, { raw: true });
+            }
+          }
+        }
       }
     }
 
