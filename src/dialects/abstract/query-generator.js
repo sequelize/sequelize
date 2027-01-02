@@ -1268,6 +1268,13 @@ class QueryGenerator {
 
       case 'postgres':
         const join = isJson ? '#>' : '#>>';
+        paths = paths.map(subPath => {
+          const str = String(subPath);
+          if (str === '' || /^null$/i.test(str) || /[\s,"\\{}]/.test(str)) {
+            return `"${str.replace(/[\\"]/g, '\\$&')}"`;
+          }
+          return str;
+        });
         pathStr = this.escape(`{${paths.join(',')}}`);
         return `(${quotedColumn}${join}${pathStr})`;
 
