@@ -813,6 +813,39 @@ describe('Include', () => {
       ]);
     });
 
+    it('supports nested many-to-many associations below an association with "->" in its name', async function () {
+      this.Comment.belongsTo(this.Post, { as: 'main->post', foreignKey: 'mainPostName' });
+      await this.sequelize.sync({ force: true });
+
+      const [post, user, hobby, tag] = await Promise.all([
+        this.Post.create({ name: 'post' }),
+        this.User.create({ name: 'Alice' }),
+        this.Hobby.create({ name: 'archery' }),
+        this.Tag.create({ name: 'news' }),
+      ]);
+
+      await Promise.all([
+        this.Comment.create({ name: 'comment', mainPostName: 'post' }),
+        post.setUser(user),
+        post.addTag(tag),
+        user.addHobby(hobby),
+      ]);
+
+      const [comment] = await this.Comment.findAll({
+        include: [
+          {
+            association: 'main->post',
+            required: true,
+            include: [this.Tag, { model: this.User, required: true, include: [this.Hobby] }],
+          },
+        ],
+        limit: 1,
+      });
+
+      expect(comment['main->post'].tags[0].name).to.equal('news');
+      expect(comment['main->post'].user.hobbies[0].name).to.equal('archery');
+    });
+
     it('supports required many-to-one association with multiple nested associations with where clause', async function () {
       await this.sequelize.sync({ force: true });
 

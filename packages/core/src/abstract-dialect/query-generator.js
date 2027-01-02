@@ -1754,6 +1754,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         includeAs,
         parentTableName.internalAs,
         topLevelInfo,
+        parentTableName.externalAs,
       );
     } else {
       this._generateSubQueryFilter(include, includeAs, topLevelInfo);
@@ -2313,7 +2314,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
     return { outputFragment, returnFields, returnTypes, returningFragment, tmpTable };
   }
 
-  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo) {
+  generateThroughJoin(include, includeAs, parentTableName, topLevelInfo, parentExternalAs) {
     const isRootParent =
       !include.parent.association && include.parent.model.name === topLevelInfo.options.model.name;
     const { minifiedAliases } = topLevelInfo.options;
@@ -2434,9 +2435,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
       const mainAlias = topLevelInfo.names.quotedAs || topLevelInfo.names.quotedName;
 
       if (mainAlias) {
-        const joinSource = `${tableSource.replaceAll('->', '.')}.${attrSource}`;
-
-        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(joinSource)} = `;
+        sourceJoinOn = `${mainAlias}.${this.quoteIdentifier(`${parentExternalAs}.${attrSource}`)} = `;
       } else {
         sourceJoinOn = `${this.quoteTable(tableSource)}.${this.quoteIdentifier(attrSource)} = `;
       }
