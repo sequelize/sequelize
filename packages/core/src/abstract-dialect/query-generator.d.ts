@@ -60,6 +60,12 @@ type UpdateOptions = ParameterOptions &
     returning?: boolean | Array<string | Literal | Col>;
     hasTrigger?: boolean;
     limit?: number | Literal | null;
+
+    /**
+     * Used to select the rows by primary key if `limit` is used in postgres and ibmi.
+     * Defaults to the model registered for the table in that case.
+     */
+    model?: ModelStatic;
     omitNull?: boolean;
   };
 

@@ -21,7 +21,17 @@ describe('QueryGenerator#updateQuery', () => {
       { timestamps: false },
     );
 
-    return { User };
+    const Member = sequelize.define(
+      'Member',
+      {
+        teamId: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'team_id' },
+        userId: { type: DataTypes.INTEGER, primaryKey: true, columnName: 'user_id' },
+        role: DataTypes.STRING,
+      },
+      { timestamps: false },
+    );
+
+    return { User, Member };
   });
 
   // you'll find more replacement tests in query-generator tests
@@ -431,6 +441,33 @@ describe('QueryGenerator#updateQuery', () => {
       db2: 'SELECT * FROM FINAL TABLE (UPDATE "myTable" SET "bar"=$sequelize_1 WHERE "name" = $sequelize_2);',
     });
   });
+
+  if (['postgres', 'ibmi'].includes(dialect.name)) {
+    describe('limit', () => {
+      it('supports composite primary keys and custom column names', () => {
+        const { Member } = vars;
+
+        const { query } = queryGenerator.updateQuery(
+          Member.table,
+          { role: 'admin' },
+          {},
+          { limit: 1, model: Member },
+        );
+
+        expectsql(query, {
+          postgres:
+            'UPDATE "Members" SET "role"=$sequelize_1 WHERE ("team_id", "user_id") IN (SELECT "team_id", "user_id" FROM "Members" ORDER BY "team_id", "user_id" LIMIT 1)',
+          ibmi: 'UPDATE "Members" SET "role"=$sequelize_1 WHERE ("team_id", "user_id") IN (SELECT "team_id", "user_id" FROM "Members" ORDER BY "team_id", "user_id" FETCH NEXT 1 ROWS ONLY)',
+        });
+      });
+
+      it('throws if the primary key is not known', () => {
+        expect(() =>
+          queryGenerator.updateQuery('myTable', { bar: 2 }, { name: 'foo' }, { limit: 1 }),
+        ).to.throw('Using LIMIT in updateQuery requires specifying a model with a primary key.');
+      });
+    });
+  }
 
   it('supports a globally set schema', () => {
     const schemaSequelize = createSequelizeInstance({ schema: 'mySchema' });

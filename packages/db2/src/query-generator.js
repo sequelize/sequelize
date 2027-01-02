@@ -206,10 +206,10 @@ export class Db2QueryGenerator extends Db2QueryGeneratorTypeScript {
   }
 
   updateQuery(tableName, attrValueHash, where, options, attributes) {
-    const sql = super.updateQuery(tableName, attrValueHash, where, options, attributes);
     options ||= {};
     defaults(options, this.options);
     if (!options.limit) {
+      const sql = super.updateQuery(tableName, attrValueHash, where, options, attributes);
       sql.query = `SELECT * FROM FINAL TABLE (${removeTrailingSemicolon(sql.query)});`;
 
       return sql;
