@@ -99,7 +99,7 @@
     "eslint-plugin-jsdoc": "65.8.7",
     "eslint-plugin-mocha": "12.0.2",
     "fast-glob": "3.3.3",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
     "lodash": "4.18.1",
