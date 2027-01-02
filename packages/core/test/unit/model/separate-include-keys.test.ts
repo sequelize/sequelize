@@ -29,8 +29,13 @@ describe('keys of separate includes', () => {
     );
     const Task = sequelize.define('Task', {}, { timestamps: false });
     const tasks = User.hasMany(Task, { as: 'tasks', sourceKey: 'code', foreignKey: 'userCode' });
+    const task = User.hasOne(Task, {
+      as: 'sourceKey',
+      foreignKey: 'userId',
+      inverse: { as: 'sourceKeyUser' },
+    });
 
-    return { User, tasks };
+    return { User, tasks, task };
   });
 
   let queryRaw: SinonStub;
@@ -67,12 +72,19 @@ describe('keys of separate includes', () => {
   });
 
   it('are selected under an alias that is not used yet', async () => {
+    const key = `${quote('User', 'user_code')} AS ${quote('sourceKey3')}`;
+
     expect(
       await getSql([
         ['otherCode', 'code'],
         ['otherCode', 'SOURCEKEY'],
       ]),
-    ).to.include(`${quote('User', 'user_code')} AS ${quote('sourceKey3')}`);
+    ).to.include(key);
+    expect(
+      await getSql([['otherCode', 'code']], {
+        include: [{ association: vars.tasks, separate: true }, { association: vars.task }],
+      }),
+    ).to.include(key);
   });
 
   it('are selected under an alias if a literal has their name', async () => {

@@ -98,7 +98,9 @@ function selectMatchingKey(
   }
 
   const usedNames = new Set(
-    [...names, ...modelDefinition.attributes.keys()].map(name => name.toLowerCase()),
+    [...names, ...modelDefinition.attributes.keys(), ...(options.includeNames ?? [])].map(name =>
+      name.toLowerCase(),
+    ),
   );
   let alias = 'sourceKey';
   for (let count = 2; usedNames.has(alias.toLowerCase()); count++) {
