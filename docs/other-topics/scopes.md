@@ -185,7 +185,7 @@ Note how `limit` is overwritten by `scope2`, while `firstName` and both conditio
 
 Note that `attributes` keys of multiple applied scopes are merged in such a way that `attributes.exclude` are always preserved. This allows merging several scopes and never leaking sensitive attributes in final scope.
 
-The same merge logic applies when passing a find object directly to `findAll` (and similar finders) on a scoped model:
+The same merge logic applies when passing a find object directly to `findAll` (and similar finders) on a scoped model, with one exception: an `order` passed to the finder replaces the scope's `order` instead of being combined with it.
 
 ```js
 Project.scope('deleted').findAll({
