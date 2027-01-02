@@ -39,7 +39,7 @@ import {
   InferCreationAttributes,
 } from '@sequelize/core';
 import { Attribute } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   @Attribute(DataTypes.STRING)
@@ -50,7 +50,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
@@ -70,7 +70,7 @@ console.log(jane.toJSON());
 ```typescript
 import { Sequelize, Model, DataTypes } from '@sequelize/core';
 import { Attribute } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class User extends Model {
   @Attribute(DataTypes.STRING)
@@ -81,7 +81,7 @@ class User extends Model {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 

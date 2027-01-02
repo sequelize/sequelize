@@ -54,10 +54,10 @@ Here is a short example of how to connect to a SQLite database:
 
 ```javascript
 import { Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
 });
 ```
 
@@ -154,7 +154,7 @@ Examples:
 
 ```js
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
 
   // Disables logging (default)
   logging: false,

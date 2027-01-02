@@ -60,9 +60,9 @@ As a result, you now use Sequelize as follows:
 
 ```javascript
 import { Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 await sequelize.authenticate();
 ```
@@ -137,6 +137,10 @@ const sequelize = new Sequelize({
   },
 });
 ```
+
+For SQLite, Sequelize 6 uses the `sqlite3` package, which is no longer maintained.
+We recommend `@sequelize/node-sqlite`, which uses the SQLite module that is built into Node.js.
+`@sequelize/sqlite3` still uses the `sqlite3` package. See [how to choose a package for SQLite](../databases/sqlite.mdx#choosing-a-package), and [how they differ](../databases/sqlite.mdx#moving-from-sqlite3).
 
 :::info
 
@@ -413,7 +417,7 @@ Other changes:
 - `DataTypes.CHAR.BINARY` and `DataTypes.STRING.BINARY` now mean "chars with a binary collation" and throw in dialects that do not support collations.
 - **SQLite**: All Data Types are now named after one of the [6 strict data types](https://www.sqlite.org/stricttables.html).
 - **SQLite**: `DataTypes.CHAR` has been removed, as SQLite doesn't provide a fixed-length `CHAR` type.
-- **SQLite**: `DataTypes.BIGINT` has been removed as the `sqlite3` package loses precision for bigints because it parses them as JS numbers.
+- **SQLite**: `DataTypes.BIGINT` has been removed from `@sequelize/sqlite3`, as the `sqlite3` package loses precision for bigints because it parses them as JS numbers. `@sequelize/node-sqlite` and `@sequelize/better-sqlite3` support it.
 - **SQL Server**: `DataTypes.UUID` now maps to `UNIQUEIDENTIFIER` instead of `CHAR(36)`.
 
 ### Cannot define values of `DataTypes.ENUM` separately
@@ -1433,7 +1437,7 @@ The `sql` tag automatically escapes values, so you don't need to worry about SQL
 - For MS SQL Server, it is now called `tediousModule` and expects a module compatible with the `tedious` package.
 - For PostgreSQL, it is now called `pgModule` and expects a module compatible with the `pg` package.
 - For Snowflake, it is now called `snowflakeSdkModule` and expects a module compatible with the `snowflake-sdk` package.
-- For SQLite, it is now called `sqlite3Module` and expects a module compatible with the `sqlite3` package.
+- For SQLite, it is now called `sqlite3Module` and expects a module compatible with the `sqlite3` package. Only `@sequelize/sqlite3` has this option.
 
 ### Database drivers are loaded when Sequelize connects
 

@@ -33,9 +33,9 @@ import {
   InferCreationAttributes,
   CreationOptional,
 } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   declare id: CreationOptional<number>;
@@ -75,9 +75,9 @@ console.log(User === sequelize.models.get('User')); // true
 
 ```javascript
 import { Sequelize, DataTypes, Model } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 class User extends Model {}
 
@@ -112,9 +112,9 @@ Internally, `sequelize.define` calls `Model.init`, so both approaches are equiva
 
 ```js
 import { Sequelize, DataTypes } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 const User = sequelize.define(
   'User',

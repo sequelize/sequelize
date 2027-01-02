@@ -33,12 +33,12 @@ which means irregular plurals (such as `person -> people`) are computed correctl
 
 ```javascript
 import { Model, Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class User extends Model {}
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
@@ -62,7 +62,7 @@ The `underscored` option also impacts Column Names. [See _Snake-case column name
 ```javascript
 import { Model, Sequelize } from '@sequelize/core';
 import { Table } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 @Table({
   // highlight-next-line
@@ -71,7 +71,7 @@ import { SqliteDialect } from '@sequelize/sqlite3';
 class User extends Model {}
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
@@ -83,12 +83,12 @@ This behavior can also be defined globally by setting the option in the Sequeliz
 
 ```js
 import { Model, Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class User extends Model {}
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   define: {
     // highlight-next-line
     underscored: true,
@@ -108,7 +108,7 @@ Sequelize will use the model name as the table name, without any modifications.
 Note that setting `freezeTableName` also causes Sequelize to ignore the `underscored` option for table names.
 
 ```javascript
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { Model, Sequelize } from '@sequelize/core';
 import { Table } from '@sequelize/core/decorators-legacy';
 
@@ -119,7 +119,7 @@ import { Table } from '@sequelize/core/decorators-legacy';
 class User extends Model {}
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
@@ -131,12 +131,12 @@ This behavior can also be defined globally by setting the option in the Sequeliz
 
 ```js
 import { Model, Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class User extends Model {}
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   define: {
     // highlight-next-line
     freezeTableName: true,
