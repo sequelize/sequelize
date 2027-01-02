@@ -3,7 +3,6 @@ import type {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
 } from '@sequelize/core';
 import { Col, DataTypes, Fn } from '@sequelize/core';
 import { expect } from 'chai';
@@ -196,13 +195,10 @@ describe('DAO Values', () => {
       });
 
       it('should support basic includes (with raw: true)', () => {
-        interface ProductModel extends Model<
-          InferAttributes<ProductModel>,
-          InferCreationAttributes<ProductModel>
-        > {
+        interface ProductModel extends Model {
           title: string | null;
-          tags?: NonAttribute<Model[]>;
-          user?: NonAttribute<Model>;
+          tags?: Model[];
+          user?: Model;
         }
 
         const Product = sequelize.define<ProductModel>('Product', {
@@ -230,7 +226,6 @@ describe('DAO Values', () => {
 
         product.set(
           {
-            // @ts-expect-error -- TODO: fix Model#set typings to support this syntax
             id: 1,
             title: 'Chair',
             tags: [
