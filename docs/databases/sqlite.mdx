@@ -5,7 +5,82 @@ sidebar_position: 1
 
 # Sequelize for SQLite
 
-To use Sequelize with SQLite, you need to install the `@sequelize/sqlite3` dialect package:
+There are three dialect packages for SQLite. Each of them uses another library to connect to the database:
+
+| Package                     | Dialect class          | Library                                                                           |
+| --------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `@sequelize/node-sqlite`    | `NodeSqliteDialect`    | [`node:sqlite`](https://nodejs.org/api/sqlite.html), which is built into Node.js  |
+| `@sequelize/better-sqlite3` | `BetterSqlite3Dialect` | [`better-sqlite3`](https://www.npmjs.com/package/better-sqlite3)                  |
+| `@sequelize/sqlite3`        | `SqliteDialect`        | [`sqlite3`](https://www.npmjs.com/package/sqlite3), which is no longer maintained |
+
+## Choosing a Package
+
+- We recommend `@sequelize/node-sqlite`. It has no native dependency to install.
+- Use `@sequelize/better-sqlite3` if you do not want to depend on the version of SQLite that is built into Node.js, or on a module that Node.js may still change.
+- Do not use `@sequelize/sqlite3` in new projects. If you already use it, see [how to move to another package](#moving-from-sqlite3).
+
+The queries of `@sequelize/node-sqlite` and `@sequelize/better-sqlite3` are synchronous: they block the event loop while they run.
+
+## Installation
+
+### node-sqlite
+
+Install the `@sequelize/node-sqlite` dialect package:
+
+```bash npm2yarn
+npm i @sequelize/node-sqlite
+```
+
+Then use the `NodeSqliteDialect` class as the dialect option in the Sequelize constructor:
+
+```ts
+import { Sequelize } from '@sequelize/core';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
+
+const sequelize = new Sequelize({
+  dialect: NodeSqliteDialect,
+  storage: 'sequelize.sqlite',
+});
+```
+
+Node.js 22, and Node.js 24 before version 24.15, print an `ExperimentalWarning` when `node:sqlite` is loaded.
+The [Node.js documentation](https://nodejs.org/api/sqlite.html) lists the current stability of the module.
+
+Your version of Node.js determines the version of SQLite.
+Use at least Node.js 22.23.4, 24.18.0 or 26.2.0, because earlier versions can include [a version of SQLite that returns wrong results](#sqlite3).
+
+### better-sqlite3
+
+Install the `@sequelize/better-sqlite3` dialect package:
+
+```bash npm2yarn
+npm i @sequelize/better-sqlite3
+```
+
+Then use the `BetterSqlite3Dialect` class as the dialect option in the Sequelize constructor:
+
+```ts
+import { Sequelize } from '@sequelize/core';
+import { BetterSqlite3Dialect } from '@sequelize/better-sqlite3';
+
+const sequelize = new Sequelize({
+  dialect: BetterSqlite3Dialect,
+  storage: 'sequelize.sqlite',
+});
+```
+
+### sqlite3
+
+:::caution
+
+The `sqlite3` package, which `@sequelize/sqlite3` depends on, is [no longer maintained](https://github.com/TryGhost/node-sqlite3). Do not use it in new projects.
+
+Its last version includes SQLite 3.52.0, [a release that was withdrawn](https://www.sqlite.org/releaselog/3_52_0.html).
+SQLite 3.51.0 to 3.53.0 have [a bug](https://sqlite.org/forum/info/2c43f36255a630e3) that can return the wrong rows for a query with `EXISTS`, `LIMIT` and `OFFSET`, such as `findAll` with a required `hasMany` include, `limit` and `offset`. It is fixed in SQLite 3.53.1.
+
+:::
+
+Install the `@sequelize/sqlite3` dialect package:
 
 ```bash npm2yarn
 npm i @sequelize/sqlite3
@@ -29,13 +104,15 @@ import ConnectionOptions from './_connection-options.md';
 
 <ConnectionOptions />
 
-The following options are accepted by the SQLite dialect:
+The following options are accepted by the SQLite packages:
 
-| Option     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`  | Path to the SQLite database file.                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `mode`     | An integer bit flag that represents the mode to open the database connection with.<br /><br />The mode can be a union (using `\|`) of `OPEN_READONLY`, `OPEN_READWRITE`, `OPEN_CREATE`, `OPEN_FULLMUTEX`, `OPEN_URI`, `OPEN_SHAREDCACHE`, `OPEN_PRIVATECACHE`, each of which are exposed by `@sequelize/sqlite3`.<br/><br />Refer to the [SQLite documentation](https://www.sqlite.org/c3ref/open.html) to learn what each of these flags do. |
-| `password` | The "PRAGMA KEY" password to use for the connection, if using plugins like `sqlcipher`.                                                                                                                                                                                                                                                                                                                                                       |
+| Option           | Packages                                              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`        | All                                                   | Path to the SQLite database file. Defaults to the file `sequelize.sqlite` in the current working directory.                                                                                                                                                                                                                                                                                                                                   |
+| `readOnly`       | `@sequelize/node-sqlite`, `@sequelize/better-sqlite3` | If set to true, the database is opened in read-only mode, and connecting fails if it does not exist. Defaults to false.                                                                                                                                                                                                                                                                                                                       |
+| `allowExtension` | `@sequelize/node-sqlite`                              | If set to true, SQLite extensions can be loaded with the `loadExtension` method of the connection. Defaults to false.                                                                                                                                                                                                                                                                                                                         |
+| `mode`           | `@sequelize/sqlite3`                                  | An integer bit flag that represents the mode to open the database connection with.<br /><br />The mode can be a union (using `\|`) of `OPEN_READONLY`, `OPEN_READWRITE`, `OPEN_CREATE`, `OPEN_FULLMUTEX`, `OPEN_URI`, `OPEN_SHAREDCACHE`, `OPEN_PRIVATECACHE`, each of which are exposed by `@sequelize/sqlite3`.<br/><br />Refer to the [SQLite documentation](https://www.sqlite.org/c3ref/open.html) to learn what each of these flags do. |
+| `password`       | `@sequelize/sqlite3`                                  | The "PRAGMA KEY" password to use for the connection, if using plugins like `sqlcipher`.                                                                                                                                                                                                                                                                                                                                                       |
 
 ### Temporary Storages
 
@@ -49,7 +126,7 @@ requires configuring [the Connection Pool](../other-topics/connection-pool.md) t
 
 ```ts
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   storage: ':memory:', // or ''
   pool: { max: 1, idle: Infinity, maxUses: Infinity },
 });
@@ -62,3 +139,25 @@ The following options are also available for SQLite:
 | Option        | Description                                            |
 | ------------- | ------------------------------------------------------ |
 | `foreignKeys` | If set to false, SQLite will not enforce foreign keys. |
+
+## Moving from sqlite3
+
+`@sequelize/node-sqlite` and `@sequelize/better-sqlite3` can open the database files that you created with `@sequelize/sqlite3`.
+To move to one of them, install it and change the import and the `dialect` option:
+
+```ts
+// Before
+import { SqliteDialect } from '@sequelize/sqlite3';
+
+// After
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
+```
+
+These are the other differences:
+
+- There is no `mode` option. Use `readOnly: true` instead of `mode: OPEN_READONLY`. The other flags have no replacement.
+- There is no `password` option.
+- `DataTypes.BIGINT` is supported. Like in other dialects, its values are returned as strings.
+- In raw queries, integers that are [not safe](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger) to represent as a JavaScript number are returned as strings. `sqlite3` returns a number that is not exact.
+- Queries block the event loop while they run.
+- Using a plain object or an array as a [bind parameter](../querying/raw-queries.mdx#bind-parameters) in a raw query throws an error. `sqlite3` binds it as the string `[object Object]`.

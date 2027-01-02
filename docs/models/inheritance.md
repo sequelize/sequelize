@@ -27,7 +27,7 @@ import {
   InferCreationAttributes,
 } from '@sequelize/core';
 import { Attribute, NotNull, Table } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 @Table.Abstract
 class Player<M extends Player<any> = Player<any>> extends Model<
@@ -58,7 +58,7 @@ class Bowler extends Cricketer<Bowler> {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [Footballer, Cricketer, Bowler],
 });
 ```

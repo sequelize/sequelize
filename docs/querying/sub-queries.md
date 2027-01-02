@@ -30,7 +30,7 @@ import {
   NotNull,
   HasMany,
 } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 class Post extends Model<InferAttributes<Post>, InferCreationAttributes<Post>> {
   @PrimaryKey
@@ -69,7 +69,7 @@ class Reaction extends Model {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   storage: ':memory:',
   // an in-memory database only exists as long as its connection is open
   pool: { max: 1, idle: Infinity },

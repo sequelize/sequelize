@@ -50,9 +50,9 @@ import {
   CreationOptional,
 } from '@sequelize/core';
 import { Attribute, PrimaryKey, AutoIncrement, NotNull } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 export class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   @Attribute(DataTypes.INTEGER)
@@ -75,9 +75,9 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
 ```js
 import { Sequelize, DataTypes, Model } from '@sequelize/core';
 import { Attribute, PrimaryKey, AutoIncrement, NotNull } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
-const sequelize = new Sequelize({ dialect: SqliteDialect });
+const sequelize = new Sequelize({ dialect: NodeSqliteDialect });
 
 export class User extends Model {
   @Attribute(DataTypes.INTEGER)
@@ -106,11 +106,11 @@ After defining the model, you need to initialize it. This is done by passing it 
 
 ```ts
 import { Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { User } from './models/user.model.js';
 
 export const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   // add all your models here
   models: [User],
 });
@@ -121,14 +121,14 @@ and uses [`import`] (esm), not [`require`] (commonjs):
 
 ```ts
 import { Sequelize, importModels } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   // this will load all model classes found in files matching this glob pattern.
   models: await importModels(__dirname + '/**/*.model.{ts,js}'),
 });
@@ -552,7 +552,7 @@ import {
   InferCreationAttributes,
   InferAttributes,
 } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 
 class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
@@ -578,7 +578,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
@@ -593,7 +593,7 @@ console.log(user.getFullname()); // 'Jane Doe'
 
 ```javascript
 import { DataTypes, Model, Sequelize } from '@sequelize/core';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 import { Attribute, NotNull } from '@sequelize/core/decorators-legacy';
 
 class User extends Model {
@@ -619,7 +619,7 @@ class User extends Model {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 

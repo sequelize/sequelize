@@ -18,7 +18,7 @@ import {
   CreationOptional,
 } from '@sequelize/core';
 import { Attribute, AutoIncrement, PrimaryKey } from '@sequelize/core/decorators-legacy';
-import { SqliteDialect } from '@sequelize/sqlite3';
+import { NodeSqliteDialect } from '@sequelize/node-sqlite';
 
 /**
  * Returns the list of attributes that are part of the model's primary key.
@@ -43,7 +43,7 @@ class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
 }
 
 const sequelize = new Sequelize({
-  dialect: SqliteDialect,
+  dialect: NodeSqliteDialect,
   models: [User],
 });
 
