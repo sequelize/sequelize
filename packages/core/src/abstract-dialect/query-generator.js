@@ -20,8 +20,10 @@ import * as DataTypes from '../data-types.js';
 import { ParameterStyle } from '../enums.js';
 import * as sequelizeError from '../errors/index.js';
 import { and } from '../expression-builders/and-or.js';
+import { AssociationPath } from '../expression-builders/association-path.js';
 import { BaseSqlExpression } from '../expression-builders/base-sql-expression.js';
 import { Col } from '../expression-builders/col.js';
+import { Identifier } from '../expression-builders/identifier.js';
 import { Literal } from '../expression-builders/literal.js';
 import { _validateIncludedElements, conformIndex } from '../model-internals.js';
 import { Op } from '../operators.js';
@@ -97,8 +99,10 @@ const VALID_ORDER_OPTIONS = [
   'NULLS LAST',
 ];
 
-const QUALIFIED_COLUMN_REGEX =
-  /("[^"]+"|`[^`]+`|\[[^\]]+\]|[\w$]+)\.("[^"]+"|`[^`]+`|\[[^\]]+\]|[\w$]+)/g;
+const WORD_REGEX = /[\w$\u0080-\uFFFF]+/g;
+
+// matches a string with a single word, or a name and whether it follows a dot
+const RAW_SQL_NAME_REGEX = /'\w+'|(\.\s*["`[]?)?([\w$\u0080-\uFFFF]+)/g;
 
 function isOrderDirection(value) {
   return typeof value === 'string' && VALID_ORDER_OPTIONS.includes(value.toUpperCase());
@@ -2571,6 +2575,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         `${this.quoteIdentifier(minifiedTopIncludeAs, minifiedTopIncludeAs.startsWith('%'))}.${this.quoteIdentifier(targetField)}`,
         `${this.quoteIdentifier(topParent.as || topParent.model.name)}.${this.quoteIdentifier(sourceField)}`,
       ].join(' = ');
+      const on = this._formatSubQueryFilterOn(topInclude, minifiedTopIncludeAs, topLevelInfo);
 
       query = this.selectQuery(
         topInclude.model.table,
@@ -2578,9 +2583,10 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
           attributes: [targetField],
           include: _validateIncludedElements(topInclude).include,
           model: topInclude.model,
-          where: this._canUseOnInSubQueryFilter(topInclude, topLevelInfo)
-            ? { [topInclude.or ? Op.or : Op.and]: [topInclude.where, topInclude.on] }
-            : { [Op.and]: [topInclude.where, new Literal(join)] },
+          where:
+            on !== undefined
+              ? { [topInclude.or ? Op.or : Op.and]: [topInclude.where, new Literal(on)] }
+              : { [Op.and]: [topInclude.where, new Literal(join)] },
           tableAs: minifiedTopIncludeAs,
           includeIgnoreAttributes: false,
           minifiedAliases: topLevelInfo.options.minifiedAliases,
@@ -2596,30 +2602,85 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
   }
 
   /*
-   * The subQueryFilter cannot use an `on` that refers to an include that is joined outside of the subquery,
-   * or to an attribute of the main table by a name that only the outer query knows.
+   * Formats the `on` of an include for the subQueryFilter.
+   * Returns undefined if `on` uses a name that only the outer query has, or that has another meaning in the filter.
    */
-  _canUseOnInSubQueryFilter(include, { names, options }) {
+  _formatSubQueryFilterOn(include, mainAlias, { names, options }) {
     if (!include.on) {
-      return false;
+      return undefined;
     }
 
-    const getOuterAliases = (includes, path = '') =>
-      includes.flatMap(({ as, include: children = [], subQuery }) => {
-        return subQuery ? getOuterAliases(children, `${path}${as}->`) : `${path}${as}`;
+    const { columns } = include.model.modelDefinition;
+    const { columns: mainColumns, physicalAttributes } = options.model.modelDefinition;
+    const mainColumnsByName = new Map();
+    const outerNames = [];
+
+    // the outer query only knows the columns of the main table by the names that the subquery gives them
+    if (!include.subQuery) {
+      for (const { attributeName, columnName } of physicalAttributes.values()) {
+        mainColumnsByName.set(attributeName, columnName);
+      }
+
+      for (const attribute of options.attributes ?? []) {
+        const [column, name = column] = Array.isArray(attribute) ? attribute : [attribute];
+        mainColumnsByName.set(name, column);
+      }
+
+      outerNames.push(
+        ...options.include.map(({ as }) => as).filter(as => as !== include.as),
+        ...[...mainColumnsByName.keys()].filter(name => mainColumnsByName.get(name) !== name),
+      );
+    }
+
+    const outerWords = new Set(outerNames.join(' ').toLowerCase().match(WORD_REGEX));
+    const hasOuterName = sql =>
+      Array.from(sql.matchAll(RAW_SQL_NAME_REGEX)).some(([, dot, name = ''], i, matches) => {
+        if (dot && matches[i - 1]?.[2] === include.as) {
+          return false;
+        }
+
+        return (
+          outerWords.has(name.toLowerCase()) ||
+          (!dot && this._hasColumn(name, undefined, columns.has(name) ? include : options))
+        );
       });
-    const outerAliases = getOuterAliases(options.include.filter(({ as }) => as !== include.as));
-    const { modelDefinition } = options.model;
-    const sql = this.whereItemsQuery(include.on, { mainAlias: include.as, model: include.model });
 
-    return Array.from(sql.matchAll(QUALIFIED_COLUMN_REGEX)).every(match => {
-      const [table, column] = match.slice(1).map(name => name.replaceAll(/["`[\]]/g, ''));
+    let isUsable = true;
+    const on = this.whereItemsQuery(include.on, {
+      mainAlias,
+      model: include.model,
+      minifiedAliases: options.minifiedAliases,
+      replaceExpression: expression => {
+        if (expression instanceof Literal) {
+          isUsable &&= !expression.val.some(part => typeof part === 'string' && hasOuterName(part));
 
-      return table === names.as
-        ? modelDefinition.columns.has(column) &&
-            modelDefinition.getColumnNameLoose(column) === column
-        : !outerAliases.some(alias => table === alias || table.startsWith(`${alias}->`));
+          return expression;
+        }
+
+        let path = [];
+        if (expression instanceof AssociationPath) {
+          path = [...expression.associationPath, expression.attributeName];
+        } else if (expression instanceof Identifier) {
+          path = expression.values.map(value => this.extractTableDetails(value).tableName);
+        } else if (expression instanceof Col) {
+          path = expression.identifiers.join('.').split('.');
+        }
+
+        const table = path.slice(0, -1).join('->');
+        if (table === names.as) {
+          const column = mainColumnsByName.get(path.at(-1)) ?? path.at(-1);
+          if (mainColumns.has(column)) {
+            return new Identifier([table, column]);
+          }
+        }
+
+        isUsable &&= table === include.as || !hasOuterName(path.join('.'));
+
+        return expression;
+      },
     });
+
+    return isUsable ? on : undefined;
   }
 
   /*

@@ -150,6 +150,11 @@ export const TRUNCATE_TABLE_QUERY_SUPPORTABLE_OPTIONS = new Set<keyof TruncateTa
  */
 export interface EscapeOptions extends FormatWhereOptions {
   readonly type?: DataType | undefined;
+
+  /**
+   * Called for every expression, including nested ones. The expression it returns is formatted instead.
+   */
+  readonly replaceExpression?: ((expression: BaseSqlExpression) => BaseSqlExpression) | undefined;
 }
 
 export interface FormatWhereOptions extends Partial<BindParamOptions>, ParameterOptions {
@@ -762,6 +767,8 @@ export class AbstractQueryGeneratorTypeScript<Dialect extends AbstractDialect = 
   }
 
   formatSqlExpression(piece: BaseSqlExpression, options?: EscapeOptions): string {
+    piece = options?.replaceExpression?.(piece) ?? piece;
+
     if (piece instanceof Literal) {
       return this.#internals.formatLiteral(piece, options);
     }

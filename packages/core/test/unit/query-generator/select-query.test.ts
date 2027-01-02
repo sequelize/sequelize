@@ -1,5 +1,6 @@
 import type {
   CreationOptional,
+  FindAttributeOptions,
   IncludeOptions,
   InferAttributes,
   InferCreationAttributes,
@@ -2708,12 +2709,18 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
   });
 
   describe('subquery filter of a required include with a custom `on`', () => {
-    function expectFilter(model: ModelStatic, include: IncludeOptions[], filter: string) {
-      const options = _validateIncludedElements({ model, include, limit: 5 });
+    function expectFilter(
+      model: ModelStatic,
+      include: IncludeOptions[],
+      filter: string,
+      attributes?: FindAttributeOptions,
+    ) {
+      const options = _validateIncludedElements({ model, include, limit: 5, attributes });
       const sql = queryGenerator.selectQuery(model.table, options, model);
 
       expectsql(sql.slice(sql.indexOf('EXISTS'), sql.indexOf(' ORDER BY')), {
         default: filter,
+        mssql: filter.replaceAll(" '", " N'"),
         oracle: filter.replaceAll('[', '"').replaceAll(']', '"').replaceAll(' AS ', ' '),
       });
     }
@@ -2758,7 +2765,10 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
         { id: col('contributedProjects.id') },
         { id: col('contributedProjects.ProjectContributor.contributedProjectId') },
         { '$contributedProjects.id$': 1 },
+        where(fn('abs', cast(col('contributedProjects.id'), 'integer')), 1),
+        sqlTag`${attribute('id')} = ${sqlTag.identifier('contributedProjects', 'id')}`,
         literal('projects.id = contributedProjects.id'),
+        literal('projects.id = "ContributedProjects" . "id"'),
       ]) {
         expectFilter(
           User,
@@ -2768,25 +2778,102 @@ Only named replacements (:name) are allowed in literal() because we cannot guara
       }
     });
 
-    it('uses the keys if `on` refers to the main table by the name of an attribute', () => {
-      const Owner = sequelize.define(
-        'Owner',
-        { tenantId: { type: DataTypes.INTEGER, columnName: 'tenant_id' } },
-        { timestamps: false },
-      );
-      const Pet = sequelize.define('Pet', { tenantId: DataTypes.INTEGER }, { timestamps: false });
-      Owner.hasMany(Pet, { as: 'pets', foreignKey: 'ownerId' });
+    it('uses the keys if a nested include has a column with the same name', () => {
+      const { User } = vars;
+      const options = _validateIncludedElements({
+        model: User,
+        include: [
+          {
+            association: 'projects',
+            required: true,
+            on: where(col('id'), col('User.id')),
+            include: [{ association: 'owner', required: true }],
+          },
+        ],
+        limit: 5,
+      });
+      const sql = queryGenerator.selectQuery(User.table, options, User);
 
-      expectFilter(
-        Owner,
-        [{ association: 'pets', required: true, on: { tenantId: col('Owner.tenantId') } }],
-        'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[ownerId] = [Owner].[id] )',
-      );
-      expectFilter(
-        Owner,
-        [{ association: 'pets', required: true, on: { tenantId: col('Owner.tenant_id') } }],
-        'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[tenantId] = [Owner].[tenant_id] )',
-      );
+      expectsql(sql.slice(sql.lastIndexOf('WHERE'), sql.indexOf(' ORDER BY')), {
+        default: 'WHERE [projects].[userId] = [User].[id])',
+      });
+    });
+
+    describe('names of the main table', () => {
+      const models = beforeAll2(() => {
+        const Owner = sequelize.define(
+          'Owner',
+          { tenantId: { type: DataTypes.INTEGER, columnName: 'tenant_id' } },
+          { timestamps: false },
+        );
+        const Pet = sequelize.define(
+          'Pet',
+          { tenantId: DataTypes.INTEGER, name: DataTypes.STRING },
+          { timestamps: false },
+        );
+        Owner.hasMany(Pet, { as: 'pets', foreignKey: 'ownerId' });
+        Owner.hasMany(Pet, { as: 'vets', foreignKey: 'vetId', inverse: 'vetOwner' });
+
+        return { Owner };
+      });
+
+      it('uses the column of an attribute', () => {
+        for (const on of [
+          { tenantId: col('Owner.tenantId') },
+          { tenantId: col('Owner.tenant_id') },
+          { tenantId: attribute('$Owner.tenantId$') },
+          sqlTag`${attribute('tenantId')} = ${sqlTag.identifier('Owner', 'tenantId')}`,
+        ]) {
+          expectFilter(
+            models.Owner,
+            [{ association: 'pets', required: true, on }],
+            'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[tenantId] = [Owner].[tenant_id] )',
+          );
+        }
+      });
+
+      it('uses the column that is selected under the name', () => {
+        expectFilter(
+          models.Owner,
+          [{ association: 'pets', required: true, on: { tenantId: col('Owner.id') } }],
+          'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[tenantId] = [Owner].[tenant_id] )',
+          [['tenant_id', 'id']],
+        );
+      });
+
+      it('uses the keys if the name is not the one of a column', () => {
+        for (const on of [
+          { tenantId: col('Owner.one') },
+          { tenantId: col('one') },
+          literal('pets.tenantId = Owner.one'),
+          literal('pets.id = Owner.tenantId'),
+        ]) {
+          expectFilter(
+            models.Owner,
+            [{ association: 'pets', required: true, on }],
+            'EXISTS ( SELECT [ownerId] FROM [Pets] AS [pets] WHERE [pets].[ownerId] = [Owner].[id] )',
+            ['id', [literal('1'), 'one']],
+          );
+        }
+      });
+
+      it('does not search the values', () => {
+        expectFilter(
+          models.Owner,
+          [
+            { association: 'vets' },
+            {
+              association: 'pets',
+              required: true,
+              on: { tenantId: col('Owner.id'), name: 'vets.name' },
+            },
+          ],
+          `EXISTS (
+            SELECT [ownerId] FROM [Pets] AS [pets]
+            WHERE [pets].[tenantId] = [Owner].[id] AND [pets].[name] = 'vets.name'
+          )`,
+        );
+      });
     });
   });
 
