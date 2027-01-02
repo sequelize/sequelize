@@ -1,5 +1,6 @@
-import type { InferAttributes } from '@sequelize/core';
+import type { InferAttributes, InferCreationAttributes } from '@sequelize/core';
 import { DataTypes, Model } from '@sequelize/core';
+import type { PostgresQueryInterface } from '@sequelize/postgres';
 import { expect } from 'chai';
 import { beforeEach2, sequelize, setResetMode } from '../support.js';
 import { testSimpleInOut, testSimpleInOutRaw } from './data-types.test.js';
@@ -9,6 +10,8 @@ enum TestEnum {
   B = 'B',
   C = 'C',
 }
+
+const { dataTypes, schemas } = sequelize.dialect.supports;
 
 describe('DataTypes.ENUM', () => {
   setResetMode('none');
@@ -59,4 +62,90 @@ describe('DataTypes.ENUM', () => {
   it(`is deserialized as a string when DataType is not specified`, async () => {
     await testSimpleInOutRaw(vars.User, 'attr', TestEnum.A, TestEnum.A);
   });
+});
+
+describe('Synchronization of ENUM columns', () => {
+  const columnTypes = {
+    ENUM: {
+      getType: (values: string[]) => DataTypes.ENUM(values),
+      getValue: (value: string): unknown => value,
+    },
+    ...(dataTypes.ARRAY && {
+      'ARRAY(ENUM)': {
+        getType: (values: string[]) => DataTypes.ARRAY(DataTypes.ENUM(values)),
+        getValue: (value: string): unknown => [value],
+      },
+    }),
+  };
+
+  for (const [name, { getType, getValue }] of Object.entries(columnTypes)) {
+    describe(name, () => {
+      interface UserModel extends Model<
+        InferAttributes<UserModel>,
+        InferCreationAttributes<UserModel>
+      > {
+        mood: unknown;
+        fileAccess: unknown;
+      }
+
+      function defineUser(schema?: string) {
+        return sequelize.define<UserModel>(
+          'User',
+          {
+            mood: getType(['happy', 'sad', 'meh']),
+            fileAccess: { type: getType(['read', 'write']), columnName: 'file_access' },
+          },
+          { schema },
+        );
+      }
+
+      it('supports repeated syncs, with and without force (#7812)', async () => {
+        const User = defineUser();
+        await User.sync({ force: true });
+        await User.sync({ force: true });
+        await User.create({ mood: getValue('happy'), fileAccess: getValue('write') });
+        await User.sync();
+
+        const user = await User.findOne({ rejectOnEmpty: true });
+        expect(user.mood).to.deep.equal(getValue('happy'));
+        expect(user.fileAccess).to.deep.equal(getValue('write'));
+      });
+
+      if (schemas) {
+        it('supports tables in a schema', async () => {
+          await sequelize.createSchema('special_schema');
+          const User = defineUser('special_schema');
+          await User.sync({ force: true });
+          await User.sync();
+          await User.bulkCreate([{ mood: getValue('meh'), fileAccess: getValue('read') }]);
+
+          const user = await User.findOne({ rejectOnEmpty: true });
+          expect(user.mood).to.deep.equal(getValue('meh'));
+          expect(user.fileAccess).to.deep.equal(getValue('read'));
+        });
+      }
+
+      if (dataTypes.ENUM.namedType) {
+        const additions = [
+          {
+            before: ['happy', 'sad', 'meh'],
+            after: ['neutral', 'happy', 'sad', 'ecstatic', 'meh', 'joyful'],
+          },
+          { before: ['1', '2', '6'], after: ['0', '1', '2', '3', '4', '5', '6', '7'] },
+        ];
+
+        for (const { before, after } of additions) {
+          it(`adds new values in the right position: ${after.join(', ')}`, async () => {
+            await sequelize.define('User', { mood: getType(before) }).sync({ force: true });
+            const User = sequelize.define('User', { mood: getType(after) });
+            await User.sync();
+
+            const queryInterface = sequelize.queryInterface as PostgresQueryInterface;
+            const enums = await queryInterface.pgListEnums(User.table);
+            expect(enums.map(({ enum_value }) => enum_value)).to.deep.equal([after]);
+          });
+        }
+      }
+    });
+  }
 });

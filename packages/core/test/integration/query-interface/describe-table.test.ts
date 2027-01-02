@@ -131,6 +131,24 @@ describe('QueryInterface#describeTable', () => {
     );
   });
 
+  const { HSTORE, RANGE } = sequelize.dialect.supports.dataTypes;
+  if (HSTORE && RANGE) {
+    it('reads the type of HSTORE and RANGE columns', async () => {
+      const User = sequelize.define('User', {
+        settings: DataTypes.HSTORE,
+        coursePeriod: DataTypes.RANGE(DataTypes.DATE),
+        availableAmount: DataTypes.RANGE,
+      });
+
+      await User.sync({ force: true });
+      const { settings, coursePeriod, availableAmount } = await queryInterface.describeTable(User);
+
+      expect(settings.type).to.equal('HSTORE');
+      expect(coursePeriod.type).to.equal('TSTZRANGE');
+      expect(availableAmount.type).to.equal('INT4RANGE');
+    });
+  }
+
   it('reads the metadata of the table', async () => {
     const Users = sequelize.define(
       '_Users',
