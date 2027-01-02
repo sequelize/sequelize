@@ -195,7 +195,7 @@ describe('minifyAliases', () => {
           },
         ],
         limit: 2,
-        order: ['id', ['tasks', 'id', 'ASC'], ['tasks', 'tags', 'id', 'ASC']],
+        order: ['name', ['tasks', 'id', 'ASC'], ['tasks', 'tags', 'id', 'ASC']],
       },
     ],
     'ordering by nested includes': () => [
