@@ -558,6 +558,56 @@ describe('Include', () => {
       expect(post.name).to.equal('charlie');
     });
 
+    it('supports required one-to-many association with a custom `on`', async function () {
+      await this.sequelize.sync({ force: true });
+
+      await this.User.bulkCreate(build('alice', 'bob', 'charlie'));
+      await this.Post.bulkCreate([
+        { name: 'bob', userName: 'alice' },
+        { name: 'charlie', userName: null },
+      ]);
+
+      const result = await this.User.findAll({
+        include: [
+          { association: 'posts', required: true, on: { name: this.sequelize.col('User.name') } },
+        ],
+        order: ['name'],
+        limit: 1,
+        offset: 1,
+      });
+
+      expect(result.map((user: any) => user.name)).to.deep.equal(['charlie']);
+      expect(result[0].posts.map((post: any) => post.name)).to.deep.equal(['charlie']);
+    });
+
+    it('supports a custom `on` that refers to an optional many-to-many association', async function () {
+      await this.sequelize.sync({ force: true });
+
+      const [users] = await Promise.all([
+        this.User.bulkCreate(build('alice', 'bob')),
+        this.Hobby.bulkCreate(build('chess')),
+      ]);
+      await Promise.all([
+        users[1].addHobby('chess'),
+        this.Post.create({ name: 'chess', userName: 'bob' }),
+      ]);
+
+      const result = await this.User.findAll({
+        include: [
+          { association: 'hobbies' },
+          {
+            association: 'posts',
+            required: true,
+            on: { name: this.sequelize.col('hobbies.name') },
+          },
+        ],
+        limit: 1,
+      });
+
+      expect(result.map((user: any) => user.name)).to.deep.equal(['bob']);
+      expect(result[0].posts.map((post: any) => post.name)).to.deep.equal(['chess']);
+    });
+
     it('supports 2 levels of required one-to-many associations', async function () {
       await this.sequelize.sync({ force: true });
 
