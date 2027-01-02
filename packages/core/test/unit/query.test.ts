@@ -477,6 +477,166 @@ describe('AbstractQuery', () => {
     });
   });
 
+  describe('_groupJoinData with string and composite primary keys', () => {
+    it('keeps a parent whose primary key looks like the hash of a child', () => {
+      const Parent = sequelize.define('Parent', {
+        id: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const Child = sequelize.define('Child', {});
+      const association = Parent.hasMany(Child, { as: 'items' });
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [
+            { id: 'a', 'items.id': 5 },
+            { id: 'aitems1:5', 'items.id': 6 },
+          ],
+          { model: Parent, includeMap: { items: { model: Child, association } } },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { id: 'a', items: [{ id: 5 }] },
+        { id: 'aitems1:5', items: [{ id: 6 }] },
+      ]);
+    });
+
+    it('does not mix up parents whose composite primary keys are the same when joined', () => {
+      const Parent = sequelize.define('Parent', {
+        a: { type: DataTypes.INTEGER, primaryKey: true },
+        b: { type: DataTypes.INTEGER, primaryKey: true },
+      });
+      const Child = sequelize.define('Child', {});
+      const association: any = { isMultiAssociation: true };
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [
+            { a: 1, b: 23, 'items.id': 5 },
+            { a: 12, b: 3, 'items.id': 6 },
+          ],
+          { model: Parent, includeMap: { items: { model: Child, association } } },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { a: 1, b: 23, items: [{ id: 5 }] },
+        { a: 12, b: 3, items: [{ id: 6 }] },
+      ]);
+    });
+  });
+
+  describe('_groupJoinData with sibling includes', () => {
+    it('does not mix up includes whose names and primary keys are the same when joined', () => {
+      const Parent = sequelize.define('Parent', {});
+      const Item = sequelize.define('Item', {
+        id: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const Pair = sequelize.define('Pair', {
+        a: { type: DataTypes.STRING, primaryKey: true },
+        b: { type: DataTypes.STRING, primaryKey: true },
+      });
+      const association: any = { isMultiAssociation: true };
+
+      expect(
+        AbstractQuery._groupJoinData(
+          [{ id: 1, 'items.id': 'a8:bcdefghi', 'items1.a': 'a', 'items1.b': 'bcdefghi' }],
+          {
+            model: Parent,
+            includeMap: {
+              items: { model: Item, association },
+              items1: { model: Pair, association },
+            },
+          },
+          { checkExisting: true },
+        ),
+      ).to.deep.equal([
+        { id: 1, items: [{ id: 'a8:bcdefghi' }], items1: [{ a: 'a', b: 'bcdefghi' }] },
+      ]);
+    });
+  });
+
+  describe('_groupJoinData with a BelongsToMany include', () => {
+    function group(through: any, joinedRows: any[]) {
+      const User = sequelize.define('User', {});
+      const Item = sequelize.define('Item', {});
+      const Ownership = sequelize.define('Ownership', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        note: DataTypes.STRING,
+      });
+      const association = User.belongsToMany(Item, {
+        as: 'items',
+        through: { model: Ownership, ...through },
+      });
+
+      return AbstractQuery._groupJoinData(
+        joinedRows,
+        {
+          model: User,
+          includeMap: {
+            items: {
+              model: Item,
+              association,
+              through: { as: 'Ownership' },
+              includeMap: {
+                Ownership: { model: Ownership, association: { isSingleAssociation: true } as any },
+              },
+            },
+          },
+        },
+        { checkExisting: true },
+      );
+    }
+
+    const rows = [
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 1, 'items.Ownership.note': 'green' },
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 2, 'items.Ownership.note': 'blue' },
+      { id: 1, 'items.id': 5, 'items.Ownership.id': 2, 'items.Ownership.note': 'blue' },
+    ];
+
+    it('keeps one item per through row if the pair is not unique', () => {
+      expect(group({ unique: false }, rows)).to.deep.equal([
+        {
+          id: 1,
+          items: [
+            { id: 5, Ownership: { id: 1, note: 'green' } },
+            { id: 5, Ownership: { id: 2, note: 'blue' } },
+          ],
+        },
+      ]);
+    });
+
+    it('does not mix up items and through rows whose ids are the same when joined', () => {
+      expect(
+        group({ unique: false }, [
+          { id: 1, 'items.id': 1, 'items.Ownership.id': 23, 'items.Ownership.note': 'green' },
+          { id: 1, 'items.id': 12, 'items.Ownership.id': 3, 'items.Ownership.note': 'blue' },
+        ]),
+      ).to.deep.equal([
+        {
+          id: 1,
+          items: [
+            { id: 1, Ownership: { id: 23, note: 'green' } },
+            { id: 12, Ownership: { id: 3, note: 'blue' } },
+          ],
+        },
+      ]);
+    });
+
+    it('keeps one item per pair if the pair is unique', () => {
+      expect(group({}, rows)).to.deep.equal([
+        { id: 1, items: [{ id: 5, Ownership: { id: 2, note: 'blue' } }] },
+      ]);
+    });
+
+    it('keeps one item per pair if the primary key of the through model is not selected', () => {
+      expect(
+        group({ unique: false }, [
+          { id: 1, 'items.id': 5 },
+          { id: 1, 'items.id': 5 },
+        ]),
+      ).to.deep.equal([{ id: 1, items: [{ id: 5 }] }]);
+    });
+  });
+
   describe('handleSelectQuery', () => {
     it('restores minified aliases in raw results', () => {
       const query: any = new AbstractQuery({}, sequelize, {

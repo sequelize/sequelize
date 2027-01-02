@@ -2004,6 +2004,87 @@ describe('Include', () => {
       expect(posts[0].entity.tags[0].EntityTag.entity_id).to.equal(posts[0].post_id);
     });
 
+    it('includes the target once per through row if the pair is not unique', async function () {
+      const User = this.sequelize.define('User', { name: DataTypes.STRING });
+      const Item = this.sequelize.define('Item', { title: DataTypes.STRING });
+      const Review = this.sequelize.define('Review', { text: DataTypes.STRING });
+      const Ownership = this.sequelize.define('Ownership', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        note: DataTypes.STRING,
+      });
+
+      User.belongsToMany(Item, {
+        as: 'items',
+        through: { model: Ownership, unique: false },
+        inverse: { as: 'owners' },
+      });
+      Item.hasMany(Review, { as: 'reviews' });
+
+      await this.sequelize.sync({ force: true });
+      const [alice, bob, ball, kite] = await Promise.all([
+        User.create({ name: 'alice' }),
+        User.create({ name: 'bob' }),
+        Item.create({ title: 'ball' }),
+        Item.create({ title: 'kite' }),
+      ]);
+      await ball.createReview({ text: 'good' });
+      await ball.createReview({ text: 'bad' });
+      await alice.addItem(ball, { through: { note: 'green' } });
+      await alice.addItem(ball, { through: { note: 'blue' } });
+      await alice.addItem(kite, { through: { note: 'red' } });
+      await bob.addItem(ball, { through: { note: 'pink' } });
+
+      const users = await User.findAll({
+        include: [{ association: 'items', include: ['reviews'] }],
+        order: [
+          ['name', 'ASC'],
+          ['items', Ownership, 'id', 'ASC'],
+          ['items', 'reviews', 'id', 'ASC'],
+        ],
+      });
+
+      const format = (user: any) =>
+        user.items.map((item: any) => [
+          item.title,
+          item.Ownership.note,
+          item.reviews.map((review: any) => review.text),
+        ]);
+
+      expect(users).to.have.length(2);
+      expect(format(users[0])).to.deep.equal([
+        ['ball', 'green', ['good', 'bad']],
+        ['ball', 'blue', ['good', 'bad']],
+        ['kite', 'red', []],
+      ]);
+      expect(format(users[1])).to.deep.equal([['ball', 'pink', ['good', 'bad']]]);
+
+      // the primary key is loaded even if only other attributes are requested
+      const items = await Item.findAll({
+        include: [{ association: 'owners', through: { attributes: ['note'] } }],
+        order: [
+          ['title', 'ASC'],
+          ['owners', Ownership, 'id', 'ASC'],
+        ],
+      });
+
+      expect(
+        items.map((item: any) => [
+          item.title,
+          item.owners.map((owner: any) => [owner.name, owner.Ownership.note]),
+        ]),
+      ).to.deep.equal([
+        [
+          'ball',
+          [
+            ['alice', 'green'],
+            ['alice', 'blue'],
+            ['bob', 'pink'],
+          ],
+        ],
+        ['kite', [['alice', 'red']]],
+      ]);
+    });
+
     it('should be able to generate a correct request with inner and outer join', async function () {
       const Customer = this.sequelize.define('customer', {
         name: DataTypes.STRING,

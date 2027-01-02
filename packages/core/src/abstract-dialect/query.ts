@@ -18,7 +18,7 @@
 import isEmpty from 'lodash/isEmpty.js';
 import { randomUUID } from 'node:crypto';
 import NodeUtil from 'node:util';
-import type { Association } from '../associations/index.js';
+import type { Association, BelongsToManyAssociation } from '../associations/index.js';
 import { QueryTypes } from '../enums.js';
 import type { BuildOptions, IncludeOptions, Model, ModelStatic } from '../model.js';
 import type { Sequelize } from '../sequelize.js';
@@ -58,6 +58,11 @@ interface IncludeOptionsWithMap extends IncludeOptions {
    * Map of child include name -> include options for constant-time lookups.
    */
   includeMap?: Record<string, IncludeOptionsWithMap | undefined>;
+  /**
+   * Set by the getter of BelongsToMany associations with `through.unique: false` on the include of the through row.
+   * The primary key of that row is then part of the identity of the root item.
+   */
+  _identifiesRoot?: boolean;
 }
 
 /**
@@ -223,17 +228,69 @@ function extractAssociation(
 }
 
 /**
+ * Returns the row keys that hold the primary key of the through table row of a BelongsToMany include.
+ * They are only part of the identity of the included item if the association allows the same pair
+ * to be associated more than once (`through.unique: false`). Each of these through rows is then
+ * a separate item in the result.
+ *
+ * @param prefixId - Dotted path to the include prefix (e.g., "users.projects").
+ * @param include - The include at the prefix.
+ */
+function getThroughHashRowKeys(
+  prefixId: string,
+  include: IncludeOptionsWithMap | undefined,
+): readonly string[] {
+  const association = extractAssociation(include?.association);
+  if (association?.associationType !== 'BelongsToMany') {
+    return [];
+  }
+
+  const { through } = association as BelongsToManyAssociation;
+  if (through.unique !== false) {
+    return [];
+  }
+
+  const throughPrefix = `${prefixId}.${include?.through?.as ?? through.model.name}`;
+
+  return Array.from(
+    through.model.modelDefinition.primaryKeysAttributeNames,
+    attributeName => `${throughPrefix}.${attributeName}`,
+  );
+}
+
+/**
+ * Returns the row keys that hold the primary key of the through table row from which a root item was loaded,
+ * if the query comes from the getter of a BelongsToMany association with `through.unique: false`.
+ *
+ * @param includeOptions - The root include options.
+ */
+function getRootThroughHashRowKeys(includeOptions: RootIncludeOptions): readonly string[] {
+  for (const [as, include] of Object.entries(includeOptions.includeMap ?? {})) {
+    if (include?._identifiesRoot && include.model) {
+      return Array.from(
+        include.model.modelDefinition.primaryKeysAttributeNames,
+        attributeName => `${as}.${attributeName}`,
+      );
+    }
+  }
+
+  return [];
+}
+
+/**
  * Builds the list of fully-qualified row keys used for hashing at a given include prefix.
  *
  * @param prefixId - Dotted path to the include prefix (e.g., "posts.comments").
  * @param primaryKeyAttributes - Primary key attribute names for the model at the prefix.
  * @param uniqueKeyAttributes - Fallback unique attribute names if PKs are absent.
+ * @param include - The include at the prefix, if any.
  * @returns An array of keys to read from a raw row for hashing.
  */
 function buildHashAttributeRowKeys(
   prefixId: string,
   primaryKeyAttributes: readonly string[],
   uniqueKeyAttributes: readonly string[],
+  include: IncludeOptionsWithMap | undefined,
 ): readonly string[] {
   const attributeNames =
     primaryKeyAttributes.length > 0 ? primaryKeyAttributes : uniqueKeyAttributes;
@@ -244,7 +301,10 @@ function buildHashAttributeRowKeys(
 
   const rowKeyPrefix = prefixId ? `${prefixId}.` : '';
 
-  return attributeNames.map(attributeName => `${rowKeyPrefix}${attributeName}`);
+  return [
+    ...attributeNames.map(attributeName => `${rowKeyPrefix}${attributeName}`),
+    ...getThroughHashRowKeys(prefixId, include),
+  ];
 }
 
 /**
@@ -628,6 +688,17 @@ function stringify(obj: unknown) {
 }
 
 /**
+ * Joins values into a hash. The length in front of each value keeps them apart,
+ * so that the keys (1, 23) and (12, 3) are different.
+ *
+ * @param values - The stringified values to join.
+ * @returns The joined values.
+ */
+function joinHashValues(values: readonly string[]): string {
+  return values.map(value => `${value.length}:${value}`).join('');
+}
+
+/**
  * Generates a deterministic hash for a single raw row for the provided model.
  * Priority of attributes used:
  * 1) Primary keys
@@ -676,7 +747,7 @@ function getHash(model: ModelStatic, row: Record<string, unknown>): string {
     }
   }
 
-  return strings.join('');
+  return joinHashValues(strings);
 }
 
 /**
@@ -723,7 +794,7 @@ function getHashesForPrefix(
     return cache.get('')!;
   }
 
-  const hashParts: string[] = [prefix];
+  let hash = joinHashValues([prefix]);
   let hashAttributeRowKeys = prefixInfo?.hashAttributeRowKeys ?? [];
 
   if (hashAttributeRowKeys.length === 0) {
@@ -753,10 +824,9 @@ function getHashesForPrefix(
   }
 
   if (hashAttributeRowKeys.length > 0) {
-    for (let k = 0; k < hashAttributeRowKeys.length; k++) {
-      const attributeKey = hashAttributeRowKeys[k];
-      hashParts.push(stringify(currentRow[attributeKey]));
-    }
+    hash += joinHashValues(
+      hashAttributeRowKeys.map(attributeKey => stringify(currentRow[attributeKey])),
+    );
   }
 
   const parentPrefix =
@@ -772,7 +842,6 @@ function getHashesForPrefix(
   );
   const parentHashValue = parentHashes.itemHash;
 
-  const hash = hashParts.join('');
   const result: HashEntry = {
     itemHash: parentHashValue + hash,
     parentHash: parentHashValue,
@@ -1342,6 +1411,7 @@ export class AbstractQuery {
     let keyMeta: metaEntry[] = [];
     let prefixMeta = new Map<string, metaEntry>();
     const checkExisting = options.checkExisting;
+    const rootThroughHashRowKeys = checkExisting ? getRootThroughHashRowKeys(includeOptions) : [];
 
     // eslint-disable-next-line unicorn/no-new-array -- we want a fixed length array here for optimization at scale
     const results: Array<Record<string, unknown>> = checkExisting ? [] : new Array(rowsLength);
@@ -1394,6 +1464,7 @@ export class AbstractQuery {
             prefixId,
             primaryKeyAttributes,
             uniqueKeyAttributes,
+            includeForKey,
           );
 
           const metaEntry = {
@@ -1421,7 +1492,9 @@ export class AbstractQuery {
       let topExistsForRow = false;
 
       if (checkExisting) {
-        topHash = getHash(includeOptions.model, row);
+        topHash =
+          getHash(includeOptions.model, row) +
+          joinHashValues(rootThroughHashRowKeys.map(rowKey => stringify(row[rowKey])));
         prefixHashCache = new Map<string, HashEntry>();
         const rootEntry: HashEntry = { itemHash: topHash, parentHash: null };
         prefixHashCache.set('', rootEntry);
