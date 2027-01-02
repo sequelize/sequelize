@@ -3,24 +3,12 @@ import { expect } from 'chai';
 import groupBy from 'lodash/groupBy.js';
 import invokeMap from 'lodash/invokeMap.js';
 import property from 'lodash/property.js';
-import { sequelize, useFakeTimers } from '../../support.js';
+import { sequelize } from '../../support.js';
 
 if (sequelize.dialect.supports['UNION ALL']) {
   describe('Model', () => {
     describe('findAll', () => {
       describe('groupedLimit', () => {
-        before(function () {
-          this.clock = useFakeTimers();
-        });
-
-        afterEach(function () {
-          this.clock.reset();
-        });
-
-        after(function () {
-          this.clock.restore();
-        });
-
         beforeEach(async function () {
           this.User = this.sequelize.define('user', {
             age: DataTypes.INTEGER,
