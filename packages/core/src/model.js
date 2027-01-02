@@ -825,8 +825,16 @@ ${associationOwner._getAssociationDebugList()}`);
   }
 
   static _defaultsOptions(target, opts) {
-    return this._baseMerge(target, opts, (srcValue, objValue, key) => {
-      return this._mergeFunction(objValue, srcValue, key);
+    return this._baseMerge(target, opts, (targetValue, scopeValue, key) => {
+      // An `order` passed to the finder replaces the scope's `order`
+      // instead of being appended to it, so the scope's ordering does
+      // not silently take priority over the query's (#10914). Merging
+      // two scopes still combines their orders (see _assignOptions).
+      if (key === 'order' && targetValue !== undefined) {
+        return targetValue;
+      }
+
+      return this._mergeFunction(scopeValue, targetValue, key);
     });
   }
 
