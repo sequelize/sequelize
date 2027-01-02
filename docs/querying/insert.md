@@ -173,6 +173,14 @@ await User.create(
 
 :::
 
+:::info
+
+Sequelize needs the key of a saved instance to link the other one to it. It throws if that key is not known,
+for instance because `bulkCreate` skipped the instance with the `ignoreDuplicates` option.
+Use a [transaction](./transactions.md) if the instances that were already saved should then be undone.
+
+:::
+
 :::caution
 
 The feature described above only works if you need to create the associated model, and not if you need to associate an existing model.
