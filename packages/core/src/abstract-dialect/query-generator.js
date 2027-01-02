@@ -566,14 +566,7 @@ export class AbstractQueryGenerator extends AbstractQueryGeneratorTypeScript {
         // TODO: use bind parameter
         suffix = ` LIMIT ${this.escape(options.limit, options)} `;
       } else if (this.dialect.name === 'oracle') {
-        // This cannot be set in where clause because rownum will be quoted
-        if (where && ((where.length && where.length > 0) || Object.keys(where).length > 0)) {
-          suffix += ' AND ';
-        } else {
-          suffix += ' WHERE ';
-        }
-
-        suffix += `rownum <= ${this.escape(options.limit)} `;
+        where = and(where ?? {}, new Literal(`rownum <= ${this.escape(options.limit)}`));
       }
     }
 

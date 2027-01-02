@@ -1,4 +1,6 @@
 import { cloneDeepPlainValues, freezeDescendants } from '@sequelize/utils';
+import chunk from 'lodash/chunk.js';
+import intersection from 'lodash/intersection.js';
 import NodeUtil from 'node:util';
 import {
   AbstractDataType,
@@ -17,8 +19,10 @@ import type { IndexOptions, TableNameWithSchema } from './abstract-dialect/query
 import type { WhereAttributeHash } from './abstract-dialect/where-sql-builder-types.js';
 import { EagerLoadingError } from './errors/index.js';
 import { BaseSqlExpression } from './expression-builders/base-sql-expression.js';
+import { Literal } from './expression-builders/literal.js';
 import type { ModelDefinition } from './model-definition.js';
 import type { Attributes, Filterable, Model, ModelStatic, Transactionable } from './model.js';
+import { Op } from './operators.js';
 import type { Sequelize } from './sequelize.js';
 import { isDevEnv } from './utils/check.js';
 import { isModelStatic } from './utils/model-utils.js';
@@ -314,6 +318,77 @@ export function getModelPkWhere<M extends Model>(
   }
 
   return where;
+}
+
+const MAX_PRIMARY_KEYS_PER_CONDITION = 200;
+
+function getInstancesPkCondition(model: ModelStatic, instances: readonly Model[]): Literal | null {
+  if (instances.length === 0) {
+    return new Literal('1 = 0');
+  }
+
+  const wheres: WhereAttributeHash[] = [];
+  for (const instance of instances) {
+    const where = getModelPkWhere(instance, false, true);
+    if (where === null) {
+      return null;
+    }
+
+    wheres.push(where);
+  }
+
+  const [primaryKeyName, ...otherPrimaryKeyNames] = model.modelDefinition.primaryKeysAttributeNames;
+
+  const conditions = chunk(wheres, MAX_PRIMARY_KEYS_PER_CONDITION).map(wheresChunk => {
+    const where =
+      otherPrimaryKeyNames.length > 0
+        ? { [Op.or]: wheresChunk }
+        : { [primaryKeyName]: { [Op.in]: wheresChunk.map(pkWhere => pkWhere[primaryKeyName]) } };
+
+    return `(${model.sequelize.queryGenerator.whereItemsQuery(where, { model })})`;
+  });
+
+  return new Literal(`(${conditions.join(' OR ')})`);
+}
+
+export async function findInstancesForHooks(
+  model: ModelStatic,
+  options: any,
+  {
+    paranoid,
+    limitedParanoid,
+  }: { paranoid?: boolean | undefined; limitedParanoid: boolean | undefined },
+): Promise<{ instances: Model[]; instancesCondition?: Literal }> {
+  const primaryKeys = [...model.modelDefinition.primaryKeysAttributeNames];
+  const findOptions: any = {
+    where: options.where,
+    connection: options.connection,
+    transaction: options.transaction,
+    logging: options.logging,
+    benchmark: options.benchmark,
+  };
+
+  if (options.limit && primaryKeys.length > 0) {
+    const { attributes } = (model as any)._scope;
+    const foundInstances = await model.findAll({
+      ...findOptions,
+      attributes: Array.isArray(attributes)
+        ? primaryKeys
+        : attributes && { include: intersection(primaryKeys, attributes.exclude) },
+      limit: options.limit,
+      paranoid: limitedParanoid,
+      useMaster: true,
+    });
+
+    const instances =
+      typeof options.limit === 'number' ? foundInstances.slice(0, options.limit) : foundInstances;
+    const instancesCondition = getInstancesPkCondition(model, instances);
+    if (instancesCondition) {
+      return { instances, instancesCondition };
+    }
+  }
+
+  return { instances: await model.findAll({ ...findOptions, limit: null, paranoid }) };
 }
 
 export function assertHasPrimaryKey(modelDefinition: ModelDefinition<any>) {

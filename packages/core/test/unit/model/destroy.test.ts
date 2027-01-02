@@ -35,4 +35,11 @@ describe('Model.destroy', () => {
       }),
     ).to.be.rejectedWith('Invalid value received for the "where" option.');
   });
+
+  it('selects the rows of a limited query with individual hooks from the write pool', async () => {
+    stubDelete.onFirstCall().resolves([]);
+    await User.destroy({ where: { name: 'a' }, limit: 1, individualHooks: true });
+
+    expect(stubDelete.firstCall.args[1]).to.include({ type: 'SELECT', useMaster: true });
+  });
 });

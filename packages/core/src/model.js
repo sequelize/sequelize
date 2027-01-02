@@ -45,6 +45,7 @@ import {
   _validateIncludedElements,
   alignRowsWithRecords,
   combineIncludes,
+  findInstancesForHooks,
   getIndexColumnNames,
   getModelPkWhere,
   getTableNameWithSyncSchema,
@@ -2931,15 +2932,12 @@ ${associationOwner._getAssociationDebugList()}`);
     }
 
     let instances;
+    let instancesCondition;
     // Get daos and run beforeDestroy hook on each record individually
     if (options.individualHooks) {
-      instances = await this.findAll({
-        where: options.where,
-        connection: options.connection,
-        transaction: options.transaction,
-        logging: options.logging,
-        benchmark: options.benchmark,
-      });
+      ({ instances, instancesCondition } = await findInstancesForHooks(this, options, {
+        limitedParanoid: !options.force,
+      }));
 
       await Promise.all(
         instances.map(instance => {
@@ -2947,6 +2945,10 @@ ${associationOwner._getAssociationDebugList()}`);
         }),
       );
     }
+
+    const statementWhere = instancesCondition
+      ? { [Op.and]: [options.where, instancesCondition] }
+      : options.where;
 
     let result;
     // TODO: rename force -> paranoid: false, as that's how it's called in the instance version
@@ -2970,12 +2972,19 @@ ${associationOwner._getAssociationDebugList()}`);
       result = await this.queryInterface.bulkUpdate(
         this.table,
         attrValueHash,
-        Object.assign(where, options.where),
+        Object.assign(where, statementWhere),
         options,
         getObjectFromMap(modelDefinition.attributes),
       );
     } else {
-      result = await this.queryInterface.bulkDelete(this, options);
+      result = await this.queryInterface.bulkDelete(this, {
+        ...options,
+        ...(instancesCondition && {
+          limit: typeof options.limit === 'number' ? undefined : options.limit,
+          offset: undefined,
+        }),
+        where: statementWhere,
+      });
     }
 
     // Run afterDestroy hook on each record individually
@@ -3176,16 +3185,13 @@ ${associationOwner._getAssociationDebugList()}`);
 
     // Get instances and run beforeUpdate hook on each record individually
     let instances;
+    let instancesCondition;
     let updateDoneRowByRow = false;
     if (options.individualHooks) {
-      instances = await this.findAll({
-        where: options.where,
-        connection: options.connection,
-        transaction: options.transaction,
-        logging: options.logging,
-        benchmark: options.benchmark,
+      ({ instances, instancesCondition } = await findInstancesForHooks(this, options, {
         paranoid: options.paranoid,
-      });
+        limitedParanoid: options.paranoid,
+      }));
 
       if (instances.length > 0) {
         // Run beforeUpdate hooks on each record and check whether beforeUpdate hook changes values uniformly
@@ -3270,7 +3276,7 @@ ${associationOwner._getAssociationDebugList()}`);
       const affectedRows = await this.queryInterface.bulkUpdate(
         this.table,
         valuesUse,
-        options.where,
+        instancesCondition ? { [Op.and]: [options.where, instancesCondition] } : options.where,
         options,
         getObjectFromMap(this.modelDefinition.physicalAttributes),
       );
