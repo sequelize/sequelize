@@ -22,12 +22,11 @@ import sinon from 'sinon';
 import {
   beforeEach2,
   createSequelizeInstance,
-  getTestDialectTeaser,
   resetSequelizeInstance,
   sequelize,
 } from '../../support.js';
 
-describe(getTestDialectTeaser('belongsToMany'), () => {
+describe('belongsToMany', () => {
   beforeEach(() => {
     resetSequelizeInstance();
   });

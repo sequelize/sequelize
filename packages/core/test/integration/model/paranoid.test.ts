@@ -1,13 +1,12 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { isOracleJSONConstraintsSupported, sequelize, useFakeTimers } from '../support.js';
 
-const current = Support.sequelize;
-const { dialect } = current;
+const { dialect } = sequelize;
 
 describe('Paranoid Model', () => {
   before(function () {
-    this.clock = Support.useFakeTimers();
+    this.clock = useFakeTimers();
   });
 
   after(function () {
@@ -88,7 +87,10 @@ describe('Paranoid Model', () => {
     expect(count).to.equal(1);
   });
 
-  if (current.dialect.supports.jsonOperations && current.dialect.supports.jsonExtraction.quoted) {
+  if (
+    sequelize.dialect.supports.jsonOperations &&
+    sequelize.dialect.supports.jsonExtraction.quoted
+  ) {
     describe('JSON Operations', () => {
       before(function () {
         this.Model = this.sequelize.define(
@@ -120,7 +122,7 @@ describe('Paranoid Model', () => {
 
       it('should soft delete with JSON condition', async function () {
         // Oracle stores JSON as BLOB. where condition with equality isn't supported for this.
-        if (dialect.name === 'oracle' && !(await Support.isOracleJSONConstraintsSupported())) {
+        if (dialect.name === 'oracle' && !(await isOracleJSONConstraintsSupported())) {
           return;
         }
 

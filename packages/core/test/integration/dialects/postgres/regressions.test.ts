@@ -1,8 +1,9 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../../support.js';
+import sinon from 'sinon';
+import { createSingleTestSequelizeInstance, getTestDialect } from '../../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
 async function getEnumNames(sequelize: any, table: string) {
   const enums = await sequelize.queryInterface.pgListEnums(table);
@@ -41,6 +42,46 @@ if (dialect.startsWith('postgres')) {
 
       const user = await User.findOne({ raw: true });
       expect(user.active).to.be.true;
+    });
+
+    it('does not overlap enum lookups on a transaction connection', async () => {
+      const sequelize = createSingleTestSequelizeInstance();
+      const { Query } = sequelize.dialect;
+      let running = 0;
+      let maxRunning = 0;
+
+      // pg deprecates, and pg@9 removes, sending a query to a client that is still running one
+      const run = Query.prototype.run;
+      const stub = sinon.stub(Query.prototype, 'run').callsFake(async function fakeRun(
+        this: any,
+        ...args
+      ) {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        try {
+          return await run.apply(this, args);
+        } finally {
+          running--;
+        }
+      });
+
+      try {
+        await sequelize.transaction(async transaction => {
+          await sequelize.queryInterface.createTable(
+            'enum_lookups',
+            {
+              status: DataTypes.ENUM('draft', 'published'),
+              visibility: DataTypes.ENUM('public', 'private'),
+              format: DataTypes.ENUM('audio', 'video'),
+            },
+            { transaction },
+          );
+        });
+      } finally {
+        stub.restore();
+      }
+
+      expect(maxRunning).to.equal(1);
     });
 
     it('backfills an enum type that already exists but has no values yet', async function () {

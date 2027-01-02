@@ -1,12 +1,12 @@
 import { DataTypes, Model } from '@sequelize/core';
 
-import { getTestDialectTeaser, sequelize } from '../../support.js';
+import { sequelize } from '../../support.js';
 
 import { expect } from 'chai';
 
 import sinon from 'sinon';
 
-describe(getTestDialectTeaser('Model'), () => {
+describe('Model', () => {
   describe('findByPk', () => {
     beforeEach(() => {
       sinon.stub(Model, 'findAll').resolves();

@@ -1,10 +1,10 @@
 import { DataTypes, UniqueConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { getTestDialect, sequelize } from '../support.js';
 
-const dialect = Support.getTestDialect();
+const dialect = getTestDialect();
 
-describe(Support.getTestDialectTeaser('QueryInterface'), () => {
+describe('QueryInterface', () => {
   beforeEach(function () {
     this.queryInterface = this.sequelize.queryInterface;
   });
@@ -116,7 +116,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
     };
 
     for (const [typeName, { dialects, type }] of Object.entries(typesThatCannotBeUnique)) {
-      if (typeName === 'JSON' && !Support.sequelize.dialect.supports.dataTypes.JSON) {
+      if (typeName === 'JSON' && !sequelize.dialect.supports.dataTypes.JSON) {
         continue;
       }
 
@@ -164,7 +164,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
       });
     }
 
-    if (Support.sequelize.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('should work with schemas', async function () {
         await this.sequelize.createSchema('hero');
 
@@ -218,7 +218,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
         }
       });
 
-      if (Support.sequelize.dialect.supports.schemas) {
+      if (sequelize.dialect.supports.schemas) {
         it('should work with enums (4, schemas)', async function () {
           await this.queryInterface.createSchema('archive');
 
@@ -287,7 +287,7 @@ describe(Support.getTestDialectTeaser('QueryInterface'), () => {
 
 describe('QueryInterface#createTable', () => {
   it('applies the default value and nullability of enum and boolean columns', async () => {
-    await Support.sequelize.queryInterface.createTable('tasks', {
+    await sequelize.queryInterface.createTable('tasks', {
       id: { type: DataTypes.INTEGER, primaryKey: true, allowNull: false },
       status: {
         type: DataTypes.ENUM(['pending', 'complete']),
@@ -297,9 +297,9 @@ describe('QueryInterface#createTable', () => {
       urgent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     });
 
-    await Support.sequelize.queryInterface.insert(null, 'tasks', { id: 1 });
+    await sequelize.queryInterface.insert(null, 'tasks', { id: 1 });
 
-    const Task = Support.sequelize.define(
+    const Task = sequelize.define(
       'Task',
       {
         id: { type: DataTypes.INTEGER, primaryKey: true },
@@ -312,7 +312,7 @@ describe('QueryInterface#createTable', () => {
     const task = await Task.findOne({ rejectOnEmpty: true });
     expect(task.toJSON()).to.deep.equal({ id: 1, status: 'pending', urgent: true });
 
-    const description = await Support.sequelize.queryInterface.describeTable('tasks');
+    const description = await sequelize.queryInterface.describeTable('tasks');
     expect(description.status.allowNull).to.equal(false);
     expect(description.urgent.allowNull).to.equal(false);
   });

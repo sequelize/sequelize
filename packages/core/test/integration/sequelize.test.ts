@@ -12,7 +12,6 @@ import {
   createSingleTestSequelizeInstance,
   sequelize as current,
   getTestDialect,
-  getTestDialectTeaser,
   rand,
 } from './support.js';
 
@@ -115,7 +114,7 @@ const badAddressConfig: Record<string, any> = {
   },
 };
 
-describe(getTestDialectTeaser('Sequelize'), () => {
+describe('Sequelize', () => {
   if (dialect !== 'sqlite3') {
     describe('authenticate', () => {
       describe('with valid credentials', () => {

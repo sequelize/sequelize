@@ -1,10 +1,8 @@
 import { DataTypes, ForeignKeyConstraintError } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import { createSingleTransactionalTestSequelizeInstance, sequelize } from '../support.js';
 
-const current = Support.sequelize;
-
-describe(Support.getTestDialectTeaser('HasOne'), () => {
+describe('HasOne', () => {
   describe('get', () => {
     describe('multiple', () => {
       it('should fetch associations for multiple instances', async function () {
@@ -48,21 +46,21 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
   });
 
   describe('getAssociation', () => {
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define<any>('User', { username: DataTypes.STRING });
-        const Group = sequelize.define<any>('Group', { name: DataTypes.STRING });
+        const User = customSequelize.define<any>('User', { username: DataTypes.STRING });
+        const Group = customSequelize.define<any>('Group', { name: DataTypes.STRING });
 
         Group.hasOne(User);
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         const fakeUser = await User.create({ username: 'foo' });
         const user = await User.create({ username: 'foo' });
         const group = await Group.create({ name: 'bar' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await group.setUser(user, { transaction: t });
         const groups = await Group.findAll();
         const associatedUser = await groups[0].getUser();
@@ -94,7 +92,7 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
       expect(task0).to.be.null;
     });
 
-    if (current.dialect.supports.schemas) {
+    if (sequelize.dialect.supports.schemas) {
       it('supports schemas', async function () {
         const User = this.sequelize
           .define('User', { username: DataTypes.STRING })
@@ -144,19 +142,19 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
       expect(task.title).to.equal('task');
     });
 
-    if (current.dialect.supports.transactions) {
+    if (sequelize.dialect.supports.transactions) {
       it('supports transactions', async function () {
-        const sequelize = await Support.createSingleTransactionalTestSequelizeInstance(
+        const customSequelize = await createSingleTransactionalTestSequelizeInstance(
           this.sequelize,
         );
-        const User = sequelize.define<any>('User', { username: DataTypes.STRING });
-        const Group = sequelize.define('Group', { name: DataTypes.STRING });
+        const User = customSequelize.define<any>('User', { username: DataTypes.STRING });
+        const Group = customSequelize.define('Group', { name: DataTypes.STRING });
 
         User.hasOne(Group);
 
-        await sequelize.sync({ force: true });
+        await customSequelize.sync({ force: true });
         const user = await User.create({ username: 'bob' });
-        const t = await sequelize.startUnmanagedTransaction();
+        const t = await customSequelize.startUnmanagedTransaction();
         await user.createGroup({ name: 'testgroup' }, { transaction: t });
         const users = await User.findAll();
         const group = await users[0].getGroup();
@@ -357,8 +355,8 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
     });
 
     if (
-      current.dialect.supports.autoIncrement.update &&
-      current.dialect.supports.constraints.onUpdate
+      sequelize.dialect.supports.autoIncrement.update &&
+      sequelize.dialect.supports.constraints.onUpdate
     ) {
       it('can cascade updates', async function () {
         const Task = this.sequelize.define('Task', { title: DataTypes.STRING });
@@ -384,7 +382,7 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
       });
     }
 
-    if (current.dialect.supports.constraints.restrict) {
+    if (sequelize.dialect.supports.constraints.restrict) {
       it('can restrict deletes', async function () {
         const Task = this.sequelize.define('Task', { title: DataTypes.STRING });
         const User = this.sequelize.define('User', { username: DataTypes.STRING });
@@ -531,7 +529,7 @@ describe(Support.getTestDialectTeaser('HasOne'), () => {
       const User = this.sequelize.define('UserXYZ', { username: DataTypes.STRING });
       const dataTypes: any[] = [DataTypes.INTEGER, DataTypes.STRING];
 
-      if (current.dialect.supports.dataTypes.BIGINT) {
+      if (sequelize.dialect.supports.dataTypes.BIGINT) {
         dataTypes.push(DataTypes.BIGINT);
       }
 

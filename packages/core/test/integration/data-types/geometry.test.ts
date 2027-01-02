@@ -13,7 +13,7 @@ import type {
 } from '@sequelize/core';
 import { DataTypes, GeoJsonType, Model, QueryTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import { beforeEach2, getTestDialectTeaser, sequelize } from '../support.js';
+import { beforeEach2, sequelize } from '../support.js';
 import { roundTripAttributeValueRaw } from './data-types.test.js';
 
 const dialect = sequelize.dialect;
@@ -41,7 +41,7 @@ async function createUserModelWithGeometry(type?: GeoJsonType, srid?: number) {
   return User;
 }
 
-describe(getTestDialectTeaser('DataTypes'), () => {
+describe('DataTypes', () => {
   if (!sequelize.dialect.supports.dataTypes.GEOMETRY) {
     return;
   }

@@ -1,8 +1,8 @@
 import { DataTypes } from '@sequelize/core';
 import { expect } from 'chai';
-import * as Support from '../support.js';
+import '../support.js';
 
-describe(Support.getTestDialectTeaser('Self'), () => {
+describe('Self', () => {
   it('supports freezeTableName', async function () {
     const Group = this.sequelize.define(
       'Group',

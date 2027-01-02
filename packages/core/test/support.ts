@@ -188,13 +188,6 @@ export function getTestDialect(): DialectName {
   return testDialect;
 }
 
-export function getTestDialectTeaser(moduleName: string): string {
-  const dialect = getTestDialect();
-  const variant = process.env.DIALECT || dialect;
-
-  return `[${variant.toUpperCase()}] ${moduleName}`;
-}
-
 export function getPoolMax(): number {
   return CONFIG[getTestDialect()].pool?.max ?? 1;
 }

@@ -44,12 +44,14 @@ import { Op } from './operators.js';
 import { SequelizeTypeScript } from './sequelize-typescript.js';
 import {
   COMPLETES_TRANSACTION,
+  findEndedTransaction,
   IsolationLevel,
   Lock,
   Transaction,
   TransactionNestMode,
   TransactionType,
 } from './transaction.js';
+import { enqueueOnConnection } from './utils/connection-queue.js';
 import * as Deprecations from './utils/deprecations.js';
 import {
   noGetDialect,
@@ -404,7 +406,25 @@ Use Sequelize#query if you wish to use replacements.`);
           ? bindParameters.map(toBindableRawValue)
           : bindParameters && mapValues(bindParameters, toBindableRawValue);
 
-        return await query.run(sql, convertedBindParameters);
+        // Hooks stay outside the queue: a hook that queries on the same connection would otherwise wait on itself.
+        const run = () => {
+          // The transaction, or the one it is nested in, can end while this query waits: a query running ahead of it
+          // can roll it back, as the mysql Query#run does on a deadlock. The query must not run outside it.
+          const ended = options.transaction && findEndedTransaction(options.transaction);
+          if (ended) {
+            const error = new Error(
+              `Transaction ${ended.id} ended (${ended.finished}) while this query waited for its connection, so the query was not run. (The rejected query is attached as the 'sql' property of this error)`,
+            );
+            error.sql = sql;
+            throw error;
+          }
+
+          return query.run(sql, convertedBindParameters);
+        };
+
+        return await (this.dialect.canRunConcurrentQueries(connection)
+          ? run()
+          : enqueueOnConnection(connection, run));
       } finally {
         try {
           await this.hooks.runAsync('afterQuery', options, query);
