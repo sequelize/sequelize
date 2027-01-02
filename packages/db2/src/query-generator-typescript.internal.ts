@@ -89,6 +89,7 @@ export class Db2QueryGeneratorTypeScript extends AbstractQueryGenerator {
       'DEFAULT AS "Default",',
       'COLNO AS "Colno",',
       'IDENTITY AS "IsIdentity",',
+      'GENERATED AS "Generated",',
       'KEYSEQ AS "KeySeq",',
       'REMARKS AS "Comment"',
       'FROM SYSCAT.COLUMNS',
@@ -279,6 +280,11 @@ export class Db2QueryGeneratorTypeScript extends AbstractQueryGenerator {
         .join(', ')}))`;
     } else {
       template = sqlType;
+    }
+
+    const generated = this.getGeneratedColumn(attribute);
+    if (generated) {
+      template += ` GENERATED ALWAYS AS (${generated.expression})`;
     }
 
     if (options && options.context === 'changeColumn' && attribute.type) {

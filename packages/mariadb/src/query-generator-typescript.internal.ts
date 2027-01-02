@@ -209,10 +209,17 @@ export class MariaDbQueryGeneratorTypeScript extends AbstractQueryGenerator {
     const sqlType = attributeTypeToSql(attribute.type);
     let template = sqlType;
 
-    if (attribute.allowNull === false) {
+    const generated = this.getGeneratedColumn(attribute);
+    if (generated) {
+      template += ` GENERATED ALWAYS AS (${generated.expression}) ${generated.stored ? 'STORED' : 'VIRTUAL'}`;
+    }
+
+    // MariaDB has no NULL or NOT NULL on generated columns, see the CHECK below
+    if (attribute.allowNull === false && !generated) {
       template += ' NOT NULL';
     } else if (
       attribute.allowNull === true &&
+      !generated &&
       !attribute.primaryKey &&
       !sqlType.includes('PRIMARY KEY')
     ) {
@@ -241,6 +248,10 @@ export class MariaDbQueryGeneratorTypeScript extends AbstractQueryGenerator {
 
     if (attribute.comment) {
       template += ` COMMENT ${this.escape(attribute.comment)}`;
+    }
+
+    if (attribute.allowNull === false && generated && attribute.field) {
+      template += ` CHECK (${this.quoteIdentifier(attribute.field)} IS NOT NULL)`;
     }
 
     if (attribute.first) {

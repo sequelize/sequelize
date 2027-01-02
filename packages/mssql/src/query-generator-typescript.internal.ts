@@ -109,6 +109,7 @@ export class MsSqlQueryGeneratorTypeScript extends AbstractQueryGenerator {
       `COLUMN_DEFAULT AS 'Default',`,
       `pk.CONSTRAINT_TYPE AS 'Constraint',`,
       `COLUMNPROPERTY(OBJECT_ID('[' + c.TABLE_SCHEMA + '].[' + c.TABLE_NAME + ']'), c.COLUMN_NAME, 'IsIdentity') as 'IsIdentity',`,
+      `sc.is_computed AS 'IsComputed',`,
       `CAST(prop.value AS NVARCHAR) AS 'Comment'`,
       'FROM',
       'INFORMATION_SCHEMA.TABLES t',
@@ -406,27 +407,50 @@ SELECT REVERSE(SUBSTRING(@ms_ver, CHARINDEX('.', @ms_ver)+1, 20)) AS 'version'`;
       attribute.onUpdate = '';
     }
 
+    let template: string;
     const sqlType = attributeTypeToSql(attribute.type);
-    let template = sqlType;
 
-    if (attribute.allowNull === false) {
-      template += ' NOT NULL';
-    } else if (
-      !attribute.primaryKey &&
-      !defaultValueSchemable(attribute.defaultValue, this.dialect)
-    ) {
-      template += ' NULL';
+    const generated = this.getGeneratedColumn(attribute);
+    if (generated) {
+      if (attribute.primaryKey && !generated.stored) {
+        throw new Error(
+          'The mssql dialect does not support virtual generated primary keys, SQL Server requires a computed primary key to be persisted.',
+        );
+      }
+
+      // computed columns cannot declare a type, so the expression is cast to the attribute's type
+      template = `AS CAST(${generated.expression} AS ${sqlType})`;
+
+      if (generated.stored) {
+        template += ' PERSISTED';
+      }
+
+      if (attribute.allowNull === false) {
+        template += ' NOT NULL';
+      }
+    } else {
+      template = sqlType;
+
+      if (attribute.allowNull === false) {
+        template += ' NOT NULL';
+      } else if (
+        !attribute.primaryKey &&
+        !defaultValueSchemable(attribute.defaultValue, this.dialect)
+      ) {
+        template += ' NULL';
+      }
+
+      if (attribute.autoIncrement) {
+        template += ' IDENTITY(1,1)';
+      }
+
+      if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
+        template += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
+      }
     }
 
-    if (attribute.autoIncrement) {
-      template += ' IDENTITY(1,1)';
-    }
-
-    if (defaultValueSchemable(attribute.defaultValue, this.dialect)) {
-      template += ` DEFAULT ${this.escape(attribute.defaultValue, { type: attribute.type })}`;
-    }
-
-    if (attribute.type instanceof DataTypes.ENUM) {
+    // SQL Server only accepts a CHECK on a computed column that is persisted
+    if (attribute.type instanceof DataTypes.ENUM && generated?.stored !== false) {
       template += ` CHECK (${this.quoteIdentifier(attribute.field!)} IN(${attribute.type.options.values
         .map(value => this.escape(value))
         .join(', ')}))`;

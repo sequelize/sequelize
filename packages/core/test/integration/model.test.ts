@@ -1021,7 +1021,7 @@ describe('Model', () => {
 
         let table = await this.sequelize.queryInterface.describeTable('Publics', {
           logging(query: string) {
-            if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
+            if (dialectName === 'sqlite3' && query.includes('TABLE_XINFO')) {
               test++;
               expect(query).to.not.contain('special');
             } else if (dialectName !== 'postgres') {
@@ -1040,7 +1040,7 @@ describe('Model', () => {
           { tableName: 'Publics', schema: 'special' },
           {
             logging(query: string) {
-              if (dialectName === 'sqlite3' && query.includes('TABLE_INFO')) {
+              if (dialectName === 'sqlite3' && query.includes('TABLE_XINFO')) {
                 test++;
                 expect(query).to.contain('special');
               } else if (dialectName !== 'postgres') {
@@ -1086,7 +1086,8 @@ describe('Model', () => {
         await ItemPub.sync({
           force: true,
           logging: afterLodash(
-            2,
+            // postgres looks for generated column triggers before it drops the table
+            dialectName === 'postgres' ? 3 : 2,
             once(query => {
               test = true;
               switch (dialectName) {

@@ -39,7 +39,8 @@ export class SqliteQueryGenerator extends SqliteQueryGeneratorTypeScript {
 
         let dataTypeString = dataType;
         if (dataType.includes('PRIMARY KEY')) {
-          if (dataType.includes('INT')) {
+          // SQLite itself rejects generated primary keys
+          if (dataType.includes('INT') && !dataType.includes(' GENERATED ALWAYS AS ')) {
             // Only INTEGER is allowed for primary key, see https://github.com/sequelize/sequelize/issues/969 (no length, unsigned etc)
             dataTypeString = containsAutoIncrement
               ? 'INTEGER PRIMARY KEY AUTOINCREMENT'

@@ -5,6 +5,7 @@ import { Deferrable } from '../deferrable.js';
 import { QueryTypes } from '../enums.js';
 import { BaseError } from '../errors/index.js';
 import { setTransactionFromCls } from '../model-internals.js';
+import type { ModelStatic } from '../model.js';
 import type { QueryRawOptions, Sequelize } from '../sequelize.js';
 import { COMPLETES_TRANSACTION, Transaction } from '../transaction.js';
 import { isErrorWithStringCode } from '../utils/check.js';
@@ -48,6 +49,7 @@ import type {
   SetIsolationLevelOptions,
   ShowConstraintsOptions,
   StartTransactionOptions,
+  SyncGeneratedColumnTriggersOptions,
 } from './query-interface.types.js';
 
 const BULK_DELETE_OPTIONS: Record<keyof QiBulkDeleteOptions, true> = {
@@ -355,6 +357,23 @@ export class AbstractQueryInterfaceTypeScript<Dialect extends AbstractDialect = 
 
     await this.sequelize.queryRaw(sql, options);
   }
+
+  /**
+   * Creates, replaces or drops the triggers that maintain the generated attributes of a model that use `dependsOn`,
+   * then recomputes those attributes for the existing rows. Only the columns that already exist are maintained.
+   *
+   * `sync` calls it. In migrations, call it after adding, changing or removing such a column or a column its expression reads.
+   * After {@link AbstractQueryInterface#renameTable}, call it if no model with the new table name is loaded.
+   * It does nothing in dialects that do not support `dependsOn`.
+   *
+   * @experimental
+   * @param _model
+   * @param _options
+   */
+  async syncGeneratedColumnTriggers(
+    _model: ModelStatic,
+    _options?: SyncGeneratedColumnTriggersOptions,
+  ): Promise<void> {}
 
   /**
    * Returns a promise that will resolve to true if the table or model exists in the database, false otherwise.
