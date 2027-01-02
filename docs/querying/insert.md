@@ -73,6 +73,53 @@ You may want to use [`findCreateFind`](pathname:///api/v7/classes/_sequelize_cor
 
 :::
 
+## `upsert`
+
+The [`upsert`](pathname:///api/v7/classes/_sequelize_core.index.Model.html#upsert) method inserts a row, or can update the existing row if there already is one with the same primary or unique key.
+Snowflake and Db2 for IBM i do not support `upsert`.
+
+In these examples, the `User` model has separate unique keys for `email` and `username`.
+
+```ts #upsert-basic
+const [user, created] = await User.upsert({ email: 'jane@example.com', username: 'jane' });
+```
+
+By default, `created` is `true` for an insert and `false` if the row already existed.
+In PostgreSQL, SQLite and Db2, `created` is always `null`.
+
+### Choosing the unique key
+
+MySQL and MariaDB check every unique key.
+
+PostgreSQL and SQLite use one key to match an existing row.
+If your model has several unique keys, use `conflictFields` to choose which one to match.
+If the insert or the update violates another unique key, the query fails with a `UniqueConstraintError`.
+
+This example matches users by `username` in PostgreSQL and SQLite.
+
+```ts #upsert-by-username
+await User.upsert(
+  { email: 'jane.doe@example.com', username: 'jane' },
+  { conflictFields: ['username'] },
+);
+```
+
+MSSQL and Db2 can miss the existing row if your model has several unique keys, or if its primary key has a default value.
+Provide the complete primary key of the row to be sure that it is found.
+
+When the row exists, `upsert` usually updates only the attributes you provide, plus `updatedAt` if the model has it.
+The default values of other attributes don't overwrite what is stored.
+If there is nothing to update, the row stays as it is.
+
+:::caution
+
+- Declare [unique indexes](../models/indexes.md) in the model.
+- Provide every required attribute, even if you expect the row to exist.
+- By default, `upsert` runs the [hooks](../other-topics/hooks.mdx) `beforeUpsert` and `afterUpsert`. Create, update and save hooks do not run.
+- By default, a [soft-deleted row](../models/paranoid.mdx) stays deleted.
+
+:::
+
 ## Inserting in bulk
 
 Sequelize provides the `Model.bulkCreate` method to allow creating multiple records at once, usually with only one query.
