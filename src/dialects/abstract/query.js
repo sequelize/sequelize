@@ -534,12 +534,19 @@ class AbstractQuery {
       let uniqueKeyAttributes = _.chain(model.uniqueKeys);
       uniqueKeyAttributes = uniqueKeyAttributes
         .result(`${uniqueKeyAttributes.findKey()}.fields`)
-        .map(field => _.findKey(model.attributes, chr => chr.field === field))
+        .map(field => _.findKey(model.rawAttributes, chr => chr.field === field))
         .value();
 
       return uniqueKeyAttributes;
     };
-    const stringify = obj => obj instanceof Buffer ? obj.toString('hex') : `${obj}`;
+    const stringify = obj => {
+      if (obj instanceof Buffer) {
+        return obj.toString('hex');
+      }
+
+      // Date#toString() has no milliseconds
+      return `${obj instanceof Date ? obj.getTime() : obj}`;
+    };
     // Each value is preceded by its length. Otherwise, different keys such as ('ab', 'c') and ('a', 'bc') would have the same hash.
     const getKeyHash = (model, keyPrefix) => {
       let keyAttributes = model.primaryKeyAttributes;

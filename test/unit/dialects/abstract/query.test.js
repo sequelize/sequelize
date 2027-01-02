@@ -224,6 +224,37 @@ describe('[ABSTRACT]', () => {
       }
     });
 
+    it('keeps rows apart when their keys are dates in the same second', () => {
+      const Event = current.define('event', { at: { primaryKey: true, type: current.Sequelize.DATE(3) } });
+      const Guest = current.define('guest', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const association = Event.hasMany(Guest, { as: 'guests', foreignKey: 'eventAt' });
+      const [first, second] = [new Date('2020-01-01T00:00:00.100Z'), new Date('2020-01-01T00:00:00.900Z')];
+
+      expect(Query._groupJoinData([
+        { at: first, 'guests.id': 1 },
+        { at: second, 'guests.id': 2 }
+      ], { model: Event, includeMap: { guests: { model: Guest, association } } }, { checkExisting: true })).to.deep.equal([
+        { at: first, guests: [{ id: 1 }] },
+        { at: second, guests: [{ id: 2 }] }
+      ]);
+    });
+
+    it('uses a unique key if the model has no primary key', () => {
+      const Team = current.define('team', { code: { type: current.Sequelize.STRING, unique: true, field: 'team_code' } });
+      Team.removeAttribute('id');
+      const Player = current.define('player', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
+      const association = Team.hasMany(Player, { as: 'players', foreignKey: 'teamCode', sourceKey: 'code', constraints: false });
+
+      expect(Query._groupJoinData([
+        { code: 'a', 'players.id': 1 },
+        { code: 'a', 'players.id': 2 },
+        { code: 'b', 'players.id': 3 }
+      ], { model: Team, includeMap: { players: { model: Player, association } } }, { checkExisting: true })).to.deep.equal([
+        { code: 'a', players: [{ id: 1 }, { id: 2 }] },
+        { code: 'b', players: [{ id: 3 }] }
+      ]);
+    });
+
     it('keeps the rows of two associations apart when one name starts with the other', () => {
       const User = current.define('user', { id: { primaryKey: true, type: current.Sequelize.INTEGER } });
       const Address = current.define('address', { id: { primaryKey: true, type: current.Sequelize.STRING } });
