@@ -71,6 +71,61 @@ describe(Support.getTestDialectTeaser('Model'), () => {
         expect(persistedProduct.user.last_name).to.equal('Broadstone');
       });
 
+      it('saves the values that the `attributes` option of an include does not select', async function () {
+        const User = this.sequelize.define('User', { name: DataTypes.STRING });
+        const Task = this.sequelize.define(
+          'Task',
+          {
+            id: { type: DataTypes.STRING, primaryKey: true },
+            title: DataTypes.STRING,
+            detail: DataTypes.STRING,
+          },
+          { scopes: { onlyTitle: { attributes: ['title'] } } },
+        );
+
+        User.hasMany(Task, { as: 'tasks', foreignKey: 'userId' });
+
+        await this.sequelize.sync({ force: true });
+
+        const includes = [
+          { association: 'tasks', attributes: ['title'] },
+          { association: 'tasks', attributes: [] },
+          { model: Task.withScope('onlyTitle'), as: 'tasks' },
+          { model: Task.withScope('onlyTitle'), as: 'tasks', separate: true },
+        ];
+
+        await Promise.all(
+          includes.map(async (include, index) => {
+            const values = { id: `task-${index}`, title: 'Title', detail: 'Detail' };
+            const user = await User.create(
+              { name: 'User', tasks: [values] },
+              { include: [include] },
+            );
+
+            const task = await Task.findByPk(values.id, { rejectOnEmpty: true });
+            expect(task.get({ plain: true })).to.include({ ...values, userId: user.id });
+          }),
+        );
+      });
+
+      it('saves the values of the through model if its `attributes` option is empty', async function () {
+        const User = this.sequelize.define('User', { name: DataTypes.STRING });
+        const Group = this.sequelize.define('Group', { name: DataTypes.STRING });
+        const Membership = this.sequelize.define('Membership', { role: DataTypes.STRING });
+
+        User.belongsToMany(Group, { as: 'groups', through: Membership });
+
+        await this.sequelize.sync({ force: true });
+
+        await User.create(
+          { name: 'User', groups: [{ name: 'Group', Membership: { role: 'admin' } }] },
+          { include: [{ association: 'groups', through: { attributes: [] } }] },
+        );
+
+        const membership = await Membership.findOne({ rejectOnEmpty: true });
+        expect(membership.get('role')).to.equal('admin');
+      });
+
       it('should create data for BelongsTo relations with no nullable FK', async function () {
         const Product = this.sequelize.define('Product', {
           title: DataTypes.STRING,
