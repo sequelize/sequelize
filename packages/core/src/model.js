@@ -2725,11 +2725,7 @@ ${associationOwner._getAssociationDebugList()}`);
         await Promise.all(
           options.include
             .filter(
-              include =>
-                !(
-                  include.association instanceof BelongsToAssociation ||
-                  (include.parent && include.parent.association instanceof BelongsToManyAssociation)
-                ),
+              include => !(include.association instanceof BelongsToAssociation || include._pseudo),
             )
             .map(async include => {
               const associationInstances = [];
@@ -2820,7 +2816,7 @@ ${associationOwner._getAssociationDebugList()}`);
                 }
 
                 const throughOptions = defaultsLodash(
-                  omit(cloneDeep(include), ['association', 'attributes']),
+                  omit(cloneDeep(include), ['association', 'attributes', 'include']),
                   {
                     connection: options.connection,
                     transaction: options.transaction,
@@ -4364,11 +4360,7 @@ Instead of specifying a Model, either:
       await Promise.all(
         this._options.include
           .filter(
-            include =>
-              !(
-                include.association instanceof BelongsToAssociation ||
-                (include.parent && include.parent.association instanceof BelongsToManyAssociation)
-              ),
+            include => !(include.association instanceof BelongsToAssociation || include._pseudo),
           )
           .map(async include => {
             let instances = this.get(include.as);
@@ -4425,7 +4417,10 @@ Instead of specifying a Model, either:
                     }
                   }
 
-                  await include.association.throughModel.create(values0, includeOptions);
+                  await include.association.throughModel.create(
+                    values0,
+                    omit(includeOptions, ['include']),
+                  );
                 } else {
                   instance.set(
                     include.association.foreignKey,
