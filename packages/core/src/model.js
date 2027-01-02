@@ -1677,19 +1677,28 @@ ${associationOwner._getAssociationDebugList()}`);
     options.model = this;
 
     // We need to preserve attributes here as the `injectScope` call would inject non aggregate columns.
-    const prevAttributes = options.attributes;
+    // The order, limit & offset of a scope apply to the rows of the model, not to the result of the aggregation.
+    const { attributes, limit, offset, order } = options;
     this._injectScope(options);
-    options.attributes = prevAttributes;
+    Object.assign(options, { attributes, order, limit, offset });
     this._conformIncludes(options, this);
 
     if (options.include) {
       this._expandIncludeAll(options);
       _validateIncludedElements(options);
+
+      // Without GROUP BY, the attributes of the included models cannot be selected next to the aggregation.
+      if (!options.group) {
+        options.includeIgnoreAttributes ??= false;
+      }
     }
 
     const attrOptions = this.getAttributes()[attribute];
     const field = (attrOptions && attrOptions.field) || attribute;
-    let aggregateColumn = this.sequelize.col(field);
+    // The included models can have a column with the same name
+    let aggregateColumn = this.sequelize.col(
+      attrOptions && options.include ? `${this.name}.${field}` : field,
+    );
 
     if (options.distinct) {
       aggregateColumn = this.sequelize.fn('DISTINCT', aggregateColumn);
