@@ -103,6 +103,33 @@ describe('Model options.omitNull', () => {
     expect(getWrittenColumns(queries)).to.include('nullableColumn');
   });
 
+  it('still writes deletedAt when upserting a paranoid model, so soft-deleted rows are restored', async () => {
+    if (!sequelize.dialect.supports.upserts) {
+      return;
+    }
+
+    const User = sequelize.define(
+      'User',
+      {
+        name: DataTypes.STRING,
+        nullableColumn: DataTypes.STRING,
+      },
+      { paranoid: true, omitNull: true },
+    );
+    const queries = stubQueries(sequelize, User);
+
+    await User.upsert({ id: 1, name: 'John' });
+
+    const sql = queries.join('\n');
+    // The MySQL/MariaDB update clause interpolates the insert values, so a
+    // deletedAt stripped from the insert hash would surface as "undefined".
+    expect(sql).not.to.include('undefined');
+
+    const match = /INSERT INTO \S+ \(([^)]*)\)/.exec(sql) ?? /THEN INSERT \(([^)]*)\)/.exec(sql);
+    expect(match, `unexpected query: ${sql}`).to.exist;
+    expect(match?.[1]).to.include('deletedAt');
+  });
+
   it('defaults to the omitNull option of the Sequelize instance', async () => {
     const omitNullSequelize = createSequelizeInstance({ omitNull: true });
     const User = defineUser(omitNullSequelize);
