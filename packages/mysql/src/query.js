@@ -2,6 +2,7 @@ import {
   AbstractQuery,
   DatabaseError,
   ForeignKeyConstraintError,
+  QueryTypes,
   UniqueConstraintError,
   UnknownConstraintError,
   ValidationErrorItem,
@@ -75,7 +76,29 @@ export class MySqlQuery extends AbstractQuery {
       await this.logWarnings(results);
     }
 
-    return this.formatResults(results);
+    return this.formatResults(results, await this.#getAutoIncrementIncrement(results));
+  }
+
+  async #getAutoIncrementIncrement({ affectedRows }) {
+    const key = this.model?.modelDefinition.autoIncrementAttributeName;
+    if (
+      !(affectedRows > 1) ||
+      this.instance ||
+      !this.isInsertQuery() ||
+      !key ||
+      key !== this.model.primaryKeyAttribute
+    ) {
+      return 1n;
+    }
+
+    // Not cached: Galera changes it in open sessions when the size of the cluster changes
+    const [{ increment }] = await new MySqlQuery(this.connection, this.sequelize, {
+      type: QueryTypes.SELECT,
+      raw: true,
+      logging: this.options.logging,
+    }).run('SELECT @@auto_increment_increment AS increment');
+
+    return BigInt(increment);
   }
 
   /**
@@ -93,9 +116,10 @@ export class MySqlQuery extends AbstractQuery {
    *  ])
    *
    * @param {Array} data - The result of the query execution.
+   * @param {bigint} increment - The difference between two generated keys.
    * @private
    */
-  formatResults(data) {
+  formatResults(data, increment = 1n) {
     let result = this.instance;
 
     if (this.isInsertQuery(data)) {
@@ -114,8 +138,8 @@ export class MySqlQuery extends AbstractQuery {
           result = [];
           for (
             let i = BigInt(startId);
-            i < BigInt(startId) + BigInt(data.affectedRows);
-            i = i + 1n
+            i < BigInt(startId) + BigInt(data.affectedRows) * increment;
+            i = i + increment
           ) {
             result.push({
               [modelDefinition.getColumnName(this.model.primaryKeyAttribute)]:

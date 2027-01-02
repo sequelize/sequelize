@@ -2425,6 +2425,10 @@ ${associationOwner._getAssociationDebugList()}`);
    * and other default values in a way that can be mapped to multiple records.
    * To obtain the correct data for the newly created instance, you will need to query for them again.
    *
+   * On MySQL and MariaDB, if only some records have an auto-increment primary key, they are inserted first,
+   * and the other records with a second statement. Without a transaction, the first ones stay in the database
+   * if the second statement fails.
+   *
    * If validation fails, the promise is rejected with {@link AggregateError}
    *
    * @param  {Array}          records                          List of objects (key/value pairs) to create instances from
@@ -2660,31 +2664,55 @@ ${associationOwner._getAssociationDebugList()}`);
           );
         }
 
-        const results = await model.queryInterface.bulkInsert(
-          model.table,
-          records,
-          options,
-          fieldMappedAttributes,
-        );
+        const insertRecords = async recordsToInsert =>
+          model.queryInterface.bulkInsert(
+            model.table,
+            recordsToInsert,
+            options,
+            fieldMappedAttributes,
+          );
+
+        // MySQL and MariaDB only report the first generated key, the next ones are consecutive if no key is given
+        const keys =
+          ['mysql', 'mariadb'].includes(dialect) &&
+          modelDefinition.autoIncrementAttributeName &&
+          modelDefinition.autoIncrementAttributeName === model.primaryKeyAttribute
+            ? records.map(
+                record => record[modelDefinition.getColumnName(model.primaryKeyAttribute)] ?? null,
+              )
+            : [];
+        const hasGivenKey = keys.some(key => key !== null && Number(key) !== 0);
+        const isSplit =
+          hasGivenKey &&
+          keys.includes(null) &&
+          // 0 and SQL expressions can generate a key too
+          keys.every(key => key === null || Number(key)) &&
+          !options.ignoreDuplicates &&
+          !options.updateOnDuplicate;
+
+        let results;
+        if (isSplit) {
+          // A column that only some records have must be null in the others, as in a single statement
+          const emptyRecord = Object.fromEntries(
+            records.flatMap(record => Object.keys(record)).map(columnName => [columnName, null]),
+          );
+          const completeRecords = records.map(record => ({ ...emptyRecord, ...record }));
+
+          await insertRecords(completeRecords.filter((_, i) => keys[i] !== null));
+          const generated = await insertRecords(completeRecords.filter((_, i) => keys[i] === null));
+          results = keys.map(key => (key === null ? generated.shift() : undefined));
+        } else {
+          results = await insertRecords(records);
+        }
+
         if (Array.isArray(results)) {
           const isRecordSkipped = options.ignoreDuplicates && results.length < instances.length;
           let rows = isRecordSkipped ? alignRowsWithRecords(model, records, results) : results;
 
-          const getPrimaryKey = record =>
-            record[modelDefinition.getColumnName(model.primaryKeyAttribute)];
-          if (
-            ['mysql', 'mariadb'].includes(dialect) &&
-            records.some(record => Number(getPrimaryKey(record) ?? 0) !== 0)
-          ) {
+          if (hasGivenKey && !isSplit) {
             rows = [];
-            // Only the first generated key is reported (any key with updateOnDuplicate). 0 and SQL can generate it too
-            const i = records.findIndex(record => !Number(getPrimaryKey(record)));
-            if (
-              i !== -1 &&
-              getPrimaryKey(records[i]) == null &&
-              !isRecordSkipped &&
-              !options.updateOnDuplicate
-            ) {
+            const i = keys.findIndex(key => !Number(key));
+            if (keys[i] === null && !isRecordSkipped && !options.updateOnDuplicate) {
               rows[i] = results[0];
             }
           }

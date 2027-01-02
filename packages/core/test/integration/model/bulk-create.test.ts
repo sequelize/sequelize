@@ -1465,22 +1465,95 @@ describe('Model', () => {
           });
 
           for (const ids of [
-            [9500, null],
-            [null, 9500],
-            [5, null, null],
-            [null, 9500, null],
+            [9500, null, null],
+            [null, null, 9500],
+            [null, 9500, null, 5, null],
+            [null, null, 2],
+            [9500, 9400],
           ]) {
-            it(`should return the supplied values and the first generated value for ${JSON.stringify(ids)}`, async function () {
+            it(`should return the stored values in the order of the records for ${JSON.stringify(ids)}`, async function () {
               const { Member } = this;
               const members = await Member.bulkCreate(ids.map((id, i) => ({ id, name: `${i}` })));
 
-              const firstGenerated = ids.indexOf(null);
-              const stored = await Member.findOne({ where: { name: `${firstGenerated}` } });
-              expect(members.map((member: any) => member.id)).to.deep.equal(
-                ids.map((id, i) => (i === firstGenerated ? stored.id : id)),
+              const stored = await Member.findAll({ order: ['name'] });
+              const storedIds = stored.map((member: any) => member.id);
+              expect(members.map((member: any) => member.id)).to.deep.equal(storedIds);
+              expect(storedIds).to.deep.equal(ids.map((id, i) => id ?? storedIds[i]));
+              expect(members.map((member: any) => member.name)).to.deep.equal(
+                ids.map((_, i) => `${i}`),
               );
             });
           }
+
+          for (const ids of [
+            [null, null, null],
+            [null, 9500, null],
+          ]) {
+            it(`should count the generated values with auto_increment_increment for ${JSON.stringify(ids)}`, async function () {
+              const { Member } = this;
+
+              await this.customSequelize.withConnection(async (connection: any) => {
+                const setIncrement = async (value: string) =>
+                  this.customSequelize.query(`SET SESSION auto_increment_increment = ${value}`, {
+                    connection,
+                  });
+                await setIncrement('10');
+
+                try {
+                  const members = await Member.bulkCreate(
+                    ids.map((id, i) => ({ id, name: `${i}` })),
+                    { connection },
+                  );
+                  const stored = await Member.findAll({ order: ['name'], connection });
+                  expect(members.map((member: any) => member.id)).to.deep.equal(
+                    stored.map((member: any) => member.id),
+                  );
+                } finally {
+                  await setIncrement('DEFAULT');
+                }
+              });
+            });
+          }
+
+          it('should save included instances under their own parent and run the bulk hooks once', async function () {
+            const { Member } = this;
+            const Email = this.customSequelize.define('Email', { address: DataTypes.STRING });
+            Member.hasMany(Email, { as: 'emails', foreignKey: 'memberId' });
+            await Email.sync({ force: true });
+            const beforeBulkCreate = sinon.spy();
+            const afterBulkCreate = sinon.spy();
+            Member.hooks.addListener('beforeBulkCreate', beforeBulkCreate);
+            Member.hooks.addListener('afterBulkCreate', afterBulkCreate);
+
+            const members = await Member.bulkCreate(
+              [null, null, 9500].map((id, i) => ({
+                id,
+                name: `${i}`,
+                emails: [{ address: `${i}` }],
+              })),
+              { include: ['emails'] },
+            );
+
+            const emails = await Email.findAll({ order: ['address'] });
+            expect(emails.map((email: any) => email.memberId)).to.deep.equal(
+              members.map((member: any) => member.id),
+            );
+            expect(beforeBulkCreate.callCount).to.equal(1);
+            expect(afterBulkCreate.callCount).to.equal(1);
+            expect(afterBulkCreate.firstCall.args[0]).to.equal(members);
+          });
+
+          it('should store null if a record has no value for a column of another record', async function () {
+            const { Member } = this;
+            await this.customSequelize.queryInterface.changeColumn(Member.table, 'age', {
+              type: DataTypes.INTEGER,
+              defaultValue: 5,
+            });
+
+            await Member.bulkCreate([{ id: 50, name: 'Alice', age: 30 }, { name: 'Bob' }]);
+
+            expect((await Member.findOne({ where: { name: 'Bob' } })).age).to.equal(null);
+          });
 
           it('should not return a generated value that can belong to a record with 0 or an SQL expression', async function () {
             const Big = this.customSequelize.define('Big', {
