@@ -936,7 +936,7 @@ ${associationOwner._getAssociationDebugList()}`);
         columnName => physicalAttributes[columnName].generatedAs != null,
       );
       for (const columnName of columnNames) {
-        const existingColumn = columns[columnName] ?? columns[physicalAttributes[columnName].field];
+        const existingColumn = columns[physicalAttributes[columnName].field] ?? columns[columnName];
         if (!existingColumn) {
           await this.queryInterface.addColumn(
             tableName,
@@ -951,7 +951,7 @@ ${associationOwner._getAssociationDebugList()}`);
         ) {
           // nothing would compute the column, as sync does not alter it and Sequelize does not write it
           throw new Error(
-            `Column ${JSON.stringify(columnName)} of table ${this.queryGenerator.quoteTable(tableName)} exists but is not a generated column. Use a migration to remove it and add it back.`,
+            `Column ${JSON.stringify(physicalAttributes[columnName].field || columnName)} of table ${this.queryGenerator.quoteTable(tableName)} exists but is not a generated column. Use a migration to remove it and add it back.`,
           );
         }
       }
